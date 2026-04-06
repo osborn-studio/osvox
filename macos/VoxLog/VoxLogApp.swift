@@ -15,11 +15,12 @@ struct VoxLogApp: App {
                 .environment(appDelegate.appUpdater)
         }
 
-        // Main chat window — VoxLog's primary UI, opens on launch
-        Window(L("VoxLog V3", "VoxLog V3"), id: "chat") {
+        // Main chat window — Vox Agents primary UI, opens on launch
+        Window(L("Vox Agents", "Vox Agents"), id: "chat") {
             ChatWindowView()
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)
+                .environment(appDelegate.engineCoordinator)
         }
         .defaultSize(width: 900, height: 700)
         .defaultPosition(.center)
@@ -56,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var floatingBarController: FloatingBarController?
     private let hotkeyManager = HotkeyManager()
     let session = RecognitionSession()
+    /// Agent Engine coordinator — manages Python engine process + WebSocket
+    let engineCoordinator = EngineCoordinator()
     /// Static access for chat window mic button
     static var shared: AppDelegate?
 
@@ -240,6 +243,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 KeychainService.selectedASRProvider = .volcano
             }
         }
+
+        // Start Vox Agents Engine (Python process + WebSocket)
+        // The engine provides task scheduling, agent execution, and tool management
+        startAgentEngine()
 
         // Check if menu bar icon is hidden by macOS 26+ "Allow in Menu Bar" setting
         checkMenuBarVisibility()
@@ -535,8 +542,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static var openChatAction: (() -> Void)?
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Stop Agent Engine process
+        engineCoordinator.stop()
         // Synchronous kill: don't rely on async Task, app exits immediately after this returns
         SenseVoiceServerManager.killAllServerProcesses()
+    }
+
+    // MARK: - Agent Engine
+
+    private func startAgentEngine() {
+        // Check if engine module exists
+        let enginePath = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Developer/ClaudeCode/01_active/voxAgent/engine/__init__.py")
+        guard FileManager.default.fileExists(atPath: enginePath.path) else {
+            NSLog("[VoxLog] Agent Engine not found at %@, skipping", enginePath.path)
+            return
+        }
+
+        // Wire event handler to TaskStore
+        Task {
+            let taskStore = await session.taskStore
+            engineCoordinator.eventHandler.taskStore = taskStore
+        }
+
+        engineCoordinator.start()
+        NSLog("[VoxLog] Agent Engine starting on port %d", engineCoordinator.port)
     }
 
     // MARK: - URL Scheme Handling

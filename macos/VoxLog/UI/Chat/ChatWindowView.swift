@@ -13,6 +13,10 @@ struct ChatWindowView: View {
     @State private var newAgentName = ""
     @State private var newAgentEmoji = "🤖"
     @State private var activeTasks: [VoxTask] = []
+    @State private var agentMessages: [AgentChatMessage] = []
+    @State private var engineMessageTimer: Timer?
+
+    @Environment(EngineCoordinator.self) private var engine: EngineCoordinator?
 
     private let agentStore = AgentStore()
     private let historyStore = HistoryStore()
@@ -62,21 +66,44 @@ struct ChatWindowView: View {
                     taskBar
                 }
 
-                // Chat area
-                ChatArea(
-                    agent: selectedAgent,
-                    messages: messages,
-                    agents: agents,
-                    onForward: { msg, targetAgent in
-                        forwardMessage(msg, to: targetAgent)
-                    },
-                    onCreateTask: { msg, targetAgent in
-                        createTask(from: msg, assignTo: targetAgent)
-                    },
-                    onRecall: { msg in
-                        recallMessage(msg)
+                // Chat area (user messages + agent messages interleaved)
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        // User voice messages
+                        ChatArea(
+                            agent: selectedAgent,
+                            messages: messages,
+                            agents: agents,
+                            onForward: { msg, targetAgent in
+                                forwardMessage(msg, to: targetAgent)
+                            },
+                            onCreateTask: { msg, targetAgent in
+                                createTask(from: msg, assignTo: targetAgent)
+                            },
+                            onRecall: { msg in
+                                recallMessage(msg)
+                            }
+                        )
+
+                        // Agent response messages from engine
+                        ForEach(agentMessages) { msg in
+                            let agentInfo = agents.first(where: { $0.id == msg.agentId })
+                            AgentMessageBubble(
+                                message: msg,
+                                agentEmoji: agentInfo?.emoji ?? "🤖",
+                                agentName: agentInfo?.name ?? msg.agentId
+                            )
+                        }
+
+                        // Active task progress bars
+                        if let engine = engine {
+                            ForEach(Array(engine.eventHandler.taskProgress), id: \.key) { taskId, progress in
+                                TaskProgressBar(progress: progress)
+                                    .padding(.horizontal, 12)
+                            }
+                        }
                     }
-                )
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 Divider()
@@ -93,7 +120,10 @@ struct ChatWindowView: View {
             .frame(minWidth: 400)
         }
         .frame(minWidth: 600, minHeight: 400)
-        .task { await loadData() }
+        .task {
+            await loadData()
+            startEngineMessagePolling()
+        }
         .onChange(of: selectedAgent) {
             Task {
                 await loadMessages()
@@ -108,6 +138,20 @@ struct ChatWindowView: View {
         }
         .sheet(isPresented: $showAddAgent) {
             addAgentSheet
+        }
+        .sheet(item: Binding(
+            get: { engine?.eventHandler.pendingApprovals.first },
+            set: { _ in }
+        )) { approval in
+            PermissionApprovalSheet(
+                approval: approval,
+                onApprove: {
+                    engine?.eventHandler.resolveApproval(id: approval.id, approved: true)
+                },
+                onDeny: {
+                    engine?.eventHandler.resolveApproval(id: approval.id, approved: false)
+                }
+            )
         }
     }
 
@@ -255,8 +299,17 @@ struct ChatWindowView: View {
                     sourceAgent: msg.agent
                 )
 
-                // If agent is bound to OpenClaw, dispatch
-                if await OpenClawBridge.shared.isBound(agentId) {
+                // Dispatch priority: Engine → OpenClaw → local only
+                if let engine = engine, engine.state == .running {
+                    // Try Vox Agents Engine first
+                    let dispatched = await taskStore.dispatchToEngine(
+                        task: task, enginePort: engine.port
+                    )
+                    if dispatched {
+                        await taskStore.updateStatus(id: task.id, to: .running)
+                    }
+                } else if await OpenClawBridge.shared.isBound(agentId) {
+                    // Fallback to OpenClaw
                     let dispatched = await OpenClawBridge.shared.dispatch(task: task)
                     if dispatched {
                         await taskStore.updateStatus(id: task.id, to: .running)
@@ -312,6 +365,26 @@ struct ChatWindowView: View {
         NSLog("[VoxLog] Forwarded message to %@", targetAgent)
     }
 
+    // MARK: - Engine Message Polling
+
+    private func startEngineMessagePolling() {
+        // Poll engine event handler for new agent messages every 200ms
+        engineMessageTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+            guard let engine = engine else { return }
+            let newMessages = engine.eventHandler.consumeMessages()
+            if !newMessages.isEmpty {
+                // Filter to current agent
+                let relevant = newMessages.filter { msg in
+                    msg.agentId == selectedAgent || msg.taskId.isEmpty == false
+                }
+                agentMessages.append(contentsOf: relevant)
+
+                // Also reload tasks to reflect status changes
+                Task { await loadTasks() }
+            }
+        }
+    }
+
     private func saveTextMessage(_ text: String) {
         let record = HistoryRecord(
             id: UUID().uuidString,
@@ -330,6 +403,38 @@ struct ChatWindowView: View {
             await historyStore.insert(record)
             await loadMessages()
             await loadCounts()
+
+            // Also send to engine orchestrator for intent classification
+            if let engine = engine, engine.state == .running {
+                await sendToOrchestrator(text: text, agentId: selectedAgent, port: engine.port)
+            }
+        }
+    }
+
+    /// Send message to the Python engine orchestrator for intent-based routing.
+    private func sendToOrchestrator(text: String, agentId: String, port: Int) async {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/v1/message") else { return }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 10
+
+        let body: [String: Any] = [
+            "text": text,
+            "agent_id": agentId,
+            "provider": "claude",
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            if let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let action = result["action"] as? String {
+                NSLog("[VoxLog] Orchestrator: %@ → %@", text.prefix(30), action)
+            }
+        } catch {
+            NSLog("[VoxLog] Orchestrator request failed: %@", error.localizedDescription)
         }
     }
 }
