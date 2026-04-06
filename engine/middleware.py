@@ -1,10 +1,7 @@
 """Request Middleware — cross-cutting concerns for all API requests.
 
-Handles:
-- Request logging with timing
-- Error standardization
-- CORS headers for SwiftUI WebView fallback
-- Request ID tracking
+Uses raw ASGI middleware (not BaseHTTPMiddleware) to avoid
+blocking WebSocket connections.
 """
 
 from __future__ import annotations
@@ -14,78 +11,41 @@ import time
 import uuid
 from typing import Any
 
-from fastapi import Request, Response
-from starlette.middleware.base import BaseHTTPMiddleware
-
 logger = logging.getLogger(__name__)
 
 
-class RequestLoggingMiddleware(BaseHTTPMiddleware):
-    """Log every request with method, path, status, and duration."""
+class RequestLoggingMiddleware:
+    """Log every HTTP request with method, path, status, and duration.
 
-    async def dispatch(self, request: Request, call_next):
-        request_id = str(uuid.uuid4())[:8]
-        start = time.monotonic()
+    Raw ASGI middleware — compatible with WebSocket (passes through).
+    """
 
-        # Attach request ID
-        request.state.request_id = request_id
-
-        try:
-            response = await call_next(request)
-            duration = (time.monotonic() - start) * 1000
-
-            # Skip health check spam
-            if request.url.path != "/health":
-                logger.info(
-                    "[%s] %s %s → %d (%.1fms)",
-                    request_id, request.method, request.url.path,
-                    response.status_code, duration,
-                )
-
-            response.headers["X-Request-ID"] = request_id
-            response.headers["X-Duration-Ms"] = f"{duration:.1f}"
-            return response
-
-        except Exception as e:
-            duration = (time.monotonic() - start) * 1000
-            logger.error(
-                "[%s] %s %s → ERROR (%.1fms): %s",
-                request_id, request.method, request.url.path,
-                duration, str(e)[:200],
-            )
-            raise
-
-
-class CORSMiddleware:
-    """Simple CORS middleware for SwiftUI WebView compatibility."""
-
-    def __init__(self, app, allowed_origins: list[str] | None = None):
+    def __init__(self, app) -> None:
         self.app = app
-        self.origins = allowed_origins or ["*"]
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http":
-            async def send_with_cors(message):
-                if message["type"] == "http.response.start":
-                    headers = dict(message.get("headers", []))
-                    headers[b"access-control-allow-origin"] = b"*"
-                    headers[b"access-control-allow-methods"] = b"GET, POST, PUT, DELETE, OPTIONS"
-                    headers[b"access-control-allow-headers"] = b"*"
-                    message["headers"] = list(headers.items())
-                await send(message)
-            await self.app(scope, receive, send_with_cors)
-        else:
+        if scope["type"] != "http":
+            # Pass WebSocket and lifespan through unchanged
             await self.app(scope, receive, send)
+            return
 
+        start = time.monotonic()
+        path = scope.get("path", "")
+        method = scope.get("method", "")
+        status_code = 0
 
-class ErrorStandardizer:
-    """Standardize error responses to consistent JSON format."""
+        async def send_wrapper(message):
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message.get("status", 0)
+            await send(message)
 
-    @staticmethod
-    def format_error(status_code: int, detail: str, request_id: str = "") -> dict:
-        return {
-            "error": True,
-            "status_code": status_code,
-            "detail": detail,
-            "request_id": request_id,
-        }
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            duration = (time.monotonic() - start) * 1000
+            if path != "/health":
+                logger.info(
+                    "%s %s → %d (%.1fms)",
+                    method, path, status_code, duration,
+                )

@@ -117,25 +117,52 @@ class AgentEngine:
             return EngineEvent(type=EventType.TEXT_DELTA, data=line)
 
         event_type = data.get("type", "")
-        if event_type == "text" or "content" in data:
+
+        # Claude CLI: type="assistant" contains the actual response text
+        if event_type == "assistant":
+            msg = data.get("message", {})
+            content_blocks = msg.get("content", [])
+            text_parts = []
+            for block in content_blocks:
+                if isinstance(block, dict) and block.get("type") == "text":
+                    text_parts.append(block.get("text", ""))
+                elif isinstance(block, str):
+                    text_parts.append(block)
+            if text_parts:
+                return EngineEvent(type=EventType.TEXT_DELTA, data="".join(text_parts))
+            return None
+
+        # Claude CLI: type="content_block_delta" for streaming chunks
+        if event_type == "content_block_delta":
+            delta = data.get("delta", {})
+            if delta.get("type") == "text_delta":
+                return EngineEvent(type=EventType.TEXT_DELTA, data=delta.get("text", ""))
+
+        # Generic text
+        if event_type == "text" or (isinstance(data.get("content"), str) and event_type not in ("system",)):
             return EngineEvent(
                 type=EventType.TEXT_DELTA,
                 data=data.get("content", data.get("text", "")),
             )
-        elif event_type == "tool_use":
+
+        # Tool use
+        if event_type == "tool_use":
             return EngineEvent(
                 type=EventType.TOOL_USE,
                 tool=data.get("tool", data.get("name", "")),
                 input=data.get("input", {}),
             )
-        elif event_type == "tool_result":
+        if event_type == "tool_result":
             return EngineEvent(
                 type=EventType.TOOL_DONE,
                 tool=data.get("tool", data.get("name", "")),
                 output=data.get("output", ""),
             )
-        elif event_type == "result":
+
+        # Final result
+        if event_type == "result":
             return EngineEvent(type=EventType.DONE, result=data)
+
         return None
 
     # -- Mode 2: API direct (OpenHarness-style loop) -------------------------
