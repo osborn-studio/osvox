@@ -48,9 +48,20 @@ def main():
     # skills
     sub.add_parser("skills", help="List loaded skills")
 
+    # agents
+    sub.add_parser("agents", help="List registered agents")
+
+    # stats
+    sub.add_parser("stats", help="Show task execution statistics")
+
     # export
     export_p = sub.add_parser("export", help="Export task history to Obsidian")
     export_p.add_argument("--days", type=int, default=7, help="Number of days to export")
+
+    # watch (WebSocket client)
+    watch_p = sub.add_parser("watch", help="Watch real-time engine events")
+    watch_p.add_argument("--task", help="Create a task and watch execution")
+    watch_p.add_argument("--agent", "-a", default="claude-code")
 
     args = parser.parse_args()
     if not args.command:
@@ -145,12 +156,45 @@ def _run_client_command(args):
                 tools = ", ".join(s.get("tools", []))
                 print(f"  {s['name']:20s} {s['description'][:50]}  [{tools}]")
 
+        elif args.command == "agents":
+            r = httpx.get(f"{base}/v1/agents", timeout=3)
+            agents = r.json()
+            if not agents:
+                print("No agents found. Check ~/.osborn/config/agents/")
+                return
+            for a in agents:
+                parent = f" (child of {a['parent_id']})" if a.get("parent_id") else ""
+                ext = f" [{a['external_system']}]" if a.get("external_system") else ""
+                print(f"  {a['emoji']} {a['name']:20s} {a['provider']:10s}{parent}{ext}")
+
+        elif args.command == "stats":
+            r = httpx.get(f"{base}/v1/analytics", timeout=5)
+            data = r.json()
+            print(f"Tasks: {data['total_tasks']} total | {data['completed']} completed | {data['failed']} failed")
+            print(f"Today: {data['tasks_today']} | This week: {data['tasks_this_week']}")
+            print(f"Active: {data['active']}")
+            if data.get("agents"):
+                print("\nPer agent:")
+                for a in data["agents"]:
+                    rate = f"{a['success_rate']*100:.0f}%" if a['total_tasks'] > 0 else "—"
+                    dur = f"{a['avg_duration_sec']:.1f}s" if a['avg_duration_sec'] > 0 else "—"
+                    print(f"  {a['agent_id']:20s} {a['total_tasks']:3d} tasks  {rate:>5s} success  {dur:>8s} avg")
+
         elif args.command == "export":
             r = httpx.post(f"{base}/v1/export/obsidian",
                            params={"days": args.days}, timeout=30)
             data = r.json()
             print(f"Exported {data['files_written']} files ({data['days']} days)")
             print(f"Target: ~/obsidian-vault/06-osborn/agent-logs/")
+
+        elif args.command == "watch":
+            import asyncio as _aio
+            from engine.ws_client import main as ws_main
+            # Re-parse with ws_client's parser
+            sys.argv = ["ws_client", "--port", "18900"]
+            if args.task:
+                sys.argv += ["--task", args.task, "--agent", args.agent]
+            _aio.run(ws_main())
 
     except httpx.ConnectError:
         print("Engine not running. Start with: vox-engine start")
