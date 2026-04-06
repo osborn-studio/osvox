@@ -76,12 +76,34 @@ class SkillLoader:
     @staticmethod
     def _parse_simple_yaml(text: str) -> dict:
         """Minimal key:value parser when PyYAML is unavailable."""
-        result = {}
+        result: dict = {}
+        current_key = None
+        current_indent = 0
+
         for line in text.strip().splitlines():
-            if ":" in line:
-                k, v = line.split(":", 1)
+            stripped = line.strip()
+            if not stripped:
+                continue
+            indent = len(line) - len(line.lstrip())
+
+            if ":" in stripped and indent == 0:
+                k, v = stripped.split(":", 1)
                 k, v = k.strip(), v.strip()
                 if v.startswith("[") and v.endswith("]"):
                     v = [x.strip().strip("'\"") for x in v[1:-1].split(",")]
-                result[k] = v
+                    result[k] = v
+                elif v:
+                    result[k] = v
+                else:
+                    # nested block starts
+                    current_key = k
+                    result[k] = {}
+                    current_indent = indent
+            elif current_key and indent > current_indent and ":" in stripped:
+                k2, v2 = stripped.split(":", 1)
+                k2, v2 = k2.strip(), v2.strip()
+                if isinstance(result[current_key], dict):
+                    result[current_key][k2] = v2
+            else:
+                current_key = None
         return result

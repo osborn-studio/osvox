@@ -1,0 +1,209 @@
+"""Integration tests for engine.scheduler — task lifecycle with mock engine."""
+
+import asyncio
+import pytest
+import tempfile
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
+
+from engine.scheduler import TaskScheduler
+from engine.events import EventBus
+from engine.engine import AgentEngine
+from engine.store import StoreManager
+from engine.models import (
+    Task, TaskStatus, TaskPriority,
+    EngineEvent, EventType,
+)
+
+
+@pytest.fixture
+def components(tmp_path):
+    bus = EventBus()
+    store = StoreManager(tmp_path)
+    store.connect()
+
+    # mock engine that yields a sequence of events
+    engine = AsyncMock(spec=AgentEngine)
+
+    async def mock_run(agent_id, prompt, **kwargs):
+        yield EngineEvent(type=EventType.TEXT_DELTA, data="thinking...")
+        yield EngineEvent(type=EventType.TOOL_USE, tool="bash", input={"command": "echo hi"})
+        yield EngineEvent(type=EventType.TOOL_DONE, tool="bash", output="hi\n")
+        yield EngineEvent(type=EventType.TEXT_DELTA, data="done!")
+        yield EngineEvent(type=EventType.DONE, result={"exit_code": 0})
+
+    engine.run = mock_run
+    engine.stop = AsyncMock()
+
+    scheduler = TaskScheduler(bus, engine, store)
+    yield scheduler, bus, store
+    store.close()
+
+
+class TestTaskLifecycle:
+    @pytest.mark.asyncio
+    async def test_full_happy_path(self, components):
+        scheduler, bus, store = components
+
+        received_events = []
+        bus.on_all(lambda t, p: received_events.append(t))
+
+        task = await scheduler.create_task(
+            agent_id="claude-code",
+            title="Run tests",
+            prompt="pytest -v",
+        )
+        assert task.status == TaskStatus.DRAFT
+
+        # wait for async dispatch
+        await asyncio.sleep(0.5)
+
+        # check final status
+        row = store.get_task(task.id)
+        assert row["status"] == "completed"
+
+        # check messages were recorded
+        msgs = store.list_task_messages(task.id)
+        assert len(msgs) >= 4  # text + tool_use + tool_result + text
+
+        # check event types received
+        event_types = set(received_events)
+        assert "task:created" in event_types
+        assert "task:dispatched" in event_types
+        assert "task:message" in event_types
+        assert "task:completed" in event_types
+
+    @pytest.mark.asyncio
+    async def test_task_messages_have_correct_types(self, components):
+        scheduler, bus, store = components
+
+        task = await scheduler.create_task(
+            agent_id="claude",
+            title="test",
+            prompt="hello",
+        )
+        await asyncio.sleep(0.5)
+
+        msgs = store.list_task_messages(task.id)
+        types = [m["type"] for m in msgs]
+        assert "text" in types
+        assert "tool_use" in types
+        assert "tool_result" in types
+
+    @pytest.mark.asyncio
+    async def test_task_messages_sequential(self, components):
+        scheduler, bus, store = components
+
+        task = await scheduler.create_task(
+            agent_id="claude",
+            title="test",
+            prompt="hello",
+        )
+        await asyncio.sleep(0.5)
+
+        msgs = store.list_task_messages(task.id)
+        seqs = [m["seq"] for m in msgs]
+        assert seqs == sorted(seqs)
+        assert seqs[0] == 1
+
+    @pytest.mark.asyncio
+    async def test_ws_receives_events(self, components):
+        scheduler, bus, store = components
+
+        q = bus.subscribe_ws()
+        task = await scheduler.create_task(
+            agent_id="claude",
+            title="ws test",
+            prompt="hello",
+        )
+        await asyncio.sleep(0.5)
+
+        ws_events = []
+        while not q.empty():
+            ws_events.append(q.get_nowait())
+
+        ws_types = {e["type"] for e in ws_events}
+        assert "task:created" in ws_types
+        assert "task:message" in ws_types
+        assert "task:completed" in ws_types
+
+    @pytest.mark.asyncio
+    async def test_activity_log_written(self, components):
+        scheduler, bus, store = components
+
+        task = await scheduler.create_task(
+            agent_id="claude",
+            title="log test",
+            prompt="hello",
+        )
+        await asyncio.sleep(0.5)
+
+        # activity.db should have entries
+        rows = store._activity_db.execute(
+            "SELECT * FROM activity_log WHERE target_id = ?", (task.id,)
+        ).fetchall()
+        assert len(rows) >= 2  # at least created + completed
+
+
+class TestTaskFailure:
+    @pytest.mark.asyncio
+    async def test_engine_error_marks_failed(self, tmp_path):
+        bus = EventBus()
+        store = StoreManager(tmp_path)
+        store.connect()
+
+        engine = AsyncMock(spec=AgentEngine)
+
+        async def failing_run(agent_id, prompt, **kwargs):
+            yield EngineEvent(type=EventType.TEXT_DELTA, data="starting...")
+            raise RuntimeError("LLM API down")
+
+        engine.run = failing_run
+        engine.stop = AsyncMock()
+        scheduler = TaskScheduler(bus, engine, store)
+
+        task = await scheduler.create_task(
+            agent_id="claude",
+            title="will fail",
+            prompt="boom",
+        )
+        await asyncio.sleep(0.5)
+
+        row = store.get_task(task.id)
+        assert row["status"] == "failed"
+        assert "LLM API down" in (row["error"] or "")
+        store.close()
+
+
+class TestTaskPriority:
+    @pytest.mark.asyncio
+    async def test_priority_stored(self, components):
+        scheduler, bus, store = components
+
+        task = await scheduler.create_task(
+            agent_id="claude",
+            title="urgent task",
+            prompt="fix production",
+            priority=TaskPriority.URGENT,
+        )
+        await asyncio.sleep(0.3)
+
+        row = store.get_task(task.id)
+        assert row["priority"] == TaskPriority.URGENT.value
+
+
+class TestNoAutoDispatch:
+    @pytest.mark.asyncio
+    async def test_manual_dispatch(self, components):
+        scheduler, bus, store = components
+
+        task = await scheduler.create_task(
+            agent_id="claude",
+            title="manual",
+            prompt="wait",
+            auto_dispatch=False,
+        )
+        await asyncio.sleep(0.3)
+
+        row = store.get_task(task.id)
+        assert row["status"] == "draft"  # should NOT auto-dispatch

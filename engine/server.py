@@ -18,6 +18,7 @@ from .skills import SkillLoader
 from .tools import ToolRegistry
 from .tools.file_tools import register_file_tools
 from .tools.shell_tools import register_shell_tools
+from .tools.web_tools import register_web_tools
 from .engine import AgentEngine
 from .scheduler import TaskScheduler
 from .models import TaskPriority
@@ -38,6 +39,7 @@ skill_loader = SkillLoader()
 # register built-in tools
 register_file_tools(tool_registry)
 register_shell_tools(tool_registry)
+register_web_tools(tool_registry)
 
 agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_loader)
 scheduler = TaskScheduler(event_bus, agent_engine, store)
