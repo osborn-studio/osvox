@@ -44,6 +44,9 @@ from .task_log import TaskLog
 from .workspace import WorkspaceManager
 from .profiles import ProfileManager
 from .export import ReportExporter
+from .config_validator import ConfigValidator
+from .conversation import ConversationManager
+from .plugins import PluginLoader
 
 logger = logging.getLogger(__name__)
 
@@ -83,10 +86,20 @@ def ensure_connected():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Pre-flight validation
+    validation = config_validator.validate()
+    if validation.warnings:
+        for w in validation.warnings:
+            logger.warning("config: %s", w)
+
     ensure_connected()
     skills = skill_loader.load_all()
+    plugins = plugin_loader.load_all()
     started = recurring_scheduler.start_all()
-    logger.info("engine ready: %d tools, %d skills, %d schedules", len(tool_registry.list_tools()), len(skills), started)
+    logger.info(
+        "engine ready: %d tools, %d skills, %d plugins, %d schedules",
+        len(tool_registry.list_tools()), len(skills), len(plugins), started,
+    )
     yield
     recurring_scheduler.stop_all()
     store.close()
@@ -333,6 +346,9 @@ task_log = TaskLog()
 workspace_mgr = WorkspaceManager()
 profile_mgr = ProfileManager()
 report_exporter = ReportExporter(store)
+config_validator = ConfigValidator()
+conversation_mgr = ConversationManager()
+plugin_loader = PluginLoader()
 
 
 # ---------------------------------------------------------------------------
@@ -584,6 +600,43 @@ async def health_detailed():
         "recent_error_rate": round(report.recent_error_rate, 3),
         "warnings": report.warnings,
     }
+
+
+@app.get("/v1/validate")
+async def validate_config():
+    """Run pre-flight configuration validation."""
+    result = config_validator.validate()
+    return {
+        "valid": result.valid,
+        "checks": result.checks,
+        "errors": result.errors,
+        "warnings": result.warnings,
+    }
+
+
+@app.get("/v1/plugins")
+async def list_plugins():
+    """List loaded plugins."""
+    return [
+        {
+            "name": p.manifest.name,
+            "version": p.manifest.version,
+            "tools": p.tools_loaded,
+            "skills": p.skills_loaded,
+            "hooks": p.hooks_loaded,
+            "errors": p.errors,
+        }
+        for p in plugin_loader.get_loaded()
+    ]
+
+
+@app.get("/v1/conversations")
+async def list_conversations():
+    """List active agent conversations."""
+    return [
+        {"agent_id": aid, "messages": conversation_mgr.message_count(aid)}
+        for aid in conversation_mgr.active_conversations()
+    ]
 
 
 # ---------------------------------------------------------------------------
