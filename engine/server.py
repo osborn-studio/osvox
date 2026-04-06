@@ -62,6 +62,7 @@ from .capabilities import CapabilityManager
 from .replay import EventReplay
 from .dashboard import DashboardAggregator
 from .agent_groups import GroupManager, AgentGroup
+from .annotations import AnnotationManager
 
 logger = logging.getLogger(__name__)
 
@@ -385,6 +386,7 @@ session_mgr = SessionManager(store, event_bus)
 capability_mgr = CapabilityManager()
 event_replay = EventReplay(store, event_bus)
 group_mgr = GroupManager()
+annotation_mgr = AnnotationManager(store)
 dashboard_agg = DashboardAggregator(
     store, task_analytics, queue_stats, health_checker,
     cost_tracker, agent_memory, skill_loader, tool_registry, heartbeat_monitor,
@@ -758,6 +760,33 @@ async def replay_summary(task_id: str):
     if not result:
         raise HTTPException(404, "task not found")
     return result
+
+
+# ---------------------------------------------------------------------------
+# Annotations API
+# ---------------------------------------------------------------------------
+
+class SetAnnotationRequest(BaseModel):
+    key: str
+    value: str
+
+
+@app.post("/v1/tasks/{task_id}/annotations")
+async def set_annotation(task_id: str, req: SetAnnotationRequest):
+    annotation_mgr.set(task_id, req.key, req.value)
+    return {"ok": True}
+
+
+@app.get("/v1/tasks/{task_id}/annotations")
+async def get_annotations(task_id: str):
+    return annotation_mgr.get_all(task_id)
+
+
+@app.delete("/v1/tasks/{task_id}/annotations/{key}")
+async def delete_annotation(task_id: str, key: str):
+    if annotation_mgr.delete(task_id, key):
+        return {"ok": True}
+    raise HTTPException(404, "annotation not found")
 
 
 # ---------------------------------------------------------------------------
