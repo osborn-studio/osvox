@@ -47,6 +47,7 @@ from .export import ReportExporter
 from .config_validator import ConfigValidator
 from .conversation import ConversationManager
 from .plugins import PluginLoader
+from .agent_router import AgentRouter
 
 logger = logging.getLogger(__name__)
 
@@ -349,6 +350,7 @@ report_exporter = ReportExporter(store)
 config_validator = ConfigValidator()
 conversation_mgr = ConversationManager()
 plugin_loader = PluginLoader()
+agent_router = AgentRouter(agent_scanner, heartbeat_monitor, task_analytics)
 
 
 # ---------------------------------------------------------------------------
@@ -636,6 +638,31 @@ async def list_conversations():
     return [
         {"agent_id": aid, "messages": conversation_mgr.message_count(aid)}
         for aid in conversation_mgr.active_conversations()
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Agent Router API
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/route")
+async def route_task(text: str, preferred_agent: str | None = None):
+    """Auto-select the best agent for a task."""
+    result = agent_router.route(text, preferred_agent)
+    return {
+        "agent_id": result.agent_id,
+        "confidence": result.confidence,
+        "reason": result.reason,
+    }
+
+
+@app.post("/v1/route/suggest")
+async def suggest_agents_for_task(text: str, top_n: int = 3):
+    """Suggest top N agents for a task."""
+    suggestions = agent_router.suggest_agents(text, top_n)
+    return [
+        {"agent_id": s.agent_id, "confidence": s.confidence, "reason": s.reason}
+        for s in suggestions
     ]
 
 
