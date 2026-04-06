@@ -13,6 +13,7 @@ target/
 OpenClaw Control.html
 OpenClaw Control_files/
 macos/build/
+macos/.build/
 macos/DerivedData/
 macos/*.xcuserdata/
 ~/.voxlog/
