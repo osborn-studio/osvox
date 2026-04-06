@@ -48,6 +48,10 @@ from .config_validator import ConfigValidator
 from .conversation import ConversationManager
 from .plugins import PluginLoader
 from .agent_router import AgentRouter
+from .tags import TagManager
+from .comments import CommentManager
+from .audit_trail import AuditTrail
+from .timeout import TimeoutManager
 
 logger = logging.getLogger(__name__)
 
@@ -97,16 +101,22 @@ async def lifespan(app: FastAPI):
     skills = skill_loader.load_all()
     plugins = plugin_loader.load_all()
     started = recurring_scheduler.start_all()
+    timeout_mgr.start()
     logger.info(
         "engine ready: %d tools, %d skills, %d plugins, %d schedules",
         len(tool_registry.list_tools()), len(skills), len(plugins), started,
     )
     yield
+    timeout_mgr.stop()
     recurring_scheduler.stop_all()
     store.close()
 
 
 app = FastAPI(title="Vox Agents Engine", version="0.1.0", lifespan=lifespan)
+
+# Add middleware
+from .middleware import RequestLoggingMiddleware
+app.add_middleware(RequestLoggingMiddleware)
 
 
 # ---------------------------------------------------------------------------
@@ -351,6 +361,10 @@ config_validator = ConfigValidator()
 conversation_mgr = ConversationManager()
 plugin_loader = PluginLoader()
 agent_router = AgentRouter(agent_scanner, heartbeat_monitor, task_analytics)
+tag_mgr = TagManager(store)
+comment_mgr = CommentManager(store)
+audit = AuditTrail(store)
+timeout_mgr = TimeoutManager(store, event_bus)
 
 
 # ---------------------------------------------------------------------------
@@ -639,6 +653,69 @@ async def list_conversations():
         {"agent_id": aid, "messages": conversation_mgr.message_count(aid)}
         for aid in conversation_mgr.active_conversations()
     ]
+
+
+# ---------------------------------------------------------------------------
+# Tags API
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/tasks/{task_id}/tags/{tag}")
+async def add_tag(task_id: str, tag: str):
+    tag_mgr.add_tag(task_id, tag)
+    return {"ok": True, "tags": tag_mgr.get_tags(task_id)}
+
+
+@app.delete("/v1/tasks/{task_id}/tags/{tag}")
+async def remove_tag(task_id: str, tag: str):
+    tag_mgr.remove_tag(task_id, tag)
+    return {"ok": True, "tags": tag_mgr.get_tags(task_id)}
+
+
+@app.get("/v1/tasks/{task_id}/tags")
+async def get_tags(task_id: str):
+    return tag_mgr.get_tags(task_id)
+
+
+@app.get("/v1/tags")
+async def all_tags():
+    return tag_mgr.all_tags()
+
+
+@app.get("/v1/tags/{tag}/tasks")
+async def tasks_by_tag(tag: str):
+    return tag_mgr.find_by_tag(tag)
+
+
+# ---------------------------------------------------------------------------
+# Comments API
+# ---------------------------------------------------------------------------
+
+class AddCommentRequest(BaseModel):
+    content: str
+    author_type: str = "user"
+    author_id: str = "gilbert"
+
+
+@app.post("/v1/tasks/{task_id}/comments")
+async def add_comment(task_id: str, req: AddCommentRequest):
+    c = comment_mgr.add(task_id, req.content, req.author_type, req.author_id)
+    return {"id": c.id, "content": c.content, "created_at": c.created_at}
+
+
+@app.get("/v1/tasks/{task_id}/comments")
+async def list_comments(task_id: str):
+    return [
+        {"id": c.id, "author_type": c.author_type, "author_id": c.author_id,
+         "content": c.content, "created_at": c.created_at}
+        for c in comment_mgr.list_for_task(task_id)
+    ]
+
+
+@app.delete("/v1/comments/{comment_id}")
+async def delete_comment(comment_id: str):
+    if comment_mgr.delete(comment_id):
+        return {"ok": True}
+    raise HTTPException(404, "comment not found")
 
 
 # ---------------------------------------------------------------------------
