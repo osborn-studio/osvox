@@ -37,6 +37,7 @@ from .search import TaskSearch, SearchQuery
 from .health import HealthChecker
 from .recurring import RecurringScheduler, RecurringSchedule
 from .heartbeat import HeartbeatMonitor
+from .webhooks import WebhookHandler, WebhookConfig, WebhookEvent
 
 logger = logging.getLogger(__name__)
 
@@ -319,6 +320,7 @@ async def _on_recurring_trigger(schedule: RecurringSchedule):
 
 recurring_scheduler.set_trigger(_on_recurring_trigger)
 heartbeat_monitor = HeartbeatMonitor(event_bus)
+webhook_handler = WebhookHandler()
 
 
 # ---------------------------------------------------------------------------
@@ -540,6 +542,58 @@ async def health_detailed():
         "recent_error_rate": round(report.recent_error_rate, 3),
         "warnings": report.warnings,
     }
+
+
+# ---------------------------------------------------------------------------
+# Webhook API
+# ---------------------------------------------------------------------------
+
+class WebhookConfigRequest(BaseModel):
+    id: str
+    name: str
+    source: str
+    agent_id: str = "claude-code"
+    prompt_template: str = "Webhook: {event}"
+    secret: str = ""
+
+
+@app.post("/v1/webhooks")
+async def register_webhook(req: WebhookConfigRequest):
+    config = WebhookConfig(
+        id=req.id, name=req.name, source=req.source,
+        agent_id=req.agent_id, prompt_template=req.prompt_template,
+        secret=req.secret,
+    )
+    webhook_handler.register(config)
+    return {"id": config.id, "status": "registered"}
+
+
+@app.get("/v1/webhooks")
+async def list_webhooks():
+    return [
+        {"id": w.id, "name": w.name, "source": w.source, "enabled": w.enabled}
+        for w in webhook_handler.list_webhooks()
+    ]
+
+
+@app.post("/v1/webhooks/{webhook_id}/receive")
+async def receive_webhook(webhook_id: str, body: dict = {}):
+    """Receive an incoming webhook event and create a task."""
+    event = WebhookEvent(
+        source=webhook_handler.get(webhook_id).source if webhook_handler.get(webhook_id) else "unknown",
+        event_type=body.get("event", body.get("action", "unknown")),
+        payload=body,
+    )
+    result = webhook_handler.process(webhook_id, event)
+    if not result:
+        raise HTTPException(400, "webhook not found or disabled")
+
+    task = await scheduler.create_task(
+        agent_id=result["agent_id"],
+        title=result["title"],
+        prompt=result["prompt"],
+    )
+    return {"task_id": task.id, "status": "created"}
 
 
 # ---------------------------------------------------------------------------
