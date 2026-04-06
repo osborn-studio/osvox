@@ -32,7 +32,7 @@ dev = [
 ]
 
 [project.scripts]
-vox-engine = "engine.server:main"
+vox-engine = "engine.cli:main"
 voxlog2-server = "apps.desktop.server:main"
 voxlog2-gateway = "apps.gateway.server:main"
 voxlog2 = "cli:main"
