@@ -63,6 +63,63 @@ actor TaskStore {
         logger.info("Task \(id) → \(newStatus.rawValue)")
     }
 
+    /// Convenience for EngineEventHandler (uses taskId: instead of id:)
+    func updateStatus(taskId: String, status: VoxTask.TaskStatus) {
+        updateStatus(id: taskId, to: status)
+    }
+
+    // MARK: - Engine Integration
+
+    /// Dispatch a task to the Python Agent Engine via REST API.
+    /// Falls back to OpenClaw if engine is unavailable.
+    func dispatchToEngine(
+        task: VoxTask,
+        enginePort: Int,
+        provider: String = "claude"
+    ) async -> Bool {
+        let url = URL(string: "http://127.0.0.1:\(enginePort)/v1/tasks")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 10
+
+        let body: [String: Any] = [
+            "agent_id": task.assignedTo,
+            "title": task.title,
+            "prompt": task.description.isEmpty ? task.title : task.description,
+            "priority": priorityToInt(task.priority),
+            "trigger_message_id": task.sourceMessageId ?? "",
+            "source_agent": task.sourceAgent ?? "",
+            "provider": provider,
+        ]
+
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: body) else {
+            return false
+        }
+        request.httpBody = jsonData
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let httpResponse = response as? HTTPURLResponse,
+               httpResponse.statusCode == 200 {
+                logger.info("Task dispatched to engine: \(task.id)")
+                return true
+            }
+        } catch {
+            logger.error("Engine dispatch failed: \(error.localizedDescription)")
+        }
+        return false
+    }
+
+    private func priorityToInt(_ p: VoxTask.TaskPriority) -> Int {
+        switch p {
+        case .low: return 0
+        case .medium: return 1
+        case .high: return 2
+        case .urgent: return 3
+        }
+    }
+
     // MARK: - Delete
 
     func deleteTask(id: String) {
