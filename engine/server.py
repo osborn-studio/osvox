@@ -43,6 +43,7 @@ from .rate_limiter import RateLimiter, RateLimitConfig
 from .task_log import TaskLog
 from .workspace import WorkspaceManager
 from .profiles import ProfileManager
+from .export import ReportExporter
 
 logger = logging.getLogger(__name__)
 
@@ -331,6 +332,7 @@ rate_limiter = RateLimiter()
 task_log = TaskLog()
 workspace_mgr = WorkspaceManager()
 profile_mgr = ProfileManager()
+report_exporter = ReportExporter(store)
 
 
 # ---------------------------------------------------------------------------
@@ -530,6 +532,36 @@ async def export_to_obsidian(days: int = 7):
     """Export task activity to Obsidian vault as daily Markdown files."""
     count = task_exporter.export_recent(days=days)
     return {"files_written": count, "days": days}
+
+
+@app.get("/v1/export/daily")
+async def export_daily(date: str | None = None):
+    """Daily activity report in Markdown."""
+    return {"report": report_exporter.daily_report(date)}
+
+
+@app.get("/v1/export/weekly")
+async def export_weekly():
+    """Weekly summary report in Markdown."""
+    return {"report": report_exporter.weekly_report()}
+
+
+@app.get("/v1/export/csv")
+async def export_csv(agent_id: str | None = None):
+    """Export tasks as CSV."""
+    from fastapi.responses import PlainTextResponse
+    return PlainTextResponse(
+        report_exporter.tasks_csv(agent_id),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=tasks.csv"},
+    )
+
+
+@app.get("/v1/export/json")
+async def export_json(agent_id: str | None = None):
+    """Export tasks as JSON."""
+    import json as _json
+    return _json.loads(report_exporter.tasks_json(agent_id))
 
 
 @app.get("/health")
