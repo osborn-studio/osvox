@@ -1,0 +1,189 @@
+"""Vox Agents Engine Server — FastAPI + WebSocket entry point."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from pydantic import BaseModel
+
+from .events import EventBus
+from .store import StoreManager
+from .permissions import PermissionManager, PermissionConfig
+from .hooks import HookChain
+from .skills import SkillLoader
+from .tools import ToolRegistry
+from .tools.file_tools import register_file_tools
+from .tools.shell_tools import register_shell_tools
+from .engine import AgentEngine
+from .scheduler import TaskScheduler
+from .models import TaskPriority
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Bootstrap
+# ---------------------------------------------------------------------------
+
+event_bus = EventBus()
+store = StoreManager()
+tool_registry = ToolRegistry()
+permission_mgr = PermissionManager()
+hook_chain = HookChain()
+skill_loader = SkillLoader()
+
+# register built-in tools
+register_file_tools(tool_registry)
+register_shell_tools(tool_registry)
+
+agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_loader)
+scheduler = TaskScheduler(event_bus, agent_engine, store)
+
+
+def ensure_connected():
+    """Ensure store is connected (idempotent)."""
+    if store._tasks_db is None:
+        store.connect()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    ensure_connected()
+    skills = skill_loader.load_all()
+    logger.info("engine ready: %d tools, %d skills", len(tool_registry.list_tools()), len(skills))
+    yield
+    store.close()
+
+
+app = FastAPI(title="Vox Agents Engine", version="0.1.0", lifespan=lifespan)
+
+
+# ---------------------------------------------------------------------------
+# REST API
+# ---------------------------------------------------------------------------
+
+class CreateTaskRequest(BaseModel):
+    agent_id: str
+    title: str
+    prompt: str
+    description: str = ""
+    priority: int = 1  # 0=low, 1=medium, 2=high, 3=urgent
+    trigger_message_id: str | None = None
+    source_agent: str | None = None
+    provider: str = "claude"
+
+
+@app.post("/v1/tasks")
+async def create_task(req: CreateTaskRequest):
+    task = await scheduler.create_task(
+        agent_id=req.agent_id,
+        title=req.title,
+        prompt=req.prompt,
+        description=req.description,
+        priority=TaskPriority(req.priority),
+        trigger_message_id=req.trigger_message_id,
+        source_agent=req.source_agent,
+        provider=req.provider,
+    )
+    return {"task_id": task.id, "status": task.status.value}
+
+
+@app.get("/v1/tasks/{task_id}")
+async def get_task(task_id: str):
+    row = store.get_task(task_id)
+    if not row:
+        raise HTTPException(404, "task not found")
+    return dict(row)
+
+
+@app.get("/v1/tasks/{task_id}/messages")
+async def get_task_messages(task_id: str):
+    return store.list_task_messages(task_id)
+
+
+@app.post("/v1/tasks/{task_id}/cancel")
+async def cancel_task(task_id: str):
+    ok = await scheduler.cancel_task(task_id)
+    if not ok:
+        raise HTTPException(400, "cannot cancel task")
+    return {"status": "cancelled"}
+
+
+@app.get("/v1/tasks")
+async def list_tasks(agent_id: str | None = None, status: str | None = None):
+    return store.list_tasks(agent_id=agent_id, status=status)
+
+
+@app.get("/v1/tools")
+async def list_tools():
+    return [
+        {"name": t.name, "description": t.description}
+        for t in tool_registry.list_tools()
+    ]
+
+
+@app.get("/v1/skills")
+async def list_skills():
+    return [
+        {"name": s.name, "description": s.description, "tools": s.tools}
+        for s in skill_loader.load_all()
+    ]
+
+
+@app.get("/v1/engine/status")
+async def engine_status():
+    active = len(agent_engine._processes)
+    return {"status": "ok", "active_tasks": active}
+
+
+class ApproveRequest(BaseModel):
+    approval_id: str
+    approved: bool
+
+
+@app.post("/v1/permissions/approve")
+async def approve_permission(req: ApproveRequest):
+    permission_mgr.resolve_approval(req.approval_id, req.approved)
+    return {"ok": True}
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "active_tasks": len(agent_engine._processes)}
+
+
+# ---------------------------------------------------------------------------
+# WebSocket — real-time event stream to SwiftUI
+# ---------------------------------------------------------------------------
+
+@app.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket):
+    await ws.accept()
+    queue = event_bus.subscribe_ws()
+    logger.info("ws client connected")
+    try:
+        while True:
+            event = await queue.get()
+            await ws.send_json(event)
+    except WebSocketDisconnect:
+        logger.info("ws client disconnected")
+    finally:
+        event_bus.unsubscribe_ws(queue)
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+def main():
+    import uvicorn
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    uvicorn.run(app, host="127.0.0.1", port=0, log_level="info")
+
+
+if __name__ == "__main__":
+    main()

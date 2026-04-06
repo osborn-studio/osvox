@@ -1,0 +1,210 @@
+"""Three-database storage manager (messages.db / tasks.db / activity.db)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import sqlite3
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from .models import Task, TaskMessage, ActivityEntry, TaskStatus
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_DATA_DIR = Path.home() / "Library" / "Application Support" / "VoxLog"
+
+
+class StoreManager:
+    """Manages three isolated SQLite databases.
+
+    messages.db  — voice records (high-freq append, FTS5, Obsidian sync)
+    tasks.db     — tasks + execution messages (stateful, range indexes)
+    activity.db  — audit log (low-freq, analysis)
+    """
+
+    def __init__(self, data_dir: Path | None = None) -> None:
+        self.data_dir = data_dir or DEFAULT_DATA_DIR
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self._tasks_db: sqlite3.Connection | None = None
+        self._activity_db: sqlite3.Connection | None = None
+
+    def connect(self) -> None:
+        self._tasks_db = self._open(self.data_dir / "tasks.db")
+        self._activity_db = self._open(self.data_dir / "activity.db")
+        self._migrate_tasks()
+        self._migrate_activity()
+
+    def close(self) -> None:
+        for db in (self._tasks_db, self._activity_db):
+            if db:
+                db.close()
+
+    # -- tasks.db ------------------------------------------------------------
+
+    def _ensure_connected(self) -> None:
+        if self._tasks_db is None:
+            self.connect()
+
+    def insert_task(self, task: Task) -> None:
+        self._ensure_connected()
+        self._tasks_db.execute(
+            """INSERT INTO task
+               (id, agent_id, trigger_message_id, status, priority,
+                title, description, prompt, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                task.id, task.agent_id, task.trigger_message_id,
+                task.status.value, task.priority.value,
+                task.title, task.description, task.prompt, task.created_at,
+            ),
+        )
+        self._tasks_db.commit()
+
+    def update_task_status(
+        self, task_id: str, status: TaskStatus, **kwargs: Any
+    ) -> None:
+        self._ensure_connected()
+        sets = ["status = ?"]
+        vals: list[Any] = [status.value]
+        for k, v in kwargs.items():
+            if v is not None:
+                sets.append(f"{k} = ?")
+                vals.append(v if not isinstance(v, dict) else json.dumps(v))
+        vals.append(task_id)
+        self._tasks_db.execute(
+            f"UPDATE task SET {', '.join(sets)} WHERE id = ?", vals
+        )
+        self._tasks_db.commit()
+
+    def get_task(self, task_id: str) -> dict | None:
+        self._ensure_connected()
+        row = self._tasks_db.execute(
+            "SELECT * FROM task WHERE id = ?", (task_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def list_tasks(self, agent_id: str | None = None, status: str | None = None) -> list[dict]:
+        self._ensure_connected()
+        sql = "SELECT * FROM task WHERE 1=1"
+        params: list[Any] = []
+        if agent_id:
+            sql += " AND agent_id = ?"
+            params.append(agent_id)
+        if status:
+            sql += " AND status = ?"
+            params.append(status)
+        sql += " ORDER BY created_at DESC"
+        return [dict(r) for r in self._tasks_db.execute(sql, params).fetchall()]
+
+    def insert_task_message(self, msg: TaskMessage) -> None:
+        self._ensure_connected()
+        self._tasks_db.execute(
+            """INSERT INTO task_message
+               (id, task_id, seq, author_type, author_id, type,
+                content, tool, input, output, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                msg.id, msg.task_id, msg.seq, msg.author_type, msg.author_id,
+                msg.type, msg.content, msg.tool,
+                json.dumps(msg.input) if msg.input else None,
+                msg.output, msg.created_at,
+            ),
+        )
+        self._tasks_db.commit()
+
+    def list_task_messages(self, task_id: str) -> list[dict]:
+        self._ensure_connected()
+        return [
+            dict(r)
+            for r in self._tasks_db.execute(
+                "SELECT * FROM task_message WHERE task_id = ? ORDER BY seq",
+                (task_id,),
+            ).fetchall()
+        ]
+
+    # -- activity.db ---------------------------------------------------------
+
+    def insert_activity(self, entry: ActivityEntry) -> None:
+        self._ensure_connected()
+        self._activity_db.execute(
+            """INSERT INTO activity_log
+               (id, actor_type, actor_id, action, target_type, target_id,
+                details, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                entry.id, entry.actor_type, entry.actor_id, entry.action,
+                entry.target_type, entry.target_id,
+                json.dumps(entry.details) if entry.details else None,
+                entry.created_at,
+            ),
+        )
+        self._activity_db.commit()
+
+    # -- internal ------------------------------------------------------------
+
+    @staticmethod
+    def _open(path: Path) -> sqlite3.Connection:
+        conn = sqlite3.connect(str(path))
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=5000")
+        return conn
+
+    def _migrate_tasks(self) -> None:
+        # called from connect(), do not call _ensure_connected here
+        self._tasks_db.executescript("""
+            CREATE TABLE IF NOT EXISTS task (
+                id TEXT PRIMARY KEY,
+                agent_id TEXT NOT NULL,
+                trigger_message_id TEXT,
+                status TEXT NOT NULL DEFAULT 'draft',
+                priority INTEGER DEFAULT 0,
+                title TEXT NOT NULL,
+                description TEXT,
+                prompt TEXT,
+                result TEXT,
+                error TEXT,
+                created_at TEXT NOT NULL,
+                started_at TEXT,
+                completed_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_task_agent ON task(agent_id, status);
+            CREATE INDEX IF NOT EXISTS idx_task_status ON task(status, created_at);
+
+            CREATE TABLE IF NOT EXISTS task_message (
+                id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL REFERENCES task(id),
+                seq INTEGER NOT NULL,
+                author_type TEXT NOT NULL,
+                author_id TEXT NOT NULL,
+                type TEXT NOT NULL,
+                content TEXT,
+                tool TEXT,
+                input TEXT,
+                output TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_task_message_task
+                ON task_message(task_id, seq);
+        """)
+
+    def _migrate_activity(self) -> None:
+        # called from connect(), do not call _ensure_connected here
+        self._activity_db.executescript("""
+            CREATE TABLE IF NOT EXISTS activity_log (
+                id TEXT PRIMARY KEY,
+                actor_type TEXT NOT NULL,
+                actor_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                target_type TEXT,
+                target_id TEXT,
+                details TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_activity_actor
+                ON activity_log(actor_type, actor_id, created_at);
+            CREATE INDEX IF NOT EXISTS idx_activity_target
+                ON activity_log(target_type, target_id);
+        """)
