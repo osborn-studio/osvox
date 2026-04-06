@@ -60,6 +60,7 @@ from .task_queue_stats import QueueStats
 from .session_manager import SessionManager
 from .capabilities import CapabilityManager
 from .replay import EventReplay
+from .dashboard import DashboardAggregator
 
 logger = logging.getLogger(__name__)
 
@@ -382,6 +383,10 @@ queue_stats = QueueStats(store)
 session_mgr = SessionManager(store, event_bus)
 capability_mgr = CapabilityManager()
 event_replay = EventReplay(store, event_bus)
+dashboard_agg = DashboardAggregator(
+    store, task_analytics, queue_stats, health_checker,
+    cost_tracker, agent_memory, skill_loader, tool_registry, heartbeat_monitor,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -645,6 +650,12 @@ async def validate_config():
         "errors": result.errors,
         "warnings": result.warnings,
     }
+
+
+@app.get("/v1/dashboard")
+async def get_dashboard():
+    """Unified dashboard data — single call for entire UI dashboard."""
+    return dashboard_agg.get_dashboard()
 
 
 @app.get("/v1/metrics")

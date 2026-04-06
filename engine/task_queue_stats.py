@@ -39,7 +39,7 @@ class QueueStats:
         tasks = self.store.list_tasks()
         recent_completed = [
             t for t in tasks
-            if t["status"] == "completed" and t.get("completed_at", "") >= cutoff
+            if t["status"] == "completed" and (t.get("completed_at") or "") >= cutoff
         ]
 
         per_minute = len(recent_completed) / max(minutes, 1)
