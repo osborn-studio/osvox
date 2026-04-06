@@ -29,6 +29,7 @@ from .orchestrator import Orchestrator
 from .obsidian_export import ObsidianTaskExporter
 from .agent_config import AgentConfigScanner
 from .analytics import TaskAnalytics
+from .templates import TemplateManager
 
 logger = logging.getLogger(__name__)
 
@@ -290,6 +291,7 @@ async def parse_intent(req: IntentRequest):
 
 task_exporter = ObsidianTaskExporter(store)
 task_analytics = TaskAnalytics(store)
+template_mgr = TemplateManager()
 
 
 # ---------------------------------------------------------------------------
@@ -336,6 +338,67 @@ async def get_agent_analytics(agent_id: str):
         "success_rate": round(stats.success_rate, 2),
         "avg_duration_sec": round(stats.avg_duration_sec, 1),
     }
+
+
+# ---------------------------------------------------------------------------
+# Templates API
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/templates")
+async def list_templates():
+    return [
+        {
+            "id": t.id,
+            "name": t.name,
+            "description": t.description,
+            "agent_id": t.agent_id,
+            "priority": t.priority,
+            "tags": t.tags,
+        }
+        for t in template_mgr.list_all()
+    ]
+
+
+@app.get("/v1/templates/{template_id}")
+async def get_template(template_id: str):
+    t = template_mgr.get(template_id)
+    if not t:
+        raise HTTPException(404, "template not found")
+    return {
+        "id": t.id,
+        "name": t.name,
+        "description": t.description,
+        "agent_id": t.agent_id,
+        "prompt_template": t.prompt_template,
+        "priority": t.priority,
+        "skills": t.skills,
+        "tags": t.tags,
+    }
+
+
+class UseTemplateRequest(BaseModel):
+    template_id: str
+    input_text: str
+    agent_id: str | None = None
+    provider: str = "claude"
+
+
+@app.post("/v1/templates/use")
+async def use_template(req: UseTemplateRequest):
+    """Create a task from a template."""
+    rendered = template_mgr.render(req.template_id, req.input_text)
+    if not rendered:
+        raise HTTPException(404, "template not found")
+
+    agent = req.agent_id or rendered["agent_id"]
+    task = await scheduler.create_task(
+        agent_id=agent,
+        title=rendered["title"],
+        prompt=rendered["prompt"],
+        priority=TaskPriority(rendered["priority"]),
+        provider=req.provider,
+    )
+    return {"task_id": task.id, "status": task.status.value, "template": req.template_id}
 
 
 @app.post("/v1/export/obsidian")
