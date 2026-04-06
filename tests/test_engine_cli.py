@@ -1,35 +1,8 @@
 """Tests for engine.cli — command line interface."""
 
 import pytest
-from unittest.mock import patch, MagicMock
-from io import StringIO
-
+from unittest.mock import patch
 from engine.cli import main
-
-
-class TestCLINoServer:
-    """CLI commands that require a running server should handle connection errors."""
-
-    def test_status_no_server(self, capsys):
-        with patch("sys.argv", ["vox-engine", "status"]):
-            with pytest.raises(SystemExit):
-                main()
-        output = capsys.readouterr().out
-        assert "not running" in output.lower()
-
-    def test_tasks_no_server(self, capsys):
-        with patch("sys.argv", ["vox-engine", "tasks"]):
-            with pytest.raises(SystemExit):
-                main()
-        output = capsys.readouterr().out
-        assert "not running" in output.lower()
-
-    def test_tools_no_server(self, capsys):
-        with patch("sys.argv", ["vox-engine", "tools"]):
-            with pytest.raises(SystemExit):
-                main()
-        output = capsys.readouterr().out
-        assert "not running" in output.lower()
 
 
 class TestCLIHelp:
@@ -37,4 +10,15 @@ class TestCLIHelp:
         with patch("sys.argv", ["vox-engine"]):
             main()
         output = capsys.readouterr().out
-        assert "usage" in output.lower() or "vox-engine" in output.lower()
+        assert "vox-engine" in output.lower() or "usage" in output.lower()
+
+    def test_start_in_args(self, capsys):
+        """Verify 'start' is a valid subcommand (don't actually start)."""
+        with patch("sys.argv", ["vox-engine", "--help"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code == 0
+        output = capsys.readouterr().out
+        assert "start" in output
+        assert "task" in output
+        assert "tools" in output

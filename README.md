@@ -1,94 +1,104 @@
-# VoxLog2
+# Vox Agents
 
-Your mouth doesn't have a save button. VoxLog2 gives it one.
-
-Press a hotkey, speak, and the text is pasted into any app. Every word you've ever
-spoken is saved, searchable, and exportable to your knowledge base.
-
-Built for developers who think out loud.
+OSBORN Agent 的耳朵和记忆面板。用语音指挥 AI Agent 工作。
 
 ## What it does
 
-- **Press and speak** — global hotkey triggers recording, release to stop
-- **Text appears** — ASR transcribes, LLM polishes, text pastes into your current app
-- **Everything is saved** — every spoken word archived locally in SQLite
-- **Search your voice** — find anything you've ever said
-- **Export to Obsidian** — daily Markdown logs for your knowledge base
-
-## What makes it different
-
-| | VoxLog2 | WisprFlow / Typeless | Omi / Limitless |
-|---|--------|---------------------|-----------------|
-| Trigger | Active (you press) | Active | Passive (always on) |
-| Archive | Yes, local | No | Yes, cloud |
-| Hardware | None | None | Wearable pendant |
-| Privacy | Local-first | Cloud | Cloud / self-host |
-| Open source | MIT | No | Omi: yes |
-
-VoxLog2 is the only tool that combines **active voice input** with **permanent local archive**.
+- **Speak to your agents** — say "帮我跑一下测试" and the agent runs pytest
+- **Watch them work** — agent progress streams in real-time as chat bubbles
+- **Everything is saved** — every word you say and every action agents take, permanently archived
+- **Multiple agents** — Claude Code, Codex, OpenClaw, or your own custom agents
+- **Voice-first** — streaming ASR (300ms cycles), auto-polish on pause (1.5s)
 
 ## Architecture
 
 ```
-Tauri desktop shell
-  ├── local backend (FastAPI)
-  ├── local TS bridge (Fastify)
-  ├── local gateway
-  ├── SQLite archive + FTS5 search
-  └── digest + export integrations
+SwiftUI (macOS native)          Python Agent Engine
+├── ChatWindow (IM-style)       ├── Scheduler (Multica-style)
+├── 4 ASR providers             ├── Engine (OpenHarness-style)
+├── 12 LLM providers            ├── 8 built-in tools
+├── Agent tree (3 layers)       ├── 3-level permissions
+└── WebSocket client            └── WebSocket server
+         │                               │
+         └──── ws://127.0.0.1:{port}/ws ──┘
 ```
 
 ## Quick start
 
 ```bash
-git clone https://github.com/osborn/voxlog.git
-cd voxlog
+# Start the Python agent engine
+cd ~/Developer/ClaudeCode/01_active/voxAgent
+python3 -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/python -m engine.cli start
 
-# Build a local alpha DMG for your machine
-npm run build:alpha
+# In another terminal — test it
+curl http://127.0.0.1:18900/health
+curl -X POST http://127.0.0.1:18900/v1/message \
+  -H "Content-Type: application/json" \
+  -d '{"text": "帮我检查测试覆盖率", "agent_id": "claude-code"}'
 ```
 
-Release builds are published as two separate macOS DMGs:
+## Engine API
 
-- `VoxLog2-Alpha-arm64.dmg`
-- `VoxLog2-Alpha-intel.dmg`
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | /v1/message | Main entry — voice/text → intent → action |
+| POST | /v1/tasks | Create a task directly |
+| GET | /v1/tasks | List tasks (filter by agent/status) |
+| GET | /v1/tasks/{id} | Task details |
+| POST | /v1/tasks/{id}/cancel | Cancel running task |
+| GET | /v1/tasks/{id}/messages | Task execution messages |
+| POST | /v1/intent | Classify text intent |
+| GET | /v1/tools | List registered tools |
+| GET | /v1/skills | List loaded skills |
+| GET/POST | /v1/memory | Agent memory CRUD |
+| WS | /ws | Real-time event stream |
+| GET | /health | Engine status |
 
-Both DMGs include the desktop app, bundled Node runtime, frozen backend binary,
-gateway binary, launch agents, and installer scripts.
-
-## Installation
-
-1. Download the DMG that matches your Mac.
-2. Open the DMG.
-3. Double-click `Install VoxLog2.command`.
-4. Open `VoxLog2.app` from `/Applications`.
-
-## Configuration
-
-VoxLog2 supports two network environments:
-
-- **Home** (US network exit): Qwen ASR + OpenAI Whisper fallback + OpenAI GPT polish
-- **Office** (China domestic): Qwen ASR domestic + local Whisper fallback + Qwen-turbo polish
-
-Switch environments in the menu bar app settings.
-
-## API keys
-
-Create `~/.voxlog2/.env`:
+## Engine modules
 
 ```
-DASHSCOPE_API_KEY=sk-xxx
-OPENAI_API_KEY=sk-xxx
-SILICONFLOW_API_KEY=sk-xxx
-VOXLOG_API_TOKEN=your-secret
+engine/
+├── models.py          Task (8 states) + events + messages
+├── events.py          Event Bus + WebSocket broadcast
+├── scheduler.py       Task lifecycle + auto-dispatch
+├── engine.py          CLI subprocess + API direct (dual mode)
+├── orchestrator.py    voice → intent → route → execute
+├── intent.py          6-class intent parser (bilingual)
+├── permissions.py     Default / Auto / Plan
+├── hooks.py           Pre/PostToolUse chain
+├── builtin_hooks.py   Security + archive + auto-memory
+├── agent_memory.py    Per-agent persistent memory
+├── skills.py          Markdown+YAML skill loader
+├── store.py           3-database storage (tasks + activity)
+├── server.py          FastAPI + WebSocket
+├── cli.py             Command-line interface
+└── tools/             8 built-in tools
 ```
 
-## GitHub releases
+## Tests
 
-Push a tag like `v0.1.0` and GitHub Actions will build and upload:
+```bash
+.venv/bin/python -m pytest tests/test_engine_*.py  # 200 tests, ~10s
+.venv/bin/python -m pytest -m e2e                   # requires claude CLI
+```
 
-- `VoxLog2-Alpha-arm64.dmg` on Apple Silicon runners
-- `VoxLog2-Alpha-intel.dmg` on Intel runners
+## Skills
+
+Put `.md` files in `~/.voxlog/skills/`:
+
+```markdown
+---
+name: code-review
+description: Review code quality
+tools: [read, grep, glob]
+permissions:
+  mode: plan
+---
+You are a code reviewer...
+```
+
+6 sample skills included in `skills/`.
 
 ## License
 
