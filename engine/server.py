@@ -30,6 +30,8 @@ from .obsidian_export import ObsidianTaskExporter
 from .agent_config import AgentConfigScanner
 from .analytics import TaskAnalytics
 from .templates import TemplateManager
+from .batch import BatchOperations, BatchItem
+from .dependencies import DependencyManager
 
 logger = logging.getLogger(__name__)
 
@@ -292,6 +294,8 @@ async def parse_intent(req: IntentRequest):
 task_exporter = ObsidianTaskExporter(store)
 task_analytics = TaskAnalytics(store)
 template_mgr = TemplateManager()
+dep_mgr = DependencyManager(store)
+batch_ops = BatchOperations(scheduler, dep_mgr)
 
 
 # ---------------------------------------------------------------------------
@@ -399,6 +403,54 @@ async def use_template(req: UseTemplateRequest):
         provider=req.provider,
     )
     return {"task_id": task.id, "status": task.status.value, "template": req.template_id}
+
+
+# ---------------------------------------------------------------------------
+# Batch API
+# ---------------------------------------------------------------------------
+
+class BatchCreateRequest(BaseModel):
+    items: list[dict]  # list of {title, prompt, agent_id?, priority?, depends_on?}
+    provider: str = "claude"
+
+
+@app.post("/v1/batch/create")
+async def batch_create(req: BatchCreateRequest):
+    """Create multiple tasks at once, optionally with dependencies."""
+    items = [
+        BatchItem(
+            title=item["title"],
+            prompt=item.get("prompt", item["title"]),
+            agent_id=item.get("agent_id", "claude-code"),
+            priority=item.get("priority", 1),
+            depends_on=item.get("depends_on"),
+        )
+        for item in req.items
+    ]
+    result = await batch_ops.create_batch(items, provider=req.provider)
+    return {
+        "total": result.total,
+        "created": result.created,
+        "task_ids": result.task_ids,
+        "errors": result.errors,
+    }
+
+
+@app.post("/v1/batch/cancel/{agent_id}")
+async def batch_cancel(agent_id: str):
+    """Cancel all active tasks for an agent."""
+    count = await batch_ops.cancel_agent_tasks(agent_id)
+    return {"cancelled": count, "agent_id": agent_id}
+
+
+class BatchStatusRequest(BaseModel):
+    task_ids: list[str]
+
+
+@app.post("/v1/batch/status")
+async def batch_status(req: BatchStatusRequest):
+    """Get status of multiple tasks."""
+    return await batch_ops.batch_status(req.task_ids)
 
 
 @app.post("/v1/export/obsidian")

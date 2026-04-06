@@ -7,6 +7,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case models
     case vocabulary
     case agents
+    case engine
     case modes
     case history
     case about
@@ -23,6 +24,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .models:      return L("模型", "Models")
         case .vocabulary:  return L("词汇", "Vocabulary")
         case .agents:      return L("特工", "Agents")
+        case .engine:      return L("引擎", "Engine")
         case .modes:       return L("模式", "Modes")
         case .history:     return L("历史", "History")
         case .about:       return L("关于", "About")
@@ -35,6 +37,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .models:      return L("语音识别与 LLM 引擎", "ASR & LLM engines")
         case .vocabulary:  return L("热词与片段替换", "Hotwords & snippets")
         case .agents:      return L("Agent 与小龙虾绑定", "Agents & OpenClaw binding")
+        case .engine:      return L("任务引擎与工具", "Task engine & tools")
         case .modes:       return L("推理与默认行为", "Processing & defaults")
         case .history:     return L("会话与日志保留", "Sessions & logs")
         case .about:       return L("版本、许可证与支持", "Version, license & support")
@@ -148,6 +151,7 @@ struct SettingsView: View {
             tabPage(.models)     { ModelSettingsTab() }
             tabPage(.vocabulary) { VocabularyTab() }
             tabPage(.agents)     { AgentsSettingsTab() }
+            tabPage(.engine)     { EngineSettingsTab() }
             tabPage(.modes)      { ModesSettingsTab() }
             fixedPage(.history)  { HistoryTab(isActive: selectedTab == .history) }
             tabPage(.about)      { AboutTab() }
