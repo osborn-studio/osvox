@@ -3,7 +3,8 @@
 This is the "brain" of Vox Agents. It receives user messages (from SwiftUI via API),
 classifies intent, and routes to the appropriate handler:
 
-  voice/text → IntentParser → route:
+  voice/text → VoiceCommands → IntentParser → route:
+    command → execute voice shortcut (profile switch, status, export...)
     record  → store message only
     task    → create Task → dispatch to Agent Engine
     query   → look up task status → respond
@@ -19,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .intent import IntentParser, Intent
+from .voice_commands import VoiceCommandParser
 from .scheduler import TaskScheduler
 from .events import EventBus
 from .store import StoreManager
@@ -47,6 +49,7 @@ class Orchestrator:
         store: StoreManager,
     ) -> None:
         self.intent = intent_parser
+        self.voice_commands = VoiceCommandParser()
         self.scheduler = scheduler
         self.event_bus = event_bus
         self.store = store
@@ -58,6 +61,12 @@ class Orchestrator:
         provider: str = "claude",
     ) -> OrchestratorResponse:
         """Process a user message and route to the appropriate handler."""
+        # 1. Check voice commands first (fast, regex-based)
+        cmd, params = self.voice_commands.parse(text)
+        if cmd:
+            return await self._handle_voice_command(cmd, params, agent_id)
+
+        # 2. Fall through to intent classification
         result = self.intent.parse(text, agent_id=agent_id)
         logger.info(
             "intent: %s (%.0f%%) for agent=%s text=%s...",
@@ -243,3 +252,79 @@ class Orchestrator:
             message="Thinking...",
             task_id=task.id,
         )
+
+    # -- Voice Commands ------------------------------------------------------
+
+    async def _handle_voice_command(
+        self, cmd: Any, params: dict, agent_id: str | None
+    ) -> OrchestratorResponse:
+        """Execute a voice shortcut command."""
+        match cmd.handler_key:
+            case "switch_profile":
+                profile = params.get("match", "coding")
+                return OrchestratorResponse(
+                    action="command",
+                    message=f"Switched to {profile} mode.",
+                    data={"command": "switch_profile", "profile": profile},
+                )
+            case "show_status":
+                tasks = self.store.list_tasks()
+                active = sum(1 for t in tasks if t["status"] in ("running", "assigned"))
+                return OrchestratorResponse(
+                    action="command",
+                    message=f"Engine OK. {active} active tasks, {len(tasks)} total.",
+                    data={"command": "show_status", "active": active, "total": len(tasks)},
+                )
+            case "export_obsidian":
+                return OrchestratorResponse(
+                    action="command",
+                    message="Exporting to Obsidian...",
+                    data={"command": "export_obsidian"},
+                )
+            case "show_costs":
+                return OrchestratorResponse(
+                    action="command",
+                    message="Fetching cost summary...",
+                    data={"command": "show_costs"},
+                )
+            case "cancel_all":
+                if not agent_id:
+                    return OrchestratorResponse(action="command", message="No agent selected.")
+                tasks = self.store.list_tasks(agent_id=agent_id)
+                active = [t for t in tasks if t["status"] in ("running", "assigned")]
+                cancelled = 0
+                for t in active:
+                    await self.scheduler.cancel_task(t["id"])
+                    cancelled += 1
+                return OrchestratorResponse(
+                    action="command",
+                    message=f"Cancelled {cancelled} tasks for {agent_id}.",
+                    data={"command": "cancel_all", "cancelled": cancelled},
+                )
+            case "show_tasks":
+                tasks = self.store.list_tasks(agent_id=agent_id)
+                summaries = [f"• {t['title']} ({t['status']})" for t in tasks[:10]]
+                msg = "\n".join(summaries) if summaries else "No tasks."
+                return OrchestratorResponse(
+                    action="command",
+                    message=msg,
+                    data={"command": "show_tasks", "count": len(tasks)},
+                )
+            case "show_agents":
+                return OrchestratorResponse(
+                    action="command",
+                    message="Loading agents...",
+                    data={"command": "show_agents"},
+                )
+            case "run_template":
+                template_id = params.get("match", "").replace(" ", "-").lower()
+                return OrchestratorResponse(
+                    action="command",
+                    message=f"Using template: {template_id}",
+                    data={"command": "run_template", "template_id": template_id},
+                )
+            case _:
+                return OrchestratorResponse(
+                    action="command",
+                    message=f"Unknown command: {cmd.id}",
+                )
