@@ -55,6 +55,9 @@ from .timeout import TimeoutManager
 from .metrics import metrics as engine_metrics
 from .diff import TaskDiff
 from .favorites import FavoritesManager
+from .task_history import TaskHistory
+from .task_queue_stats import QueueStats
+from .session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
 
@@ -105,11 +108,13 @@ async def lifespan(app: FastAPI):
     plugins = plugin_loader.load_all()
     started = recurring_scheduler.start_all()
     timeout_mgr.start()
+    session_mgr.start()
     logger.info(
         "engine ready: %d tools, %d skills, %d plugins, %d schedules",
         len(tool_registry.list_tools()), len(skills), len(plugins), started,
     )
     yield
+    session_mgr.end()
     timeout_mgr.stop()
     recurring_scheduler.stop_all()
     store.close()
@@ -370,6 +375,9 @@ audit = AuditTrail(store)
 timeout_mgr = TimeoutManager(store, event_bus)
 task_diff = TaskDiff(store)
 favorites_mgr = FavoritesManager(store)
+task_history = TaskHistory(store)
+queue_stats = QueueStats(store)
+session_mgr = SessionManager(store, event_bus)
 
 
 # ---------------------------------------------------------------------------
@@ -681,6 +689,75 @@ async def list_conversations():
         {"agent_id": aid, "messages": conversation_mgr.message_count(aid)}
         for aid in conversation_mgr.active_conversations()
     ]
+
+
+# ---------------------------------------------------------------------------
+# Task History API
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/tasks/{task_id}/history")
+async def get_task_history(task_id: str):
+    return task_history.get_timeline(task_id)
+
+
+@app.get("/v1/tasks/{task_id}/duration")
+async def get_task_duration(task_id: str):
+    return task_history.time_in_status(task_id)
+
+
+# ---------------------------------------------------------------------------
+# Queue Stats API
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/queue")
+async def get_queue_stats():
+    return queue_stats.summary()
+
+
+@app.get("/v1/queue/depth")
+async def get_queue_depth():
+    return queue_stats.queue_depth()
+
+
+@app.get("/v1/queue/throughput")
+async def get_throughput(minutes: int = 60):
+    return queue_stats.throughput(minutes)
+
+
+# ---------------------------------------------------------------------------
+# Session API
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/session/start")
+async def start_session():
+    session = session_mgr.start()
+    return {"session_id": session.id, "started_at": session.started_at}
+
+
+@app.post("/v1/session/end")
+async def end_session():
+    session = session_mgr.end()
+    if not session:
+        return {"message": "no active session"}
+    return {
+        "session_id": session.id,
+        "duration_seconds": session.duration_seconds,
+        "task_count": session.task_count,
+        "message_count": session.message_count,
+        "agents_used": session.agents_used,
+    }
+
+
+@app.get("/v1/session")
+async def get_session():
+    s = session_mgr.current
+    if not s:
+        return {"active": False}
+    return {
+        "active": True,
+        "session_id": s.id,
+        "started_at": s.started_at,
+    }
 
 
 # ---------------------------------------------------------------------------
