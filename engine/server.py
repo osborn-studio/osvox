@@ -52,6 +52,8 @@ from .tags import TagManager
 from .comments import CommentManager
 from .audit_trail import AuditTrail
 from .timeout import TimeoutManager
+from .metrics import metrics as engine_metrics
+from .diff import TaskDiff
 
 logger = logging.getLogger(__name__)
 
@@ -365,6 +367,7 @@ tag_mgr = TagManager(store)
 comment_mgr = CommentManager(store)
 audit = AuditTrail(store)
 timeout_mgr = TimeoutManager(store, event_bus)
+task_diff = TaskDiff(store)
 
 
 # ---------------------------------------------------------------------------
@@ -627,6 +630,29 @@ async def validate_config():
         "checks": result.checks,
         "errors": result.errors,
         "warnings": result.warnings,
+    }
+
+
+@app.get("/v1/metrics")
+async def get_metrics():
+    """Prometheus-style metrics snapshot."""
+    return engine_metrics.snapshot()
+
+
+@app.get("/v1/diff/{task_a}/{task_b}")
+async def diff_tasks(task_a: str, task_b: str):
+    """Compare outputs between two tasks."""
+    result = task_diff.compare_tasks(task_a, task_b)
+    if not result:
+        raise HTTPException(404, "one or both tasks not found or have no output")
+    return {
+        "task_a": result.task_a_id,
+        "task_b": result.task_b_id,
+        "added": result.added_lines,
+        "removed": result.removed_lines,
+        "unchanged": result.unchanged_lines,
+        "similarity": result.similarity,
+        "diff": result.diff_text,
     }
 
 
