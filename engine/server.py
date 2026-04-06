@@ -22,6 +22,7 @@ from .tools.web_tools import register_web_tools
 from .engine import AgentEngine
 from .scheduler import TaskScheduler
 from .models import TaskPriority
+from .agent_memory import AgentMemory
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,8 @@ register_file_tools(tool_registry)
 register_shell_tools(tool_registry)
 register_web_tools(tool_registry)
 
-agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_loader)
+agent_memory = AgentMemory()
+agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_loader, agent_memory)
 scheduler = TaskScheduler(event_bus, agent_engine, store)
 
 
@@ -150,6 +152,39 @@ class ApproveRequest(BaseModel):
 async def approve_permission(req: ApproveRequest):
     permission_mgr.resolve_approval(req.approval_id, req.approved)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Memory API
+# ---------------------------------------------------------------------------
+
+class AddMemoryRequest(BaseModel):
+    agent_id: str
+    content: str
+    source: str = "user"
+
+
+@app.get("/v1/memory/{agent_id}")
+async def get_memory(agent_id: str):
+    entries = agent_memory.load(agent_id)
+    return [{"key": e.key, "content": e.content, "timestamp": e.timestamp, "source": e.source} for e in entries]
+
+
+@app.post("/v1/memory")
+async def add_memory(req: AddMemoryRequest):
+    agent_memory.add(req.agent_id, req.content, source=req.source)
+    return {"ok": True}
+
+
+@app.delete("/v1/memory/{agent_id}")
+async def clear_memory(agent_id: str):
+    agent_memory.clear(agent_id)
+    return {"ok": True}
+
+
+@app.get("/v1/memory")
+async def list_memory_agents():
+    return agent_memory.list_agents_with_memory()
 
 
 @app.get("/health")

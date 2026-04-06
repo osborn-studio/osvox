@@ -12,6 +12,7 @@ from .permissions import PermissionManager, ToolCall
 from .hooks import HookChain
 from .skills import Skill, SkillLoader
 from .tools import ToolRegistry
+from .agent_memory import AgentMemory
 
 logger = logging.getLogger(__name__)
 
@@ -29,11 +30,13 @@ class AgentEngine:
         permissions: PermissionManager,
         hooks: HookChain,
         skills: SkillLoader,
+        memory: AgentMemory | None = None,
     ) -> None:
         self.tools = tools
         self.permissions = permissions
         self.hooks = hooks
         self.skills = skills
+        self.memory = memory or AgentMemory()
         self._processes: dict[str, asyncio.subprocess.Process] = {}
 
     async def run(
@@ -147,7 +150,7 @@ class AgentEngine:
         import httpx
 
         messages = [{"role": "user", "content": prompt}]
-        system_prompt = self._build_system_prompt(skills)
+        system_prompt = self._build_system_prompt(skills, agent_id=agent_id)
         tool_defs = self._build_tool_definitions()
 
         max_iterations = 20
@@ -221,8 +224,13 @@ class AgentEngine:
 
         yield EngineEvent(type=EventType.ERROR, data="max iterations reached")
 
-    def _build_system_prompt(self, skills: list[Skill]) -> str:
+    def _build_system_prompt(self, skills: list[Skill], agent_id: str = "") -> str:
         parts = ["You are a Vox Agents task executor."]
+        # inject agent memory
+        if agent_id:
+            memory_ctx = self.memory.get_context(agent_id)
+            if memory_ctx:
+                parts.append(f"\n{memory_ctx}")
         for s in skills:
             parts.append(f"\n## Skill: {s.name}\n{s.prompt}")
         return "\n".join(parts)
