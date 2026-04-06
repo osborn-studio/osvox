@@ -27,6 +27,7 @@ from .builtin_hooks import register_builtin_hooks
 from .intent import IntentParser
 from .orchestrator import Orchestrator
 from .obsidian_export import ObsidianTaskExporter
+from .agent_config import AgentConfigScanner
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,7 @@ register_builtin_hooks(hook_chain, store, agent_memory)
 
 scheduler = TaskScheduler(event_bus, agent_engine, store)
 intent_parser = IntentParser()
+agent_scanner = AgentConfigScanner()
 orchestrator = Orchestrator(intent_parser, scheduler, event_bus, store)
 
 
@@ -145,6 +147,46 @@ async def list_skills():
         {"name": s.name, "description": s.description, "tools": s.tools}
         for s in skill_loader.load_all()
     ]
+
+
+# ---------------------------------------------------------------------------
+# Agents API (reads from ~/.osborn/config/agents/)
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/agents")
+async def list_agents():
+    """List all agents from ~/.osborn/config/agents/."""
+    agents = agent_scanner.scan()
+    return [
+        {
+            "id": a.id,
+            "name": a.name,
+            "emoji": a.emoji,
+            "provider": a.provider,
+            "parent_id": a.parent_id,
+            "external_system": a.external_system,
+            "skills": a.skills,
+            "max_concurrent": a.max_concurrent,
+        }
+        for a in agents
+    ]
+
+
+@app.get("/v1/agents/{agent_id}")
+async def get_agent(agent_id: str):
+    config = agent_scanner.get_agent(agent_id)
+    if not config:
+        raise HTTPException(404, "agent not found")
+    return {
+        "id": config.id,
+        "name": config.name,
+        "emoji": config.emoji,
+        "provider": config.provider,
+        "parent_id": config.parent_id,
+        "external_system": config.external_system,
+        "skills": config.skills,
+        "max_concurrent": config.max_concurrent,
+    }
 
 
 @app.get("/v1/engine/status")
