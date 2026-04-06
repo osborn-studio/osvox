@@ -40,6 +40,7 @@ from .heartbeat import HeartbeatMonitor
 from .webhooks import WebhookHandler, WebhookConfig, WebhookEvent
 from .cost_tracker import CostTracker
 from .rate_limiter import RateLimiter, RateLimitConfig
+from .task_log import TaskLog
 
 logger = logging.getLogger(__name__)
 
@@ -325,6 +326,7 @@ heartbeat_monitor = HeartbeatMonitor(event_bus)
 webhook_handler = WebhookHandler()
 cost_tracker = CostTracker()
 rate_limiter = RateLimiter()
+task_log = TaskLog()
 
 
 # ---------------------------------------------------------------------------
@@ -622,6 +624,34 @@ async def get_costs(days: int = 30):
 @app.get("/v1/rate-limits")
 async def get_rate_limits():
     return rate_limiter.all_usage()
+
+
+# ---------------------------------------------------------------------------
+# Task Log API
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/logs/{task_id}")
+async def get_task_log(task_id: str):
+    """Get structured execution log for a task."""
+    return [
+        {"timestamp": e.timestamp, "step": e.step, "data": e.data}
+        for e in task_log.get_log(task_id)
+    ]
+
+
+@app.get("/v1/logs/{task_id}/timeline")
+async def get_task_timeline(task_id: str):
+    """Get human-readable execution timeline."""
+    return task_log.get_timeline(task_id)
+
+
+@app.get("/v1/logs/{task_id}/errors")
+async def get_task_errors(task_id: str):
+    """Get errors from task execution."""
+    return [
+        {"timestamp": e.timestamp, "error": e.data.get("error", ""), "recoverable": e.data.get("recoverable", False)}
+        for e in task_log.get_errors(task_id)
+    ]
 
 
 # ---------------------------------------------------------------------------
