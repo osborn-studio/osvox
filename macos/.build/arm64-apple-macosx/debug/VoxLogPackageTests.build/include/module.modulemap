@@ -1,0 +1,3 @@
+module VoxLogPackageTests {
+    header "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/debug/VoxLogPackageTests.build/include/VoxLogPackageTests-Swift.h"
+}

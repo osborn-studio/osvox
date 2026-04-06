@@ -1,0 +1,163 @@
+{
+  "": {
+    "dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/VoxLogTests.d",
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/VoxLogTests.o",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/primary.swiftdeps"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/ASRCustomizationStorageTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ASRCustomizationStorageTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ASRCustomizationStorageTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ASRCustomizationStorageTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ASRCustomizationStorageTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/ASRProviderRegistryTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ASRProviderRegistryTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ASRProviderRegistryTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ASRProviderRegistryTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ASRProviderRegistryTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/AppStateTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AppStateTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AppStateTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AppStateTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AppStateTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/AssemblyAIASRConfigTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAIASRConfigTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAIASRConfigTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAIASRConfigTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAIASRConfigTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/AssemblyAIProtocolTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAIProtocolTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAIProtocolTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAIProtocolTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAIProtocolTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/AssemblyAITranscriptAccumulatorTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAITranscriptAccumulatorTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAITranscriptAccumulatorTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAITranscriptAccumulatorTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AssemblyAITranscriptAccumulatorTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/AudioCaptureEngineTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AudioCaptureEngineTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AudioCaptureEngineTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AudioCaptureEngineTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/AudioCaptureEngineTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/BaiduASRConfigTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BaiduASRConfigTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BaiduASRConfigTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BaiduASRConfigTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BaiduASRConfigTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/BaiduProtocolTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BaiduProtocolTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BaiduProtocolTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BaiduProtocolTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BaiduProtocolTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/BailianASRConfigTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BailianASRConfigTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BailianASRConfigTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BailianASRConfigTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BailianASRConfigTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/BailianProtocolTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BailianProtocolTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BailianProtocolTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BailianProtocolTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/BailianProtocolTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/DeepgramASRConfigTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramASRConfigTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramASRConfigTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramASRConfigTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramASRConfigTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/DeepgramConnectionGateTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramConnectionGateTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramConnectionGateTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramConnectionGateTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramConnectionGateTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/DeepgramProtocolTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramProtocolTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramProtocolTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramProtocolTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramProtocolTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/DeepgramWebSocketDelegateTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramWebSocketDelegateTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramWebSocketDelegateTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramWebSocketDelegateTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DeepgramWebSocketDelegateTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/DoubaoChatClientTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DoubaoChatClientTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DoubaoChatClientTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DoubaoChatClientTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/DoubaoChatClientTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/HistoryStoreTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/HistoryStoreTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/HistoryStoreTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/HistoryStoreTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/HistoryStoreTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/KeychainServiceTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/KeychainServiceTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/KeychainServiceTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/KeychainServiceTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/KeychainServiceTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/ModeStorageTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ModeStorageTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ModeStorageTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ModeStorageTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/ModeStorageTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/PromptContextTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/PromptContextTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/PromptContextTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/PromptContextTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/PromptContextTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/RecognitionSessionTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/RecognitionSessionTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/RecognitionSessionTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/RecognitionSessionTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/RecognitionSessionTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/SonioxASRConfigTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxASRConfigTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxASRConfigTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxASRConfigTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxASRConfigTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/SonioxProtocolTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxProtocolTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxProtocolTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxProtocolTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxProtocolTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/SonioxTranscriptAccumulatorTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxTranscriptAccumulatorTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxTranscriptAccumulatorTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxTranscriptAccumulatorTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/SonioxTranscriptAccumulatorTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/Type4MeTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/Type4MeTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/Type4MeTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/Type4MeTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/Type4MeTests.dia"
+  },
+  "/Users/osborn/voxlog/macos/VoxLogTests/VolcProtocolTests.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/VolcProtocolTests.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/VolcProtocolTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/VolcProtocolTests.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogTests.build/VolcProtocolTests.dia"
+  }
+}

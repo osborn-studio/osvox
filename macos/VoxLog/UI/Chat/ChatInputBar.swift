@@ -1,0 +1,294 @@
+import SwiftUI
+
+struct ChatInputBar: View {
+
+    @Environment(AppState.self) private var appState
+    @Binding var textInput: String
+    let selectedAgent: String
+    var onSend: (String) -> Void
+
+    @State private var isRecording = false
+    @State private var periodicTask: Task<Void, Never>?
+    @State private var lastTranscript = ""       // Previous ASR result (for diff)
+    @State private var consecutiveSame = 0       // How many times ASR returned same text
+    @State private var hasPolished = false        // Already polished during this pause
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("输入文字...", text: $textInput, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .lineLimit(1...6)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color(nsColor: .controlBackgroundColor))
+                )
+                .onSubmit { handleSend() }
+
+            if isRecording {
+                HStack(spacing: 4) {
+                    Circle().fill(.red).frame(width: 6, height: 6)
+                    Text("REC").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(.red)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Capsule().fill(Color.red.opacity(0.1)))
+            }
+
+            Button { micTapped() } label: {
+                Image(systemName: isRecording ? "stop.circle.fill" : "mic.circle.fill")
+                    .font(.system(size: 24))
+                    .foregroundStyle(isRecording ? Color.red : Color.accentColor)
+            }
+            .buttonStyle(.plain)
+
+            Button { handleSend() } label: {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 24))
+                    .foregroundStyle(hasText ? Color.accentColor : Color.secondary.opacity(0.3))
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasText && !isRecording)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var hasText: Bool {
+        !textInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func micTapped() {
+        if isRecording { stopRecording() } else { startRecording() }
+    }
+
+    // MARK: - Start
+
+    private func startRecording() {
+        guard let delegate = AppDelegate.shared else { return }
+        isRecording = true
+        lastTranscript = ""
+        consecutiveSame = 0
+        hasPolished = false
+
+        appState.startRecording()
+        Task {
+            await delegate.session.setAgent(selectedAgent)
+            await delegate.session.startRecording(mode: .direct)
+        }
+
+        let isLocal = SenseVoiceServerManager.currentQwen3Port != nil
+        let interval: UInt64 = isLocal ? 300 : 500
+
+        periodicTask = Task {
+            try? await Task.sleep(for: .milliseconds(800))
+
+            while !Task.isCancelled && isRecording {
+                await doPeriodicASR()
+                try? await Task.sleep(for: .milliseconds(interval))
+            }
+        }
+    }
+
+    // MARK: - Periodic ASR (incremental, no flicker)
+
+    private func doPeriodicASR() async {
+        guard let delegate = AppDelegate.shared else { return }
+        guard let pcm = await delegate.session.getRecordedAudioData(), pcm.count > 3200 else { return }
+        guard let config = resolveASRConfig() else { return }
+
+        let wav = buildWAV(pcm)
+
+        do {
+            // Get full transcription of all audio so far
+            var newFullText = ""
+            let _ = try await QwenFlashStreamASR.shared.transcribeStreaming(
+                audioData: wav, config: config,
+                onChunk: { partial in newFullText = partial }
+            )
+
+            guard !newFullText.isEmpty else { return }
+
+            await MainActor.run {
+                if lastTranscript.isEmpty {
+                    // First result — just set it (typewriter not needed for first batch)
+                    textInput = newFullText
+                } else if newFullText == lastTranscript {
+                    // User paused — same text as before
+                    consecutiveSame += 1
+
+                    // After 2 consecutive same results (~1.2s local / ~2s cloud), trigger LLM
+                    if consecutiveSame >= 2 && !hasPolished && !textInput.isEmpty {
+                        hasPolished = true
+                        Task { await polishInPlace() }
+                    }
+                } else if newFullText.hasPrefix(lastTranscript) {
+                    // New text is extension of old — append only the new part
+                    let newPart = String(newFullText.dropFirst(lastTranscript.count))
+                    textInput += newPart
+                    consecutiveSame = 0
+                    hasPolished = false
+                } else {
+                    // ASR corrected itself — replace but smoothly
+                    textInput = newFullText
+                    consecutiveSame = 0
+                    hasPolished = false
+                }
+
+                lastTranscript = newFullText
+            }
+        } catch {
+            NSLog("[VoxLog] Periodic ASR error: %@", error.localizedDescription)
+        }
+    }
+
+    // MARK: - Stop
+
+    private func stopRecording() {
+        guard let delegate = AppDelegate.shared else { return }
+        isRecording = false
+        periodicTask?.cancel()
+        periodicTask = nil
+
+        Task {
+            // One final ASR with complete audio
+            await doPeriodicASR()
+
+            appState.stopRecording()
+            await delegate.session.forceReset()
+
+            // Dictionary correction
+            await MainActor.run {
+                let corrected = SnippetStorage.applyEffective(to: textInput)
+                if corrected != textInput { textInput = corrected }
+            }
+
+            // LLM polish (if not already done during pause)
+            if !hasPolished {
+                await polishInPlace()
+            }
+        }
+    }
+
+    // MARK: - Send
+
+    private func handleSend() {
+        if isRecording {
+            isRecording = false
+            periodicTask?.cancel()
+            periodicTask = nil
+            Task {
+                if let delegate = AppDelegate.shared {
+                    // Final ASR
+                    await doPeriodicASR()
+                    appState.stopRecording()
+                    await delegate.session.forceReset()
+                }
+                // Dictionary + LLM on send
+                await MainActor.run {
+                    let corrected = SnippetStorage.applyEffective(to: textInput)
+                    if corrected != textInput { textInput = corrected }
+                }
+                await polishInPlace()
+                await MainActor.run {
+                    let text = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !text.isEmpty else { return }
+                    onSend(text)
+                    textInput = ""
+                    lastTranscript = ""
+                    hasPolished = false
+                }
+            }
+        } else {
+            // Not recording, just send what's in the box
+            Task {
+                // Final dictionary + LLM
+                await MainActor.run {
+                    let corrected = SnippetStorage.applyEffective(to: textInput)
+                    if corrected != textInput { textInput = corrected }
+                }
+                if !hasPolished { await polishInPlace() }
+                await MainActor.run {
+                    let text = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !text.isEmpty else { return }
+                    onSend(text)
+                    textInput = ""
+                    lastTranscript = ""
+                    hasPolished = false
+                }
+            }
+        }
+    }
+
+    // MARK: - LLM Polish
+
+    private func polishInPlace() async {
+        let text = await MainActor.run { textInput }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard let cfg = KeychainService.loadSelectedLLMConfig() else { return }
+
+        let llmCfg = cfg.toLLMConfig()
+        let client = DoubaoChatClient(provider: KeychainService.selectedLLMProvider)
+        let prompt: String
+        if let m = await MainActor.run(body: { appState.availableModes.first(where: { !$0.prompt.isEmpty }) }) {
+            prompt = m.prompt.replacingOccurrences(of: "{text}", with: text)
+        } else {
+            prompt = "去掉口头禅，修正标点，保持原意，直接返回：\n\(text)"
+        }
+
+        do {
+            let result = try await client.process(text: text, prompt: prompt, config: llmCfg)
+            let cleaned = result.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleaned.isEmpty && cleaned != text {
+                await MainActor.run { textInput = cleaned }
+            }
+        } catch { }
+    }
+
+    // MARK: - Config
+
+    private func resolveASRConfig() -> QwenFlashStreamASR.Config? {
+        if let port = SenseVoiceServerManager.currentQwen3Port {
+            return .local(port: port)
+        }
+        let all = KeychainService.loadAll_voxlog()
+        if let f = all["vl_qwen_flash"] as? [String: String] {
+            if let k = f["apiKey_us"], !k.isEmpty {
+                return .init(apiKey: k, model: f["model_us"] ?? "qwen3-asr-flash-us",
+                             baseURL: "https://dashscope-us.aliyuncs.com/compatible-mode/v1")
+            }
+            if let k = f["apiKey_cn"], !k.isEmpty {
+                return .init(apiKey: k, model: f["model_cn"] ?? "qwen3-asr-flash",
+                             baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1")
+            }
+        }
+        if let c = KeychainService.loadASRCredentials(for: .bailianUS), let k = c["apiKey"], !k.isEmpty {
+            return .init(apiKey: k, model: c["model"] ?? "qwen3-asr-flash-us",
+                         baseURL: c["baseURL"] ?? "https://dashscope-us.aliyuncs.com/compatible-mode/v1")
+        }
+        if let c = KeychainService.loadASRCredentials(for: .bailian), let k = c["apiKey"], !k.isEmpty {
+            return .init(apiKey: k, model: c["model"] ?? "qwen3-asr-flash",
+                         baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1")
+        }
+        return nil
+    }
+
+    private func buildWAV(_ pcm: Data) -> Data {
+        let sr: UInt32 = 16000; let ch: UInt16 = 1; let bps: UInt16 = 16; let ds = UInt32(pcm.count)
+        var w = Data(capacity: 44 + pcm.count)
+        w.append(contentsOf: "RIFF".utf8)
+        w.append(withUnsafeBytes(of: (36+ds).littleEndian){Data($0)})
+        w.append(contentsOf: "WAVE".utf8); w.append(contentsOf: "fmt ".utf8)
+        w.append(withUnsafeBytes(of: UInt32(16).littleEndian){Data($0)})
+        w.append(withUnsafeBytes(of: UInt16(1).littleEndian){Data($0)})
+        w.append(withUnsafeBytes(of: ch.littleEndian){Data($0)})
+        w.append(withUnsafeBytes(of: sr.littleEndian){Data($0)})
+        w.append(withUnsafeBytes(of: (sr*UInt32(ch)*UInt32(bps)/8).littleEndian){Data($0)})
+        w.append(withUnsafeBytes(of: (ch*bps/8).littleEndian){Data($0)})
+        w.append(withUnsafeBytes(of: bps.littleEndian){Data($0)})
+        w.append(contentsOf: "data".utf8)
+        w.append(withUnsafeBytes(of: ds.littleEndian){Data($0)})
+        w.append(pcm); return w
+    }
+}

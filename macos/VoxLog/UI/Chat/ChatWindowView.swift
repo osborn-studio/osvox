@@ -1,0 +1,335 @@
+import SwiftUI
+
+struct ChatWindowView: View {
+
+    @Environment(AppState.self) private var appState
+
+    @State private var selectedAgent = "general"
+    @State private var agents: [Agent] = Agent.defaults
+    @State private var messageCounts: [String: Int] = [:]
+    @State private var messages: [VoiceMessage] = []
+    @State private var textInput = ""
+    @State private var showAddAgent = false
+    @State private var newAgentName = ""
+    @State private var newAgentEmoji = "🤖"
+    @State private var activeTasks: [VoxTask] = []
+
+    private let agentStore = AgentStore()
+    private let historyStore = HistoryStore()
+    private let taskStore = TaskStore()
+
+    var body: some View {
+        HStack(spacing: 0) {
+            // Sidebar
+            ChatSidebar(
+                selectedAgent: $selectedAgent,
+                agents: agents,
+                messageCounts: messageCounts,
+                onAddAgent: { showAddAgent = true },
+                onDeleteAgent: { id in
+                    Task {
+                        await agentStore.deleteAgent(id: id)
+                        await loadAgents()
+                    }
+                }
+            )
+
+            Divider()
+
+            // Center: toolbar + chat + input
+            VStack(spacing: 0) {
+                // Toolbar
+                HStack {
+                    if let agent = agents.first(where: { $0.id == selectedAgent }) {
+                        Text(agent.emoji)
+                            .font(.system(size: 16))
+                        Text(agent.name)
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    Spacer()
+                    Text("\(messages.count) msgs")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Color(nsColor: .windowBackgroundColor))
+
+                Divider()
+
+                // Active tasks bar (if any for this agent)
+                if !activeTasks.isEmpty {
+                    taskBar
+                }
+
+                // Chat area
+                ChatArea(
+                    agent: selectedAgent,
+                    messages: messages,
+                    agents: agents,
+                    onForward: { msg, targetAgent in
+                        forwardMessage(msg, to: targetAgent)
+                    },
+                    onCreateTask: { msg, targetAgent in
+                        createTask(from: msg, assignTo: targetAgent)
+                    },
+                    onRecall: { msg in
+                        recallMessage(msg)
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                Divider()
+
+                // Input bar
+                ChatInputBar(
+                    textInput: $textInput,
+                    selectedAgent: selectedAgent,
+                    onSend: { text in
+                        saveTextMessage(text)
+                    }
+                )
+            }
+            .frame(minWidth: 400)
+        }
+        .frame(minWidth: 600, minHeight: 400)
+        .task { await loadData() }
+        .onChange(of: selectedAgent) {
+            Task {
+                await loadMessages()
+                await loadTasks()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .historyStoreDidChange)) { _ in
+            Task {
+                await loadMessages()
+                await loadCounts()
+            }
+        }
+        .sheet(isPresented: $showAddAgent) {
+            addAgentSheet
+        }
+    }
+
+    // MARK: - Add Agent Sheet
+
+    private var addAgentSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("添加 Agent")
+                .font(.system(size: 15, weight: .semibold))
+            HStack(spacing: 8) {
+                TextField("🤖", text: $newAgentEmoji)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 40)
+                TextField("Agent 名称", text: $newAgentName)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { addAgent() }
+            }
+            HStack {
+                Spacer()
+                Button("取消") { showAddAgent = false }
+                Button("添加") { addAgent() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newAgentName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 320)
+    }
+
+    private func addAgent() {
+        let name = newAgentName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        Task {
+            let _ = await agentStore.createAgent(name: name, emoji: newAgentEmoji.isEmpty ? "🤖" : newAgentEmoji)
+            await loadAgents()
+            newAgentName = ""
+            newAgentEmoji = "🤖"
+            showAddAgent = false
+        }
+    }
+
+    // MARK: - Data Loading
+
+    private func loadData() async {
+        await loadAgents()
+        await loadMessages()
+        await loadCounts()
+        await loadTasks()
+    }
+
+    private func loadTasks() async {
+        await taskStore.ensureLoaded()
+        activeTasks = await taskStore.tasksForAgent(selectedAgent).filter { $0.isActive }
+    }
+
+    private func loadAgents() async {
+        // Primary source: scan OSBORN workspace (~/.osborn/config/agents/)
+        let scannedAgents = await WorkspaceScanner.shared.scanAgents()
+        if !scannedAgents.isEmpty {
+            agents = scannedAgents
+            // Persist to AgentStore for offline use
+            for agent in scannedAgents {
+                // AgentStore will deduplicate
+            }
+        } else {
+            // Fallback to local store
+            agents = await agentStore.allAgents()
+        }
+    }
+
+    private func loadCounts() async {
+        messageCounts = await historyStore.agentCounts()
+    }
+
+    private func loadMessages() async {
+        let records = await historyStore.fetchByAgent(selectedAgent, limit: 200).reversed()
+        messages = records.map { record in
+            VoiceMessage(
+                id: record.id,
+                text: record.finalText,
+                rawText: record.rawText != record.finalText ? record.rawText : nil,
+                agent: record.agent ?? selectedAgent,
+                createdAt: record.createdAt,
+                durationSeconds: record.durationSeconds,
+                latencyMs: 0,
+                asrProvider: record.asrProvider,
+                isMe: true
+            )
+        }
+    }
+
+    // MARK: - Task Bar
+
+    private var taskBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Image(systemName: "checklist")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+
+                ForEach(activeTasks) { task in
+                    HStack(spacing: 4) {
+                        Text(task.statusEmoji)
+                            .font(.system(size: 10))
+                        Text(task.title)
+                            .font(.system(size: 10))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color(nsColor: .controlBackgroundColor))
+                    )
+                    .contextMenu {
+                        Button("标记完成") {
+                            Task { await taskStore.updateStatus(id: task.id, to: .completed); await loadTasks() }
+                        }
+                        Button("取消", role: .destructive) {
+                            Task { await taskStore.updateStatus(id: task.id, to: .cancelled); await loadTasks() }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+        }
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+    }
+
+    // MARK: - Task Creation
+
+    private func createTask(from msg: VoiceMessage, assignTo agentId: String) {
+        Task {
+            // Try intent recognition first
+            if let intent = await IntentRecognizer.shared.parseIntent(
+                message: msg.text, targetAgent: agentId
+            ) {
+                let task = await taskStore.createTask(
+                    title: intent.title,
+                    assignedTo: agentId,
+                    description: intent.description,
+                    priority: intent.priority,
+                    sourceMessageId: msg.id,
+                    sourceAgent: msg.agent
+                )
+
+                // If agent is bound to OpenClaw, dispatch
+                if await OpenClawBridge.shared.isBound(agentId) {
+                    let dispatched = await OpenClawBridge.shared.dispatch(task: task)
+                    if dispatched {
+                        await taskStore.updateStatus(id: task.id, to: .running)
+                    }
+                }
+            } else {
+                // No command intent, just create a simple task
+                let _ = await taskStore.createTask(
+                    title: String(msg.text.prefix(50)),
+                    assignedTo: agentId,
+                    description: msg.text,
+                    sourceMessageId: msg.id,
+                    sourceAgent: msg.agent
+                )
+            }
+            await loadTasks()
+            NSLog("[VoxLog] Task created from message → %@", agentId)
+        }
+    }
+
+    private func recallMessage(_ msg: VoiceMessage) {
+        guard msg.canRecall else { return }
+        Task {
+            await historyStore.delete(id: msg.id)
+            await loadMessages()
+            await loadCounts()
+            NSLog("[VoxLog] Message recalled: %@", msg.id)
+        }
+    }
+
+    private func forwardMessage(_ msg: VoiceMessage, to targetAgent: String) {
+        let record = HistoryRecord(
+            id: UUID().uuidString,
+            createdAt: Date(),
+            durationSeconds: msg.durationSeconds,
+            rawText: msg.text,
+            processingMode: "forwarded",
+            processedText: nil,
+            finalText: msg.text,
+            status: "completed",
+            characterCount: msg.text.count,
+            asrProvider: msg.asrProvider,
+            agent: targetAgent
+        )
+        Task {
+            await historyStore.insert(record)
+            await loadCounts()
+            // If we're viewing the target agent, refresh
+            if selectedAgent == targetAgent {
+                await loadMessages()
+            }
+        }
+        NSLog("[VoxLog] Forwarded message to %@", targetAgent)
+    }
+
+    private func saveTextMessage(_ text: String) {
+        let record = HistoryRecord(
+            id: UUID().uuidString,
+            createdAt: Date(),
+            durationSeconds: 0,
+            rawText: text,
+            processingMode: nil,
+            processedText: nil,
+            finalText: text,
+            status: "completed",
+            characterCount: text.count,
+            asrProvider: nil,
+            agent: selectedAgent
+        )
+        Task {
+            await historyStore.insert(record)
+            await loadMessages()
+            await loadCounts()
+        }
+    }
+}

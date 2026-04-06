@@ -1,0 +1,13 @@
+{
+  "": {
+    "dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogPackageTests.build/VoxLogPackageTests.d",
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogPackageTests.build/VoxLogPackageTests.o",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogPackageTests.build/primary.swiftdeps"
+  },
+  "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogPackageTests.derived/runner.swift": {
+    "object": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogPackageTests.build/runner.swift.o",
+    "swiftmodule": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogPackageTests.build/runner~partial.swiftmodule",
+    "swift-dependencies": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogPackageTests.build/runner.swiftdeps",
+    "diagnostics": "/Users/osborn/voxlog/macos/.build/arm64-apple-macosx/release/VoxLogPackageTests.build/runner.dia"
+  }
+}
