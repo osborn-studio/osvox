@@ -104,7 +104,7 @@ class AgentEngine:
 
     def _build_cli_command(self, provider: str, prompt: str) -> list[str]:
         if provider == "claude":
-            return ["claude", "-p", prompt, "--output-format", "stream-json"]
+            return ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose"]
         elif provider == "codex":
             return ["codex", "exec", prompt]
         else:
