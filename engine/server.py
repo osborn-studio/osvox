@@ -32,6 +32,7 @@ from .analytics import TaskAnalytics
 from .templates import TemplateManager
 from .batch import BatchOperations, BatchItem
 from .dependencies import DependencyManager
+from .notifications import NotificationService
 
 logger = logging.getLogger(__name__)
 
@@ -296,6 +297,7 @@ task_analytics = TaskAnalytics(store)
 template_mgr = TemplateManager()
 dep_mgr = DependencyManager(store)
 batch_ops = BatchOperations(scheduler, dep_mgr)
+notification_svc = NotificationService(event_bus)
 
 
 # ---------------------------------------------------------------------------

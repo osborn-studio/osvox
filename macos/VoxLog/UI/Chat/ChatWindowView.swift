@@ -40,8 +40,15 @@ struct ChatWindowView: View {
 
             Divider()
 
-            // Center: toolbar + chat + input
+            // Center: toolbar + notification + chat + input
             VStack(spacing: 0) {
+                // Notification toast
+                if let notification = engine?.eventHandler.latestNotification {
+                    NotificationToast(notification: notification) {
+                        engine?.eventHandler.latestNotification = nil
+                    }
+                    .padding(.top, 4)
+                }
                 // Toolbar
                 HStack {
                     if let agent = agents.first(where: { $0.id == selectedAgent }) {

@@ -30,6 +30,9 @@ final class EngineEventHandler {
     /// Pending permission approval requests.
     private(set) var pendingApprovals: [PermissionApproval] = []
 
+    /// Latest notification (for toast display). Settable so UI can dismiss.
+    var latestNotification: AgentNotification?
+
     // MARK: - Dependencies
 
     var taskStore: TaskStore?
@@ -63,6 +66,9 @@ final class EngineEventHandler {
 
         case "permission:request":
             handlePermissionRequest(event.payload)
+
+        case "notification":
+            handleNotification(event.payload)
 
         default:
             break
@@ -151,6 +157,25 @@ final class EngineEventHandler {
         Task { await taskStore?.updateStatus(taskId: taskId, status: .assigned) }
     }
 
+    private func handleNotification(_ p: EngineEventPayload) {
+        latestNotification = AgentNotification(
+            title: p.content ?? "Notification",
+            message: p.summary ?? "",
+            level: p.status ?? "info",
+            taskId: p.taskId,
+            agentId: p.authorId,
+            timestamp: Date()
+        )
+
+        // Auto-dismiss after 5 seconds
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            if latestNotification?.timestamp == latestNotification?.timestamp {
+                latestNotification = nil
+            }
+        }
+    }
+
     private func handlePermissionRequest(_ p: EngineEventPayload) {
         pendingApprovals.append(PermissionApproval(
             id: p.taskId ?? UUID().uuidString,
@@ -204,3 +229,33 @@ struct PermissionApproval: Identifiable {
     let description: String
     let timestamp: Date
 }
+
+struct AgentNotification: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let level: String  // "info" | "success" | "warning" | "error"
+    let taskId: String?
+    let agentId: String?
+    let timestamp: Date
+
+    var color: Color {
+        switch level {
+        case "success": return .green
+        case "warning": return .orange
+        case "error": return .red
+        default: return .blue
+        }
+    }
+
+    var icon: String {
+        switch level {
+        case "success": return "checkmark.circle.fill"
+        case "warning": return "exclamationmark.triangle.fill"
+        case "error": return "xmark.circle.fill"
+        default: return "info.circle.fill"
+        }
+    }
+}
+
+import SwiftUI
