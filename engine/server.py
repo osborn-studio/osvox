@@ -38,6 +38,8 @@ from .health import HealthChecker
 from .recurring import RecurringScheduler, RecurringSchedule
 from .heartbeat import HeartbeatMonitor
 from .webhooks import WebhookHandler, WebhookConfig, WebhookEvent
+from .cost_tracker import CostTracker
+from .rate_limiter import RateLimiter, RateLimitConfig
 
 logger = logging.getLogger(__name__)
 
@@ -321,6 +323,8 @@ async def _on_recurring_trigger(schedule: RecurringSchedule):
 recurring_scheduler.set_trigger(_on_recurring_trigger)
 heartbeat_monitor = HeartbeatMonitor(event_bus)
 webhook_handler = WebhookHandler()
+cost_tracker = CostTracker()
+rate_limiter = RateLimiter()
 
 
 # ---------------------------------------------------------------------------
@@ -594,6 +598,30 @@ async def receive_webhook(webhook_id: str, body: dict = {}):
         prompt=result["prompt"],
     )
     return {"task_id": task.id, "status": "created"}
+
+
+# ---------------------------------------------------------------------------
+# Cost & Rate Limit API
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/costs")
+async def get_costs(days: int = 30):
+    s = cost_tracker.summary(days=days)
+    return {
+        "total_cost_usd": round(s.total_cost_usd, 4),
+        "total_requests": s.total_requests,
+        "total_input_tokens": s.total_input_tokens,
+        "total_output_tokens": s.total_output_tokens,
+        "by_agent": {k: round(v, 4) for k, v in s.by_agent.items()},
+        "by_model": {k: round(v, 4) for k, v in s.by_model.items()},
+        "today_usd": round(cost_tracker.today_cost(), 4),
+        "over_budget": cost_tracker.is_over_budget(),
+    }
+
+
+@app.get("/v1/rate-limits")
+async def get_rate_limits():
+    return rate_limiter.all_usage()
 
 
 # ---------------------------------------------------------------------------
