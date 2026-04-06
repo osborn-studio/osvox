@@ -25,6 +25,7 @@ from .models import TaskPriority
 from .agent_memory import AgentMemory
 from .builtin_hooks import register_builtin_hooks
 from .intent import IntentParser
+from .orchestrator import Orchestrator
 
 logger = logging.getLogger(__name__)
 
@@ -50,8 +51,9 @@ agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_load
 # register built-in hooks (security + archive + memory)
 register_builtin_hooks(hook_chain, store, agent_memory)
 
-intent_parser = IntentParser()
 scheduler = TaskScheduler(event_bus, agent_engine, store)
+intent_parser = IntentParser()
+orchestrator = Orchestrator(intent_parser, scheduler, event_bus, store)
 
 
 def ensure_connected():
@@ -197,6 +199,29 @@ async def list_memory_agents():
 # ---------------------------------------------------------------------------
 # Intent API
 # ---------------------------------------------------------------------------
+
+class MessageRequest(BaseModel):
+    text: str
+    agent_id: str | None = None
+    provider: str = "claude"
+
+
+@app.post("/v1/message")
+async def process_message(req: MessageRequest):
+    """Main entry point — process a user message (voice or text).
+    Automatically classifies intent and routes to the right handler."""
+    result = await orchestrator.process_message(
+        text=req.text,
+        agent_id=req.agent_id,
+        provider=req.provider,
+    )
+    return {
+        "action": result.action,
+        "message": result.message,
+        "task_id": result.task_id,
+        "data": result.data,
+    }
+
 
 class IntentRequest(BaseModel):
     text: str
