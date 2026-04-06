@@ -14,6 +14,7 @@ from .models import (
 from .events import EventBus
 from .engine import AgentEngine
 from .store import StoreManager
+from .concurrency import ConcurrencyController
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +30,12 @@ class TaskScheduler:
         event_bus: EventBus,
         engine: AgentEngine,
         store: StoreManager,
+        concurrency: ConcurrencyController | None = None,
     ) -> None:
         self.event_bus = event_bus
         self.engine = engine
         self.store = store
+        self.concurrency = concurrency or ConcurrencyController(global_max=10)
         self._msg_seq: dict[str, int] = {}  # task_id → next seq number
 
     async def create_task(
@@ -94,15 +97,18 @@ class TaskScheduler:
         task_id = task.id
         try:
             await self._transition_task(task_id, TaskStatus.ASSIGNED)
-            await self._transition_task(
-                task_id, TaskStatus.RUNNING,
-                started_at=datetime.now(timezone.utc).isoformat(),
-            )
 
-            async for event in self.engine.run(
-                task.agent_id, task.prompt, provider=provider
-            ):
-                await self._handle_event(task_id, task.agent_id, event)
+            # Acquire concurrency slot (global + per-agent limit)
+            async with self.concurrency.acquire(task.agent_id):
+                await self._transition_task(
+                    task_id, TaskStatus.RUNNING,
+                    started_at=datetime.now(timezone.utc).isoformat(),
+                )
+
+                async for event in self.engine.run(
+                    task.agent_id, task.prompt, provider=provider
+                ):
+                    await self._handle_event(task_id, task.agent_id, event)
 
             await self._transition_task(
                 task_id, TaskStatus.COMPLETED,
