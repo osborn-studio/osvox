@@ -61,6 +61,7 @@ from .session_manager import SessionManager
 from .capabilities import CapabilityManager
 from .replay import EventReplay
 from .dashboard import DashboardAggregator
+from .agent_groups import GroupManager, AgentGroup
 
 logger = logging.getLogger(__name__)
 
@@ -383,6 +384,7 @@ queue_stats = QueueStats(store)
 session_mgr = SessionManager(store, event_bus)
 capability_mgr = CapabilityManager()
 event_replay = EventReplay(store, event_bus)
+group_mgr = GroupManager()
 dashboard_agg = DashboardAggregator(
     store, task_analytics, queue_stats, health_checker,
     cost_tracker, agent_memory, skill_loader, tool_registry, heartbeat_monitor,
@@ -756,6 +758,57 @@ async def replay_summary(task_id: str):
     if not result:
         raise HTTPException(404, "task not found")
     return result
+
+
+# ---------------------------------------------------------------------------
+# Groups API
+# ---------------------------------------------------------------------------
+
+class CreateGroupRequest(BaseModel):
+    id: str
+    name: str
+    emoji: str = "📁"
+    members: list[str] = []
+    strategy: str = "round_robin"
+
+
+@app.get("/v1/groups")
+async def list_groups():
+    return [
+        {"id": g.id, "name": g.name, "emoji": g.emoji,
+         "members": g.members, "strategy": g.strategy}
+        for g in group_mgr.list_all()
+    ]
+
+
+@app.post("/v1/groups")
+async def create_group(req: CreateGroupRequest):
+    group_mgr.create(AgentGroup(
+        id=req.id, name=req.name, emoji=req.emoji,
+        members=req.members, strategy=req.strategy,
+    ))
+    return {"id": req.id, "status": "created"}
+
+
+@app.delete("/v1/groups/{group_id}")
+async def delete_group(group_id: str):
+    if group_mgr.delete(group_id):
+        return {"status": "deleted"}
+    raise HTTPException(404, "group not found")
+
+
+@app.post("/v1/groups/{group_id}/members/{agent_id}")
+async def add_group_member(group_id: str, agent_id: str):
+    if group_mgr.add_member(group_id, agent_id):
+        return {"status": "added"}
+    raise HTTPException(404, "group not found")
+
+
+@app.delete("/v1/groups/{group_id}/members/{agent_id}")
+async def remove_group_member(group_id: str, agent_id: str):
+    if group_mgr.remove_member(group_id, agent_id):
+        return {"status": "removed"}
+    raise HTTPException(404, "group or member not found")
 
 
 # ---------------------------------------------------------------------------
