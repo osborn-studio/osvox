@@ -26,6 +26,7 @@ from .agent_memory import AgentMemory
 from .builtin_hooks import register_builtin_hooks
 from .intent import IntentParser
 from .orchestrator import Orchestrator
+from .obsidian_export import ObsidianTaskExporter
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +239,20 @@ async def parse_intent(req: IntentRequest):
         "extracted_priority": result.extracted_priority,
         "reasoning": result.reasoning,
     }
+
+
+# ---------------------------------------------------------------------------
+# Obsidian Export API
+# ---------------------------------------------------------------------------
+
+task_exporter = ObsidianTaskExporter(store)
+
+
+@app.post("/v1/export/obsidian")
+async def export_to_obsidian(days: int = 7):
+    """Export task activity to Obsidian vault as daily Markdown files."""
+    count = task_exporter.export_recent(days=days)
+    return {"files_written": count, "days": days}
 
 
 @app.get("/health")

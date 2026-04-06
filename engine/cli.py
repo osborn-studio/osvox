@@ -48,6 +48,10 @@ def main():
     # skills
     sub.add_parser("skills", help="List loaded skills")
 
+    # export
+    export_p = sub.add_parser("export", help="Export task history to Obsidian")
+    export_p.add_argument("--days", type=int, default=7, help="Number of days to export")
+
     args = parser.parse_args()
     if not args.command:
         parser.print_help()
@@ -140,6 +144,13 @@ def _run_client_command(args):
             for s in skills:
                 tools = ", ".join(s.get("tools", []))
                 print(f"  {s['name']:20s} {s['description'][:50]}  [{tools}]")
+
+        elif args.command == "export":
+            r = httpx.post(f"{base}/v1/export/obsidian",
+                           params={"days": args.days}, timeout=30)
+            data = r.json()
+            print(f"Exported {data['files_written']} files ({data['days']} days)")
+            print(f"Target: ~/obsidian-vault/06-osborn/agent-logs/")
 
     except httpx.ConnectError:
         print("Engine not running. Start with: vox-engine start")
