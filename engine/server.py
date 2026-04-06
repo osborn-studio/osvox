@@ -23,6 +23,8 @@ from .engine import AgentEngine
 from .scheduler import TaskScheduler
 from .models import TaskPriority
 from .agent_memory import AgentMemory
+from .builtin_hooks import register_builtin_hooks
+from .intent import IntentParser
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +46,11 @@ register_web_tools(tool_registry)
 
 agent_memory = AgentMemory()
 agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_loader, agent_memory)
+
+# register built-in hooks (security + archive + memory)
+register_builtin_hooks(hook_chain, store, agent_memory)
+
+intent_parser = IntentParser()
 scheduler = TaskScheduler(event_bus, agent_engine, store)
 
 
@@ -185,6 +192,27 @@ async def clear_memory(agent_id: str):
 @app.get("/v1/memory")
 async def list_memory_agents():
     return agent_memory.list_agents_with_memory()
+
+
+# ---------------------------------------------------------------------------
+# Intent API
+# ---------------------------------------------------------------------------
+
+class IntentRequest(BaseModel):
+    text: str
+    agent_id: str | None = None
+
+
+@app.post("/v1/intent")
+async def parse_intent(req: IntentRequest):
+    result = intent_parser.parse(req.text, agent_id=req.agent_id)
+    return {
+        "intent": result.intent.value,
+        "confidence": result.confidence,
+        "extracted_title": result.extracted_title,
+        "extracted_priority": result.extracted_priority,
+        "reasoning": result.reasoning,
+    }
 
 
 @app.get("/health")
