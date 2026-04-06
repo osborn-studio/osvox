@@ -41,6 +41,8 @@ from .webhooks import WebhookHandler, WebhookConfig, WebhookEvent
 from .cost_tracker import CostTracker
 from .rate_limiter import RateLimiter, RateLimitConfig
 from .task_log import TaskLog
+from .workspace import WorkspaceManager
+from .profiles import ProfileManager
 
 logger = logging.getLogger(__name__)
 
@@ -327,6 +329,8 @@ webhook_handler = WebhookHandler()
 cost_tracker = CostTracker()
 rate_limiter = RateLimiter()
 task_log = TaskLog()
+workspace_mgr = WorkspaceManager()
+profile_mgr = ProfileManager()
 
 
 # ---------------------------------------------------------------------------
@@ -624,6 +628,48 @@ async def get_costs(days: int = 30):
 @app.get("/v1/rate-limits")
 async def get_rate_limits():
     return rate_limiter.all_usage()
+
+
+# ---------------------------------------------------------------------------
+# Profiles API
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/profiles")
+async def list_profiles():
+    return [
+        {"id": p.id, "name": p.name, "description": p.description,
+         "permission_mode": p.permission_mode, "skills": p.skills}
+        for p in profile_mgr.list_all()
+    ]
+
+
+@app.get("/v1/profiles/{profile_id}")
+async def get_profile(profile_id: str):
+    p = profile_mgr.get(profile_id)
+    if not p:
+        raise HTTPException(404, "profile not found")
+    config = profile_mgr.apply(profile_id)
+    return {"id": p.id, "name": p.name, "description": p.description, "config": config}
+
+
+# ---------------------------------------------------------------------------
+# Workspace API
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/workspaces")
+async def list_workspaces():
+    return workspace_mgr.list_active()
+
+
+@app.get("/v1/workspaces/usage")
+async def workspace_usage():
+    return workspace_mgr.disk_usage()
+
+
+@app.post("/v1/workspaces/cleanup")
+async def cleanup_workspaces(max_age_hours: int = 24):
+    removed = workspace_mgr.cleanup_all(max_age_hours=max_age_hours)
+    return {"removed": removed}
 
 
 # ---------------------------------------------------------------------------
