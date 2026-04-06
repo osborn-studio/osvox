@@ -34,6 +34,7 @@ from .batch import BatchOperations, BatchItem
 from .dependencies import DependencyManager
 from .notifications import NotificationService
 from .search import TaskSearch, SearchQuery
+from .health import HealthChecker
 
 logger = logging.getLogger(__name__)
 
@@ -300,6 +301,7 @@ dep_mgr = DependencyManager(store)
 batch_ops = BatchOperations(scheduler, dep_mgr)
 notification_svc = NotificationService(event_bus)
 task_search = TaskSearch(store)
+health_checker = HealthChecker(store, agent_memory, skill_loader, tool_registry)
 
 
 # ---------------------------------------------------------------------------
@@ -504,6 +506,23 @@ async def export_to_obsidian(days: int = 7):
 @app.get("/health")
 async def health():
     return {"status": "ok", "active_tasks": len(agent_engine._processes)}
+
+
+@app.get("/v1/health/detailed")
+async def health_detailed():
+    """Comprehensive health diagnostics."""
+    report = health_checker.check()
+    return {
+        "status": report.status,
+        "uptime_seconds": round(report.uptime_seconds, 1),
+        "databases": report.databases,
+        "tasks": report.tasks,
+        "tools": report.tools,
+        "skills": report.skills,
+        "memory_agents": report.memory_agents,
+        "recent_error_rate": round(report.recent_error_rate, 3),
+        "warnings": report.warnings,
+    }
 
 
 # ---------------------------------------------------------------------------
