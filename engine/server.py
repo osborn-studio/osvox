@@ -33,6 +33,7 @@ from .templates import TemplateManager
 from .batch import BatchOperations, BatchItem
 from .dependencies import DependencyManager
 from .notifications import NotificationService
+from .search import TaskSearch, SearchQuery
 
 logger = logging.getLogger(__name__)
 
@@ -298,6 +299,7 @@ template_mgr = TemplateManager()
 dep_mgr = DependencyManager(store)
 batch_ops = BatchOperations(scheduler, dep_mgr)
 notification_svc = NotificationService(event_bus)
+task_search = TaskSearch(store)
 
 
 # ---------------------------------------------------------------------------
@@ -453,6 +455,43 @@ class BatchStatusRequest(BaseModel):
 async def batch_status(req: BatchStatusRequest):
     """Get status of multiple tasks."""
     return await batch_ops.batch_status(req.task_ids)
+
+
+# ---------------------------------------------------------------------------
+# Search API
+# ---------------------------------------------------------------------------
+
+class SearchRequest(BaseModel):
+    text: str = ""
+    agent_id: str | None = None
+    status: str | None = None
+    priority: int | None = None
+    from_date: str | None = None
+    to_date: str | None = None
+    limit: int = 50
+    offset: int = 0
+    sort_by: str = "date"
+
+
+@app.post("/v1/search/tasks")
+async def search_tasks(req: SearchRequest):
+    query = SearchQuery(
+        text=req.text, agent_id=req.agent_id, status=req.status,
+        priority=req.priority, from_date=req.from_date, to_date=req.to_date,
+        limit=req.limit, offset=req.offset, sort_by=req.sort_by,
+    )
+    result = task_search.search(query)
+    return {"tasks": result.tasks, "total": result.total}
+
+
+@app.get("/v1/search/messages")
+async def search_messages(text: str, task_id: str | None = None, limit: int = 50):
+    return task_search.search_messages(text, task_id=task_id, limit=limit)
+
+
+@app.get("/v1/search/recent")
+async def recent_activity(hours: int = 24, limit: int = 20):
+    return task_search.recent_activity(hours=hours, limit=limit)
 
 
 @app.post("/v1/export/obsidian")
