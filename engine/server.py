@@ -58,6 +58,8 @@ from .favorites import FavoritesManager
 from .task_history import TaskHistory
 from .task_queue_stats import QueueStats
 from .session_manager import SessionManager
+from .capabilities import CapabilityManager
+from .replay import EventReplay
 
 logger = logging.getLogger(__name__)
 
@@ -378,6 +380,8 @@ favorites_mgr = FavoritesManager(store)
 task_history = TaskHistory(store)
 queue_stats = QueueStats(store)
 session_mgr = SessionManager(store, event_bus)
+capability_mgr = CapabilityManager()
+event_replay = EventReplay(store, event_bus)
 
 
 # ---------------------------------------------------------------------------
@@ -722,6 +726,39 @@ async def get_queue_depth():
 @app.get("/v1/queue/throughput")
 async def get_throughput(minutes: int = 60):
     return queue_stats.throughput(minutes)
+
+
+# ---------------------------------------------------------------------------
+# Replay API
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/replay/{task_id}")
+async def replay_task(task_id: str, speed: float = 1.0):
+    """Replay a task's execution through WebSocket."""
+    count = await event_replay.replay(task_id, speed=speed)
+    return {"replayed": count, "speed": speed}
+
+
+@app.get("/v1/replay/{task_id}/summary")
+async def replay_summary(task_id: str):
+    result = await event_replay.replay_summary(task_id)
+    if not result:
+        raise HTTPException(404, "task not found")
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Capabilities API
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/capabilities")
+async def list_capabilities():
+    return [capability_mgr.summary(c.agent_id) for c in capability_mgr.list_all()]
+
+
+@app.get("/v1/capabilities/{agent_id}")
+async def get_capabilities(agent_id: str):
+    return capability_mgr.summary(agent_id)
 
 
 # ---------------------------------------------------------------------------
