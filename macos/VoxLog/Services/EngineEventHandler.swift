@@ -25,7 +25,7 @@ final class EngineEventHandler {
     private(set) var pendingMessages: [AgentChatMessage] = []
 
     /// Active task progress: taskId → (current step, total steps, summary)
-    private(set) var taskProgress: [String: TaskProgressInfo] = {}
+    private(set) var taskProgress: [String: TaskProgressInfo] = [:]
 
     /// Pending permission approval requests.
     private(set) var pendingApprovals: [PermissionApproval] = []
@@ -112,7 +112,7 @@ final class EngineEventHandler {
     private func handleTaskCompleted(_ p: EngineEventPayload) {
         guard let taskId = p.taskId else { return }
         taskProgress.removeValue(forKey: taskId)
-        taskStore?.updateStatus(taskId: taskId, status: .completed)
+        Task { await taskStore?.updateStatus(taskId: taskId, status: .completed) }
 
         // add a completion message bubble
         pendingMessages.append(AgentChatMessage(
@@ -128,7 +128,7 @@ final class EngineEventHandler {
     private func handleTaskFailed(_ p: EngineEventPayload) {
         guard let taskId = p.taskId else { return }
         taskProgress.removeValue(forKey: taskId)
-        taskStore?.updateStatus(taskId: taskId, status: .failed)
+        Task { await taskStore?.updateStatus(taskId: taskId, status: .failed) }
 
         pendingMessages.append(AgentChatMessage(
             taskId: taskId,
@@ -143,12 +143,12 @@ final class EngineEventHandler {
     private func handleTaskCancelled(_ p: EngineEventPayload) {
         guard let taskId = p.taskId else { return }
         taskProgress.removeValue(forKey: taskId)
-        taskStore?.updateStatus(taskId: taskId, status: .cancelled)
+        Task { await taskStore?.updateStatus(taskId: taskId, status: .cancelled) }
     }
 
     private func handleTaskDispatched(_ p: EngineEventPayload) {
         guard let taskId = p.taskId else { return }
-        taskStore?.updateStatus(taskId: taskId, status: .assigned)
+        Task { await taskStore?.updateStatus(taskId: taskId, status: .assigned) }
     }
 
     private func handlePermissionRequest(_ p: EngineEventPayload) {

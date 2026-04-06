@@ -560,10 +560,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // Wire event handler to TaskStore
-        Task {
-            let taskStore = await session.taskStore
-            engineCoordinator.eventHandler.taskStore = taskStore
-        }
+        let taskStore = TaskStore()
+        Task { await taskStore.ensureLoaded() }
+        engineCoordinator.eventHandler.taskStore = taskStore
 
         engineCoordinator.start()
         NSLog("[VoxLog] Agent Engine starting on port %d", engineCoordinator.port)

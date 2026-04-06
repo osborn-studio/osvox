@@ -431,10 +431,10 @@ struct ChatWindowView: View {
             let (data, _) = try await URLSession.shared.data(for: request)
             if let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let action = result["action"] as? String {
-                NSLog("[VoxLog] Orchestrator: %@ → %@", text.prefix(30), action)
+                print("[VoxLog] Orchestrator: \(text.prefix(30)) → \(action)")
             }
         } catch {
-            NSLog("[VoxLog] Orchestrator request failed: %@", error.localizedDescription)
+            print("[VoxLog] Orchestrator request failed: \(error.localizedDescription)")
         }
     }
 }
