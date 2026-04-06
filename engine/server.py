@@ -54,6 +54,7 @@ from .audit_trail import AuditTrail
 from .timeout import TimeoutManager
 from .metrics import metrics as engine_metrics
 from .diff import TaskDiff
+from .favorites import FavoritesManager
 
 logger = logging.getLogger(__name__)
 
@@ -368,6 +369,7 @@ comment_mgr = CommentManager(store)
 audit = AuditTrail(store)
 timeout_mgr = TimeoutManager(store, event_bus)
 task_diff = TaskDiff(store)
+favorites_mgr = FavoritesManager(store)
 
 
 # ---------------------------------------------------------------------------
@@ -679,6 +681,21 @@ async def list_conversations():
         {"agent_id": aid, "messages": conversation_mgr.message_count(aid)}
         for aid in conversation_mgr.active_conversations()
     ]
+
+
+# ---------------------------------------------------------------------------
+# Favorites API
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/tasks/{task_id}/favorite")
+async def toggle_favorite(task_id: str):
+    new_state = favorites_mgr.toggle(task_id)
+    return {"favorite": new_state}
+
+
+@app.get("/v1/favorites")
+async def list_favorites():
+    return favorites_mgr.list_favorites()
 
 
 # ---------------------------------------------------------------------------
