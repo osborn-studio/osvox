@@ -35,6 +35,8 @@ from .dependencies import DependencyManager
 from .notifications import NotificationService
 from .search import TaskSearch, SearchQuery
 from .health import HealthChecker
+from .recurring import RecurringScheduler, RecurringSchedule
+from .heartbeat import HeartbeatMonitor
 
 logger = logging.getLogger(__name__)
 
@@ -76,8 +78,10 @@ def ensure_connected():
 async def lifespan(app: FastAPI):
     ensure_connected()
     skills = skill_loader.load_all()
-    logger.info("engine ready: %d tools, %d skills", len(tool_registry.list_tools()), len(skills))
+    started = recurring_scheduler.start_all()
+    logger.info("engine ready: %d tools, %d skills, %d schedules", len(tool_registry.list_tools()), len(skills), started)
     yield
+    recurring_scheduler.stop_all()
     store.close()
 
 
@@ -302,6 +306,19 @@ batch_ops = BatchOperations(scheduler, dep_mgr)
 notification_svc = NotificationService(event_bus)
 task_search = TaskSearch(store)
 health_checker = HealthChecker(store, agent_memory, skill_loader, tool_registry)
+recurring_scheduler = RecurringScheduler()
+
+# Wire recurring scheduler to create tasks when triggered
+async def _on_recurring_trigger(schedule: RecurringSchedule):
+    await scheduler.create_task(
+        agent_id=schedule.agent_id,
+        title=f"[Scheduled] {schedule.name}",
+        prompt=schedule.prompt,
+        provider=schedule.provider,
+    )
+
+recurring_scheduler.set_trigger(_on_recurring_trigger)
+heartbeat_monitor = HeartbeatMonitor(event_bus)
 
 
 # ---------------------------------------------------------------------------
@@ -523,6 +540,105 @@ async def health_detailed():
         "recent_error_rate": round(report.recent_error_rate, 3),
         "warnings": report.warnings,
     }
+
+
+# ---------------------------------------------------------------------------
+# Heartbeat API
+# ---------------------------------------------------------------------------
+
+class HeartbeatRequest(BaseModel):
+    agent_id: str
+    status: str = "online"
+    active_tasks: int = 0
+
+
+@app.post("/v1/heartbeat")
+async def agent_heartbeat(req: HeartbeatRequest):
+    await heartbeat_monitor.report(req.agent_id, status=req.status, active_tasks=req.active_tasks)
+    return {"ok": True}
+
+
+@app.get("/v1/heartbeat")
+async def agent_statuses():
+    return [
+        {
+            "agent_id": hb.agent_id,
+            "status": hb.status,
+            "active_tasks": hb.active_tasks,
+            "last_seen": hb.last_seen,
+        }
+        for hb in heartbeat_monitor.all_statuses()
+    ]
+
+
+@app.get("/v1/heartbeat/{agent_id}")
+async def agent_heartbeat_status(agent_id: str):
+    hb = heartbeat_monitor.get_status(agent_id)
+    if not hb:
+        return {"agent_id": agent_id, "status": "unknown"}
+    return {
+        "agent_id": hb.agent_id,
+        "status": hb.status,
+        "active_tasks": hb.active_tasks,
+        "last_seen": hb.last_seen,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Recurring Schedules API
+# ---------------------------------------------------------------------------
+
+class ScheduleRequest(BaseModel):
+    id: str
+    name: str
+    agent_id: str
+    prompt: str
+    interval_minutes: int = 0
+    daily_at: str = ""
+    provider: str = "claude"
+    max_runs: int = 0
+
+
+@app.get("/v1/schedules")
+async def list_schedules():
+    return [
+        {
+            "id": s.id, "name": s.name, "agent_id": s.agent_id,
+            "interval_minutes": s.interval_minutes, "daily_at": s.daily_at,
+            "enabled": s.enabled, "last_run": s.last_run, "run_count": s.run_count,
+        }
+        for s in recurring_scheduler.list_all()
+    ]
+
+
+@app.post("/v1/schedules")
+async def create_schedule(req: ScheduleRequest):
+    schedule = RecurringSchedule(
+        id=req.id, name=req.name, agent_id=req.agent_id,
+        prompt=req.prompt, interval_minutes=req.interval_minutes,
+        daily_at=req.daily_at, provider=req.provider, max_runs=req.max_runs,
+    )
+    recurring_scheduler.add(schedule)
+    return {"id": schedule.id, "status": "created"}
+
+
+@app.delete("/v1/schedules/{schedule_id}")
+async def delete_schedule(schedule_id: str):
+    if recurring_scheduler.remove(schedule_id):
+        return {"status": "deleted"}
+    raise HTTPException(404, "schedule not found")
+
+
+@app.post("/v1/schedules/{schedule_id}/enable")
+async def enable_schedule(schedule_id: str):
+    recurring_scheduler.enable(schedule_id)
+    return {"status": "enabled"}
+
+
+@app.post("/v1/schedules/{schedule_id}/disable")
+async def disable_schedule(schedule_id: str):
+    recurring_scheduler.disable(schedule_id)
+    return {"status": "disabled"}
 
 
 # ---------------------------------------------------------------------------
