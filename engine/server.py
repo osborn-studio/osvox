@@ -28,6 +28,7 @@ from .intent import IntentParser
 from .orchestrator import Orchestrator
 from .obsidian_export import ObsidianTaskExporter
 from .agent_config import AgentConfigScanner
+from .analytics import TaskAnalytics
 
 logger = logging.getLogger(__name__)
 
@@ -288,6 +289,53 @@ async def parse_intent(req: IntentRequest):
 # ---------------------------------------------------------------------------
 
 task_exporter = ObsidianTaskExporter(store)
+task_analytics = TaskAnalytics(store)
+
+
+# ---------------------------------------------------------------------------
+# Analytics API
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/analytics")
+async def get_analytics():
+    """Engine-wide task execution statistics."""
+    stats = task_analytics.engine_stats()
+    return {
+        "total_tasks": stats.total_tasks,
+        "completed": stats.completed,
+        "failed": stats.failed,
+        "cancelled": stats.cancelled,
+        "active": stats.active,
+        "tasks_today": stats.tasks_today,
+        "tasks_this_week": stats.tasks_this_week,
+        "agents": [
+            {
+                "agent_id": a.agent_id,
+                "total_tasks": a.total_tasks,
+                "completed": a.completed,
+                "failed": a.failed,
+                "success_rate": round(a.success_rate, 2),
+                "avg_duration_sec": round(a.avg_duration_sec, 1),
+            }
+            for a in stats.agents
+        ],
+    }
+
+
+@app.get("/v1/analytics/{agent_id}")
+async def get_agent_analytics(agent_id: str):
+    """Per-agent task execution statistics."""
+    stats = task_analytics.agent_stats(agent_id)
+    return {
+        "agent_id": stats.agent_id,
+        "total_tasks": stats.total_tasks,
+        "completed": stats.completed,
+        "failed": stats.failed,
+        "cancelled": stats.cancelled,
+        "active": stats.active,
+        "success_rate": round(stats.success_rate, 2),
+        "avg_duration_sec": round(stats.avg_duration_sec, 1),
+    }
 
 
 @app.post("/v1/export/obsidian")
