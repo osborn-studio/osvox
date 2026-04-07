@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from .intent import IntentParser, Intent
@@ -131,14 +132,16 @@ class Orchestrator:
             )
 
         # Route based on agent type
-        # 1. Claude Code CLI → open Terminal.app
+        # 1. Claude Code CLI → send to Terminal with cc
         if agent_id == "claude-code":
             from .terminal_bridge import TerminalBridge
-            bridge = TerminalBridge()
-            result = await bridge.launch_cc(prompt=text)
+            bridge = TerminalBridge(
+                default_dir=str(Path.home() / "Developer/ClaudeCode/01_active/voxAgent")
+            )
+            result = await bridge.send_to_session(prompt=text)
             return OrchestratorResponse(
-                action="terminal_launched",
-                message=f"Claude Code CLI opened in Terminal.",
+                action="terminal_sent",
+                message=f"Task sent to Claude Code CLI in Terminal.",
                 data={"terminal": result, "title": title or text[:50]},
             )
 

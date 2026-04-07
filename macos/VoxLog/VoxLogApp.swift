@@ -556,36 +556,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await taskStore.ensureLoaded() }
         engineCoordinator.eventHandler.taskStore = taskStore
 
-        // Strategy 1: Check if engine is already running (e.g., from dev.sh or manual start)
-        let checkPort = 18900
-        if let url = URL(string: "http://127.0.0.1:\(checkPort)/health"),
-           let data = try? Data(contentsOf: url),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           json["status"] as? String == "ok" {
-            NSLog("[VoxLog] Agent Engine already running on port %d, connecting...", checkPort)
-            engineCoordinator.port = checkPort
-            engineCoordinator.state = .running
-            engineCoordinator.websocket.connect(port: checkPort)
-            return
+        // Strategy 1: Check if engine is already running on known ports
+        for checkPort in [18900, 18901, 18902, 18903] {
+            if let url = URL(string: "http://127.0.0.1:\(checkPort)/health"),
+               let data = try? Data(contentsOf: url),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               json["status"] as? String == "ok" {
+                NSLog("[VoxLog] Agent Engine already running on port %d, connecting...", checkPort)
+                engineCoordinator.port = checkPort
+                engineCoordinator.state = .running
+                engineCoordinator.websocket.connect(port: checkPort)
+                return
+            }
         }
 
-        // Strategy 2: Try to start engine from known locations
-        let engineCandidates = [
-            FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Developer/ClaudeCode/01_active/voxAgent/engine/__init__.py"),
-            Bundle.main.bundleURL
-                .appendingPathComponent("Contents/Resources/engine/__init__.py"),
-        ]
+        // Strategy 2: Start engine automatically (app should be self-contained)
+        engineCoordinator.start()
+        NSLog("[VoxLog] Agent Engine starting on port %d", engineCoordinator.port)
 
-        let engineFound = engineCandidates.contains {
-            FileManager.default.fileExists(atPath: $0.path)
-        }
-
-        if engineFound {
-            engineCoordinator.start()
-            NSLog("[VoxLog] Agent Engine starting on port %d", engineCoordinator.port)
-        } else {
-            NSLog("[VoxLog] Agent Engine not found. Start manually: ./dev.sh")
+        // Verify it started after a delay
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+            guard let self = self else { return }
+            if self.engineCoordinator.state != .running {
+                NSLog("[VoxLog] Engine failed to start. Retrying...")
+                self.engineCoordinator.start()
+            }
         }
     }
 
