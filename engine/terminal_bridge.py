@@ -39,23 +39,24 @@ class TerminalBridge:
         cwd = working_dir or self.default_dir
 
         # Build the command to run in Terminal
-        # cc is alias for: claude --dangerously-skip-permissions
+        # Terminal.app doesn't load .zshrc, so we source it first for PATH + aliases
         escaped_prompt = prompt.replace('"', '\\"').replace("'", "'\\''")
 
+        # Source .zshrc to get PATH (/opt/homebrew/bin) and aliases (cc)
+        shell_cmd = f'source ~/.zshrc 2>/dev/null; cd \\"{cwd}\\" && echo \\"[Vox Agents] Starting Claude Code CLI...\\" && cc -p \\"{escaped_prompt}\\"'
+
         if new_window:
-            # Open new Terminal window, cd to directory, run cc with prompt
             apple_script = f'''
             tell application "Terminal"
                 activate
-                do script "cd \\"{cwd}\\" && echo \\"[Vox Agents] Starting Claude Code CLI...\\" && cc -p \\"{escaped_prompt}\\""
+                do script "{shell_cmd}"
             end tell
             '''
         else:
-            # Use current Terminal tab
             apple_script = f'''
             tell application "Terminal"
                 activate
-                do script "cd \\"{cwd}\\" && cc -p \\"{escaped_prompt}\\"" in front window
+                do script "{shell_cmd}" in front window
             end tell
             '''
 
@@ -91,7 +92,7 @@ class TerminalBridge:
         apple_script = f'''
         tell application "Terminal"
             activate
-            do script "cd \\"{cwd}\\" && echo \\"[Vox Agents] Claude Code CLI ready.\\" && cc"
+            do script "source ~/.zshrc 2>/dev/null; cd \\"{cwd}\\" && echo \\"[Vox Agents] Claude Code CLI ready.\\" && cc"
         end tell
         '''
 

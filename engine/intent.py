@@ -43,13 +43,13 @@ CANCEL_PATTERNS = re.compile(
 )
 
 CONFIRM_PATTERNS = re.compile(
-    r"(好的|可以了|通过|没问题|行|确认|ok|lgtm|looks good|approved|ship it|merge)",
+    r"(^好的$|^可以了$|^通过$|^没问题$|^行$|^确认$|^ok$|^lgtm$|looks good|approved|ship it|^merge$)",
     re.IGNORECASE,
 )
 
 QUERY_PATTERNS = re.compile(
-    r"(进度|怎么样了|做完了吗|状态|完成了吗|做到哪了|"
-    r"status|progress|how.s it going|done yet|update)",
+    r"(进度|怎么样了|做完了吗|^状态$|完成了吗|做到哪了|"
+    r"^status\??$|progress|how.s it going|done yet|^update$)",
     re.IGNORECASE,
 )
 
