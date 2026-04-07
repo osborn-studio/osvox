@@ -411,9 +411,12 @@ struct ChatWindowView: View {
             await loadMessages()
             await loadCounts()
 
-            // Also send to engine orchestrator for intent classification
+            // Send to engine orchestrator for intent classification + agent routing
             if let engine = engine, engine.state == .running {
+                print("[VoxLog] Sending to orchestrator: agent=\(selectedAgent) port=\(engine.port) text=\(text.prefix(50))")
                 await sendToOrchestrator(text: text, agentId: selectedAgent, port: engine.port)
+            } else {
+                print("[VoxLog] Engine not running (state=\(engine?.state.rawValue ?? "nil")), message saved locally only")
             }
         }
     }
@@ -438,10 +441,19 @@ struct ChatWindowView: View {
             let (data, _) = try await URLSession.shared.data(for: request)
             if let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let action = result["action"] as? String {
-                print("[VoxLog] Orchestrator: \(text.prefix(30)) → \(action)")
+                print("[VoxLog] ✅ Orchestrator: \(text.prefix(30)) → \(action)")
+                if let taskData = result["data"] as? [String: Any] {
+                    print("[VoxLog]    Data: \(taskData)")
+                }
+                if let msg = result["message"] as? String {
+                    print("[VoxLog]    Message: \(msg)")
+                }
+            } else {
+                let responseStr = String(data: data, encoding: .utf8) ?? "nil"
+                print("[VoxLog] ⚠️ Orchestrator response: \(responseStr.prefix(200))")
             }
         } catch {
-            print("[VoxLog] Orchestrator request failed: \(error.localizedDescription)")
+            print("[VoxLog] ❌ Orchestrator request failed: \(error.localizedDescription)")
         }
     }
 }

@@ -551,21 +551,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Agent Engine
 
     private func startAgentEngine() {
-        // Check if engine module exists
-        let enginePath = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Developer/ClaudeCode/01_active/voxAgent/engine/__init__.py")
-        guard FileManager.default.fileExists(atPath: enginePath.path) else {
-            NSLog("[VoxLog] Agent Engine not found at %@, skipping", enginePath.path)
-            return
-        }
-
         // Wire event handler to TaskStore
         let taskStore = TaskStore()
         Task { await taskStore.ensureLoaded() }
         engineCoordinator.eventHandler.taskStore = taskStore
 
-        engineCoordinator.start()
-        NSLog("[VoxLog] Agent Engine starting on port %d", engineCoordinator.port)
+        // Strategy 1: Check if engine is already running (e.g., from dev.sh or manual start)
+        let checkPort = 18900
+        if let url = URL(string: "http://127.0.0.1:\(checkPort)/health"),
+           let data = try? Data(contentsOf: url),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           json["status"] as? String == "ok" {
+            NSLog("[VoxLog] Agent Engine already running on port %d, connecting...", checkPort)
+            engineCoordinator.port = checkPort
+            engineCoordinator.state = .running
+            engineCoordinator.websocket.connect(port: checkPort)
+            return
+        }
+
+        // Strategy 2: Try to start engine from known locations
+        let engineCandidates = [
+            FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Developer/ClaudeCode/01_active/voxAgent/engine/__init__.py"),
+            Bundle.main.bundleURL
+                .appendingPathComponent("Contents/Resources/engine/__init__.py"),
+        ]
+
+        let engineFound = engineCandidates.contains {
+            FileManager.default.fileExists(atPath: $0.path)
+        }
+
+        if engineFound {
+            engineCoordinator.start()
+            NSLog("[VoxLog] Agent Engine starting on port %d", engineCoordinator.port)
+        } else {
+            NSLog("[VoxLog] Agent Engine not found. Start manually: ./dev.sh")
+        }
     }
 
     // MARK: - URL Scheme Handling

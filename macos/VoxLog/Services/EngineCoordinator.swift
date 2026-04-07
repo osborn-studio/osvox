@@ -27,8 +27,8 @@ final class EngineCoordinator {
 
     // MARK: - Observable State
 
-    private(set) var state: EngineState = .stopped
-    private(set) var port: Int = 0
+    var state: EngineState = .stopped
+    var port: Int = 0
     private(set) var lastError: String?
     private(set) var restartCount: Int = 0
 
