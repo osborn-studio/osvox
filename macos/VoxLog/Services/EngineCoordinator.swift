@@ -59,7 +59,13 @@ final class EngineCoordinator {
 
         // Start Python process using venv python (has FastAPI installed)
         let workDir = engineWorkingDirectory()
-        let venvPython = workDir.appendingPathComponent(".venv/bin/python3")
+        // Check multiple venv locations
+        let venvCandidates = [
+            workDir.appendingPathComponent(".venv/bin/python3"),
+            Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/.venv/bin/python3"),
+        ]
+        let venvPython = venvCandidates.first { FileManager.default.fileExists(atPath: $0.path) }
+            ?? workDir.appendingPathComponent(".venv/bin/python3")
         let systemPython = URL(fileURLWithPath: "/usr/bin/env")
 
         let proc = Process()
@@ -215,20 +221,22 @@ final class EngineCoordinator {
     }
 
     private func engineWorkingDirectory() -> URL {
-        // Look for engine/ module relative to the app bundle or home
+        // Look for engine/ module in these locations (in priority order):
         let candidates = [
+            // 1. App bundle Resources (packaged .app)
+            Bundle.main.bundleURL.appendingPathComponent("Contents/Resources"),
+            // 2. Development directory
             URL(fileURLWithPath: NSHomeDirectory())
                 .appendingPathComponent("Developer/ClaudeCode/01_active/voxAgent"),
-            Bundle.main.bundleURL
-                .appendingPathComponent("Contents/Resources/engine"),
         ]
         for candidate in candidates {
-            if FileManager.default.fileExists(
-                atPath: candidate.appendingPathComponent("engine/__init__.py").path
-            ) {
+            let engineInit = candidate.appendingPathComponent("engine/__init__.py")
+            if FileManager.default.fileExists(atPath: engineInit.path) {
+                NSLog("[VoxAgents] Engine dir: %@", candidate.path)
                 return candidate
             }
         }
+        NSLog("[VoxAgents] Engine not found in any candidate path")
         return URL(fileURLWithPath: NSHomeDirectory())
     }
 }
