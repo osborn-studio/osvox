@@ -57,17 +57,36 @@ final class EngineCoordinator {
             self?.eventHandler.handle(event)
         }
 
-        // Start Python process
+        // Start Python process using venv python (has FastAPI installed)
+        let workDir = engineWorkingDirectory()
+        let venvPython = workDir.appendingPathComponent(".venv/bin/python3")
+        let systemPython = URL(fileURLWithPath: "/usr/bin/env")
+
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        proc.arguments = [
-            "python3", "-m", "uvicorn",
-            "engine.server:app",
-            "--host", "127.0.0.1",
-            "--port", "\(port)",
-            "--log-level", "info",
-        ]
-        proc.currentDirectoryURL = engineWorkingDirectory()
+        if FileManager.default.fileExists(atPath: venvPython.path) {
+            // Use venv python directly
+            proc.executableURL = venvPython
+            proc.arguments = [
+                "-m", "uvicorn",
+                "engine.server:app",
+                "--host", "127.0.0.1",
+                "--port", "\(port)",
+                "--log-level", "info",
+            ]
+            NSLog("[VoxAgents] Using venv python: %@", venvPython.path)
+        } else {
+            // Fallback to system python
+            proc.executableURL = systemPython
+            proc.arguments = [
+                "python3", "-m", "uvicorn",
+                "engine.server:app",
+                "--host", "127.0.0.1",
+                "--port", "\(port)",
+                "--log-level", "info",
+            ]
+            NSLog("[VoxAgents] Using system python (venv not found)")
+        }
+        proc.currentDirectoryURL = workDir
         proc.environment = ProcessInfo.processInfo.environment
 
         // Capture stderr for debugging
