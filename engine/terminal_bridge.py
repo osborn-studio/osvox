@@ -1,106 +1,65 @@
-"""Terminal Bridge — launch Claude Code CLI interactive session in Terminal.app.
+"""Terminal Bridge — manage persistent Claude Code CLI sessions.
+
+Each cc session is a Terminal.app window that stays open.
+Vox Agents sends subsequent messages to the SAME window.
+
+Sessions are named: CC1, CC2, CC3...
+User creates new sessions from the sidebar.
 
 Flow:
-1. User sends message to Claude Code CLI agent in Vox Agents
-2. Terminal.app opens → cd to project dir → run cc (interactive mode)
-3. Claude Code interface appears (the full TUI with input box)
-4. User's prompt is typed into the cc interface automatically
-5. User can continue interacting in the terminal
-
-cc = claude --dangerously-skip-permissions (alias from .zshrc)
+1. Create session CC1 → Terminal opens → cc starts → interface appears
+2. Send "帮我看 git log" → types into CC1's terminal (same window)
+3. Send "再看看 branch" → types into CC1's terminal (same window)
+4. Create CC2 → new Terminal window → new cc instance
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 
+@dataclass
+class CCSession:
+    id: str           # "CC1", "CC2", etc.
+    tab_id: str       # AppleScript tab reference
+    working_dir: str
+    created: bool = True
+    message_count: int = 0
+
+
 class TerminalBridge:
-    """Launch Claude Code CLI interactive sessions in Terminal.app."""
+    """Manage persistent cc sessions in Terminal.app windows."""
 
     def __init__(self, default_dir: str | None = None) -> None:
         self.default_dir = default_dir or str(Path.home())
-        self._window_id: str | None = None
+        self._sessions: dict[str, CCSession] = {}
+        self._counter = 0
 
-    async def launch_and_send(self, prompt: str, working_dir: str | None = None) -> dict:
-        """Launch cc in interactive mode and type the prompt into it.
+    # -- Session lifecycle ---------------------------------------------------
 
-        Steps:
-        1. Open new Terminal window
-        2. cd to working directory
-        3. Run cc (interactive Claude Code interface appears)
-        4. Wait for cc to load (~5 seconds)
-        5. Type the user's prompt into the cc input
+    async def create_session(self, working_dir: str | None = None, session_id: str | None = None) -> dict:
+        """Create a new cc session (opens Terminal, runs cc).
+
+        Returns session info. cc takes ~5 seconds to load.
         """
         cwd = working_dir or self.default_dir
-        escaped_prompt = prompt.replace("\\", "\\\\").replace('"', '\\"')
 
-        # Step 1-3: Open Terminal, cd, run cc
-        launch_script = f'''
-        tell application "Terminal"
-            activate
-            set newTab to do script "source ~/.zshrc 2>/dev/null; cd \\"{cwd}\\" && cc"
-            set theWindow to window 1
-        end tell
-        '''
+        if not session_id:
+            self._counter += 1
+            session_id = f"CC{self._counter}"
 
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                "osascript", "-e", launch_script,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            await proc.communicate()
-
-            # Step 4: Wait for cc to load (Claude Code needs ~5 seconds to start)
-            await asyncio.sleep(6)
-
-            # Step 5: Type the prompt into the cc interface
-            type_script = f'''
-            tell application "Terminal"
-                activate
-            end tell
-            tell application "System Events"
-                tell process "Terminal"
-                    keystroke "{escaped_prompt}"
-                    delay 0.3
-                    keystroke return
-                end tell
-            end tell
-            '''
-
-            proc2 = await asyncio.create_subprocess_exec(
-                "osascript", "-e", type_script,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            await proc2.communicate()
-
-            logger.info("cc launched and prompt typed: %s", prompt[:50])
-            return {
-                "status": "launched_and_sent",
-                "working_dir": cwd,
-                "prompt": prompt[:100],
-                "note": "Claude Code CLI interactive session opened. Prompt typed into cc interface.",
-            }
-
-        except Exception as e:
-            logger.exception("Terminal bridge failed")
-            return {"status": "error", "error": str(e)}
-
-    async def launch_interactive(self, working_dir: str | None = None) -> dict:
-        """Open Terminal with cc in interactive mode (no prompt, just start cc)."""
-        cwd = working_dir or self.default_dir
-
+        # Open Terminal and run cc
         apple_script = f'''
         tell application "Terminal"
             activate
-            do script "source ~/.zshrc 2>/dev/null; cd \\"{cwd}\\" && cc"
+            set newTab to do script "source ~/.zshrc 2>/dev/null; cd \\"{cwd}\\" && echo '[Vox Agents] Session {session_id} starting...' && cc"
+            return id of window 1
         end tell
         '''
 
@@ -110,16 +69,123 @@ class TerminalBridge:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            await proc.communicate()
-            logger.info("cc interactive session started in %s", cwd)
-            return {"status": "started", "working_dir": cwd}
+            stdout, stderr = await proc.communicate()
+            tab_id = stdout.decode().strip()
+
+            session = CCSession(
+                id=session_id,
+                tab_id=tab_id,
+                working_dir=cwd,
+            )
+            self._sessions[session_id] = session
+
+            logger.info("cc session created: %s in %s (window %s)", session_id, cwd, tab_id)
+            return {
+                "status": "created",
+                "session_id": session_id,
+                "working_dir": cwd,
+                "note": f"Claude Code CLI session {session_id} starting. Wait ~5s for cc to load.",
+            }
         except Exception as e:
             return {"status": "error", "error": str(e)}
 
-    # Aliases for orchestrator
+    async def send_to_session(self, session_id: str, prompt: str) -> dict:
+        """Send a prompt to an existing cc session.
+
+        Types into the Terminal window where cc is running.
+        Does NOT open a new Terminal.
+        """
+        session = self._sessions.get(session_id)
+
+        # If session doesn't exist, create one first
+        if not session:
+            result = await self.create_session(session_id=session_id)
+            if result["status"] != "created":
+                return result
+            session = self._sessions[session_id]
+            # Wait for cc to load
+            await asyncio.sleep(6)
+
+        escaped_prompt = prompt.replace("\\", "\\\\").replace('"', '\\"')
+
+        # Type into the EXISTING Terminal window (don't create new one)
+        type_script = f'''
+        tell application "Terminal"
+            activate
+            -- Find the window for this session
+            set targetWindow to window id {session.tab_id}
+            set frontmost of targetWindow to true
+        end tell
+        delay 0.5
+        tell application "System Events"
+            tell process "Terminal"
+                keystroke "{escaped_prompt}"
+                delay 0.3
+                keystroke return
+            end tell
+        end tell
+        '''
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "osascript", "-e", type_script,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, stderr = await proc.communicate()
+
+            if proc.returncode == 0:
+                session.message_count += 1
+                logger.info("[%s] prompt #%d sent: %s", session_id, session.message_count, prompt[:50])
+                return {
+                    "status": "sent",
+                    "session_id": session_id,
+                    "message_number": session.message_count,
+                    "prompt": prompt[:100],
+                }
+            else:
+                # Window might have been closed — try creating new session
+                error = stderr.decode(errors="replace")
+                if "window id" in error.lower() or "can't get" in error.lower():
+                    logger.warning("[%s] window lost, recreating...", session_id)
+                    del self._sessions[session_id]
+                    return await self.send_to_session(session_id, prompt)
+                return {"status": "error", "error": error}
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+
+    def close_session(self, session_id: str) -> bool:
+        """Mark a session as closed."""
+        if session_id in self._sessions:
+            del self._sessions[session_id]
+            return True
+        return False
+
+    def list_sessions(self) -> list[dict]:
+        """List all active cc sessions."""
+        return [
+            {
+                "id": s.id,
+                "working_dir": s.working_dir,
+                "messages": s.message_count,
+            }
+            for s in self._sessions.values()
+        ]
+
+    def get_session(self, session_id: str) -> CCSession | None:
+        return self._sessions.get(session_id)
+
+    @property
+    def active_count(self) -> int:
+        return len(self._sessions)
+
+    # -- Aliases for orchestrator compatibility ------------------------------
+
     async def launch_cc(self, prompt: str, working_dir: str | None = None,
                         new_window: bool = True) -> dict:
-        return await self.launch_and_send(prompt, working_dir)
+        """Default: send to CC1, creating if needed."""
+        return await self.send_to_session("CC1", prompt)
 
-    async def send_to_session(self, prompt: str, working_dir: str | None = None) -> dict:
-        return await self.launch_and_send(prompt, working_dir)
+    async def launch_interactive(self, working_dir: str | None = None) -> dict:
+        """Start a new interactive session."""
+        return await self.create_session(working_dir)

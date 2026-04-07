@@ -776,22 +776,48 @@ class TerminalLaunchRequest(BaseModel):
     new_window: bool = True
 
 
+@app.post("/v1/terminal/session")
+async def create_cc_session(working_dir: str | None = None, session_id: str | None = None):
+    """Create a new cc session (CC1, CC2, etc.). Opens Terminal → runs cc."""
+    return await terminal_bridge.create_session(working_dir, session_id)
+
+
+class SendToSessionRequest(BaseModel):
+    session_id: str = "CC1"
+    prompt: str
+    working_dir: str | None = None
+
+
+@app.post("/v1/terminal/send")
+async def send_to_cc_session(req: SendToSessionRequest):
+    """Send a prompt to an existing cc session. Types into the same Terminal window."""
+    return await terminal_bridge.send_to_session(req.session_id, req.prompt)
+
+
+@app.get("/v1/terminal/sessions")
+async def list_cc_sessions():
+    """List all active cc sessions."""
+    return terminal_bridge.list_sessions()
+
+
+@app.delete("/v1/terminal/session/{session_id}")
+async def close_cc_session(session_id: str):
+    """Close a cc session."""
+    if terminal_bridge.close_session(session_id):
+        return {"status": "closed"}
+    raise HTTPException(404, "session not found")
+
+
 @app.post("/v1/terminal/launch")
 async def launch_terminal(req: TerminalLaunchRequest):
-    """Open Terminal.app and run Claude Code CLI with a prompt."""
-    result = await terminal_bridge.launch_cc(
-        prompt=req.prompt,
-        working_dir=req.working_dir,
-        new_window=req.new_window,
-    )
-    return result
+    """Send a prompt to the default CC1 session."""
+    return await terminal_bridge.send_to_session("CC1", req.prompt)
 
 
 @app.post("/v1/terminal/interactive")
 async def launch_interactive(working_dir: str | None = None):
-    """Open Terminal.app with Claude Code CLI in interactive mode."""
-    result = await terminal_bridge.launch_interactive(working_dir)
-    return result
+    """Start a new cc interactive session."""
+    return await terminal_bridge.create_session(working_dir)
 
 
 # ---------------------------------------------------------------------------
