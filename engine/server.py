@@ -63,6 +63,8 @@ from .replay import EventReplay
 from .dashboard import DashboardAggregator
 from .agent_groups import GroupManager, AgentGroup
 from .annotations import AnnotationManager
+from .terminal_bridge import TerminalBridge
+from .openclaw_bridge import OpenClawBridge as OpenClawGateway
 
 logger = logging.getLogger(__name__)
 
@@ -387,6 +389,8 @@ capability_mgr = CapabilityManager()
 event_replay = EventReplay(store, event_bus)
 group_mgr = GroupManager()
 annotation_mgr = AnnotationManager(store)
+terminal_bridge = TerminalBridge()
+openclaw_gateway = OpenClawGateway()
 dashboard_agg = DashboardAggregator(
     store, task_analytics, queue_stats, health_checker,
     cost_tracker, agent_memory, skill_loader, tool_registry, heartbeat_monitor,
@@ -760,6 +764,91 @@ async def replay_summary(task_id: str):
     if not result:
         raise HTTPException(404, "task not found")
     return result
+
+
+# ---------------------------------------------------------------------------
+# Terminal Bridge API — Launch Claude Code CLI in Terminal.app
+# ---------------------------------------------------------------------------
+
+class TerminalLaunchRequest(BaseModel):
+    prompt: str
+    working_dir: str | None = None
+    new_window: bool = True
+
+
+@app.post("/v1/terminal/launch")
+async def launch_terminal(req: TerminalLaunchRequest):
+    """Open Terminal.app and run Claude Code CLI with a prompt."""
+    result = await terminal_bridge.launch_cc(
+        prompt=req.prompt,
+        working_dir=req.working_dir,
+        new_window=req.new_window,
+    )
+    return result
+
+
+@app.post("/v1/terminal/interactive")
+async def launch_interactive(working_dir: str | None = None):
+    """Open Terminal.app with Claude Code CLI in interactive mode."""
+    result = await terminal_bridge.launch_interactive(working_dir)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# OpenClaw Gateway API — Bridge to local OpenClaw (小龙虾)
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/openclaw/health")
+async def openclaw_health():
+    """Check if OpenClaw gateway is running."""
+    online = await openclaw_gateway.check_health()
+    return {"online": online, "gateway": openclaw_gateway.gateway}
+
+
+class OpenClawMessageRequest(BaseModel):
+    agent_ref: str = ""
+    message: str
+    workspace: str = "personal"
+
+
+@app.post("/v1/openclaw/chat")
+async def openclaw_chat(req: OpenClawMessageRequest):
+    """Send a message to OpenClaw agent (appears in OpenClaw Web UI)."""
+    return await openclaw_gateway.send_message(
+        agent_ref=req.agent_ref,
+        message=req.message,
+        workspace=req.workspace,
+    )
+
+
+class OpenClawTaskRequest(BaseModel):
+    title: str
+    prompt: str
+    agent_ref: str = ""
+    workspace: str = "personal"
+
+
+@app.post("/v1/openclaw/task")
+async def openclaw_task(req: OpenClawTaskRequest):
+    """Dispatch a task to OpenClaw for execution."""
+    return await openclaw_gateway.dispatch_task(
+        title=req.title,
+        prompt=req.prompt,
+        agent_ref=req.agent_ref,
+        workspace=req.workspace,
+    )
+
+
+@app.get("/v1/openclaw/agents")
+async def openclaw_agents(workspace: str = "personal"):
+    """List agents from OpenClaw workspace."""
+    return await openclaw_gateway.get_agents(workspace)
+
+
+@app.post("/v1/openclaw/open")
+async def openclaw_open_ui():
+    """Open OpenClaw web UI in browser."""
+    return await openclaw_gateway.open_web_ui()
 
 
 # ---------------------------------------------------------------------------

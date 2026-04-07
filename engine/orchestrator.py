@@ -130,6 +130,37 @@ class Orchestrator:
                 message="No agent selected. Please choose an agent first.",
             )
 
+        # Route based on agent type
+        # 1. Claude Code CLI → open Terminal.app
+        if agent_id == "claude-code":
+            from .terminal_bridge import TerminalBridge
+            bridge = TerminalBridge()
+            result = await bridge.launch_cc(prompt=text)
+            return OrchestratorResponse(
+                action="terminal_launched",
+                message=f"Claude Code CLI opened in Terminal.",
+                data={"terminal": result, "title": title or text[:50]},
+            )
+
+        # 2. OpenClaw → forward to OpenClaw gateway
+        if agent_id == "openclaw":
+            from .openclaw_bridge import OpenClawBridge as OCBridge
+            oc = OCBridge()
+            health = await oc.check_health()
+            if health:
+                result = await oc.send_message(message=text)
+                return OrchestratorResponse(
+                    action="openclaw_sent",
+                    message=f"Sent to OpenClaw (小龙虾).",
+                    data={"openclaw": result},
+                )
+            else:
+                return OrchestratorResponse(
+                    action="error",
+                    message="OpenClaw is not running. Start it first.",
+                )
+
+        # 3. Default: use the engine scheduler (API direct / subprocess)
         priority_map = {
             "low": TaskPriority.LOW,
             "medium": TaskPriority.MEDIUM,
