@@ -556,32 +556,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await taskStore.ensureLoaded() }
         engineCoordinator.eventHandler.taskStore = taskStore
 
-        // Strategy 1: Check if engine is already running on known ports
-        for checkPort in [18900, 18901, 18902, 18903] {
-            if let url = URL(string: "http://127.0.0.1:\(checkPort)/health"),
-               let data = try? Data(contentsOf: url),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               json["status"] as? String == "ok" {
-                NSLog("[VoxLog] Agent Engine already running on port %d, connecting...", checkPort)
-                engineCoordinator.port = checkPort
-                engineCoordinator.state = .running
-                engineCoordinator.websocket.connect(port: checkPort)
-                return
+        // Check for existing engine on known ports (async to avoid blocking main thread)
+        Task {
+            for checkPort in [18900, 18901, 18902, 18903] {
+                if await self.checkEngineHealth(port: checkPort) {
+                    await MainActor.run {
+                        NSLog("[VoxLog] ✅ Engine found on port %d, connecting...", checkPort)
+                        self.engineCoordinator.port = checkPort
+                        self.engineCoordinator.state = .running
+                        self.engineCoordinator.websocket.onEvent = { [weak self] event in
+                            self?.engineCoordinator.eventHandler.handle(event)
+                        }
+                        self.engineCoordinator.websocket.connect(port: checkPort)
+                    }
+                    return
+                }
             }
-        }
 
-        // Strategy 2: Start engine automatically (app should be self-contained)
-        engineCoordinator.start()
-        NSLog("[VoxLog] Agent Engine starting on port %d", engineCoordinator.port)
-
-        // Verify it started after a delay
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-            guard let self = self else { return }
-            if self.engineCoordinator.state != .running {
-                NSLog("[VoxLog] Engine failed to start. Retrying...")
+            // No existing engine found — try to start one
+            await MainActor.run {
+                NSLog("[VoxLog] No engine found, starting...")
                 self.engineCoordinator.start()
             }
+
+            // Verify after delay
+            try? await Task.sleep(for: .seconds(5))
+            if self.engineCoordinator.state != .running {
+                // Retry once
+                for checkPort in [18900, 18901, 18902, 18903] {
+                    if await self.checkEngineHealth(port: checkPort) {
+                        await MainActor.run {
+                            NSLog("[VoxLog] ✅ Engine found on retry, port %d", checkPort)
+                            self.engineCoordinator.port = checkPort
+                            self.engineCoordinator.state = .running
+                            self.engineCoordinator.websocket.connect(port: checkPort)
+                        }
+                        return
+                    }
+                }
+                NSLog("[VoxLog] ❌ Engine still not running. Start manually: ./dev.sh")
+            }
         }
+    }
+
+    private func checkEngineHealth(port: Int) async -> Bool {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/health") else { return false }
+        do {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 2.0
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               json["status"] as? String == "ok" {
+                return true
+            }
+        } catch { }
+        return false
     }
 
     // MARK: - URL Scheme Handling
