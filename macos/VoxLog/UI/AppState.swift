@@ -306,6 +306,25 @@ final class AppState {
     @ObservationIgnored var onShowPanel: (() -> Void)?
     @ObservationIgnored var onHidePanel: (() -> Void)?
 
+    // MARK: Sync State
+
+    var isSyncing: Bool = false
+    var lastSyncSummary: String?
+
+    func performSync() {
+        guard !isSyncing else { return }
+        isSyncing = true
+        lastSyncSummary = nil
+        Task {
+            let result = await GitSyncEngine.shared.sync()
+            await MainActor.run {
+                self.isSyncing = false
+                self.lastSyncSummary = result.summary
+                NSLog("[VoxLog] Sync: %@", result.summary)
+            }
+        }
+    }
+
     // MARK: Update Check
 
     var availableUpdates: [UpdateInfo] = []

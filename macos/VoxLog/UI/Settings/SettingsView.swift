@@ -9,6 +9,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case agents
     case engine
     case modes
+    case sync
     case history
     case about
 
@@ -26,6 +27,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .agents:      return L("特工", "Agents")
         case .engine:      return L("引擎", "Engine")
         case .modes:       return L("模式", "Modes")
+        case .sync:        return L("同步", "Sync")
         case .history:     return L("历史", "History")
         case .about:       return L("关于", "About")
         }
@@ -39,6 +41,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .agents:      return L("Agent 与小龙虾绑定", "Agents & OpenClaw binding")
         case .engine:      return L("任务引擎与工具", "Task engine & tools")
         case .modes:       return L("推理与默认行为", "Processing & defaults")
+        case .sync:        return L("Git 增量跨设备同步", "Git incremental cross-device sync")
         case .history:     return L("会话与日志保留", "Sessions & logs")
         case .about:       return L("版本、许可证与支持", "Version, license & support")
         }
@@ -153,6 +156,7 @@ struct SettingsView: View {
             tabPage(.agents)     { AgentsSettingsTab() }
             tabPage(.engine)     { EngineSettingsTab() }
             tabPage(.modes)      { ModesSettingsTab() }
+            tabPage(.sync)       { SyncSettingsTab() }
             fixedPage(.history)  { HistoryTab(isActive: selectedTab == .history) }
             tabPage(.about)      { AboutTab() }
         }

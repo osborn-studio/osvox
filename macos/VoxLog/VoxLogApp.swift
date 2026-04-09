@@ -248,6 +248,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The engine provides task scheduling, agent execution, and tool management
         startAgentEngine()
 
+        // Auto-sync on launch (3 seconds delay to let UI settle)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+            guard let self else { return }
+            NSLog("[VoxLog] Auto-sync on launch")
+            self.appState.performSync()
+        }
+
         // Check if menu bar icon is hidden by macOS 26+ "Allow in Menu Bar" setting
         checkMenuBarVisibility()
 
@@ -542,6 +549,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static var openChatAction: (() -> Void)?
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Final sync before exit (synchronous — app waits for this to complete)
+        NSLog("[VoxLog] Final sync before quit")
+        let semaphore = DispatchSemaphore(value: 0)
+        Task.detached {
+            let result = await GitSyncEngine.shared.sync()
+            NSLog("[VoxLog] Quit sync: %@", result.summary)
+            semaphore.signal()
+        }
+        // Wait up to 10 seconds for sync to complete
+        _ = semaphore.wait(timeout: .now() + 10)
+
         // Stop Agent Engine process
         engineCoordinator.stop()
         // Synchronous kill: don't rely on async Task, app exits immediately after this returns

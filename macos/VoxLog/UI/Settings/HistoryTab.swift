@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Model
 
-struct HistoryRecord: Identifiable, Hashable {
+struct HistoryRecord: Identifiable, Hashable, Codable {
     let id: String
     let createdAt: Date
     let durationSeconds: Double
@@ -14,6 +14,8 @@ struct HistoryRecord: Identifiable, Hashable {
     let characterCount: Int?
     let asrProvider: String?
     let agent: String?
+    var deviceId: String?
+    var syncUpdatedAt: String?
 }
 
 // MARK: - View

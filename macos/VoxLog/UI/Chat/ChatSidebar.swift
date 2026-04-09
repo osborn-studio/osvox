@@ -3,6 +3,7 @@ import SwiftUI
 struct ChatSidebar: View {
 
     @Environment(\.openWindow) private var openWindow
+    @Environment(AppState.self) private var appState
     @Binding var selectedAgent: String
     let agents: [Agent]
     let messageCounts: [String: Int]
@@ -58,7 +59,18 @@ struct ChatSidebar: View {
 
             Divider()
 
-            // Footer — mirrors old VoxLog sidebar footer
+            // Sync result toast
+            if let text = appState.lastSyncSummary {
+                Text(text)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 3)
+                    .transition(.opacity)
+            }
+
+            // Footer
             HStack(spacing: 12) {
                 Button {
                     openWindow(id: "settings")
@@ -70,10 +82,8 @@ struct ChatSidebar: View {
                 .help("设置")
 
                 Button {
-                    // Open settings window on Vocabulary tab
                     openWindow(id: "settings")
                     NSApp.activate(ignoringOtherApps: true)
-                    // Navigate to vocabulary tab
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                         NotificationCenter.default.post(name: .navigateToVocabulary, object: nil)
                     }
@@ -84,16 +94,19 @@ struct ChatSidebar: View {
                 .help("词典管理")
 
                 Button {
-                    Task {
-                        let count = await ObsidianSync.shared.syncRecent(days: 7)
-                        await ObsidianSync.shared.syncSharedData()
-                        NSLog("[VoxLog] Obsidian sync: %d files + cross-machine data", count)
-                    }
+                    appState.performSync()
                 } label: {
-                    Text("🔄").font(.system(size: 13))
+                    if appState.isSyncing {
+                        ProgressView().controlSize(.mini).frame(width: 13, height: 13)
+                    } else {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .buttonStyle(.plain)
-                .help("同步到 Obsidian + 跨机器数据同步")
+                .disabled(appState.isSyncing)
+                .help("Git 增量同步")
 
                 Spacer()
             }

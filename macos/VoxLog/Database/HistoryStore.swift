@@ -38,20 +38,17 @@ actor HistoryStore {
             """
             sqlite3_exec(db, sql, nil, nil, nil)
 
-            // Migration: add character_count column if it doesn't exist (for existing databases)
-            let alterSQL = "ALTER TABLE recognition_history ADD COLUMN character_count INTEGER;"
-            sqlite3_exec(db, alterSQL, nil, nil, nil)
+            // Migrations (ALTER TABLE silently fails if column already exists)
+            sqlite3_exec(db, "ALTER TABLE recognition_history ADD COLUMN character_count INTEGER;", nil, nil, nil)
+            sqlite3_exec(db, "ALTER TABLE recognition_history ADD COLUMN asr_provider TEXT;", nil, nil, nil)
+            sqlite3_exec(db, "ALTER TABLE recognition_history ADD COLUMN agent TEXT;", nil, nil, nil)
+            sqlite3_exec(db, "ALTER TABLE recognition_history ADD COLUMN device_id TEXT;", nil, nil, nil)
+            sqlite3_exec(db, "ALTER TABLE recognition_history ADD COLUMN sync_updated_at TEXT;", nil, nil, nil)
 
-            // Migration: add asr_provider column if it doesn't exist
-            let alterASRSQL = "ALTER TABLE recognition_history ADD COLUMN asr_provider TEXT;"
-            sqlite3_exec(db, alterASRSQL, nil, nil, nil)
-
-            // Migration: add agent column for VoxLog Agent system
-            let alterAgentSQL = "ALTER TABLE recognition_history ADD COLUMN agent TEXT;"
-            sqlite3_exec(db, alterAgentSQL, nil, nil, nil)
-
-            // Index for agent-based queries
+            // Indexes
             sqlite3_exec(db, "CREATE INDEX IF NOT EXISTS idx_recognition_history_agent ON recognition_history(agent);", nil, nil, nil)
+            sqlite3_exec(db, "CREATE INDEX IF NOT EXISTS idx_rh_sync ON recognition_history(sync_updated_at);", nil, nil, nil)
+            sqlite3_exec(db, "CREATE INDEX IF NOT EXISTS idx_rh_created_date ON recognition_history(created_at);", nil, nil, nil)
         }
     }
 
@@ -60,14 +57,16 @@ actor HistoryStore {
     func insert(_ record: HistoryRecord) {
         let sql = """
         INSERT OR REPLACE INTO recognition_history
-        (id, created_at, duration_seconds, raw_text, processing_mode, processed_text, final_text, status, character_count, asr_provider, agent)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        (id, created_at, duration_seconds, raw_text, processing_mode, processed_text,
+         final_text, status, character_count, asr_provider, agent, device_id, sync_updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
         defer { sqlite3_finalize(stmt) }
 
         let iso = ISO8601DateFormatter()
+        let now = iso.string(from: Date())
         bind(stmt, 1, record.id)
         bind(stmt, 2, iso.string(from: record.createdAt))
         sqlite3_bind_double(stmt, 3, record.durationSeconds)
@@ -83,6 +82,8 @@ actor HistoryStore {
         }
         bindOptional(stmt, 10, record.asrProvider)
         bindOptional(stmt, 11, record.agent)
+        bind(stmt, 12, record.deviceId ?? DeviceIdentity.deviceId)
+        bind(stmt, 13, record.syncUpdatedAt ?? now)
         if sqlite3_step(stmt) == SQLITE_DONE {
             postDidChangeNotification()
         }
@@ -98,25 +99,7 @@ actor HistoryStore {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
         defer { sqlite3_finalize(stmt) }
-
-        let iso = ISO8601DateFormatter()
-        var records: [HistoryRecord] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            records.append(HistoryRecord(
-                id: column(stmt, 0),
-                createdAt: iso.date(from: column(stmt, 1)) ?? Date(),
-                durationSeconds: sqlite3_column_double(stmt, 2),
-                rawText: column(stmt, 3),
-                processingMode: optionalColumn(stmt, 4),
-                processedText: optionalColumn(stmt, 5),
-                finalText: column(stmt, 6),
-                status: column(stmt, 7),
-                characterCount: sqlite3_column_type(stmt, 8) == SQLITE_NULL ? nil : Int(sqlite3_column_int(stmt, 8)),
-                asrProvider: optionalColumn(stmt, 9),
-                agent: optionalColumn(stmt, 10)
-            ))
-        }
-        return records
+        return readRows(stmt)
     }
 
     /// Fetch records for a specific agent, newest first.
@@ -126,25 +109,7 @@ actor HistoryStore {
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
         defer { sqlite3_finalize(stmt) }
         bind(stmt, 1, agentId)
-
-        let iso = ISO8601DateFormatter()
-        var records: [HistoryRecord] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            records.append(HistoryRecord(
-                id: column(stmt, 0),
-                createdAt: iso.date(from: column(stmt, 1)) ?? Date(),
-                durationSeconds: sqlite3_column_double(stmt, 2),
-                rawText: column(stmt, 3),
-                processingMode: optionalColumn(stmt, 4),
-                processedText: optionalColumn(stmt, 5),
-                finalText: column(stmt, 6),
-                status: column(stmt, 7),
-                characterCount: sqlite3_column_type(stmt, 8) == SQLITE_NULL ? nil : Int(sqlite3_column_int(stmt, 8)),
-                asrProvider: optionalColumn(stmt, 9),
-                agent: optionalColumn(stmt, 10)
-            ))
-        }
-        return records
+        return readRows(stmt)
     }
 
     /// Get message count per agent.
@@ -215,6 +180,71 @@ actor HistoryStore {
         }
     }
 
+    // MARK: - Sync Support
+
+    /// Fetch records whose created_at falls on the given date string (YYYY-MM-DD prefix match).
+    func fetchForDate(_ datePrefix: String) -> [HistoryRecord] {
+        let sql = "SELECT * FROM recognition_history WHERE created_at >= ? AND created_at < ? ORDER BY created_at ASC;"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        bind(stmt, 1, datePrefix + "T00:00:00Z")
+        // Next day
+        if let date = dateFromPrefix(datePrefix),
+           let next = Calendar.current.date(byAdding: .day, value: 1, to: date) {
+            let fmt = DateFormatter(); fmt.dateFormat = "yyyy-MM-dd"
+            bind(stmt, 2, fmt.string(from: next) + "T00:00:00Z")
+        } else {
+            bind(stmt, 2, datePrefix + "T99:99:99Z")
+        }
+        return readRows(stmt)
+    }
+
+    /// Get all distinct dates (YYYY-MM-DD) that have records, since a given date prefix.
+    func distinctDates(since datePrefix: String?) -> [String] {
+        let sql: String
+        if let datePrefix {
+            sql = "SELECT DISTINCT substr(created_at, 1, 10) AS d FROM recognition_history WHERE d >= '\(datePrefix)' ORDER BY d ASC;"
+        } else {
+            sql = "SELECT DISTINCT substr(created_at, 1, 10) AS d FROM recognition_history ORDER BY d ASC;"
+        }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        var dates: [String] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            dates.append(column(stmt, 0))
+        }
+        return dates
+    }
+
+    /// Check if a record ID already exists.
+    func exists(id: String) -> Bool {
+        let sql = "SELECT 1 FROM recognition_history WHERE id = ? LIMIT 1;"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
+        defer { sqlite3_finalize(stmt) }
+        bind(stmt, 1, id)
+        return sqlite3_step(stmt) == SQLITE_ROW
+    }
+
+    /// Import a record from another device. Skip if already exists (append-only).
+    func mergeRemote(_ record: HistoryRecord) -> Bool {
+        guard !exists(id: record.id) else { return false }
+        insert(record)
+        return true
+    }
+
+    /// Backfill device_id for old records that don't have one.
+    func backfillDeviceId() {
+        let sql = "UPDATE recognition_history SET device_id = ?, sync_updated_at = COALESCE(sync_updated_at, created_at) WHERE device_id IS NULL;"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+        defer { sqlite3_finalize(stmt) }
+        bind(stmt, 1, DeviceIdentity.deviceId)
+        sqlite3_step(stmt)
+    }
+
     // MARK: - Migration
 
     /// 为旧记录计算并保存字数。应在应用启动时调用一次。
@@ -260,14 +290,11 @@ actor HistoryStore {
 
         var averageSpeed: Double {
             guard totalDuration > 0 else { return 0 }
-            return Double(totalCharacters) / totalDuration * 60  // 字/分钟
+            return Double(totalCharacters) / totalDuration * 60
         }
     }
 
-    /// 获取全部记录的统计信息（使用数据库聚合查询，高效）
     func getStatistics() async -> Statistics {
-        // Only sum duration for rows that have character_count, so averageSpeed
-        // is accurate even if some legacy rows haven't been migrated yet.
         let sql = """
         SELECT
             COALESCE(SUM(CASE WHEN character_count IS NOT NULL THEN duration_seconds ELSE 0 END), 0),
@@ -282,26 +309,51 @@ actor HistoryStore {
         defer { sqlite3_finalize(stmt) }
 
         if sqlite3_step(stmt) == SQLITE_ROW {
-            let duration = sqlite3_column_double(stmt, 0)
-            let chars = Int(sqlite3_column_int(stmt, 1))
-            let count = Int(sqlite3_column_int(stmt, 2))
-            return Statistics(totalDuration: duration, totalCharacters: chars, recordCount: count)
+            return Statistics(
+                totalDuration: sqlite3_column_double(stmt, 0),
+                totalCharacters: Int(sqlite3_column_int(stmt, 1)),
+                recordCount: Int(sqlite3_column_int(stmt, 2))
+            )
         }
         return Statistics(totalDuration: 0, totalCharacters: 0, recordCount: 0)
     }
 
-    // MARK: - SQLite Helpers
+    // MARK: - Private Helpers
+
+    private func readRows(_ stmt: OpaquePointer?) -> [HistoryRecord] {
+        let iso = ISO8601DateFormatter()
+        var records: [HistoryRecord] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            records.append(HistoryRecord(
+                id: column(stmt, 0),
+                createdAt: iso.date(from: column(stmt, 1)) ?? Date(),
+                durationSeconds: sqlite3_column_double(stmt, 2),
+                rawText: column(stmt, 3),
+                processingMode: optionalColumn(stmt, 4),
+                processedText: optionalColumn(stmt, 5),
+                finalText: column(stmt, 6),
+                status: column(stmt, 7),
+                characterCount: sqlite3_column_type(stmt, 8) == SQLITE_NULL ? nil : Int(sqlite3_column_int(stmt, 8)),
+                asrProvider: optionalColumn(stmt, 9),
+                agent: optionalColumn(stmt, 10),
+                deviceId: optionalColumn(stmt, 11),
+                syncUpdatedAt: optionalColumn(stmt, 12)
+            ))
+        }
+        return records
+    }
+
+    private func dateFromPrefix(_ prefix: String) -> Date? {
+        let fmt = DateFormatter(); fmt.dateFormat = "yyyy-MM-dd"
+        return fmt.date(from: prefix)
+    }
 
     private func bind(_ stmt: OpaquePointer?, _ index: Int32, _ value: String) {
         sqlite3_bind_text(stmt, index, (value as NSString).utf8String, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
     }
 
     private func bindOptional(_ stmt: OpaquePointer?, _ index: Int32, _ value: String?) {
-        if let value {
-            bind(stmt, index, value)
-        } else {
-            sqlite3_bind_null(stmt, index)
-        }
+        if let value { bind(stmt, index, value) } else { sqlite3_bind_null(stmt, index) }
     }
 
     private func column(_ stmt: OpaquePointer?, _ index: Int32) -> String {
