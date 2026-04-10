@@ -3,11 +3,18 @@
 Voice-driven AI agent management platform for macOS.
 52 engine modules, 55+ API endpoints, 13 skills, 48 test files.
 
+## Documentation
+
+- **[PRD](docs/PRD.md)** — Product Requirements Document (features, sync, deployment)
+- **[TDD](docs/TDD.md)** — Technical Design Document (architecture, protocols, data model)
+- **[API](docs/API.md)** — REST + WebSocket endpoint reference
+
 ## Architecture
 
 - **SwiftUI app** (macOS native): Chat UI, ASR/LLM clients, agent sidebar
 - **Python engine** (`engine/`, 8000+ lines): Task scheduling, agent execution, tools, permissions
-- **Communication**: SwiftUI ↔ Python via localhost HTTP REST + WebSocket
+- **Communication**: SwiftUI <-> Python via localhost HTTP REST + WebSocket
+- **Sync**: Git-based incremental sync via private GitHub repo (gilosbornhello/voxlog-sync)
 
 ## Testing
 
@@ -37,22 +44,31 @@ engine/          Python agent engine (52 modules)
   ├── Integration: obsidian_export, webhooks, heartbeat, workspace, migrate, config_validator, snapshot, export
   ├── Tools:     file_tools, shell_tools, web_tools (8 built-in)
   └── CLI:       cli, ws_client
-macos/VoxLog/    SwiftUI macOS app
+macos/VoxLog/    SwiftUI macOS app (120+ files)
+  ├── Services/  DeviceIdentity, GitSyncEngine, ObsidianSync, KeychainService...
+  ├── Database/  HistoryStore (SQLite + sync columns: device_id, sync_updated_at)
+  └── UI/        Chat (3-pane), Settings (8 tabs incl. Sync)
 skills/          13 agent skill definitions
 tests/           48 test files
-docs/            API reference
+docs/            PRD.md, TDD.md, API.md
 ```
 
 ## Key files
 
 - `engine/server.py` — FastAPI + WebSocket (55+ endpoints)
-- `engine/orchestrator.py` — Voice → voice_commands → intent → route → execute
+- `engine/orchestrator.py` — Voice -> voice_commands -> intent -> route -> execute
 - `engine/engine.py` — Agent execution (CLI subprocess + API direct)
 - `engine/scheduler.py` — Task state machine + auto-dispatch + concurrency
-- `engine/chaining.py` — Multi-agent workflow pipelines
-- `engine/agent_router.py` — Automatic agent selection
-- `macos/VoxLog/VoxLogApp.swift` — App entry + EngineCoordinator
+- `macos/VoxLog/VoxLogApp.swift` — App entry + auto-sync (launch/quit/window-close)
 - `macos/VoxLog/UI/Chat/ChatWindowView.swift` — Main chat UI
+- `macos/VoxLog/Services/GitSyncEngine.swift` — Git-based incremental sync engine
+- `macos/VoxLog/Services/DeviceIdentity.swift` — Hardware UUID device fingerprint
+
+## Sync architecture
+
+Each device writes to `{syncRepo}/{deviceShortName}/` only. Import reads other devices' folders.
+Daily JSONL files for history (append-only). Local manifest tracks per-device import cursors.
+Auto-sync on launch (3s), window close, and quit (async, ≤8s timeout).
 
 ## Conventions
 
@@ -69,4 +85,5 @@ docs/            API reference
 - Logs: `~/.voxlog/logs/`
 - Workspaces: `~/.voxlog/workspaces/`
 - Snapshots: `~/.voxlog/snapshots/`
-- Data: `~/Library/Application Support/VoxLog/` (messages.db, tasks.db, activity.db)
+- Data: `~/Library/Application Support/VoxLog/` (history.db, tasks.db, activity.db)
+- Sync repo: `~/Shared/voxlog-sync/` (git clone of gilosbornhello/voxlog-sync)
