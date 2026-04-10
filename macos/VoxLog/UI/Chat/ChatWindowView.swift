@@ -131,6 +131,10 @@ struct ChatWindowView: View {
             await loadData()
             startEngineMessagePolling()
         }
+        .onDisappear {
+            // Sync when chat window closes (red X button)
+            appState.performSync()
+        }
         .onChange(of: selectedAgent) {
             Task {
                 await loadMessages()

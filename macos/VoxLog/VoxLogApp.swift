@@ -548,21 +548,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static var openSettingsAction: (() -> Void)?
     static var openChatAction: (() -> Void)?
 
-    func applicationWillTerminate(_ notification: Notification) {
-        // Final sync before exit (synchronous — app waits for this to complete)
+    // MARK: - Graceful Quit with Sync
+
+    /// macOS calls this BEFORE willTerminate. Returning .terminateLater lets us
+    /// finish the sync asynchronously, then call `NSApp.reply(toApplicationShouldTerminate: true)`.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // If already syncing (e.g. auto-sync on launch still running), wait for it
+        guard !appState.isSyncing else {
+            NSLog("[VoxLog] Quit requested while sync in progress, waiting...")
+            waitForSyncThenTerminate()
+            return .terminateLater
+        }
+
+        // Start a final sync
         NSLog("[VoxLog] Final sync before quit")
-        let semaphore = DispatchSemaphore(value: 0)
+        appState.isSyncing = true
         Task.detached {
             let result = await GitSyncEngine.shared.sync()
             NSLog("[VoxLog] Quit sync: %@", result.summary)
-            semaphore.signal()
+            await MainActor.run {
+                self.appState.isSyncing = false
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
         }
-        // Wait up to 10 seconds for sync to complete
-        _ = semaphore.wait(timeout: .now() + 10)
 
+        // Safety timeout: if sync takes >8 seconds, force quit anyway
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            NSLog("[VoxLog] Quit sync timeout, forcing terminate")
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+
+        return .terminateLater
+    }
+
+    private func waitForSyncThenTerminate() {
+        // Poll until sync finishes, then allow quit
+        Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { timer in
+            if !self.appState.isSyncing {
+                timer.invalidate()
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        // Safety timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
         // Stop Agent Engine process
         engineCoordinator.stop()
-        // Synchronous kill: don't rely on async Task, app exits immediately after this returns
         SenseVoiceServerManager.killAllServerProcesses()
     }
 
