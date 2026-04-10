@@ -131,8 +131,9 @@ struct ChatWindowView: View {
             await loadData()
             startEngineMessagePolling()
         }
-        .onDisappear {
-            // Sync when chat window closes (red X button)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
+            // Sync when chat window hides to background (red X button)
+            // App stays alive in menu bar, so sync completes in background
             appState.performSync()
         }
         .onChange(of: selectedAgent) {
