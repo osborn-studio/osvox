@@ -93,7 +93,13 @@ register_builtin_hooks(hook_chain, store, agent_memory)
 scheduler = TaskScheduler(event_bus, agent_engine, store)
 intent_parser = IntentParser()
 agent_scanner = AgentConfigScanner()
-orchestrator = Orchestrator(intent_parser, scheduler, event_bus, store)
+orchestrator = Orchestrator(
+    intent_parser,
+    scheduler,
+    event_bus,
+    store,
+    use_terminal_bridge=True,
+)
 
 
 def ensure_connected():

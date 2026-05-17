@@ -56,8 +56,9 @@ enum AssemblyAIProtocol {
             )
         }
 
-        // Keyterms are sent via UpdateConfiguration message after connection
-        // to avoid URL length limits that cause connection failures.
+        if let keytermsPrompt = encodedKeytermsPrompt(from: options.hotwords) {
+            queryItems.append(URLQueryItem(name: "keyterms_prompt", value: keytermsPrompt))
+        }
 
         components.queryItems = queryItems
 

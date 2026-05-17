@@ -48,12 +48,14 @@ class Orchestrator:
         scheduler: TaskScheduler,
         event_bus: EventBus,
         store: StoreManager,
+        use_terminal_bridge: bool = False,
     ) -> None:
         self.intent = intent_parser
         self.voice_commands = VoiceCommandParser()
         self.scheduler = scheduler
         self.event_bus = event_bus
         self.store = store
+        self.use_terminal_bridge = use_terminal_bridge
 
     async def process_message(
         self,
@@ -133,12 +135,12 @@ class Orchestrator:
 
         # Route based on agent type
         # 1. Claude Code CLI → send to Terminal with cc
-        if agent_id == "claude-code":
+        if agent_id == "claude-code" and self.use_terminal_bridge:
             from .terminal_bridge import TerminalBridge
             bridge = TerminalBridge(
                 default_dir=str(Path.home() / "Developer/ClaudeCode/01_active/voxAgent")
             )
-            result = await bridge.send_to_session(prompt=text)
+            result = await bridge.send_to_session("CC1", prompt=text)
             return OrchestratorResponse(
                 action="terminal_sent",
                 message=f"Task sent to Claude Code CLI in Terminal.",

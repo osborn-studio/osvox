@@ -7,22 +7,36 @@ interface ChatAreaProps {
   onFileTap: (path: string) => void
 }
 
+type HistoryRecord = Partial<Message> & {
+  id: string
+  created_at: string
+  raw_text?: string
+  display_text?: string
+  polished_text?: string
+}
+
+declare global {
+  interface Window {
+    __voxlog_addMessage?: (msg: Message) => void
+  }
+}
+
 export function ChatArea({ agent, onFileTap }: ChatAreaProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(true)
+  const [currentTime, setCurrentTime] = useState(() => Date.now())
   const bottomRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    setLoading(true)
     getHistory(agent)
       .then(data => {
         // API returns records without role/agent — normalize
-        const normalized = data.map((m: any) => ({
+        const normalized = (data as HistoryRecord[]).map((m) => ({
           ...m,
           role: m.role || 'me',
           agent: m.agent || agent,
           display_text: m.display_text || m.polished_text || m.raw_text || '',
-        }))
+        }) as Message)
         setMessages(normalized.reverse())
         setLoading(false)
       })
@@ -33,9 +47,14 @@ export function ChatArea({ agent, onFileTap }: ChatAreaProps) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages.length])
 
+  useEffect(() => {
+    const interval = window.setInterval(() => setCurrentTime(Date.now()), 30000)
+    return () => window.clearInterval(interval)
+  }, [])
+
   // Allow InputBar to push new messages
   useEffect(() => {
-    (window as any).__voxlog_addMessage = (msg: Message) => {
+    window.__voxlog_addMessage = (msg: Message) => {
       setMessages(prev => [...prev, msg])
     }
   }, [])
@@ -58,7 +77,7 @@ export function ChatArea({ agent, onFileTap }: ChatAreaProps) {
         const text = msg.polished_text || msg.display_text || msg.raw_text
         const isMe = msg.role === 'me'
         const time = msg.created_at?.slice(11, 16) || ''
-        const filePaths = (text.match(/[~\/][\/\w.-]+\.(?:md|pdf|png|jpg|txt)/g) || [])
+        const filePaths = (text.match(/[~/][/\w.-]+\.(?:md|pdf|png|jpg|txt)/g) || [])
 
         return (
           <BubbleRow key={msg.id} isMe={isMe}>
@@ -72,7 +91,7 @@ export function ChatArea({ agent, onFileTap }: ChatAreaProps) {
               onRecall={() => recallMessage(msg.id).then(ok => {
                 if (ok) setMessages(prev => prev.filter(m => m.id !== msg.id))
               })}
-              canRecall={Date.now() - new Date(msg.created_at).getTime() < 120000}
+              canRecall={currentTime - new Date(msg.created_at).getTime() < 120000}
               messageId={msg.id}
             />
           </BubbleRow>

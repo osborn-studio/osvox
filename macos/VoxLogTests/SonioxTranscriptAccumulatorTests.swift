@@ -34,6 +34,6 @@ final class SonioxTranscriptAccumulatorTests: XCTestCase {
         let transcript = accumulator.transcript
         XCTAssertEqual(transcript.confirmedSegments, ["Type"])
         XCTAssertEqual(transcript.partialText, "4Me")
-        XCTAssertEqual(transcript.authoritativeText, "VoxLog")
+        XCTAssertEqual(transcript.authoritativeText, "Type4Me")
     }
 }

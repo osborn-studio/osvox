@@ -8,7 +8,7 @@ interface ToolbarProps {
   onTogglePreview: () => void
 }
 
-export function Toolbar({ title, showSidebar: _showSidebar, showPreview, onToggleSidebar, onTogglePreview }: ToolbarProps) {
+export function Toolbar({ title, showPreview, onToggleSidebar, onTogglePreview }: ToolbarProps) {
   return (
     <div className={styles.toolbar}>
       <button className={styles.iconBtn} onClick={onToggleSidebar} title="Toggle sidebar">

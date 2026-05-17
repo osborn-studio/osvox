@@ -1,4 +1,3 @@
-import { useState, useEffect } from 'react'
 import styles from './PreviewPanel.module.css'
 
 interface PreviewPanelProps {
@@ -7,18 +6,10 @@ interface PreviewPanelProps {
 }
 
 export function PreviewPanel({ filePath, onClose }: PreviewPanelProps) {
-  const [content, setContent] = useState('')
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    if (!filePath) return
-    setLoading(true)
-    // TODO: read file via Tauri API or backend
-    setContent(`# Preview\n\nFile: ${filePath}\n\n(Content loading not yet connected)`)
-    setLoading(false)
-  }, [filePath])
-
   const fileName = filePath.split('/').pop() || ''
+  const content = filePath
+    ? `# Preview\n\nFile: ${filePath}\n\n(Content loading not yet connected)`
+    : ''
 
   return (
     <div className={styles.panel}>
@@ -37,11 +28,7 @@ export function PreviewPanel({ filePath, onClose }: PreviewPanelProps) {
 
       {/* Content */}
       <div className={styles.content}>
-        {loading ? (
-          <div className={styles.loading}>Loading...</div>
-        ) : (
-          <div className={styles.markdown}>{content}</div>
-        )}
+        <div className={styles.markdown}>{content}</div>
       </div>
     </div>
   )

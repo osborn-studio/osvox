@@ -64,10 +64,18 @@ enum SonioxProtocol {
         ]
         payload["api_key"] = config.apiKey
 
+        var context: [String: Any] = [
+            "general": [
+                ["key": "domain", "value": "voice input"],
+                ["key": "topic", "value": "general dictation and tech discussion"],
+            ],
+        ]
+
         let terms = sanitizedTerms(from: options.hotwords)
         if !terms.isEmpty {
-            payload["context"] = ["terms": terms]
+            context["terms"] = terms
         }
+        payload["context"] = context
 
         guard JSONSerialization.isValidJSONObject(payload),
               let data = try? JSONSerialization.data(withJSONObject: payload, options: []),

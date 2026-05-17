@@ -5,7 +5,10 @@ import { PreviewPanel } from './components/preview/PreviewPanel'
 import { InputBar } from './components/input/InputBar'
 import { Toolbar } from './components/common/Toolbar'
 import { Settings } from './components/settings/Settings'
+import { OrgDashboard } from './components/org/OrgDashboard'
 import styles from './App.module.css'
+
+type MainView = 'team' | 'org'
 
 export default function App() {
   const [showSidebar, setShowSidebar] = useState(true)
@@ -13,6 +16,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [previewPath, setPreviewPath] = useState('')
   const [selectedAgent, setSelectedAgent] = useState('claude-code')
+  const [activeView, setActiveView] = useState<MainView>('team')
 
   const handleFileTap = (path: string) => {
     setPreviewPath(path)
@@ -34,16 +38,38 @@ export default function App() {
 
       <div className={styles.center}>
         <Toolbar
-          title={selectedAgent}
+          title={activeView === 'team' ? selectedAgent : 'Vox Agent Org'}
           showSidebar={showSidebar}
           showPreview={showPreview}
           onToggleSidebar={() => setShowSidebar(!showSidebar)}
           onTogglePreview={() => setShowPreview(!showPreview)}
         />
+        <nav className={styles.viewTabs} aria-label="Vox Agent views">
+          <button
+            className={`${styles.viewTab} ${activeView === 'team' ? styles.active : ''}`}
+            type="button"
+            onClick={() => setActiveView('team')}
+          >
+            Team view
+          </button>
+          <button
+            className={`${styles.viewTab} ${activeView === 'org' ? styles.active : ''}`}
+            type="button"
+            onClick={() => setActiveView('org')}
+          >
+            Org view
+          </button>
+        </nav>
         <div className={styles.dividerH} />
-        <ChatArea agent={selectedAgent} onFileTap={handleFileTap} />
-        <div className={styles.dividerH} />
-        <InputBar agent={selectedAgent} />
+        {activeView === 'team' ? (
+          <>
+            <ChatArea agent={selectedAgent} onFileTap={handleFileTap} />
+            <div className={styles.dividerH} />
+            <InputBar agent={selectedAgent} />
+          </>
+        ) : (
+          <OrgDashboard />
+        )}
       </div>
 
       {showPreview && (

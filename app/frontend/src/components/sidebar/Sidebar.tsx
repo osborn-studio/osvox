@@ -91,7 +91,11 @@ export function Sidebar({ selectedAgent, onSelectAgent, onOpenSettings }: Sideba
 
       {showAdd && (
         <div className={styles.addForm}>
-          <select className={styles.typeSelect} value={addType} onChange={e => setAddType(e.target.value as any)}>
+          <select
+            className={styles.typeSelect}
+            value={addType}
+            onChange={e => setAddType(e.target.value === 'group' ? 'group' : 'agent')}
+          >
             <option value="agent">Agent</option>
             <option value="group">Group</option>
           </select>

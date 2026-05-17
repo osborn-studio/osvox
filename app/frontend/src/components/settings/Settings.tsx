@@ -13,6 +13,39 @@ const authHeaders = () => ({ 'Authorization': `Bearer ${TOKEN}`, 'Content-Type':
 
 type Tab = 'general' | 'vocabulary' | 'agents' | 'modes' | 'history' | 'about'
 
+interface GeneralSettings {
+  asr_provider?: string
+  mode?: string
+}
+
+interface DictionaryData {
+  corrections?: Record<string, string>
+  preserve?: string[]
+}
+
+interface HistoryStats {
+  total_recordings?: number
+  total_duration_min?: number
+  today_recordings?: number
+  avg_latency_ms?: number
+}
+
+interface HistoryRecord {
+  id: string
+  created_at?: string
+  duration_seconds?: number
+  asr_provider?: string
+  latency_ms?: number
+  agent?: string
+  polished?: boolean
+  polished_text?: string
+  raw_text?: string
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
 const TABS: { id: Tab; name: string; sub: string }[] = [
   { id: 'general',    name: '通用',   sub: '接口配置与系统权限' },
   { id: 'vocabulary',  name: '词汇',   sub: '热词与片段替换' },
@@ -67,7 +100,7 @@ const ASR_PROVIDERS = [
 
 function GeneralTab() {
   const [model, setModel] = useState<ModelStatus | null>(null)
-  const [settings, setSettings] = useState<any>(null)
+  const [settings, setSettings] = useState<GeneralSettings | null>(null)
   const [asrTest, setAsrTest] = useState<string>('')
   const [llmTest, setLlmTest] = useState<string>('')
 
@@ -89,7 +122,7 @@ function GeneralTab() {
       const r = await fetch(`${BASE}/v1/test-connection`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ service: 'asr', provider: settings?.asr_provider || 'auto' }) })
       const data = await r.json()
       setAsrTest(data.status === 'ok' ? `✓ ${data.provider} (${data.latency_ms}ms)` : `✗ ${data.error}`)
-    } catch (e: any) { setAsrTest(`✗ ${e.message}`) }
+    } catch (e: unknown) { setAsrTest(`✗ ${errorMessage(e)}`) }
   }
 
   const testLLM = async () => {
@@ -98,7 +131,7 @@ function GeneralTab() {
       const r = await fetch(`${BASE}/v1/test-connection`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ service: 'llm' }) })
       const data = await r.json()
       setLlmTest(data.status === 'ok' ? `✓ ${data.provider}` : `✗ ${data.error}`)
-    } catch (e: any) { setLlmTest(`✗ ${e.message}`) }
+    } catch (e: unknown) { setLlmTest(`✗ ${errorMessage(e)}`) }
   }
 
   return (
@@ -187,7 +220,7 @@ function VocabularyTab() {
   const [status, setStatus] = useState('')
 
   const load = useCallback(() => {
-    getDictionary().then((d: any) => {
+    getDictionary().then((d: DictionaryData) => {
       setCorrections(d.corrections || {})
       setPreserve(d.preserve || [])
     }).catch(() => {})
@@ -204,7 +237,7 @@ function VocabularyTab() {
       setNewHotword('')
       setStatus(`已添加 "${w}"`)
       load()
-    } catch (e: any) { setStatus(`添加失败: ${e.message}`) }
+    } catch (e: unknown) { setStatus(`添加失败: ${errorMessage(e)}`) }
   }
 
   const removeHotword = async (word: string) => {
@@ -228,7 +261,7 @@ function VocabularyTab() {
       setNewValue('')
       setStatus(`已添加 "${t}" → "${v}"`)
       load()
-    } catch (e: any) { setStatus(`添加失败: ${e.message}`) }
+    } catch (e: unknown) { setStatus(`添加失败: ${errorMessage(e)}`) }
   }
 
   const removeSnippet = async (trigger: string) => {
@@ -236,7 +269,7 @@ function VocabularyTab() {
       await deleteDictTerm(trigger)
       setStatus(`已移除 "${trigger}"`)
       load()
-    } catch (e: any) { setStatus(`删除失败: ${e.message}`) }
+    } catch (e: unknown) { setStatus(`删除失败: ${errorMessage(e)}`) }
   }
 
   return (
@@ -465,8 +498,8 @@ function ModesTab() {
 // ─── History Tab ───
 
 function HistoryTab() {
-  const [stats, setStats] = useState<any>(null)
-  const [records, setRecords] = useState<any[]>([])
+  const [stats, setStats] = useState<HistoryStats | null>(null)
+  const [records, setRecords] = useState<HistoryRecord[]>([])
   const [search, setSearch] = useState('')
 
   useEffect(() => {
@@ -475,7 +508,7 @@ function HistoryTab() {
   }, [])
 
   const filtered = search
-    ? records.filter((r: any) => ((r.polished_text || '') + (r.raw_text || '')).toLowerCase().includes(search.toLowerCase()))
+    ? records.filter((r) => ((r.polished_text || '') + (r.raw_text || '')).toLowerCase().includes(search.toLowerCase()))
     : records
 
   return (
@@ -504,13 +537,13 @@ function HistoryTab() {
       {filtered.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>{search ? '没有匹配的记录' : '还没有识别记录'}</div>
       ) : (
-        filtered.slice(0, 30).map((r: any) => (
+        filtered.slice(0, 30).map((r) => (
           <div key={r.id} className={styles.historyCard}>
             <div className={styles.historyMeta}>
               <span>{(r.created_at || '').slice(11, 16)}</span>
               <span>⏱ {(r.duration_seconds || 0).toFixed(1)}s</span>
               <span>{r.asr_provider || ''}</span>
-              {r.latency_ms > 0 && <span>{r.latency_ms}ms</span>}
+              {(r.latency_ms || 0) > 0 && <span>{r.latency_ms}ms</span>}
               {r.agent && <span>@{r.agent}</span>}
             </div>
             <div className={styles.historyText}>{r.polished_text || r.raw_text || '(空)'}</div>

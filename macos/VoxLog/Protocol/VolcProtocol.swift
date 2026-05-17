@@ -48,10 +48,9 @@ enum VolcProtocol: Sendable {
 
         var corpus: [String: Any] = [:]
         if let boostingTableID = sanitized(options.boostingTableID) {
-            // Cloud boosting table: skip inline hotwords, use table ID only
             corpus["boosting_table_id"] = boostingTableID
-        } else if let contextString = buildContextString(hotwords: options.hotwords) {
-            // No cloud table: fall back to inline hotwords
+        }
+        if let contextString = buildContextString(hotwords: options.hotwords) {
             requestDict["context"] = contextString
         }
         if !corpus.isEmpty {

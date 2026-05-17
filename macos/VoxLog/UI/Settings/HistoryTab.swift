@@ -16,6 +16,36 @@ struct HistoryRecord: Identifiable, Hashable, Codable {
     let agent: String?
     var deviceId: String?
     var syncUpdatedAt: String?
+
+    init(
+        id: String,
+        createdAt: Date,
+        durationSeconds: Double,
+        rawText: String,
+        processingMode: String?,
+        processedText: String?,
+        finalText: String,
+        status: String,
+        characterCount: Int?,
+        asrProvider: String? = nil,
+        agent: String? = nil,
+        deviceId: String? = nil,
+        syncUpdatedAt: String? = nil
+    ) {
+        self.id = id
+        self.createdAt = createdAt
+        self.durationSeconds = durationSeconds
+        self.rawText = rawText
+        self.processingMode = processingMode
+        self.processedText = processedText
+        self.finalText = finalText
+        self.status = status
+        self.characterCount = characterCount
+        self.asrProvider = asrProvider
+        self.agent = agent
+        self.deviceId = deviceId
+        self.syncUpdatedAt = syncUpdatedAt
+    }
 }
 
 // MARK: - View

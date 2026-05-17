@@ -4,14 +4,19 @@ import XCTest
 final class KeychainServiceTests: XCTestCase {
 
     private var originalProvider: ASRProvider!
-    private let appSupportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        .appendingPathComponent("VoxLog", isDirectory: true)
+    private var appSupportDir: URL!
     private var credentialsURL: URL {
-        appSupportDir.appendingPathComponent("credentials.json")
+        KeychainService.credentialsURLForTests
     }
 
     override func setUp() {
         super.setUp()
+        appSupportDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VoxLogKeychainServiceTests-\(UUID().uuidString)", isDirectory: true)
+        KeychainService.configureForTests(
+            keychainServicePrefix: "com.voxlog.tests.\(UUID().uuidString)",
+            appSupportDirectory: appSupportDir
+        )
         originalProvider = KeychainService.selectedASRProvider
     }
 
@@ -19,6 +24,8 @@ final class KeychainServiceTests: XCTestCase {
         KeychainService.delete(key: "test_key")
         try? KeychainService.saveASRCredentials(for: .volcano, values: [:])
         KeychainService.selectedASRProvider = originalProvider
+        KeychainService.resetTestConfiguration()
+        try? FileManager.default.removeItem(at: appSupportDir)
         super.tearDown()
     }
 

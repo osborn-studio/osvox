@@ -406,11 +406,11 @@ final class AppState {
     }
 
     func finalize(text: String, outcome: InjectionOutcome) {
-        // Only accept finalization while the bar is in processing state.
+        // Ignore stale finalization only when a new recording has already started.
         // A stale .finalized from a previous session's detached task must not
         // overwrite a new recording that has already started.
-        guard barPhase == .processing else {
-            DebugFileLogger.log("finalize: ignored (barPhase=\(barPhase), expected .processing)")
+        guard barPhase != .preparing, barPhase != .recording else {
+            DebugFileLogger.log("finalize: ignored (barPhase=\(barPhase), new recording in progress)")
             return
         }
         guard !text.isEmpty else {

@@ -1,10 +1,21 @@
 import { useState, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { saveText, switchASR } from '../../api/client'
+import { saveText, switchASR, type Message } from '../../api/client'
 import styles from './InputBar.module.css'
 
 interface InputBarProps {
   agent: string
+}
+
+type VoiceApiResult = Partial<Message> & {
+  raw_text?: string
+  polished_text?: string
+  asr_provider?: string
+  latency_ms?: number
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
 export function InputBar({ agent }: InputBarProps) {
@@ -15,21 +26,29 @@ export function InputBar({ agent }: InputBarProps) {
   const [currentASR, setCurrentASR] = useState('Auto')
   const [showASRMenu, setShowASRMenu] = useState(false)
 
-  const addMessage = (msg: any) => {
-    const fn = (window as any).__voxlog_addMessage
+  const addMessage = useCallback((msg: VoiceApiResult) => {
+    const fn = window.__voxlog_addMessage
     if (fn) fn({
       ...msg,
+      id: msg.id || crypto.randomUUID(),
+      created_at: msg.created_at || new Date().toISOString(),
+      raw_text: msg.raw_text || '',
+      polished_text: msg.polished_text || '',
+      stt_provider: msg.stt_provider || msg.asr_provider || '',
+      latency_ms: msg.latency_ms || 0,
+      target_app: msg.target_app || '',
+      agent: msg.agent || agent,
       role: msg.role || 'me',
       display_text: msg.display_text || msg.polished_text || msg.raw_text || '',
     })
-  }
+  }, [agent])
 
   const startRecording = useCallback(async () => {
     setError('')
     try {
       await invoke('start_recording')
       setIsRecording(true)
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(`Record error: ${err}`)
     }
   }, [])
@@ -49,7 +68,7 @@ export function InputBar({ agent }: InputBarProps) {
         agent,
       })
 
-      let result: any
+      let result: VoiceApiResult
       try {
         result = JSON.parse(resultJson)
       } catch {
@@ -64,16 +83,16 @@ export function InputBar({ agent }: InputBarProps) {
       }
 
       addMessage(result)
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(`Error: ${err}`)
     }
 
     setIsProcessing(false)
-  }, [agent])
+  }, [agent, addMessage])
 
   const cancelRecording = useCallback(async () => {
     setIsRecording(false)
-    try { await invoke('stop_recording') } catch {}
+    await invoke('stop_recording').catch(() => undefined)
   }, [])
 
   const handleSend = async () => {
@@ -84,8 +103,8 @@ export function InputBar({ agent }: InputBarProps) {
     try {
       const result = await saveText(t, agent)
       addMessage(result)
-    } catch (err: any) {
-      setError(`Send failed: ${err.message || err}`)
+    } catch (err: unknown) {
+      setError(`Send failed: ${errorMessage(err)}`)
     }
   }
 

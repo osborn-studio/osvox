@@ -5,14 +5,34 @@ enum KeychainService {
 
     private static let lock = NSLock()
     private static var cachedCredentials: [String: Any]?
-    private static let keychainScalarService = "com.voxlog.scalar"
-    private static let keychainGroupedService = "com.voxlog.grouped"
+    private static var keychainServicePrefix = "com.voxlog"
+    private static var appSupportDirectoryOverride: URL?
+    private static var keychainScalarService: String { "\(keychainServicePrefix).scalar" }
+    private static var keychainGroupedService: String { "\(keychainServicePrefix).grouped" }
 
     private static var credentialsURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSupportDirectoryOverride ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("VoxLog", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("credentials.json")
+    }
+
+    static var credentialsURLForTests: URL { credentialsURL }
+
+    static func configureForTests(keychainServicePrefix: String, appSupportDirectory: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        self.keychainServicePrefix = keychainServicePrefix
+        self.appSupportDirectoryOverride = appSupportDirectory
+        cachedCredentials = nil
+    }
+
+    static func resetTestConfiguration() {
+        lock.lock()
+        defer { lock.unlock() }
+        keychainServicePrefix = "com.voxlog"
+        appSupportDirectoryOverride = nil
+        cachedCredentials = nil
     }
 
     // MARK: - Core read/write (now supports nested objects)
@@ -381,18 +401,37 @@ enum KeychainService {
     }
 
     private static func saveSecureData(_ data: Data, service: String, account: String) throws {
-        // VoxLog: save to credentials.json file instead of Keychain to avoid prompts
-        // NOTE: caller may already hold lock, so don't re-lock
-        let fileKey = "\(service).\(account)"
-        var all = _loadAllUnlocked()
-        all[fileKey] = data.base64EncodedString()
-        cachedCredentials = all
-        try saveAll(all)
+        var query = keychainQuery(service: service, account: account)
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if updateStatus == errSecSuccess { return }
+        guard updateStatus == errSecItemNotFound else {
+            throw KeychainError.saveFailed(updateStatus)
+        }
+
+        query.merge(attributes) { current, _ in current }
+        let addStatus = SecItemAdd(query as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            throw KeychainError.saveFailed(addStatus)
+        }
     }
 
     private static func loadSecureData(service: String, account: String) -> Data? {
-        // VoxLog: file-only, never touch Keychain (avoids system prompts)
-        // NOTE: caller may already hold lock, so don't re-lock
+        var query = keychainQuery(service: service, account: account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecSuccess {
+            return item as? Data
+        }
+
+        // Backward compatibility for short-lived builds that wrote secure fields into credentials.json.
         let fileKey = "\(service).\(account)"
         let all = _loadAllUnlocked()
         if let base64 = all[fileKey] as? String, let data = Data(base64Encoded: base64) {
@@ -403,14 +442,15 @@ enum KeychainService {
 
     @discardableResult
     private static func deleteSecureValue(service: String, account: String) -> Bool {
-        // VoxLog: file-only, remove from credentials.json
-        // NOTE: caller may already hold lock, so don't re-lock
+        let keychainStatus = SecItemDelete(keychainQuery(service: service, account: account) as CFDictionary)
+
+        // Also remove legacy file-backed secure blobs if present.
         let fileKey = "\(service).\(account)"
         var all = _loadAllUnlocked()
         all.removeValue(forKey: fileKey)
         cachedCredentials = all
         try? saveAll(all)
-        return true
+        return keychainStatus == errSecSuccess || keychainStatus == errSecItemNotFound
     }
 
     // MARK: - Secure field splitting
@@ -441,8 +481,22 @@ enum KeychainService {
 
     @discardableResult
     private static func migrateSecureCredentialGroups(in dict: inout [String: Any]) -> Bool {
-        // VoxLog: skip secure field migration (no Keychain usage)
-        return false
+        var migrated = false
+        for provider in ASRProvider.allCases {
+            migrated = migrateSecureFields(
+                in: &dict,
+                storageKey: asrStorageKey(for: provider),
+                fields: ASRProviderRegistry.configType(for: provider)?.credentialFields ?? []
+            ) || migrated
+        }
+        for provider in LLMProvider.allCases {
+            migrated = migrateSecureFields(
+                in: &dict,
+                storageKey: llmStorageKey(for: provider),
+                fields: LLMProviderRegistry.configType(for: provider)?.credentialFields ?? []
+            ) || migrated
+        }
+        return migrated
     }
 
     @discardableResult
@@ -455,7 +509,12 @@ enum KeychainService {
         let split = splitCredentials(values, using: fields)
         guard split.plaintext.count != values.count || !split.secure.isEmpty else { return false }
         if !split.secure.isEmpty {
-            try? saveSecureValues(split.secure, account: storageKey)
+            do {
+                try saveSecureValues(split.secure, account: storageKey)
+            } catch {
+                NSLog("[KeychainService] Failed to migrate secure fields for %@: %@", storageKey, error.localizedDescription)
+                return false
+            }
         }
         if split.plaintext.isEmpty {
             dict.removeValue(forKey: storageKey)
