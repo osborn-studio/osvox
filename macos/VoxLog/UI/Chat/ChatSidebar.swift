@@ -14,10 +14,16 @@ struct ChatSidebar: View {
         VStack(spacing: 0) {
             // Gilbert identity
             HStack(spacing: 8) {
-                Text("👤")
-                    .font(.system(size: 18))
-                Text(OwnerIdentity.displayName)
-                    .font(.system(size: 13, weight: .semibold))
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 17))
+                    .foregroundStyle(TF.accent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(OwnerIdentity.displayName)
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(L("本地团队", "Local team"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
 
                 Button {
@@ -32,7 +38,7 @@ struct ChatSidebar: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help("从 ~/.osborn/ 刷新 Agent")
+                .help(L("从 ~/.osborn/ 刷新 Agent", "Refresh agents from ~/.osborn/"))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -43,6 +49,7 @@ struct ChatSidebar: View {
             // Agent list
             ScrollView {
                 VStack(spacing: 1) {
+                    sectionLabel(L("Agents", "Agents"))
                     ForEach(topLevel, id: \.id) { agent in
                         agentRow(agent)
 
@@ -79,7 +86,7 @@ struct ChatSidebar: View {
                     Text("⚙️").font(.system(size: 13))
                 }
                 .buttonStyle(.plain)
-                .help("设置")
+                .help(L("设置", "Settings"))
 
                 Button {
                     openWindow(id: "settings")
@@ -91,7 +98,7 @@ struct ChatSidebar: View {
                     Text("📖").font(.system(size: 13))
                 }
                 .buttonStyle(.plain)
-                .help("词典管理")
+                .help(L("词典管理", "Vocabulary"))
 
                 Button {
                     appState.performSync()
@@ -106,15 +113,15 @@ struct ChatSidebar: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(appState.isSyncing)
-                .help("Git 增量同步")
+                .help(L("Git 增量同步", "Git incremental sync"))
 
                 Spacer()
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }
-        .frame(width: 200)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(width: 228)
+        .background(TF.surface)
     }
 
     // MARK: - Helpers
@@ -141,7 +148,7 @@ struct ChatSidebar: View {
                     .foregroundStyle(isSelected ? .white : .primary)
 
                 if count > 0 {
-                    Text("\(count) msgs")
+                    Text(L("\(count) 条消息", "\(count) msgs"))
                         .font(.system(size: 9))
                         .foregroundStyle(isSelected ? .white.opacity(0.7) : .secondary)
                 }
@@ -165,10 +172,20 @@ struct ChatSidebar: View {
         .onTapGesture { selectedAgent = agent.id }
         .contextMenu {
             if agent.agentType == .userCreated {
-                Button("删除 \(agent.name)", role: .destructive) {
+                Button(L("删除 \(agent.name)", "Delete \(agent.name)"), role: .destructive) {
                     onDeleteAgent(agent.id)
                 }
             }
         }
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
     }
 }

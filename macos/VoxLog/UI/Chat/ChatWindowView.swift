@@ -23,110 +23,36 @@ struct ChatWindowView: View {
     private let taskStore = TaskStore()
 
     var body: some View {
-        HStack(spacing: 0) {
-            // Sidebar
-            ChatSidebar(
-                selectedAgent: $selectedAgent,
-                agents: agents,
-                messageCounts: messageCounts,
-                onAddAgent: { showAddAgent = true },
-                onDeleteAgent: { id in
-                    Task {
-                        await agentStore.deleteAgent(id: id)
-                        await loadAgents()
-                    }
-                }
-            )
+        VStack(spacing: 0) {
+            workspaceHeader
 
             Divider()
 
-            // Center: toolbar + notification + chat + input
-            VStack(spacing: 0) {
-                // Notification toast
-                if let notification = engine?.eventHandler.latestNotification {
-                    NotificationToast(notification: notification) {
-                        engine?.eventHandler.latestNotification = nil
-                    }
-                    .padding(.top, 4)
-                }
-                // Toolbar
-                HStack {
-                    if let agent = agents.first(where: { $0.id == selectedAgent }) {
-                        Text(agent.emoji)
-                            .font(.system(size: 16))
-                        Text(agent.name)
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                    Spacer()
-                    Text("\(messages.count) msgs")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Color(nsColor: .windowBackgroundColor))
-
-                Divider()
-
-                // Active tasks bar (if any for this agent)
-                if !activeTasks.isEmpty {
-                    taskBar
-                }
-
-                // Chat area (user messages + agent messages interleaved)
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        // User voice messages
-                        ChatArea(
-                            agent: selectedAgent,
-                            messages: messages,
-                            agents: agents,
-                            onForward: { msg, targetAgent in
-                                forwardMessage(msg, to: targetAgent)
-                            },
-                            onCreateTask: { msg, targetAgent in
-                                createTask(from: msg, assignTo: targetAgent)
-                            },
-                            onRecall: { msg in
-                                recallMessage(msg)
-                            }
-                        )
-
-                        // Agent response messages from engine
-                        ForEach(agentMessages) { msg in
-                            let agentInfo = agents.first(where: { $0.id == msg.agentId })
-                            AgentMessageBubble(
-                                message: msg,
-                                agentEmoji: agentInfo?.emoji ?? "🤖",
-                                agentName: agentInfo?.name ?? msg.agentId
-                            )
+            HStack(spacing: 0) {
+                ChatSidebar(
+                    selectedAgent: $selectedAgent,
+                    agents: agents,
+                    messageCounts: messageCounts,
+                    onAddAgent: { showAddAgent = true },
+                    onDeleteAgent: { id in
+                        Task {
+                            await agentStore.deleteAgent(id: id)
+                            await loadAgents()
                         }
-
-                        // Active task progress bars
-                        if let engine = engine {
-                            ForEach(Array(engine.eventHandler.taskProgress), id: \.key) { taskId, progress in
-                                TaskProgressBar(progress: progress)
-                                    .padding(.horizontal, 12)
-                            }
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                Divider()
-
-                // Input bar
-                ChatInputBar(
-                    textInput: $textInput,
-                    selectedAgent: selectedAgent,
-                    onSend: { text in
-                        saveTextMessage(text)
                     }
                 )
+
+                Divider()
+
+                conversationPane
+
+                Divider()
+
+                inspectorPane
             }
-            .frame(minWidth: 400)
         }
-        .frame(minWidth: 600, minHeight: 400)
+        .frame(minWidth: 940, minHeight: 620)
+        .background(TF.appBackground)
         .task {
             await loadData()
             startEngineMessagePolling()
@@ -165,6 +91,189 @@ struct ChatWindowView: View {
                 }
             )
         }
+    }
+
+    // MARK: - Layout
+
+    private var currentAgent: Agent? {
+        agents.first(where: { $0.id == selectedAgent })
+    }
+
+    private var workspaceHeader: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Vox Agent")
+                    .font(.system(size: 18, weight: .bold))
+                Text("\(LoginSession.load().activeOrgName) · \(L("单团队工作区", "Single-team workspace"))")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            statusPill(
+                title: engine?.state == .running ? L("引擎在线", "Engine online") : L("引擎准备中", "Engine pending"),
+                systemImage: engine?.state == .running ? "bolt.fill" : "bolt.slash",
+                color: engine?.state == .running ? TF.success : TF.amber
+            )
+            statusPill(title: L("历史已保留", "History kept"), systemImage: "archivebox.fill", color: TF.accent)
+            LanguageSwitcher(compact: true)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(TF.surface)
+    }
+
+    private var conversationPane: some View {
+        VStack(spacing: 0) {
+            if let notification = engine?.eventHandler.latestNotification {
+                NotificationToast(notification: notification) {
+                    engine?.eventHandler.latestNotification = nil
+                }
+                .padding(.top, 4)
+            }
+
+            HStack(spacing: 8) {
+                Text(currentAgent?.emoji ?? "🤖")
+                    .font(.system(size: 17))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(currentAgent?.name ?? selectedAgent)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(L("\(messages.count) 条上下文消息", "\(messages.count) context messages"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(TF.surface)
+
+            Divider()
+
+            if !activeTasks.isEmpty {
+                taskBar
+            }
+
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    ChatArea(
+                        agent: selectedAgent,
+                        messages: messages,
+                        agents: agents,
+                        onForward: { msg, targetAgent in
+                            forwardMessage(msg, to: targetAgent)
+                        },
+                        onCreateTask: { msg, targetAgent in
+                            createTask(from: msg, assignTo: targetAgent)
+                        },
+                        onRecall: { msg in
+                            recallMessage(msg)
+                        }
+                    )
+
+                    ForEach(agentMessages) { msg in
+                        let agentInfo = agents.first(where: { $0.id == msg.agentId })
+                        AgentMessageBubble(
+                            message: msg,
+                            agentEmoji: agentInfo?.emoji ?? "🤖",
+                            agentName: agentInfo?.name ?? msg.agentId
+                        )
+                    }
+
+                    if let engine = engine {
+                        ForEach(Array(engine.eventHandler.taskProgress), id: \.key) { _, progress in
+                            TaskProgressBar(progress: progress)
+                                .padding(.horizontal, 12)
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+
+            ChatInputBar(
+                textInput: $textInput,
+                selectedAgent: selectedAgent,
+                onSend: { text in
+                    saveTextMessage(text)
+                }
+            )
+            .background(TF.surface)
+        }
+        .frame(minWidth: 460)
+    }
+
+    private var inspectorPane: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            inspectorSection(title: L("当前状态", "Current status")) {
+                metricRow(L("Agent", "Agent"), currentAgent?.name ?? selectedAgent)
+                metricRow(L("消息", "Messages"), "\(messages.count)")
+                metricRow(L("活跃任务", "Active tasks"), "\(activeTasks.count)")
+                metricRow(L("引擎", "Engine"), engine?.state.rawValue ?? "offline")
+            }
+
+            inspectorSection(title: L("协作视图", "Collaboration")) {
+                Label(L("团队可见的工作上下文会保留来源", "Team-visible work context keeps citations"), systemImage: "person.2.fill")
+                Label(L("私密内容和密钥不进入共享摘要", "Private content and secrets stay out of shared summaries"), systemImage: "lock.fill")
+                Label(L("本地历史数据库路径不变", "Local history database path is unchanged"), systemImage: "externaldrive.fill")
+            }
+
+            inspectorSection(title: L("今日任务", "Today")) {
+                if activeTasks.isEmpty {
+                    Text(L("当前 Agent 没有活跃任务", "No active tasks for this agent"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(activeTasks.prefix(5)) { task in
+                        HStack(spacing: 6) {
+                            Text(task.statusEmoji)
+                            Text(task.title)
+                                .lineLimit(2)
+                            Spacer()
+                        }
+                        .font(.system(size: 12))
+                    }
+                }
+            }
+
+            Spacer()
+        }
+        .padding(16)
+        .frame(width: 260)
+        .background(TF.surface)
+    }
+
+    private func statusPill(title: String, systemImage: String, color: Color) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(color)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(color.opacity(0.12)))
+    }
+
+    private func inspectorSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+            content()
+                .font(.system(size: 12))
+        }
+    }
+
+    private func metricRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .fontWeight(.medium)
+        }
+        .font(.system(size: 12))
     }
 
     // MARK: - Add Agent Sheet
@@ -224,10 +333,6 @@ struct ChatWindowView: View {
         let scannedAgents = await WorkspaceScanner.shared.scanAgents()
         if !scannedAgents.isEmpty {
             agents = scannedAgents
-            // Persist to AgentStore for offline use
-            for agent in scannedAgents {
-                // AgentStore will deduplicate
-            }
         } else {
             // Fallback to local store
             agents = await agentStore.allAgents()
@@ -279,10 +384,10 @@ struct ChatWindowView: View {
                             .fill(Color(nsColor: .controlBackgroundColor))
                     )
                     .contextMenu {
-                        Button("标记完成") {
+                        Button(L("标记完成", "Mark done")) {
                             Task { await taskStore.updateStatus(id: task.id, to: .completed); await loadTasks() }
                         }
-                        Button("取消", role: .destructive) {
+                        Button(L("取消", "Cancel"), role: .destructive) {
                             Task { await taskStore.updateStatus(id: task.id, to: .cancelled); await loadTasks() }
                         }
                     }

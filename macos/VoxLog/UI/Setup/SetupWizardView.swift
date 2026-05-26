@@ -11,6 +11,16 @@ struct SetupWizardView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Text("Vox Agent")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                LanguageSwitcher(compact: true)
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 18)
+
             // Progress indicator
             HStack(spacing: 8) {
                 ForEach(0..<totalSteps, id: \.self) { i in
@@ -21,7 +31,7 @@ struct SetupWizardView: View {
                 }
             }
             .padding(.horizontal, 48)
-            .padding(.top, 24)
+            .padding(.top, 14)
             .padding(.bottom, 8)
 
             // Steps
@@ -80,7 +90,7 @@ struct SetupWizardView: View {
             }
 
             VStack(spacing: 8) {
-                Text("VoxLog")
+                Text("Vox Agent")
                     .font(.system(size: 24, weight: .bold))
                 Text(L("说话，就是输入", "Speak, and it types"))
                     .foregroundStyle(.secondary)

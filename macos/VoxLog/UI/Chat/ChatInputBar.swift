@@ -15,7 +15,7 @@ struct ChatInputBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField("输入文字...", text: $textInput, axis: .vertical)
+            TextField(L("输入文字...", "Type a message..."), text: $textInput, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .lineLimit(1...6)
@@ -234,7 +234,10 @@ struct ChatInputBar: View {
         if let m = await MainActor.run(body: { appState.availableModes.first(where: { !$0.prompt.isEmpty }) }) {
             prompt = m.prompt.replacingOccurrences(of: "{text}", with: text)
         } else {
-            prompt = "去掉口头禅，修正标点，保持原意，直接返回：\n\(text)"
+            prompt = L(
+                "去掉口头禅，修正标点，保持原意，直接返回：\n\(text)",
+                "Remove filler words, fix punctuation, preserve meaning, and return only the result:\n\(text)"
+            )
         }
 
         do {

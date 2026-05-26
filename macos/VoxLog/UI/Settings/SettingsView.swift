@@ -4,6 +4,7 @@ import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
     case general
+    case language
     case models
     case vocabulary
     case agents
@@ -22,6 +23,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .general:     return L("通用", "General")
+        case .language:    return L("语言", "Language")
         case .models:      return L("模型", "Models")
         case .vocabulary:  return L("词汇", "Vocabulary")
         case .agents:      return L("特工", "Agents")
@@ -36,6 +38,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .general:    return L("偏好与系统权限", "Preferences & permissions")
+        case .language:   return L("中英文界面切换", "Chinese/English interface")
         case .models:      return L("语音识别与 LLM 引擎", "ASR & LLM engines")
         case .vocabulary:  return L("热词与片段替换", "Hotwords & snippets")
         case .agents:      return L("Agent 与小龙虾绑定", "Agents & OpenClaw binding")
@@ -151,6 +154,7 @@ struct SettingsView: View {
     private var content: some View {
         ZStack {
             tabPage(.general)    { GeneralSettingsTab() }
+            tabPage(.language)   { LanguageSettingsTab() }
             tabPage(.models)     { ModelSettingsTab() }
             tabPage(.vocabulary) { VocabularyTab() }
             tabPage(.agents)     { AgentsSettingsTab() }
@@ -235,5 +239,47 @@ struct SettingsRow: View {
 struct SettingsDivider: View {
     var body: some View {
         Divider().padding(.vertical, 2)
+    }
+}
+
+struct LanguageSettingsTab: View {
+    @AppStorage("tf_language") private var language = AppLanguage.systemDefault
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SettingsSectionHeader(
+                label: L("界面", "Interface"),
+                title: L("语言", "Language"),
+                description: L(
+                    "语言设置会立即应用到登录页、设置向导、聊天工作台和偏好设置。它不会修改聊天记录、密钥或任何业务配置。",
+                    "Language changes apply immediately to sign-in, setup, chat workspace, and preferences. They do not modify chat history, keys, or business settings."
+                )
+            )
+
+            HStack {
+                Text(L("显示语言", "Display language"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(TF.settingsText)
+                Spacer()
+                LanguageSwitcher()
+            }
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(TF.settingsCardAlt)
+            )
+
+            SettingsRow(
+                label: L("保存位置", "Stored in"),
+                value: "UserDefaults: tf_language"
+            )
+            SettingsRow(
+                label: L("数据保留", "Data retention"),
+                value: L("不迁移历史和凭据", "History and credentials unchanged"),
+                statusColor: TF.settingsAccentGreen
+            )
+
+            let _ = language
+        }
     }
 }

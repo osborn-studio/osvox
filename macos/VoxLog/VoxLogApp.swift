@@ -25,6 +25,15 @@ struct VoxLogApp: App {
         .defaultSize(width: 900, height: 700)
         .defaultPosition(.center)
 
+        Window(L("登录 Vox Agent", "Sign in to Vox Agent"), id: "login") {
+            LoginView()
+                .environment(appDelegate.appState)
+                .environment(appDelegate.appUpdater)
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .windowStyle(.hiddenTitleBar)
+
         // Settings — opened from ⚙️ in sidebar
         Window(L("VoxLog 设置", "VoxLog Settings"), id: "settings") {
             SettingsView()
@@ -209,8 +218,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.startHotkeyWithRetry()
         }
 
-        // Show setup wizard on first launch, otherwise open main chat window
-        if !appState.hasCompletedSetup {
+        let loginSession = LoginSession.load()
+        // Show login first. It preserves existing history/config and only records the selected workspace mode.
+        if !loginSession.hasCompletedLogin {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                MainActor.assumeIsolated {
+                    _ = NSApp.sendAction(Selector(("showLoginWindow:")), to: nil, from: nil)
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
+        } else if !appState.hasCompletedSetup {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 MainActor.assumeIsolated {
                     _ = NSApp.sendAction(Selector(("showSetupWindow:")), to: nil, from: nil)
@@ -547,6 +564,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Stored by MenuBarContent so AppDelegate can open the settings window.
     static var openSettingsAction: (() -> Void)?
     static var openChatAction: (() -> Void)?
+    static var openLoginAction: (() -> Void)?
 
     // MARK: - Graceful Quit with Sync
 
@@ -774,7 +792,12 @@ struct MenuBarContent: View {
             NSApp.activate(ignoringOtherApps: true)
         }
 
-        Button(L("打开 VoxLog", "Open VoxLog")) {
+        Button(L("团队入口...", "Team Entry...")) {
+            openWindow(id: "login")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+
+        Button(L("打开 Vox Agent", "Open Vox Agent")) {
             openSettingsWindow(id: "chat")
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -803,6 +826,9 @@ struct MenuBarContent: View {
             }
             AppDelegate.openChatAction = { [openSettingsWindow] in
                 openSettingsWindow(id: "chat")
+            }
+            AppDelegate.openLoginAction = { [openWindow] in
+                openWindow(id: "login")
             }
         }()
     }

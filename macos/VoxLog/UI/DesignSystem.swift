@@ -28,6 +28,31 @@ enum TF {
 
     // MARK: Colors
 
+    static let appBackground = adaptiveColor(
+        light: (0.96, 0.97, 0.98),
+        dark:  (0.09, 0.10, 0.11)
+    )
+
+    static let surface = adaptiveColor(
+        light: (1.00, 1.00, 1.00),
+        dark:  (0.13, 0.14, 0.15)
+    )
+
+    static let surfaceRaised = adaptiveColor(
+        light: (0.92, 0.95, 0.97),
+        dark:  (0.18, 0.19, 0.20)
+    )
+
+    static let line = adaptiveColor(
+        light: (0.83, 0.86, 0.89),
+        dark:  (0.25, 0.26, 0.28)
+    )
+
+    static let accent = adaptiveColor(
+        light: (0.18, 0.43, 0.72),
+        dark:  (0.32, 0.58, 0.86)
+    )
+
     /// Warm amber accent: the signature "indicator light" color
     static let amber = adaptiveColor(
         light: (0.76, 0.49, 0.16),
