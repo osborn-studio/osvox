@@ -404,6 +404,53 @@ dashboard_agg = DashboardAggregator(
 
 
 # ---------------------------------------------------------------------------
+# Store rebinding (test isolation)
+# ---------------------------------------------------------------------------
+#
+# Every store-backed singleton above captures `store` at import time. Tests that
+# want a hermetic database must point ALL of them at an isolated store, not just
+# a subset — otherwise endpoints like /v1/analytics silently read the real
+# production DB. `rebind_store` centralizes that knowledge so the test fixture
+# (and any future store-swapping caller) stays correct as singletons are added.
+#
+# Production code never calls this; it exists purely to make the wiring
+# rebindable in one place instead of scattering attribute pokes across tests.
+
+# Singletons that hold a `.store` reference and read from it lazily.
+_STORE_BACKED_SINGLETONS = [
+    "scheduler", "task_exporter", "task_analytics", "dep_mgr", "task_search",
+    "health_checker", "report_exporter", "tag_mgr", "comment_mgr", "audit",
+    "timeout_mgr", "task_diff", "favorites_mgr", "task_history", "queue_stats",
+    "session_mgr", "event_replay", "annotation_mgr", "dashboard_agg",
+]
+
+
+def rebind_store(new_store) -> None:
+    """Point the module-level `store` and every store-backed singleton at
+    `new_store`. Used by tests to guarantee an isolated database across *all*
+    endpoints, not just the ones a fixture happens to remember.
+
+    Some managers (tags, comments, dependencies, favorites, task_history,
+    annotations) run a schema migration in their constructor (`_ensure_table` /
+    `_ensure_column`). After swapping the store we re-run those so the new DB
+    has the required columns/tables.
+    """
+    global store
+    store = new_store
+    for name in _STORE_BACKED_SINGLETONS:
+        obj = globals().get(name)
+        if obj is not None and hasattr(obj, "store"):
+            obj.store = new_store
+            for ensure in ("_ensure_table", "_ensure_column", "_ensure_schema"):
+                fn = getattr(obj, ensure, None)
+                if callable(fn):
+                    fn()
+    # Nested references that don't expose `.store` directly.
+    dashboard_agg.analytics = task_analytics
+    agent_router.analytics = task_analytics
+
+
+# ---------------------------------------------------------------------------
 # Analytics API
 # ---------------------------------------------------------------------------
 
