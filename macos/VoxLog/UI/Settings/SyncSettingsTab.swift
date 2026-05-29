@@ -7,6 +7,11 @@ struct SyncSettingsTab: View {
     @State private var isSyncing = false
     @State private var lastResult: GitSyncEngine.SyncResult?
     @State private var devices: [GitSyncEngine.DeviceInfo] = []
+    @State private var notionSettings = NotionSyncSettings.load()
+    @State private var notionTokenInput = ""
+    @State private var notionTokenSaved = KeychainService.loadNotionToken() != nil
+    @State private var isNotionSyncing = false
+    @State private var notionResult: NotionSyncResult?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -127,8 +132,112 @@ struct SyncSettingsTab: View {
                     }
                 }
             }
+
+            SettingsDivider()
+                .padding(.vertical, 18)
+
+            notionCloudSection
         }
         .onAppear { loadDevices() }
+    }
+
+    private var notionCloudSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("Notion Cloud", "Notion Cloud"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(TF.settingsText)
+                Text(L(
+                    "把 VoxLog 聊天记录镜像到 Notion database，另一台 Mac 可从同一个 Notion 数据源拉取内容。",
+                    "Mirror VoxLog chat history into a Notion database so another Mac can pull from the same Notion data source."
+                ))
+                .font(.system(size: 11))
+                .foregroundStyle(TF.settingsTextTertiary)
+            }
+
+            GroupBox {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(L("启用 Notion 同步", "Enable Notion sync"), isOn: Binding(
+                        get: { notionSettings.isEnabled },
+                        set: { notionSettings.isEnabled = $0; notionSettings.save() }
+                    ))
+
+                    HStack {
+                        Text("Token")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 92, alignment: .leading)
+                        SecureField(notionTokenSaved ? L("已保存在 Keychain", "Saved in Keychain") : "ntn_...", text: $notionTokenInput)
+                            .textFieldStyle(.roundedBorder)
+                        Button(L("保存", "Save")) {
+                            saveNotionToken()
+                        }
+                        .disabled(notionTokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+
+                    HStack {
+                        Text(L("Data Source ID", "Data Source ID"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 92, alignment: .leading)
+                        TextField("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", text: Binding(
+                            get: { notionSettings.dataSourceID },
+                            set: { notionSettings.dataSourceID = $0; notionSettings.save() }
+                        ))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11, design: .monospaced))
+                    }
+
+                    HStack {
+                        Text(L("方向", "Direction"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 92, alignment: .leading)
+                        Picker("", selection: Binding(
+                            get: { notionSettings.direction },
+                            set: { notionSettings.direction = $0; notionSettings.save() }
+                        )) {
+                            ForEach(NotionSyncDirection.allCases) { direction in
+                                Text(direction.displayName).tag(direction)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 280)
+                    }
+
+                    Toggle(L("同步原始转写文本", "Sync raw transcript text"), isOn: Binding(
+                        get: { notionSettings.includeRawText },
+                        set: { notionSettings.includeRawText = $0; notionSettings.save() }
+                    ))
+
+                    HStack(spacing: 12) {
+                        Button {
+                            syncNotionNow()
+                        } label: {
+                            HStack(spacing: 6) {
+                                if isNotionSyncing { ProgressView().controlSize(.mini) }
+                                else { Image(systemName: "cloud") }
+                                Text(isNotionSyncing ? L("同步中...", "Syncing...") : L("同步 Notion", "Sync Notion"))
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isNotionSyncing || !notionSettings.isEnabled)
+
+                        if let notionResult {
+                            Text(notionResult.summary)
+                                .font(.system(size: 12))
+                                .foregroundStyle(notionResult.error == nil ? TF.settingsAccentGreen : TF.settingsAccentRed)
+                        } else if notionTokenSaved {
+                            Text(L("Token 已保存在 Keychain", "Token saved in Keychain"))
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(4)
+            }
+        }
     }
 
     private func scopeRow(_ icon: String, _ label: String, _ detail: String) -> some View {
@@ -146,6 +255,30 @@ struct SyncSettingsTab: View {
         Task {
             let d = await GitSyncEngine.shared.listDevices()
             await MainActor.run { devices = d }
+        }
+    }
+
+    private func saveNotionToken() {
+        do {
+            try KeychainService.saveNotionToken(notionTokenInput)
+            notionTokenInput = ""
+            notionTokenSaved = true
+            notionResult = NotionSyncResult(uploaded: 0, downloaded: 0, skipped: 0, error: nil)
+        } catch {
+            notionResult = NotionSyncResult(uploaded: 0, downloaded: 0, skipped: 0, error: error.localizedDescription)
+        }
+    }
+
+    private func syncNotionNow() {
+        guard !isNotionSyncing else { return }
+        notionSettings.save()
+        isNotionSyncing = true
+        Task {
+            let result = await NotionSyncEngine.shared.sync()
+            await MainActor.run {
+                notionResult = result
+                isNotionSyncing = false
+            }
         }
     }
 }

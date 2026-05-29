@@ -259,6 +259,26 @@ enum KeychainService {
         loadLLMProviderConfig(for: selectedLLMProvider)
     }
 
+    // MARK: - Notion Sync
+
+    private static let notionTokenKey = "voxlog_notion_api_token"
+
+    static func saveNotionToken(_ token: String) throws {
+        try save(key: notionTokenKey, value: token.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func loadNotionToken() -> String? {
+        guard let token = load(key: notionTokenKey),
+              !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        return token
+    }
+
+    @discardableResult
+    static func deleteNotionToken() -> Bool {
+        delete(key: notionTokenKey)
+    }
+
     // MARK: - LLM Config convenience (backward compat)
 
     static func saveLLMCredentials(apiKey: String, model: String, baseURL: String = "") throws {

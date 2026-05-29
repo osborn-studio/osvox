@@ -102,6 +102,31 @@ actor HistoryStore {
         return readRows(stmt)
     }
 
+    func fetchUpdatedSince(_ cursor: String?, limit: Int = 500) -> [HistoryRecord] {
+        let sql: String
+        if cursor?.isEmpty == false {
+            sql = """
+            SELECT * FROM recognition_history
+            WHERE COALESCE(sync_updated_at, created_at) > ?
+            ORDER BY COALESCE(sync_updated_at, created_at) ASC
+            LIMIT \(limit);
+            """
+        } else {
+            sql = """
+            SELECT * FROM recognition_history
+            ORDER BY COALESCE(sync_updated_at, created_at) ASC
+            LIMIT \(limit);
+            """
+        }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        if let cursor, !cursor.isEmpty {
+            bind(stmt, 1, cursor)
+        }
+        return readRows(stmt)
+    }
+
     /// Fetch records for a specific agent, newest first.
     func fetchByAgent(_ agentId: String, limit: Int = 200) -> [HistoryRecord] {
         let sql = "SELECT * FROM recognition_history WHERE agent = ? ORDER BY created_at DESC LIMIT \(limit);"
