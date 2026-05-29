@@ -10,7 +10,6 @@ import json
 import logging
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from typing import Any
 
 from .store import StoreManager
 
@@ -126,7 +125,6 @@ class TaskArchiver:
                     task = json.loads(line)
                     if task.get("id") == task_id:
                         # Restore to active DB
-                        from .models import Task, TaskStatus
                         self.store._ensure_connected()
                         self.store._tasks_db.execute(
                             """INSERT OR IGNORE INTO task

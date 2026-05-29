@@ -1,7 +1,6 @@
 """Tests for engine.audit_trail — tamper-evident security logging."""
 
 import pytest
-from pathlib import Path
 from engine.audit_trail import AuditTrail
 from engine.store import StoreManager
 

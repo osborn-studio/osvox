@@ -1,7 +1,6 @@
 """Tests for engine.config_validator — pre-flight configuration checks."""
 
 import pytest
-from pathlib import Path
 from engine.config_validator import ConfigValidator
 
 

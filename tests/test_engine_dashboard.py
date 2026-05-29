@@ -1,7 +1,6 @@
 """Tests for engine.dashboard — unified dashboard aggregation."""
 
 import pytest
-from pathlib import Path
 from engine.dashboard import DashboardAggregator
 from engine.store import StoreManager
 from engine.analytics import TaskAnalytics

@@ -25,7 +25,7 @@ from .voice_commands import VoiceCommandParser
 from .scheduler import TaskScheduler
 from .events import EventBus
 from .store import StoreManager
-from .models import Task, TaskPriority, ActivityEntry
+from .models import TaskPriority, ActivityEntry
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +143,7 @@ class Orchestrator:
             result = await bridge.send_to_session("CC1", prompt=text)
             return OrchestratorResponse(
                 action="terminal_sent",
-                message=f"Task sent to Claude Code CLI in Terminal.",
+                message="Task sent to Claude Code CLI in Terminal.",
                 data={"terminal": result, "title": title or text[:50]},
             )
 
@@ -156,7 +156,7 @@ class Orchestrator:
                 result = await oc.send_message(message=text)
                 return OrchestratorResponse(
                     action="openclaw_sent",
-                    message=f"Sent to OpenClaw (小龙虾).",
+                    message="Sent to OpenClaw (小龙虾).",
                     data={"openclaw": result},
                 )
             else:

@@ -1,6 +1,5 @@
 """Tests for engine.metrics — Prometheus-style metrics collection."""
 
-import pytest
 from engine.metrics import Counter, Gauge, Histogram, MetricsRegistry
 
 

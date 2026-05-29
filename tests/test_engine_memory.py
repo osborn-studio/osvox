@@ -1,8 +1,7 @@
 """Tests for engine.agent_memory — per-agent persistent memory."""
 
 import pytest
-from pathlib import Path
-from engine.agent_memory import AgentMemory, MemoryEntry
+from engine.agent_memory import AgentMemory
 
 
 @pytest.fixture

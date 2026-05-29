@@ -11,11 +11,9 @@ Goes beyond simple /health to provide detailed system diagnostics:
 
 from __future__ import annotations
 
-import os
 import time
 import logging
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from .store import StoreManager

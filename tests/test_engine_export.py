@@ -1,7 +1,6 @@
 """Tests for engine.export — report generation."""
 
 import pytest
-from pathlib import Path
 from engine.export import ReportExporter
 from engine.store import StoreManager
 from engine.models import Task, TaskStatus

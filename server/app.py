@@ -19,7 +19,6 @@ import structlog
 import uvicorn
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Header, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
-from pathlib import Path
 
 from core.archive import Archive
 from core.asr_router import ASRError, transcribe, preload_local_qwen
@@ -148,7 +147,6 @@ async def voice_endpoint(
         if _settings.get("mode") == "fast":
             # Fast mode: dictionary only, no LLM
             corrected = _dictionary.apply(asr_result.raw_text) if _dictionary else asr_result.raw_text
-            from core.models import LLMProvider
             polish_result = type('PR', (), {
                 'polished_text': corrected, 'provider': None, 'polished': False, 'latency_ms': 0
             })()
@@ -242,7 +240,7 @@ async def save_text_endpoint(
 ) -> VoiceResult:
     """Save pasted text directly to archive. No ASR, no LLM. For recording AI responses."""
     assert _config and _archive
-    from core.models import ASRProvider, LLMProvider
+    from core.models import ASRProvider
 
     result = VoiceResult(
         raw_text=text,
@@ -542,7 +540,6 @@ async def test_connection(request: Request, _auth: None = Depends(verify_token))
     elif service == "llm":
         try:
             from core.polisher import _call_llm
-            from core.models import LLMProvider
             result = await _call_llm("test", _config.route.llm.main, _config)
             return {"status": "ok", "provider": _config.route.llm.main.value}
         except Exception as e:

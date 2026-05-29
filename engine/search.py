@@ -8,9 +8,8 @@ Supports:
 
 from __future__ import annotations
 
-import re
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from typing import Any
 

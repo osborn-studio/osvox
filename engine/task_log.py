@@ -119,7 +119,6 @@ class TaskLog:
 
     def cleanup(self, max_age_days: int = 30) -> int:
         """Remove log files older than max_age_days."""
-        import os
         cutoff = datetime.now(timezone.utc).timestamp() - (max_age_days * 86400)
         removed = 0
         for path in self.log_dir.glob("*.jsonl"):

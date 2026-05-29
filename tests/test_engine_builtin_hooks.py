@@ -1,8 +1,6 @@
 """Tests for engine.builtin_hooks — security checks and archiving."""
 
 import pytest
-import tempfile
-from pathlib import Path
 
 from engine.builtin_hooks import (
     security_check_hook,

@@ -66,8 +66,8 @@ async def _check_url(url: str, key: str | None) -> int:
     if key:
         headers["Authorization"] = f"Bearer {key}"
     async with httpx.AsyncClient(timeout=3.0) as c:
-        resp = await c.head(url, headers=headers)
         # Any response (even 401/405) means the endpoint is reachable
+        await c.head(url, headers=headers)
         return int((time.monotonic() - start) * 1000)
 
 

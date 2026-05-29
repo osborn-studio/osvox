@@ -2,11 +2,9 @@
 
 import asyncio
 import pytest
-import tempfile
-from pathlib import Path
 from unittest.mock import AsyncMock
 
-from engine.orchestrator import Orchestrator, OrchestratorResponse
+from engine.orchestrator import Orchestrator
 from engine.intent import IntentParser
 from engine.scheduler import TaskScheduler
 from engine.events import EventBus

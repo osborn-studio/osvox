@@ -5,7 +5,7 @@ All voice inputs are permanently stored locally. WAL mode for non-blocking write
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 import aiosqlite

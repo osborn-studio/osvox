@@ -22,7 +22,7 @@ import time
 import torch
 from torch import nn
 import torch.nn.functional as F
-from typing import Iterable, Optional
+from typing import Optional
 
 # Patch FunASR's register decorator to work with PyInstaller.
 # inspect.getsourcelines() fails when source is frozen in a binary.
@@ -38,10 +38,9 @@ inspect.getsourcelines = _safe_getsourcelines
 from funasr.register import tables
 from funasr.models.ctc.ctc import CTC
 from funasr.utils.datadir_writer import DatadirWriter
-from funasr.models.paraformer.search import Hypothesis
 from funasr.train_utils.device_funcs import force_gatherable
 from funasr.losses.label_smoothing_loss import LabelSmoothingLoss
-from funasr.metrics.compute_acc import compute_accuracy, th_accuracy
+from funasr.metrics.compute_acc import th_accuracy
 from funasr.utils.load_utils import load_audio_text_image_video, extract_fbank
 
 
@@ -955,7 +954,7 @@ class SenseVoiceSmall(nn.Module):
             if kwargs.get("output_dir") is not None:
                 if not hasattr(self, "writer"):
                     self.writer = DatadirWriter(kwargs.get("output_dir"))
-                ibest_writer = self.writer[f"1best_recog"]
+                ibest_writer = self.writer["1best_recog"]
 
             mask = yseq != self.blank_id
             token_int = yseq[mask].tolist()
@@ -984,7 +983,6 @@ class SenseVoiceSmall(nn.Module):
 # StreamingSenseVoice - streaming inference wrapper
 # ---------------------------------------------------------------------------
 
-from functools import partial
 from typing import List
 from asr_decoder import CTCDecoder
 from funasr.frontends.wav_frontend import load_cmvn

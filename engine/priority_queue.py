@@ -11,7 +11,6 @@ import logging
 import time
 from dataclasses import dataclass, field
 from heapq import heappush, heappop
-from typing import Any
 
 logger = logging.getLogger(__name__)
 

@@ -6,11 +6,9 @@ enabling "what happened to task X?" debugging and replay.
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
 
 from .store import StoreManager
 

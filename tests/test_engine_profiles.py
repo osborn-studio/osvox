@@ -1,7 +1,6 @@
 """Tests for engine.profiles — agent behavior presets."""
 
 import pytest
-from pathlib import Path
 from engine.profiles import ProfileManager, AgentProfile, BUILTIN_PROFILES
 
 

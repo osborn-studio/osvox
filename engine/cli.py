@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 
 import httpx
@@ -185,7 +184,7 @@ def _run_client_command(args):
                            params={"days": args.days}, timeout=30)
             data = r.json()
             print(f"Exported {data['files_written']} files ({data['days']} days)")
-            print(f"Target: ~/obsidian-vault/06-osborn/agent-logs/")
+            print("Target: ~/obsidian-vault/06-osborn/agent-logs/")
 
         elif args.command == "watch":
             import asyncio as _aio

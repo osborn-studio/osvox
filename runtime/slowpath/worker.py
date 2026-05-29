@@ -18,7 +18,7 @@ from collections import deque
 import structlog
 
 from runtime.models.config import VoxLogConfig
-from runtime.models.events import ArchiveStatus, ExportStatus, RecordingMode, VoiceEvent
+from runtime.models.events import ArchiveStatus, RecordingMode, VoiceEvent
 from runtime.slowpath.digester import DailyDigester, ProjectDigester, SessionDigester
 from runtime.slowpath.enhancer import DigestEnhancer
 

@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from typing import Any
 
 from .models import Task, TaskPriority
 from .scheduler import TaskScheduler

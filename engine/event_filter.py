@@ -6,9 +6,7 @@ they care about. Reduces noise for focused UIs.
 
 from __future__ import annotations
 
-import asyncio
 import logging
-from typing import Any
 
 logger = logging.getLogger(__name__)
 

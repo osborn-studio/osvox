@@ -1,9 +1,8 @@
 """Tests for engine.skills — Skill loader with YAML frontmatter."""
 
 import pytest
-from pathlib import Path
 
-from engine.skills import SkillLoader, Skill
+from engine.skills import SkillLoader
 
 
 @pytest.fixture

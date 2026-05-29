@@ -11,9 +11,7 @@ Used for filtering, reporting, and SwiftUI display.
 
 from __future__ import annotations
 
-import json
 import logging
-from typing import Any
 
 from .store import StoreManager
 

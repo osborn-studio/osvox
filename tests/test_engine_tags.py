@@ -1,7 +1,6 @@
 """Tests for engine.tags — task categorization."""
 
 import pytest
-from pathlib import Path
 from engine.tags import TagManager
 from engine.store import StoreManager
 from engine.models import Task

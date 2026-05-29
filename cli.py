@@ -15,12 +15,10 @@ Usage:
 
 from __future__ import annotations
 
-import asyncio
-import os
 import sqlite3
 import sys
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 DB_PATH = Path.home() / ".voxlog2" / "history.db"

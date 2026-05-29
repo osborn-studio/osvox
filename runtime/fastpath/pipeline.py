@@ -14,7 +14,7 @@ import time
 import structlog
 
 from runtime.fastpath.corrector import Corrector
-from runtime.fastpath.stt import STTError, transcribe
+from runtime.fastpath.stt import transcribe
 from runtime.models.config import VoxLogConfig
 from runtime.models.events import (
     ArchiveStatus,

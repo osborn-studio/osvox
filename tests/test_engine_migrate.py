@@ -3,7 +3,6 @@
 import json
 import sqlite3
 import pytest
-from pathlib import Path
 
 from engine.migrate import V2Migrator
 
@@ -102,7 +101,7 @@ class TestMigration:
 
         # Check snippets or hotwords were created
         # (depends on where terms.json is found)
-        assert migrator.needs_migration() == False  # marker created
+        assert not migrator.needs_migration()  # marker created
 
     def test_migration_marker(self, v2_setup):
         migrator, _, vox_dir = v2_setup

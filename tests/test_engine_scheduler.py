@@ -2,16 +2,14 @@
 
 import asyncio
 import pytest
-import tempfile
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 from engine.scheduler import TaskScheduler
 from engine.events import EventBus
 from engine.engine import AgentEngine
 from engine.store import StoreManager
 from engine.models import (
-    Task, TaskStatus, TaskPriority,
+    TaskStatus, TaskPriority,
     EngineEvent, EventType,
 )
 

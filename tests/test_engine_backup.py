@@ -1,7 +1,6 @@
 """Tests for engine.backup — automated data backup."""
 
 import pytest
-from pathlib import Path
 from engine.backup import BackupManager
 
 

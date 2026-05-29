@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
 import logging
 from contextlib import asynccontextmanager
 
@@ -12,7 +10,7 @@ from pydantic import BaseModel
 
 from .events import EventBus
 from .store import StoreManager
-from .permissions import PermissionManager, PermissionConfig
+from .permissions import PermissionManager
 from .hooks import HookChain
 from .skills import SkillLoader
 from .tools import ToolRegistry
@@ -39,7 +37,7 @@ from .recurring import RecurringScheduler, RecurringSchedule
 from .heartbeat import HeartbeatMonitor
 from .webhooks import WebhookHandler, WebhookConfig, WebhookEvent
 from .cost_tracker import CostTracker
-from .rate_limiter import RateLimiter, RateLimitConfig
+from .rate_limiter import RateLimiter
 from .task_log import TaskLog
 from .workspace import WorkspaceManager
 from .profiles import ProfileManager
@@ -65,6 +63,7 @@ from .agent_groups import GroupManager, AgentGroup
 from .annotations import AnnotationManager
 from .terminal_bridge import TerminalBridge
 from .openclaw_bridge import OpenClawBridge as OpenClawGateway
+from .middleware import RequestLoggingMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -134,9 +133,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Vox Agents Engine", version="0.1.0", lifespan=lifespan)
-
-# Add middleware
-from .middleware import RequestLoggingMiddleware
 app.add_middleware(RequestLoggingMiddleware)
 
 

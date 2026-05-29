@@ -2,7 +2,6 @@
 
 import json
 import pytest
-from pathlib import Path
 from engine.templates import TemplateManager, TaskTemplate, BUILTIN_TEMPLATES
 
 

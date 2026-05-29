@@ -1,7 +1,6 @@
 """Tests for engine.dependencies — task execution order constraints."""
 
 import pytest
-from pathlib import Path
 
 from engine.dependencies import DependencyManager
 from engine.store import StoreManager

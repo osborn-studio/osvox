@@ -1,6 +1,5 @@
 """Tests for engine.delegation — parent-child task management."""
 
-import asyncio
 import pytest
 from unittest.mock import AsyncMock
 

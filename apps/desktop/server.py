@@ -23,6 +23,7 @@ import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 import structlog
@@ -985,7 +986,7 @@ if __name__ == "__main__":
 
 # === AGENT / GROUP / TASK ===
 
-from runtime.models.agents import Agent, AgentType, Group, Task, TaskStatus, OwnerIdentity
+from runtime.models.agents import Agent, AgentType, Group, Task, OwnerIdentity
 
 # In-memory store (persisted to JSON)
 import json as _json

@@ -55,7 +55,6 @@ async def summarize_day(records: list[dict], config: VoxLogConfig) -> str:
     provider = route.llm.main
 
     try:
-        from core.polisher import _call_llm
         # Reuse polisher's LLM call but with custom prompt
         from core.models import LLMProvider
         if provider == LLMProvider.OPENAI_GPT:

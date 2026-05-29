@@ -1,7 +1,6 @@
 """Tests for engine.obsidian_export — task history export to Obsidian."""
 
 import pytest
-from pathlib import Path
 from datetime import datetime, timezone
 
 from engine.obsidian_export import ObsidianTaskExporter

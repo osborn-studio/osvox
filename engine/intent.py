@@ -10,7 +10,6 @@ import re
 import logging
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any
 
 logger = logging.getLogger(__name__)
 

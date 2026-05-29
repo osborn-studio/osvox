@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
 
 from .events import EventBus
 from .store import StoreManager
@@ -53,7 +52,6 @@ from .audit_trail import AuditTrail
 from .config_validator import ConfigValidator
 from .conversation import ConversationManager
 from .plugins import PluginLoader
-from .voice_commands import VoiceCommandParser
 from .recurring import RecurringScheduler
 from .timeout import TimeoutManager
 from .diff import TaskDiff

@@ -2,7 +2,6 @@
 
 import asyncio
 import pytest
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 from engine.batch import BatchOperations, BatchItem
