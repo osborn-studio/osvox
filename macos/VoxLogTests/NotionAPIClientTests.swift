@@ -23,6 +23,7 @@ final class NotionAPIClientTests: XCTestCase {
     func testRecordParsesFromNotionPageProperties() {
         let page: [String: Any] = [
             "properties": [
+                "Name": ["title": [["plain_text": "hello"]]],
                 "VoxLog ID": rich("r1"),
                 "Created At": date("2026-05-29T00:00:00Z"),
                 "Final Text": rich("hello"),

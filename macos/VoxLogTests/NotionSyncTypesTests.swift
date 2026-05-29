@@ -56,6 +56,7 @@ final class NotionSyncTypesTests: XCTestCase {
 
         XCTAssertTrue(json.contains("record-1"))
         XCTAssertTrue(json.contains("final"))
+        XCTAssertTrue(properties.keys.contains("Name"))
         XCTAssertFalse(json.contains("raw"))
         XCTAssertTrue(json.contains("device-a"))
     }

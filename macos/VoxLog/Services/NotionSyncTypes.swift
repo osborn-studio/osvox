@@ -63,7 +63,7 @@ struct NotionSyncResult: Sendable {
 }
 
 enum NotionProperty {
-    static let title = "Title"
+    static let title = "Name"
     static let voxLogID = "VoxLog ID"
     static let createdAt = "Created At"
     static let agent = "Agent"
