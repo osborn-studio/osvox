@@ -60,7 +60,7 @@ struct AgentMessageBubble: View {
     private var textBubble: some View {
         Text(message.content)
             .padding(10)
-            .background(Color.accentColor.opacity(0.08))
+            .background(TF.accent.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .textSelection(.enabled)
     }

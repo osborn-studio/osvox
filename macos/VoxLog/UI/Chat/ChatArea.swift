@@ -127,7 +127,7 @@ struct ChatArea: View {
                     } label: {
                         Image(systemName: copiedId == msg.id ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 9))
-                            .foregroundStyle(copiedId == msg.id ? Color.green : Color.secondary.opacity(0.4))
+                            .foregroundStyle(copiedId == msg.id ? TF.success : Color.secondary.opacity(0.4))
                             .padding(4)
                     }
                     .buttonStyle(.plain)
@@ -138,7 +138,7 @@ struct ChatArea: View {
                         .fill(msg.forwardedFrom != nil
                               ? Color.orange.opacity(0.1)
                               : msg.isMe
-                              ? Color.accentColor.opacity(0.15)
+                              ? TF.accent.opacity(0.15)
                               : Color(nsColor: .controlBackgroundColor))
                 )
                 .contextMenu {

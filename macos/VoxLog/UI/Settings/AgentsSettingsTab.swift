@@ -57,7 +57,7 @@ struct AgentsSettingsTab: View, SettingsCardHelpers {
         settingsGroupCard(L("小龙虾 (OpenClaw)", "OpenClaw"), icon: "link") {
             HStack(spacing: 12) {
                 Circle()
-                    .fill(openclawAvailable ? Color.green : Color.secondary.opacity(0.3))
+                    .fill(openclawAvailable ? TF.success : Color.secondary.opacity(0.3))
                     .frame(width: 8, height: 8)
                 Text(openclawAvailable
                      ? L("小龙虾在线 (127.0.0.1:7860)", "OpenClaw online (127.0.0.1:7860)")

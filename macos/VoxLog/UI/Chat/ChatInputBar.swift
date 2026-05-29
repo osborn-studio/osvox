@@ -46,7 +46,7 @@ struct ChatInputBar: View {
             Button { handleSend() } label: {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 24))
-                    .foregroundStyle(hasText ? Color.accentColor : Color.secondary.opacity(0.3))
+                    .foregroundStyle(hasText ? TF.accent : Color.secondary.opacity(0.3))
             }
             .buttonStyle(.plain)
             .disabled(!hasText && !isRecording)
