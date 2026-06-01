@@ -19,12 +19,9 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
 
     // Local model states
     @State private var localModelAvailable: Bool = ModelManager.isQwen3ASRBundled
-    @State private var serverRunning = false
     @State private var qwen3Running = false
-    @State private var svToggling = false
     @State private var qwen3Toggling = false
     @AppStorage("tf_qwen3FinalEnabled") private var qwen3FinalEnabled = true
-    @AppStorage("tf_sensevoiceEnabled") private var sensevoiceEnabled = true
 
     // Model refresh
     @State private var isRefreshingASRModels = false
@@ -352,14 +349,12 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
                 Task {
                     await SenseVoiceServerManager.shared.stopQwen3()
                     qwen3Running = false
-                    serverRunning = false
                 }
             }
-            // Start both servers when user explicitly switches to local ASR
+            // Start Qwen3 when user explicitly switches to local ASR.
             if newProvider == .sherpa {
-                sensevoiceEnabled = true
                 qwen3FinalEnabled = true
-                startServer()
+                toggleQwen3(true)
             }
         }
     }
@@ -458,54 +453,9 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
     private var localModelSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             if localModelAvailable {
-                // SenseVoice row
-                HStack(spacing: 6) {
-                    HStack(spacing: 4) {
-                        Text("SenseVoice")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(TF.settingsText)
-                        Text("|")
-                            .font(.system(size: 10))
-                            .foregroundStyle(TF.settingsTextTertiary.opacity(0.5))
-                        Text(L("基础识别模型，流式识别，支持实时展示", "Base model, streaming ASR, real-time display"))
-                            .font(.system(size: 10))
-                            .foregroundStyle(TF.settingsTextTertiary)
-                    }
-                    Spacer()
-                    if svToggling {
-                        HStack(spacing: 4) {
-                            ProgressView().controlSize(.small)
-                            Text(L("启动中", "Starting"))
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(TF.settingsTextSecondary)
-                        }
-                    } else if serverRunning {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 10))
-                                .foregroundStyle(TF.settingsAccentGreen)
-                            Text(L("运行中", "Running"))
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(TF.settingsAccentGreen)
-                        }
-                        Button(L("停止", "Stop")) { toggleSenseVoice(false) }
-                            .font(.system(size: 11, weight: .medium))
-                            .buttonStyle(.borderedProminent)
-                            .tint(TF.settingsAccentRed)
-                            .controlSize(.small)
-                    } else {
-                        Button(L("启动", "Start")) { toggleSenseVoice(true) }
-                            .font(.system(size: 11, weight: .medium))
-                            .buttonStyle(.borderedProminent)
-                            .tint(TF.settingsAccentAmber)
-                            .controlSize(.small)
-                    }
-                }
-
                 // Qwen3-ASR row (Apple Silicon only)
                 #if arch(arm64)
                 if hasQwen3ASR {
-                    SettingsDivider()
                     HStack(spacing: 6) {
                         HStack(spacing: 4) {
                             Text("Qwen3-ASR")
@@ -514,7 +464,7 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
                             Text("|")
                                 .font(.system(size: 10))
                                 .foregroundStyle(TF.settingsTextTertiary.opacity(0.5))
-                            Text(L("精准校验，建议搭配 SenseVoice", "Verification, best with SenseVoice"))
+                            Text(L("本地识别模型，使用已安装的 Qwen3-ASR-0.6B", "Local ASR model, using installed Qwen3-ASR-0.6B"))
                                 .font(.system(size: 10))
                                 .foregroundStyle(TF.settingsTextTertiary)
                         }
@@ -593,32 +543,8 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
         localModelAvailable = ModelManager.isQwen3ASRBundled
         Task {
             let mgr = SenseVoiceServerManager.shared
-            serverRunning = await mgr.isRunning
             qwen3Running = await mgr.qwen3Port != nil
         }
-    }
-
-    private func startServer() {
-        // Called by start() flow or provider switch - starts both if enabled
-        svToggling = true
-        qwen3Toggling = hasQwen3ASR && qwen3FinalEnabled
-        Task {
-            let mgr = SenseVoiceServerManager.shared
-            do {
-                try await mgr.start()
-                serverRunning = await mgr.isRunning
-                qwen3Running = await mgr.qwen3Port != nil
-            } catch {
-                NSLog("[ASRSettings] Server start failed: %@", String(describing: error))
-            }
-            svToggling = false
-            qwen3Toggling = false
-        }
-    }
-
-    private func toggleSenseVoice(_ enabled: Bool) {
-        // SenseVoice Python server removed; native sherpa-onnx handles SenseVoice now.
-        sensevoiceEnabled = enabled
     }
 
     private func toggleQwen3(_ enabled: Bool) {
