@@ -78,7 +78,7 @@ struct ChatArea: View {
 
     private func messageBubble(_ msg: VoiceMessage) -> some View {
         HStack(alignment: .top, spacing: 0) {
-            if msg.isMe { Spacer(minLength: 60) }
+            if msg.isMe { Spacer(minLength: ChatLayoutMetrics.messageOppositeSideMinGap) }
 
             VStack(alignment: msg.isMe ? .trailing : .leading, spacing: 4) {
                 // Forwarded indicator
@@ -203,7 +203,7 @@ struct ChatArea: View {
                 }
             }
 
-            if !msg.isMe { Spacer(minLength: 60) }
+            if !msg.isMe { Spacer(minLength: ChatLayoutMetrics.messageOppositeSideMinGap) }
         }
     }
 }

@@ -5,8 +5,9 @@ enum ChatLayoutMetrics {
     static let inspectorExpandedWidth: CGFloat = 280
     static let conversationMinWidth: CGFloat = 232
     static let conversationToolbarHeight: CGFloat = 46
-    static let conversationContentMaxWidth: CGFloat = 768
+    static let conversationContentMaxWidth: CGFloat = 568
     static let conversationContentHorizontalInset: CGFloat = 12
+    static let messageOppositeSideMinGap: CGFloat = 16
     static let inputFontSize: CGFloat = 15
     static let messageFontSize: CGFloat = 15
     static let metadataFontSize: CGFloat = 11
