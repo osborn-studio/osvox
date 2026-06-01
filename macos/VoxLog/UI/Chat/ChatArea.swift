@@ -78,9 +78,9 @@ struct ChatArea: View {
         VStack(spacing: 12) {
             Text("🎤").font(.system(size: 48))
             Text("Your mouth has a save button")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
             Text("Click the mic or press your hotkey to start recording")
-                .font(.system(size: 12))
+                .font(.system(size: 14))
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -100,7 +100,7 @@ struct ChatArea: View {
                         Image(systemName: "arrowshape.turn.up.left.fill")
                             .font(.system(size: 8))
                         Text("转发自 \(fromAgent.emoji) \(fromAgent.name)")
-                            .font(.system(size: 10))
+                            .font(.system(size: 12))
                     }
                     .foregroundStyle(.secondary)
                 }
@@ -109,7 +109,7 @@ struct ChatArea: View {
                 ZStack(alignment: .topLeading) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(msg.text)
-                            .font(.system(size: 13))
+                            .font(.system(size: ChatLayoutMetrics.messageFontSize))
                             .textSelection(.enabled)
                     }
                     .padding(.horizontal, 12)
@@ -126,7 +126,7 @@ struct ChatArea: View {
                         }
                     } label: {
                         Image(systemName: copiedId == msg.id ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 9))
+                            .font(.system(size: 11))
                             .foregroundStyle(copiedId == msg.id ? Color.green : Color.secondary.opacity(0.4))
                             .padding(4)
                     }
@@ -190,24 +190,24 @@ struct ChatArea: View {
                 HStack(spacing: 6) {
                     if msg.isMe { Spacer() }
                     Text(msg.timeString)
-                        .font(.system(size: 9))
+                        .font(.system(size: ChatLayoutMetrics.metadataFontSize))
                         .foregroundStyle(.secondary)
 
                     if msg.durationSeconds > 0 {
                         Text("\(String(format: "%.1f", msg.durationSeconds))s")
-                            .font(.system(size: 9))
+                            .font(.system(size: ChatLayoutMetrics.metadataFontSize))
                             .foregroundStyle(.secondary)
                     }
 
                     if let provider = msg.asrProvider {
                         Text(provider)
-                            .font(.system(size: 9))
+                            .font(.system(size: ChatLayoutMetrics.metadataFontSize))
                             .foregroundStyle(.secondary)
                     }
 
                     if msg.canRecall {
                         Text("可撤回")
-                            .font(.system(size: 8))
+                            .font(.system(size: 10))
                             .foregroundStyle(.orange)
                     }
 

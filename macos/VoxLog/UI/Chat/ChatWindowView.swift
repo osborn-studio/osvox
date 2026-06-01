@@ -15,8 +15,11 @@ struct ChatWindowView: View {
     @State private var activeTasks: [VoxTask] = []
     @State private var agentMessages: [AgentChatMessage] = []
     @State private var engineMessageTimer: Timer?
+    @State private var isLeftSidebarCollapsed = false
+    @State private var isInspectorCollapsed = false
 
     @Environment(EngineCoordinator.self) private var engine: EngineCoordinator?
+    @Environment(\.openWindow) private var openWindow
 
     private let agentStore = AgentStore()
     private let historyStore = HistoryStore()
@@ -28,30 +31,13 @@ struct ChatWindowView: View {
 
             Divider()
 
-            HStack(spacing: 0) {
-                ChatSidebar(
-                    selectedAgent: $selectedAgent,
-                    agents: agents,
-                    messageCounts: messageCounts,
-                    onAddAgent: { showAddAgent = true },
-                    onDeleteAgent: { id in
-                        Task {
-                            await agentStore.deleteAgent(id: id)
-                            await loadAgents()
-                        }
-                    }
-                )
-
-                Divider()
-
+            HSplitView {
+                leftColumn
                 conversationPane
-
-                Divider()
-
-                inspectorPane
+                rightColumn
             }
         }
-        .frame(minWidth: 940, minHeight: 620)
+        .frame(minWidth: 720, minHeight: 620)
         .background(TF.appBackground)
         .task {
             await loadData()
@@ -124,6 +110,129 @@ struct ChatWindowView: View {
         .background(TF.surface)
     }
 
+    private var leftColumn: some View {
+        Group {
+            if isLeftSidebarCollapsed {
+                collapsedLeftSidebar
+            } else {
+                ChatSidebar(
+                    selectedAgent: $selectedAgent,
+                    agents: agents,
+                    messageCounts: messageCounts,
+                    onCollapse: { withAnimation(.easeInOut(duration: 0.16)) { isLeftSidebarCollapsed = true } },
+                    onAddAgent: { showAddAgent = true },
+                    onDeleteAgent: { id in
+                        Task {
+                            await agentStore.deleteAgent(id: id)
+                            await loadAgents()
+                        }
+                    }
+                )
+            }
+        }
+        .frame(
+            minWidth: isLeftSidebarCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : 196,
+            idealWidth: isLeftSidebarCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : ChatLayoutMetrics.leftSidebarExpandedWidth,
+            maxWidth: isLeftSidebarCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : 360
+        )
+    }
+
+    private var rightColumn: some View {
+        Group {
+            if isInspectorCollapsed {
+                collapsedInspector
+            } else {
+                inspectorPane
+            }
+        }
+        .frame(
+            minWidth: isInspectorCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : 220,
+            idealWidth: isInspectorCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : ChatLayoutMetrics.inspectorExpandedWidth,
+            maxWidth: isInspectorCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : 420
+        )
+    }
+
+    private var collapsedLeftSidebar: some View {
+        VStack(spacing: 12) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) { isLeftSidebarCollapsed = false }
+            } label: {
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 17, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .help(L("展开侧边栏", "Expand sidebar"))
+
+            Divider()
+
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(agents.filter { $0.parentId == nil && !$0.isArchived }, id: \.id) { agent in
+                        Button {
+                            selectedAgent = agent.id
+                        } label: {
+                            Text(agent.emoji)
+                                .font(.system(size: 18))
+                                .frame(width: 32, height: 32)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(selectedAgent == agent.id ? Color.accentColor.opacity(0.22) : .clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .help(agent.name)
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+
+            Spacer()
+
+            Button {
+                openWindow(id: "settings")
+                NSApp.activate(ignoringOtherApps: true)
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 16))
+            }
+            .buttonStyle(.plain)
+            .help(L("设置", "Settings"))
+        }
+        .padding(.vertical, 12)
+        .frame(maxHeight: .infinity)
+        .background(TF.surface)
+    }
+
+    private var collapsedInspector: some View {
+        VStack(spacing: 12) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) { isInspectorCollapsed = false }
+            } label: {
+                Image(systemName: "sidebar.right")
+                    .font(.system(size: 17, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .help(L("展开检查器", "Expand inspector"))
+
+            Divider()
+
+            Image(systemName: engine?.state == .running ? "bolt.fill" : "bolt.slash")
+                .font(.system(size: 16))
+                .foregroundStyle(engine?.state == .running ? TF.success : TF.amber)
+                .help(engine?.state.rawValue ?? "offline")
+
+            Text("\(activeTasks.count)")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .help(L("活跃任务", "Active tasks"))
+
+            Spacer()
+        }
+        .padding(.vertical, 12)
+        .frame(maxHeight: .infinity)
+        .background(TF.surface)
+    }
+
     private var conversationPane: some View {
         VStack(spacing: 0) {
             if let notification = engine?.eventHandler.latestNotification {
@@ -135,15 +244,25 @@ struct ChatWindowView: View {
 
             HStack(spacing: 8) {
                 Text(currentAgent?.emoji ?? "🤖")
-                    .font(.system(size: 17))
+                    .font(.system(size: 19))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(currentAgent?.name ?? selectedAgent)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                     Text(L("\(messages.count) 条上下文消息", "\(messages.count) context messages"))
-                        .font(.system(size: 10))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) { isInspectorCollapsed.toggle() }
+                } label: {
+                    Image(systemName: isInspectorCollapsed ? "sidebar.right" : "sidebar.right")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar"))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -203,11 +322,25 @@ struct ChatWindowView: View {
             )
             .background(TF.surface)
         }
-        .frame(minWidth: 460)
+        .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)
     }
 
     private var inspectorPane: some View {
         VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(L("概览", "Overview"))
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) { isInspectorCollapsed = true }
+                } label: {
+                    Image(systemName: "sidebar.right")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .help(L("收起右侧栏", "Collapse right sidebar"))
+            }
+
             inspectorSection(title: L("当前状态", "Current status")) {
                 metricRow(L("Agent", "Agent"), currentAgent?.name ?? selectedAgent)
                 metricRow(L("消息", "Messages"), "\(messages.count)")
@@ -242,7 +375,7 @@ struct ChatWindowView: View {
             Spacer()
         }
         .padding(16)
-        .frame(width: 260)
+        .frame(minWidth: 220, idealWidth: ChatLayoutMetrics.inspectorExpandedWidth, maxWidth: 420)
         .background(TF.surface)
     }
 
@@ -258,10 +391,10 @@ struct ChatWindowView: View {
     private func inspectorSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
             content()
-                .font(.system(size: 12))
+                .font(.system(size: 13))
         }
     }
 
@@ -273,7 +406,7 @@ struct ChatWindowView: View {
             Text(value)
                 .fontWeight(.medium)
         }
-        .font(.system(size: 12))
+        .font(.system(size: 13))
     }
 
     // MARK: - Add Agent Sheet
@@ -366,15 +499,15 @@ struct ChatWindowView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 Image(systemName: "checklist")
-                    .font(.system(size: 10))
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
 
                 ForEach(activeTasks) { task in
                     HStack(spacing: 4) {
                         Text(task.statusEmoji)
-                            .font(.system(size: 10))
+                            .font(.system(size: 12))
                         Text(task.title)
-                            .font(.system(size: 10))
+                            .font(.system(size: 12))
                             .lineLimit(1)
                     }
                     .padding(.horizontal, 8)

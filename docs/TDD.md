@@ -1,6 +1,6 @@
-# Vox Agents — Technical Design Document
+# Vox Agent — Technical Design Document
 
-> Version: 3.1 | Date: 2026-04-09 | Status: Active
+> Version: 3.2 | Date: 2026-06-01 | Status: Active
 > Fusion: Multica scheduling + OpenHarness engine + VoxLog voice core
 > Repo: gilosbornhello/vox-agents (private)
 
@@ -10,11 +10,11 @@
 
 ```
 ┌───────────────────────────────────────────────────────┐
-│                 Vox Agents macOS App                   │
+│                  Vox Agent macOS App                   │
 │                                                       │
 │  ┌─────────────────────────────────────────────────┐  │
 │  │           SwiftUI (native, 120+ files)          │  │
-│  │  ├── ChatWindowView (three-pane main UI)        │  │
+│  │  ├── ChatWindowView (collapsible HSplitView UI) │  │
 │  │  ├── ChatSidebar (Agent tree + sync button)     │  │
 │  │  ├── ChatArea (message bubbles + task progress)  │  │
 │  │  ├── ChatInputBar (mic + streaming ASR + LLM)   │  │
@@ -49,6 +49,7 @@
 4. **Three-DB separation** (WCDB-inspired): messages.db / tasks.db / activity.db
 5. **WebSocket real-time** — Python Agent Engine pushes execution events to SwiftUI
 6. **Agent configs read-only scan** from `~/.osborn/config/agents/`
+7. **Resizable command-center UI** — macOS `HSplitView` gives the left Agent tree, center chat, and right inspector native drag resizing; sidebars can collapse to compact icon rails.
 
 ---
 
@@ -108,6 +109,24 @@ OpenAI-compatible `/chat/completions`, audio as base64 WAV via `input_audio`, SS
 | Send message | Final fallback |
 
 Default prompt: `去掉口头禅，修正标点，保持原意，直接返回：\n{text}`
+
+### LLM Provider Model Discovery
+
+`ModelListFetcher` reads model catalogs from OpenAI-compatible `/models` endpoints and caches them under `~/Library/Application Support/VoxLog/model-catalog.json`.
+
+- Settings refresh is provider-scoped: only the currently selected LLM provider is queried.
+- The refresh call uses the current form credentials, so a newly pasted API key can fetch models before saving.
+- Bailian CN intentionally returns every model ID exposed by the API key, not just IDs containing `qwen`, because free-trial balances and available SKUs vary across DashScope accounts.
+- The settings model field merges live catalog results into the picker while preserving custom input for endpoint IDs or newly released models not yet returned by the catalog.
+
+### Chat Input Race Guard
+
+`ChatInputBar` performs dictionary correction and LLM polish asynchronously. To avoid stale text artifacts:
+
+- sending a message resets the input value, ASR/polish state, and the input view identity;
+- `polishInPlace()` only writes a polished result back if the visible draft still exactly matches the text that was polished.
+
+This prevents a slow polish request from restoring text after the user has already sent or edited the draft.
 
 ---
 

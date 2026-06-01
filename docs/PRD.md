@@ -1,6 +1,6 @@
-# Vox Agents — Product Requirements Document
+# Vox Agent — Product Requirements Document
 
-> Version: 3.1 | Date: 2026-04-09 | Status: Active
+> Version: 3.2 | Date: 2026-06-01 | Status: Active
 > Code: ~/Developer/ClaudeCode/01_active/voxAgent/
 > Repo: gilosbornhello/vox-agents (private)
 
@@ -12,11 +12,12 @@
 VoxLog V1 (2026-04-01): "Give your mouth a save button" — voice → text → archive
 VoxLog V2 (Tauri+React+Python): Voice input tool — record then recognize, 110MB
 VoxLog V3 Rewrite (2026-04-05): Fork Type4Me → pure SwiftUI + Swift — 2.3MB DMG
-Vox Agents (2026-04-06): "OSBORN Agent's ears and memory panel" — AI Command Center
-Vox Agents 3.1 (2026-04-09): + Git-based incremental cross-device sync
+Vox Agent (2026-04-06): "OSBORN Agent's ears and memory panel" — AI Command Center
+Vox Agent 3.1 (2026-04-09): + Git-based incremental cross-device sync
+Vox Agent 3.2 (2026-06-01): + collapsible command-center UI and live LLM model discovery
 ```
 
-**Vox Agents is the Connection Point between OSBORN (Agent system core) and Gilbert (human).**
+**Vox Agent is the Connection Point between OSBORN (Agent system core) and Gilbert (human).**
 
 - All conversations are permanently recorded as Agent memory
 - Agent list is a read-only mirror of `~/.osborn/config/agents/`
@@ -28,25 +29,27 @@ Vox Agents 3.1 (2026-04-09): + Git-based incremental cross-device sync
 
 ### 1. Multi-Agent Chat Interface
 
-IM-style chat window (SwiftUI native):
+IM-style command-center window (SwiftUI native):
 
 ```
-+----------+-----------------------------+
-| Sidebar  |     Chat Area               |
-|          |                             |
-| Agents   |  Right = my messages        |
-| (tree)   |  Left = Agent replies       |
-|          |  Messages can forward       |
-|          |  Forward = create Task      |
-+----------+-----------------------------+
-|  Mic  |  Input...  |  Mode  |  Send   |
-+----------+-----------------------------+
++----------+-----------------------------+-------------+
+| Agents   |     Chat Area               | Inspector   |
+| sidebar  |                             | status      |
+|          |  Right = my messages        | tasks       |
+| can      |  Left = Agent replies       | engine      |
+| collapse |  Flexible width             | can collapse|
++----------+-----------------------------+-------------+
+|          Mic  |  8-10 line input...  |  Send        |
++------------------------------------------------------+
 ```
 
 - Each Agent is an independent conversation
 - Agents support Groups for batch forwarding
 - Messages tagged with source `agent` field
 - Output modes: paste / direct_typing / preview_only / none
+- Left and right sidebars collapse to compact rails for full-width chat.
+- The center chat pane resizes across narrow and full-window layouts.
+- The text input grows to roughly 9 visible lines and guards against stale async polish text.
 
 ### 2. Streaming ASR (4 Primary + 13 Backup)
 
@@ -77,6 +80,8 @@ Recording → poll ASR every 300ms(local)/500ms(cloud)
 | OpenAI | Conversation + Polish |
 | DeepSeek | Conversation + Reasoning |
 | Qwen, Kimi, GLM, Minimax, Ollama... | Various |
+
+LLM provider settings support live model discovery. For Bailian CN, Vox Agent lists all model IDs returned by the current API key so the user can switch away from exhausted free-tier models without hand-entering model names.
 
 ### 4. Agent System (from OSBORN Core Workspace)
 
@@ -169,5 +174,6 @@ Python is optional sidecar — only for local MLX ASR inference.
 
 | Version | Date | Changes |
 |---------|------|---------|
-| V3.0 | 2026-04-06 | Rebrand to Vox Agents, Multica+OpenHarness fusion |
+| V3.0 | 2026-04-06 | Rebrand to Vox Agent, Multica+OpenHarness fusion |
 | V3.1 | 2026-04-09 | Git-based incremental cross-device sync |
+| V3.2 | 2026-06-01 | Collapsible three-pane macOS UI, larger chat/input type, 8-10 line input, stale input guard, provider-scoped Bailian CN model discovery |

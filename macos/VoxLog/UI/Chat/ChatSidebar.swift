@@ -7,6 +7,7 @@ struct ChatSidebar: View {
     @Binding var selectedAgent: String
     let agents: [Agent]
     let messageCounts: [String: Int]
+    var onCollapse: () -> Void = {}
     var onAddAgent: () -> Void = {}
     var onDeleteAgent: (String) -> Void = { _ in }
 
@@ -19,12 +20,22 @@ struct ChatSidebar: View {
                     .foregroundStyle(TF.accent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(OwnerIdentity.displayName)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                     Text(L("本地团队", "Local team"))
-                        .font(.system(size: 10))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+
+                Button {
+                    onCollapse()
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(L("收起侧边栏", "Collapse sidebar"))
 
                 Button {
                     // Refresh agents from workspace
@@ -34,7 +45,7 @@ struct ChatSidebar: View {
                     }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -69,7 +80,7 @@ struct ChatSidebar: View {
             // Sync result toast
             if let text = appState.lastSyncSummary {
                 Text(text)
-                    .font(.system(size: 9))
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .padding(.horizontal, 14)
@@ -120,7 +131,7 @@ struct ChatSidebar: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }
-        .frame(width: 228)
+        .frame(minWidth: 196, idealWidth: ChatLayoutMetrics.leftSidebarExpandedWidth, maxWidth: 360)
         .background(TF.surface)
     }
 
@@ -144,12 +155,12 @@ struct ChatSidebar: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(agent.name)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                    .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? .white : .primary)
 
                 if count > 0 {
                     Text(L("\(count) 条消息", "\(count) msgs"))
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundStyle(isSelected ? .white.opacity(0.7) : .secondary)
                 }
             }
@@ -158,7 +169,7 @@ struct ChatSidebar: View {
 
             if agent.bindingStatus == .bound {
                 Text("🔗")
-                    .font(.system(size: 10))
+                    .font(.system(size: 12))
             }
         }
         .padding(.horizontal, indent ? 22 : 10)
@@ -181,7 +192,7 @@ struct ChatSidebar: View {
 
     private func sectionLabel(_ text: String) -> some View {
         Text(text.uppercased())
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)

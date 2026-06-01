@@ -7,7 +7,7 @@ struct VoxLogApp: App {
 
     var body: some Scene {
         MenuBarExtra(
-            "VoxLog",
+            "Vox Agent",
             systemImage: appDelegate.appState.barPhase == .hidden ? "mic" : "mic.fill"
         ) {
             MenuBarContent()
@@ -15,8 +15,8 @@ struct VoxLogApp: App {
                 .environment(appDelegate.appUpdater)
         }
 
-        // Main chat window — Vox Agents primary UI, opens on launch
-        Window(L("Vox Agents", "Vox Agents"), id: "chat") {
+        // Main chat window — Vox Agent primary UI, opens on launch
+        Window(L("Vox Agent", "Vox Agent"), id: "chat") {
             ChatWindowView()
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)
@@ -35,7 +35,7 @@ struct VoxLogApp: App {
         .windowStyle(.hiddenTitleBar)
 
         // Settings — opened from ⚙️ in sidebar
-        Window(L("VoxLog 设置", "VoxLog Settings"), id: "settings") {
+        Window(L("Vox Agent 设置", "Vox Agent Settings"), id: "settings") {
             SettingsView()
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)
@@ -44,7 +44,7 @@ struct VoxLogApp: App {
         .defaultPosition(.center)
         .windowStyle(.hiddenTitleBar)
 
-        Window(L("VoxLog 设置向导", "VoxLog Setup"), id: "setup") {
+        Window(L("Vox Agent 设置向导", "Vox Agent Setup"), id: "setup") {
             SetupWizardView()
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)

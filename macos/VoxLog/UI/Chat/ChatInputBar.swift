@@ -12,15 +12,18 @@ struct ChatInputBar: View {
     @State private var lastTranscript = ""       // Previous ASR result (for diff)
     @State private var consecutiveSame = 0       // How many times ASR returned same text
     @State private var hasPolished = false        // Already polished during this pause
+    @State private var inputRenderID = UUID()
 
     var body: some View {
         HStack(spacing: 8) {
             TextField(L("输入文字...", "Type a message..."), text: $textInput, axis: .vertical)
+                .id(inputRenderID)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .lineLimit(1...6)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .font(.system(size: ChatLayoutMetrics.inputFontSize))
+                .lineLimit(1...ChatLayoutMetrics.inputMaxVisibleLines)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(minHeight: ChatLayoutMetrics.inputMinHeight, maxHeight: ChatLayoutMetrics.inputMaxHeight)
                 .background(
                     RoundedRectangle(cornerRadius: 8)
                         .fill(Color(nsColor: .controlBackgroundColor))
@@ -30,7 +33,7 @@ struct ChatInputBar: View {
             if isRecording {
                 HStack(spacing: 4) {
                     Circle().fill(.red).frame(width: 6, height: 6)
-                    Text("REC").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(.red)
+                    Text("REC").font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(.red)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 .background(Capsule().fill(Color.red.opacity(0.1)))
@@ -38,21 +41,21 @@ struct ChatInputBar: View {
 
             Button { micTapped() } label: {
                 Image(systemName: isRecording ? "stop.circle.fill" : "mic.circle.fill")
-                    .font(.system(size: 24))
+                    .font(.system(size: 26))
                     .foregroundStyle(isRecording ? Color.red : Color.accentColor)
             }
             .buttonStyle(.plain)
 
             Button { handleSend() } label: {
                 Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 24))
+                    .font(.system(size: 26))
                     .foregroundStyle(hasText ? Color.accentColor : Color.secondary.opacity(0.3))
             }
             .buttonStyle(.plain)
             .disabled(!hasText && !isRecording)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
     }
 
     private var hasText: Bool {
@@ -195,9 +198,7 @@ struct ChatInputBar: View {
                     let text = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !text.isEmpty else { return }
                     onSend(text)
-                    textInput = ""
-                    lastTranscript = ""
-                    hasPolished = false
+                    resetInputAfterSend()
                 }
             }
         } else {
@@ -213,12 +214,18 @@ struct ChatInputBar: View {
                     let text = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !text.isEmpty else { return }
                     onSend(text)
-                    textInput = ""
-                    lastTranscript = ""
-                    hasPolished = false
+                    resetInputAfterSend()
                 }
             }
         }
+    }
+
+    private func resetInputAfterSend() {
+        textInput = ""
+        lastTranscript = ""
+        consecutiveSame = 0
+        hasPolished = false
+        inputRenderID = UUID()
     }
 
     // MARK: - LLM Polish
@@ -244,7 +251,10 @@ struct ChatInputBar: View {
             let result = try await client.process(text: text, prompt: prompt, config: llmCfg)
             let cleaned = result.trimmingCharacters(in: .whitespacesAndNewlines)
             if !cleaned.isEmpty && cleaned != text {
-                await MainActor.run { textInput = cleaned }
+                await MainActor.run {
+                    guard textInput == text else { return }
+                    textInput = cleaned
+                }
             }
         } catch { }
     }

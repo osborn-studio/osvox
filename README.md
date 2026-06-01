@@ -1,4 +1,4 @@
-# Vox Agents
+# Vox Agent
 
 OSBORN Agent 的耳朵和记忆面板。用语音指挥 AI Agent 工作。
 
@@ -10,12 +10,14 @@ OSBORN Agent 的耳朵和记忆面板。用语音指挥 AI Agent 工作。
 - **Multiple agents** — Claude Code, Codex, OpenClaw, or your own custom agents
 - **Voice-first** — streaming ASR (300ms cycles), auto-polish on pause (1.5s)
 - **Auto-routing** — engine automatically picks the best agent for your task
+- **Resizable command center** — collapsible left/right panes with a flexible chat canvas
+- **Provider-aware LLM selection** — refresh Bailian CN models from the active API key and pick from the returned catalog
 
 ## Architecture
 
 ```
 SwiftUI (macOS native)              Python Agent Engine (48 modules)
-├── ChatWindow (IM-style)           ├── Scheduler (Multica-style)
+├── ChatWindow (collapsible 3-pane) ├── Scheduler (Multica-style)
 ├── 4 ASR + 12 LLM providers       ├── Engine (OpenHarness-style)
 ├── Agent tree (3 layers)           ├── 8 built-in tools + plugin system
 ├── WebSocket client                ├── 3-level permissions + hook chain
@@ -24,6 +26,15 @@ SwiftUI (macOS native)              Python Agent Engine (48 modules)
          │                                    │
          └──── ws://127.0.0.1:{port}/ws ──────┘
 ```
+
+## macOS app UX
+
+- The main Vox Agent window uses a three-pane `HSplitView`.
+- The left Agent sidebar and right status inspector can both collapse to compact icon rails.
+- The center chat pane can shrink for narrow windows or expand to full-width when sidebars are collapsed.
+- Chat text and input controls use a larger readable type scale.
+- The text input grows to roughly 9 visible lines and resets its render identity after send to avoid stale text artifacts.
+- LLM Settings refresh the currently selected provider only, using the current form credentials; Bailian CN shows all model IDs returned by the API key.
 
 ## Quick start
 
@@ -35,6 +46,16 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 
 # Or use the dev launcher
 ./dev.sh
+```
+
+## Local macOS app build
+
+```bash
+cd macos
+swift build -c release
+
+# The current local app bundle is installed as /Applications/Vox Agent.app.
+# It uses the SwiftPM release binary plus Resources/AppIcon.icns.
 ```
 
 ## CLI commands

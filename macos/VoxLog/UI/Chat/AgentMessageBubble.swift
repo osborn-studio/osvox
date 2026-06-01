@@ -59,6 +59,7 @@ struct AgentMessageBubble: View {
 
     private var textBubble: some View {
         Text(message.content)
+            .font(.system(size: ChatLayoutMetrics.messageFontSize))
             .padding(10)
             .background(Color.accentColor.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -70,11 +71,11 @@ struct AgentMessageBubble: View {
             ProgressView()
                 .controlSize(.small)
             Text("Running: \(message.tool ?? "tool")")
-                .font(.caption)
+                .font(.system(size: 13))
                 .foregroundStyle(.secondary)
             if let content = message.content.nilIfEmpty {
                 Text(content)
-                    .font(.caption)
+                    .font(.system(size: 13))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
@@ -96,7 +97,7 @@ struct AgentMessageBubble: View {
                     Image(systemName: isToolOutputExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption2)
                     Text("✓ \(message.tool ?? "tool")")
-                        .font(.caption)
+                        .font(.system(size: 13))
                         .foregroundStyle(.green)
                 }
             }
@@ -105,7 +106,7 @@ struct AgentMessageBubble: View {
             if isToolOutputExpanded, let output = message.toolOutput?.nilIfEmpty {
                 ScrollView {
                     Text(output)
-                        .font(.system(.caption, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -126,7 +127,7 @@ struct AgentMessageBubble: View {
         HStack {
             Spacer()
             Text(message.content)
-                .font(.caption)
+                .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
@@ -142,7 +143,7 @@ struct AgentMessageBubble: View {
                 .foregroundStyle(.red)
                 .font(.caption)
             Text(message.content)
-                .font(.callout)
+                .font(.system(size: ChatLayoutMetrics.messageFontSize))
                 .foregroundStyle(.red)
         }
         .padding(10)
@@ -174,7 +175,7 @@ struct TaskProgressBar: View {
             ProgressView(value: progress.fraction)
                 .frame(width: 80)
             Text(progress.label)
-                .font(.caption)
+                .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
