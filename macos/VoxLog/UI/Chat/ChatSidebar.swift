@@ -131,7 +131,11 @@ struct ChatSidebar: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }
-        .frame(minWidth: 196, idealWidth: ChatLayoutMetrics.leftSidebarExpandedWidth, maxWidth: 360)
+        .frame(
+            minWidth: ChatLayoutMetrics.leftSidebarMinWidth,
+            idealWidth: ChatLayoutMetrics.leftSidebarExpandedWidth,
+            maxWidth: 360
+        )
         .background(TF.surface)
     }
 

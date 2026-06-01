@@ -35,7 +35,7 @@ struct ChatWindowView: View {
                 rightColumn
             }
         }
-        .frame(minWidth: 720, minHeight: 620)
+        .frame(minWidth: windowMinWidth, minHeight: 620)
         .background(TF.appBackground)
         .task {
             await loadData()
@@ -83,6 +83,13 @@ struct ChatWindowView: View {
         agents.first(where: { $0.id == selectedAgent })
     }
 
+    private var windowMinWidth: CGFloat {
+        ChatLayoutMetrics.windowMinWidth(
+            leftSidebarVisible: !isLeftSidebarCollapsed,
+            inspectorVisible: !isInspectorCollapsed
+        )
+    }
+
     private func sidebarToggleButton(systemImage: String, isActive: Bool, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
@@ -116,7 +123,7 @@ struct ChatWindowView: View {
             }
         )
         .frame(
-            minWidth: 196,
+            minWidth: ChatLayoutMetrics.leftSidebarMinWidth,
             idealWidth: ChatLayoutMetrics.leftSidebarExpandedWidth,
             maxWidth: 360
         )
@@ -125,7 +132,7 @@ struct ChatWindowView: View {
     private var rightColumn: some View {
         inspectorPane
         .frame(
-            minWidth: 220,
+            minWidth: ChatLayoutMetrics.inspectorMinWidth,
             idealWidth: ChatLayoutMetrics.inspectorExpandedWidth,
             maxWidth: 420
         )

@@ -11,6 +11,19 @@ final class ChatLayoutMetricsTests: XCTestCase {
         XCTAssertEqual(ChatLayoutMetrics.conversationMinWidth, 511)
     }
 
+    func testExpandedSidebarsContributeToWindowMinimumWidth() {
+        XCTAssertEqual(
+            ChatLayoutMetrics.windowMinWidth(leftSidebarVisible: true, inspectorVisible: true),
+            ChatLayoutMetrics.leftSidebarMinWidth
+                + ChatLayoutMetrics.conversationMinWidth
+                + ChatLayoutMetrics.inspectorMinWidth
+        )
+        XCTAssertEqual(
+            ChatLayoutMetrics.windowMinWidth(leftSidebarVisible: false, inspectorVisible: false),
+            ChatLayoutMetrics.conversationMinWidth
+        )
+    }
+
     func testScrollbarInsetStaysTight() {
         XCTAssertLessThanOrEqual(ChatLayoutMetrics.scrollContentTrailingInset, 2)
     }

@@ -1,7 +1,9 @@
 import Foundation
 
 enum ChatLayoutMetrics {
+    static let leftSidebarMinWidth: CGFloat = 196
     static let leftSidebarExpandedWidth: CGFloat = 248
+    static let inspectorMinWidth: CGFloat = 220
     static let inspectorExpandedWidth: CGFloat = 280
     static let conversationMinWidth: CGFloat = 511
     static let conversationToolbarHeight: CGFloat = 46
@@ -20,5 +22,11 @@ enum ChatLayoutMetrics {
 
     static var inputMaxVisibleLines: Int {
         Int(inputMaxHeight / inputLineHeight)
+    }
+
+    static func windowMinWidth(leftSidebarVisible: Bool, inspectorVisible: Bool) -> CGFloat {
+        conversationMinWidth
+            + (leftSidebarVisible ? leftSidebarMinWidth : 0)
+            + (inspectorVisible ? inspectorMinWidth : 0)
     }
 }
