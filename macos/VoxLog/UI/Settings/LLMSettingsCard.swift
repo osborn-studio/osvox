@@ -81,6 +81,7 @@ struct LLMSettingsCard: View, SettingsCardHelpers {
                                     // Click to fill model name
                                     llmCredentialValues["model"] = model
                                     editedFields.insert("model")
+                                    customModeFields.remove("model")
                                 } label: {
                                     Text(model)
                                         .font(.system(size: 10))
@@ -137,15 +138,19 @@ struct LLMSettingsCard: View, SettingsCardHelpers {
             // Load cached models
             let cached = await ModelListFetcher.shared.models(for: selectedLLMProvider)
             if !cached.isEmpty { refreshedModels = cached }
+            syncCustomModeFields()
         }
     }
 
     private func refreshModels() {
         isRefreshingModels = true
+        let provider = selectedLLMProvider
+        let values = effectiveLLMValues
         Task {
-            let catalog = await ModelListFetcher.shared.refreshAll()
+            let models = await ModelListFetcher.shared.refresh(provider: provider, credentials: values)
             await MainActor.run {
-                refreshedModels = catalog[selectedLLMProvider.rawValue] ?? []
+                refreshedModels = provider == selectedLLMProvider ? models : []
+                syncCustomModeFields()
                 isRefreshingModels = false
             }
         }
@@ -177,7 +182,10 @@ struct LLMSettingsCard: View, SettingsCardHelpers {
             // Update model list for new provider
             Task {
                 let cached = await ModelListFetcher.shared.models(for: newProvider)
-                await MainActor.run { refreshedModels = cached }
+                await MainActor.run {
+                    refreshedModels = cached
+                    syncCustomModeFields()
+                }
             }
 
             // Auto-save provider switch if target already has credentials
@@ -212,9 +220,15 @@ struct LLMSettingsCard: View, SettingsCardHelpers {
 
     @ViewBuilder
     private func credentialFieldRow(_ field: CredentialField) -> some View {
-        if !field.options.isEmpty && field.allowCustomInput {
+        let dynamicModelOptions: [FieldOption] = field.key == "model"
+            ? refreshedModels.map { FieldOption(value: $0, label: $0) }
+            : []
+        let fieldOptions = dynamicModelOptions.isEmpty ? field.options : dynamicModelOptions
+        let allowsCustomInput = field.allowCustomInput || (!dynamicModelOptions.isEmpty && field.key == "model")
+
+        if !fieldOptions.isEmpty && allowsCustomInput {
             // Combobox: preset dropdown + "Custom" entry that reveals a text field.
-            let allOptions = field.options + [FieldOption(value: CredentialField.customValue, label: L("自定义…", "Custom…"))]
+            let allOptions = fieldOptions + [FieldOption(value: CredentialField.customValue, label: L("自定义…", "Custom…"))]
             let pickerBinding = Binding<String>(
                 get: {
                     if customModeFields.contains(field.key) {
@@ -248,7 +262,7 @@ struct LLMSettingsCard: View, SettingsCardHelpers {
                     settingsField("", text: customBinding, prompt: field.placeholder)
                 }
             }
-        } else if !field.options.isEmpty {
+        } else if !fieldOptions.isEmpty {
             let pickerBinding = Binding<String>(
                 get: {
                     let val = llmCredentialValues[field.key] ?? ""
@@ -259,7 +273,7 @@ struct LLMSettingsCard: View, SettingsCardHelpers {
                     editedFields.insert(field.key)
                 }
             )
-            settingsPickerField(field.label, selection: pickerBinding, options: field.options)
+            settingsPickerField(field.label, selection: pickerBinding, options: fieldOptions)
         } else if field.isSecure {
             let binding = Binding<String>(
                 get: { llmCredentialValues[field.key] ?? "" },
@@ -307,11 +321,18 @@ struct LLMSettingsCard: View, SettingsCardHelpers {
     /// and puts them into custom input mode so the UI shows the text field.
     private func syncCustomModeFields() {
         var custom: Set<String> = []
-        for field in currentLLMFields where field.allowCustomInput && !field.options.isEmpty {
+        for field in currentLLMFields {
+            let dynamicModelOptions: [FieldOption] = field.key == "model"
+                ? refreshedModels.map { FieldOption(value: $0, label: $0) }
+                : []
+            let options = dynamicModelOptions.isEmpty ? field.options : dynamicModelOptions
+            let allowsCustomInput = field.allowCustomInput || (!dynamicModelOptions.isEmpty && field.key == "model")
+            guard allowsCustomInput && !options.isEmpty else { continue }
+
             let val = llmCredentialValues[field.key]
                 ?? savedLLMValues[field.key]
                 ?? field.defaultValue
-            if !val.isEmpty && !field.options.contains(where: { $0.value == val }) {
+            if !val.isEmpty && !options.contains(where: { $0.value == val }) {
                 custom.insert(field.key)
             }
         }
@@ -355,6 +376,7 @@ struct LLMSettingsCard: View, SettingsCardHelpers {
             editedFields = []
             hasStoredLLM = true
             isEditingLLM = false
+            syncCustomModeFields()
             llmTestStatus = .saved
         } catch {
             llmTestStatus = .failed(L("保存失败", "Save failed"))

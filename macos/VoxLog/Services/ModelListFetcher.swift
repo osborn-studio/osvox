@@ -54,6 +54,26 @@ actor ModelListFetcher {
         return catalog
     }
 
+    func refresh(provider: LLMProvider, credentials: [String: String]) async -> [String] {
+        guard let entry = Self.providers.first(where: { $0.provider == provider }) else { return [] }
+        let apiKey = credentials["apiKey"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !apiKey.isEmpty || !provider.requiresAPIKey else { return [] }
+
+        let baseURL = credentials["baseURL"]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            ? credentials["baseURL"]!
+            : entry.baseURL
+        let models = await fetchModels(baseURL: baseURL, apiKey: apiKey, provider: provider)
+
+        if !models.isEmpty {
+            var catalog = loadCache()
+            catalog[provider.rawValue] = models
+            saveCache(catalog)
+            logger.info("Fetched \(models.count) models from \(provider.rawValue)")
+        }
+
+        return models
+    }
+
     // MARK: - Fetch Single Provider
 
     private func fetchModels(baseURL: String, apiKey: String, provider: LLMProvider) async -> [String] {
@@ -89,14 +109,14 @@ actor ModelListFetcher {
                 return []
             }
 
-            return parseModelsResponse(data: data, provider: provider)
+            return Self.parseModelsResponse(data: data, provider: provider)
         } catch {
             logger.warning("\(provider.rawValue) models fetch error: \(error.localizedDescription)")
             return []
         }
     }
 
-    private func parseModelsResponse(data: Data, provider: LLMProvider) -> [String] {
+    static func parseModelsResponse(data: Data, provider: LLMProvider) -> [String] {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
 
         var modelIds: [String] = []
@@ -116,7 +136,7 @@ actor ModelListFetcher {
         return filterModels(modelIds, for: provider)
     }
 
-    private func filterModels(_ models: [String], for provider: LLMProvider) -> [String] {
+    private static func filterModels(_ models: [String], for provider: LLMProvider) -> [String] {
         switch provider {
         case .openai:
             return models.filter { $0.contains("gpt") || $0.contains("o1") || $0.contains("o3") || $0.contains("o4") }
@@ -125,7 +145,9 @@ actor ModelListFetcher {
             return models.filter { $0.contains("gemini") }.sorted()
         case .claude:
             return models.filter { $0.contains("claude") }.sorted()
-        case .bailian, .bailianUS:
+        case .bailian:
+            return models.sorted()
+        case .bailianUS:
             return models.filter { $0.contains("qwen") }.sorted()
         case .kimi:
             return models.filter { $0.contains("moonshot") || $0.contains("kimi") }.sorted()
