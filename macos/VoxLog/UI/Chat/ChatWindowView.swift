@@ -26,16 +26,10 @@ struct ChatWindowView: View {
     private let taskStore = TaskStore()
 
     var body: some View {
-        VStack(spacing: 0) {
-            workspaceHeader
-
-            Divider()
-
-            HSplitView {
-                leftColumn
-                conversationPane
-                rightColumn
-            }
+        HSplitView {
+            leftColumn
+            conversationPane
+            rightColumn
         }
         .frame(minWidth: 720, minHeight: 620)
         .background(TF.appBackground)
@@ -83,51 +77,6 @@ struct ChatWindowView: View {
 
     private var currentAgent: Agent? {
         agents.first(where: { $0.id == selectedAgent })
-    }
-
-    private var workspaceHeader: some View {
-        HStack(spacing: 12) {
-            sidebarToggleButton(
-                systemImage: "sidebar.left",
-                isActive: !isLeftSidebarCollapsed,
-                help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
-            ) {
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    isLeftSidebarCollapsed.toggle()
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Vox Agent")
-                    .font(.system(size: 18, weight: .bold))
-                Text("\(LoginSession.load().activeOrgName) · \(L("单团队工作区", "Single-team workspace"))")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            statusPill(
-                title: engine?.state == .running ? L("引擎在线", "Engine online") : L("引擎准备中", "Engine pending"),
-                systemImage: engine?.state == .running ? "bolt.fill" : "bolt.slash",
-                color: engine?.state == .running ? TF.success : TF.amber
-            )
-            statusPill(title: L("历史已保留", "History kept"), systemImage: "archivebox.fill", color: TF.accent)
-            LanguageSwitcher(compact: true)
-
-            sidebarToggleButton(
-                systemImage: "sidebar.right",
-                isActive: !isInspectorCollapsed,
-                help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
-            ) {
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    isInspectorCollapsed.toggle()
-                }
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .background(TF.surface)
     }
 
     private func sidebarToggleButton(systemImage: String, isActive: Bool, help: String, action: @escaping () -> Void) -> some View {
@@ -281,6 +230,16 @@ struct ChatWindowView: View {
             }
 
             HStack(spacing: 8) {
+                sidebarToggleButton(
+                    systemImage: "sidebar.left",
+                    isActive: !isLeftSidebarCollapsed,
+                    help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
+                ) {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        isLeftSidebarCollapsed.toggle()
+                    }
+                }
+
                 Text(currentAgent?.emoji ?? "🤖")
                     .font(.system(size: 19))
                 VStack(alignment: .leading, spacing: 1) {
@@ -291,6 +250,16 @@ struct ChatWindowView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+
+                sidebarToggleButton(
+                    systemImage: "sidebar.right",
+                    isActive: !isInspectorCollapsed,
+                    help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
+                ) {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        isInspectorCollapsed.toggle()
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -391,15 +360,6 @@ struct ChatWindowView: View {
         .padding(16)
         .frame(minWidth: 220, idealWidth: ChatLayoutMetrics.inspectorExpandedWidth, maxWidth: 420)
         .background(TF.surface)
-    }
-
-    private func statusPill(title: String, systemImage: String, color: Color) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(color)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(color.opacity(0.12)))
     }
 
     private func inspectorSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {

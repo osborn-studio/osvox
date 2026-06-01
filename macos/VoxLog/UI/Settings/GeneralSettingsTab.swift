@@ -1,7 +1,6 @@
 import SwiftUI
 import ServiceManagement
 import AVFoundation
-import ApplicationServices
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // MARK: - General Settings Tab
@@ -126,8 +125,9 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
                     permissionBlock(
                         icon: "accessibility", name: L("辅助功能", "Accessibility"), granted: hasAccessibility
                     ) {
-                        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-                        hasAccessibility = AXIsProcessTrustedWithOptions(options)
+                        PermissionManager.promptAccessibilityPermission()
+                        PermissionManager.openAccessibilitySettings()
+                        checkPermissions()
                     }
                 }
             }
@@ -164,6 +164,9 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
         .task {
             checkPermissions()
             syncLoginItemState()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            checkPermissions()
         }
         .onChange(of: launchAtLogin) { _, newValue in
             setLoginItem(enabled: newValue)
@@ -458,8 +461,8 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
     // MARK: - Permissions
 
     private func checkPermissions() {
-        hasMic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        hasAccessibility = AXIsProcessTrusted()
+        hasMic = PermissionManager.hasMicrophonePermission
+        hasAccessibility = PermissionManager.hasAccessibilityPermission
     }
 
     // MARK: - Login Item
