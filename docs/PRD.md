@@ -15,6 +15,7 @@ VoxLog V3 Rewrite (2026-04-05): Fork Type4Me → pure SwiftUI + Swift — 2.3MB 
 Vox Agent (2026-04-06): "OSBORN Agent's ears and memory panel" — AI Command Center
 Vox Agent 3.1 (2026-04-09): + Git-based incremental cross-device sync
 Vox Agent 3.2 (2026-06-01): + collapsible command-center UI and live LLM model discovery
+Vox Agent 3.2.0 live (2026-06-01): + prominent top-bar sidebar toggles deployed to local macOS app and GitHub main
 ```
 
 **Vox Agent is the Connection Point between OSBORN (Agent system core) and Gilbert (human).**

@@ -51,6 +51,10 @@
 6. **Agent configs read-only scan** from `~/.osborn/config/agents/`
 7. **Resizable command-center UI** — macOS `HSplitView` gives the left Agent tree, center chat, and right inspector native drag resizing; sidebars can collapse from prominent top-bar controls to compact icon rails.
 
+### Release Path
+
+The active Vox Agent macOS release path is the SwiftPM app in `macos/`. Build and deploy with `swift test`, `swift build -c release`, replacement of `/Applications/Vox Agent.app/Contents/MacOS/VoxLog`, and ad-hoc bundle verification via `codesign`. See `docs/RELEASE.md`.
+
 ---
 
 ## 2. Recording & Streaming ASR

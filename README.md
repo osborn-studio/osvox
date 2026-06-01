@@ -58,6 +58,8 @@ swift build -c release
 # It uses the SwiftPM release binary plus Resources/AppIcon.icns.
 ```
 
+Release and deployment notes live in [docs/RELEASE.md](docs/RELEASE.md).
+
 ## CLI commands
 
 ```bash
