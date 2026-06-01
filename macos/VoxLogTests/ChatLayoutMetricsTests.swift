@@ -12,7 +12,13 @@ final class ChatLayoutMetricsTests: XCTestCase {
     }
 
     func testScrollbarInsetStaysTight() {
-        XCTAssertLessThanOrEqual(ChatLayoutMetrics.scrollContentTrailingInset, 6)
+        XCTAssertLessThanOrEqual(ChatLayoutMetrics.scrollContentTrailingInset, 2)
+    }
+
+    func testCodexInspiredChatMetricsStayCompact() {
+        XCTAssertEqual(ChatLayoutMetrics.conversationToolbarHeight, 46)
+        XCTAssertEqual(ChatLayoutMetrics.conversationContentMaxWidth, 768)
+        XCTAssertLessThanOrEqual(ChatLayoutMetrics.sidebarToggleButtonSize, 32)
     }
 
     func testChatTextUsesReadableCodexScale() {

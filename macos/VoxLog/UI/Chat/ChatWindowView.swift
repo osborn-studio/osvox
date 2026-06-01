@@ -86,15 +86,15 @@ struct ChatWindowView: View {
     private func sidebarToggleButton(systemImage: String, isActive: Bool, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(isActive ? TF.accent : TF.settingsTextSecondary)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(isActive ? .primary : .secondary)
                 .frame(
                     width: ChatLayoutMetrics.sidebarToggleButtonSize,
                     height: ChatLayoutMetrics.sidebarToggleButtonSize
                 )
                 .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(isActive ? TF.accent.opacity(0.12) : TF.settingsCardAlt)
+                    RoundedRectangle(cornerRadius: 7)
+                        .fill(isActive ? Color.primary.opacity(0.08) : Color.clear)
                 )
         }
         .buttonStyle(.plain)
@@ -141,44 +141,25 @@ struct ChatWindowView: View {
             }
 
             HStack(spacing: 8) {
+                sidebarControls
+
                 Text(currentAgent?.emoji ?? "🤖")
                     .font(.system(size: 19))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(currentAgent?.name ?? selectedAgent)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
                     Text(L("\(messages.count) 条上下文消息", "\(messages.count) context messages"))
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-
-                HStack(spacing: 6) {
-                    sidebarToggleButton(
-                        systemImage: "sidebar.left",
-                        isActive: !isLeftSidebarCollapsed,
-                        help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
-                    ) {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            isLeftSidebarCollapsed.toggle()
-                        }
-                    }
-
-                    sidebarToggleButton(
-                        systemImage: "sidebar.right",
-                        isActive: !isInspectorCollapsed,
-                        help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
-                    ) {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            isInspectorCollapsed.toggle()
-                        }
-                    }
-                }
+                .layoutPriority(1)
 
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .frame(height: ChatLayoutMetrics.conversationToolbarHeight)
+            .padding(.horizontal, 10)
             .background(TF.surface)
 
             Divider()
@@ -218,10 +199,11 @@ struct ChatWindowView: View {
 
                         Color.clear.frame(height: 1).id("conversation-bottom")
                     }
+                    .frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.leading, 16)
-                .padding(.trailing, 16 + ChatLayoutMetrics.scrollContentTrailingInset)
-                .padding(.vertical, 8)
+                .padding(.horizontal, ChatLayoutMetrics.conversationContentHorizontalInset)
+                .padding(.vertical, 12)
                 .padding(.bottom, 42)
                 .overlay(alignment: .bottom) {
                     if shouldShowScrollToBottomButton {
@@ -257,6 +239,30 @@ struct ChatWindowView: View {
             .background(TF.surface)
         }
         .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)
+    }
+
+    private var sidebarControls: some View {
+        HStack(spacing: 2) {
+            sidebarToggleButton(
+                systemImage: "sidebar.left",
+                isActive: !isLeftSidebarCollapsed,
+                help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
+            ) {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    isLeftSidebarCollapsed.toggle()
+                }
+            }
+
+            sidebarToggleButton(
+                systemImage: "sidebar.right",
+                isActive: !isInspectorCollapsed,
+                help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
+            ) {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    isInspectorCollapsed.toggle()
+                }
+            }
+        }
     }
 
     private var shouldShowScrollToBottomButton: Bool {
