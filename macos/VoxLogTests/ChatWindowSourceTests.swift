@@ -18,4 +18,23 @@ final class ChatWindowSourceTests: XCTestCase {
         XCTAssertTrue(source.contains("isLeftSidebarCollapsed.toggle()"))
         XCTAssertTrue(source.contains("isInspectorCollapsed.toggle()"))
     }
+
+    func testConversationUsesSingleScrollContainerWithJumpToBottomControl() throws {
+        let chatWindowURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("VoxLog/UI/Chat/ChatWindowView.swift")
+        let chatAreaURL = chatWindowURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("ChatArea.swift")
+        let chatWindowSource = try String(contentsOf: chatWindowURL, encoding: .utf8)
+        let chatAreaSource = try String(contentsOf: chatAreaURL, encoding: .utf8)
+
+        XCTAssertTrue(chatWindowSource.contains("ScrollViewReader"))
+        XCTAssertTrue(chatWindowSource.contains("scrollToBottomButton"))
+        XCTAssertTrue(chatWindowSource.contains("scrollContentTrailingInset"))
+        XCTAssertTrue(chatWindowSource.contains("conversation-bottom"))
+        XCTAssertFalse(chatAreaSource.contains("ScrollViewReader"))
+        XCTAssertFalse(chatAreaSource.contains("ScrollView {"))
+    }
 }

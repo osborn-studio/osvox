@@ -52,21 +52,9 @@ struct ChatArea: View {
         if messages.isEmpty {
             emptyState
         } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 8) {
-                        ForEach(messages) { msg in
-                            messageBubble(msg)
-                        }
-                        Color.clear.frame(height: 1).id("bottom")
-                    }
-                    .padding()
-                }
-                .onChange(of: messages.count) {
-                    withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
-                }
-                .onAppear {
-                    proxy.scrollTo("bottom", anchor: .bottom)
+            VStack(spacing: 8) {
+                ForEach(messages) { msg in
+                    messageBubble(msg)
                 }
             }
         }

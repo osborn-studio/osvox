@@ -182,40 +182,61 @@ struct ChatWindowView: View {
                 taskBar
             }
 
-            ScrollView {
-                LazyVStack(spacing: 4) {
-                    ChatArea(
-                        agent: selectedAgent,
-                        messages: messages,
-                        agents: agents,
-                        onForward: { msg, targetAgent in
-                            forwardMessage(msg, to: targetAgent)
-                        },
-                        onCreateTask: { msg, targetAgent in
-                            createTask(from: msg, assignTo: targetAgent)
-                        },
-                        onRecall: { msg in
-                            recallMessage(msg)
-                        }
-                    )
-
-                    ForEach(agentMessages) { msg in
-                        let agentInfo = agents.first(where: { $0.id == msg.agentId })
-                        AgentMessageBubble(
-                            message: msg,
-                            agentEmoji: agentInfo?.emoji ?? "🤖",
-                            agentName: agentInfo?.name ?? msg.agentId
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ChatArea(
+                            agent: selectedAgent,
+                            messages: messages,
+                            agents: agents,
+                            onForward: { msg, targetAgent in
+                                forwardMessage(msg, to: targetAgent)
+                            },
+                            onCreateTask: { msg, targetAgent in
+                                createTask(from: msg, assignTo: targetAgent)
+                            },
+                            onRecall: { msg in
+                                recallMessage(msg)
+                            }
                         )
-                    }
 
-                    if let engine = engine {
-                        ForEach(Array(engine.eventHandler.taskProgress), id: \.key) { _, progress in
-                            TaskProgressBar(progress: progress)
-                                .padding(.horizontal, 12)
+                        ForEach(agentMessages) { msg in
+                            agentMessageBubble(msg)
                         }
+
+                        if let engine = engine {
+                            ForEach(Array(engine.eventHandler.taskProgress), id: \.key) { _, progress in
+                                TaskProgressBar(progress: progress)
+                                    .padding(.horizontal, 12)
+                            }
+                        }
+
+                        Color.clear.frame(height: 1).id("conversation-bottom")
                     }
                 }
+                .padding(.leading, 16)
+                .padding(.trailing, 16 + ChatLayoutMetrics.scrollContentTrailingInset)
                 .padding(.vertical, 8)
+                .padding(.bottom, 42)
+                .overlay(alignment: .bottom) {
+                    if shouldShowScrollToBottomButton {
+                        scrollToBottomButton {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                            }
+                        }
+                        .padding(.bottom, 12)
+                    }
+                }
+                .onChange(of: messages.count) {
+                    withAnimation { proxy.scrollTo("conversation-bottom", anchor: .bottom) }
+                }
+                .onChange(of: agentMessages.count) {
+                    withAnimation { proxy.scrollTo("conversation-bottom", anchor: .bottom) }
+                }
+                .onAppear {
+                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -231,6 +252,35 @@ struct ChatWindowView: View {
             .background(TF.surface)
         }
         .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)
+    }
+
+    private var shouldShowScrollToBottomButton: Bool {
+        !messages.isEmpty || !agentMessages.isEmpty
+    }
+
+    private func agentMessageBubble(_ msg: AgentChatMessage) -> some View {
+        let agentInfo = agents.first(where: { $0.id == msg.agentId })
+        return AgentMessageBubble(
+            message: msg,
+            agentEmoji: agentInfo?.emoji ?? "🤖",
+            agentName: agentInfo?.name ?? msg.agentId
+        )
+    }
+
+    private func scrollToBottomButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "arrow.down")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(
+                    width: ChatLayoutMetrics.scrollToBottomButtonSize,
+                    height: ChatLayoutMetrics.scrollToBottomButtonSize
+                )
+                .background(Circle().fill(Color.black))
+                .overlay(Circle().stroke(Color.white.opacity(0.34), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .help(L("跳到底部", "Jump to bottom"))
     }
 
     private var inspectorPane: some View {
