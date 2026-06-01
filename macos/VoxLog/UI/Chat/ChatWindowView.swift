@@ -141,7 +141,7 @@ struct ChatWindowView: View {
             }
 
             HStack(spacing: 8) {
-                sidebarControls
+                leftSidebarControl
 
                 Text(currentAgent?.emoji ?? "🤖")
                     .font(.system(size: 19))
@@ -157,6 +157,8 @@ struct ChatWindowView: View {
                 .layoutPriority(1)
 
                 Spacer(minLength: 0)
+
+                rightSidebarControl
             }
             .frame(height: ChatLayoutMetrics.conversationToolbarHeight)
             .padding(.horizontal, 10)
@@ -241,26 +243,26 @@ struct ChatWindowView: View {
         .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)
     }
 
-    private var sidebarControls: some View {
-        HStack(spacing: 2) {
-            sidebarToggleButton(
-                systemImage: "sidebar.left",
-                isActive: !isLeftSidebarCollapsed,
-                help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
-            ) {
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    isLeftSidebarCollapsed.toggle()
-                }
+    private var leftSidebarControl: some View {
+        sidebarToggleButton(
+            systemImage: "sidebar.left",
+            isActive: !isLeftSidebarCollapsed,
+            help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
+        ) {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                isLeftSidebarCollapsed.toggle()
             }
+        }
+    }
 
-            sidebarToggleButton(
-                systemImage: "sidebar.right",
-                isActive: !isInspectorCollapsed,
-                help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
-            ) {
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    isInspectorCollapsed.toggle()
-                }
+    private var rightSidebarControl: some View {
+        sidebarToggleButton(
+            systemImage: "sidebar.right",
+            isActive: !isInspectorCollapsed,
+            help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
+        ) {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                isInspectorCollapsed.toggle()
             }
         }
     }

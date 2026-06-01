@@ -17,6 +17,8 @@ final class ChatWindowSourceTests: XCTestCase {
         XCTAssertFalse(source.contains("collapsedSidebarWidth"))
         XCTAssertTrue(source.contains("isLeftSidebarCollapsed.toggle()"))
         XCTAssertTrue(source.contains("isInspectorCollapsed.toggle()"))
+        XCTAssertTrue(source.contains("leftSidebarControl"))
+        XCTAssertTrue(source.contains("Spacer(minLength: 0)\n\n                rightSidebarControl"))
     }
 
     func testConversationUsesSingleScrollContainerWithJumpToBottomControl() throws {
