@@ -3,7 +3,7 @@ import Foundation
 enum ChatLayoutMetrics {
     static let leftSidebarExpandedWidth: CGFloat = 248
     static let inspectorExpandedWidth: CGFloat = 280
-    static let conversationMinWidth: CGFloat = 232
+    static let conversationMinWidth: CGFloat = 511
     static let conversationToolbarHeight: CGFloat = 46
     static let conversationContentMaxWidth: CGFloat = 500
     static let conversationContentHorizontalInset: CGFloat = 5
