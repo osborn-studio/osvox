@@ -8,7 +8,11 @@ final class ChatLayoutMetricsTests: XCTestCase {
     }
 
     func testConversationCanShrinkForResizableThreeColumnLayout() {
-        XCTAssertLessThanOrEqual(ChatLayoutMetrics.conversationMinWidth, 360)
+        XCTAssertLessThanOrEqual(ChatLayoutMetrics.conversationMinWidth, 240)
+    }
+
+    func testScrollbarInsetStaysTight() {
+        XCTAssertLessThanOrEqual(ChatLayoutMetrics.scrollContentTrailingInset, 6)
     }
 
     func testChatTextUsesReadableCodexScale() {

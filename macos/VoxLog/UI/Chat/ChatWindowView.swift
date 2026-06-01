@@ -141,38 +141,43 @@ struct ChatWindowView: View {
             }
 
             HStack(spacing: 8) {
-                sidebarToggleButton(
-                    systemImage: "sidebar.left",
-                    isActive: !isLeftSidebarCollapsed,
-                    help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
-                ) {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        isLeftSidebarCollapsed.toggle()
-                    }
-                }
-
                 Text(currentAgent?.emoji ?? "🤖")
                     .font(.system(size: 19))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(currentAgent?.name ?? selectedAgent)
                         .font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1)
                     Text(L("\(messages.count) 条上下文消息", "\(messages.count) context messages"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                Spacer()
 
-                sidebarToggleButton(
-                    systemImage: "sidebar.right",
-                    isActive: !isInspectorCollapsed,
-                    help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
-                ) {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        isInspectorCollapsed.toggle()
+                HStack(spacing: 6) {
+                    sidebarToggleButton(
+                        systemImage: "sidebar.left",
+                        isActive: !isLeftSidebarCollapsed,
+                        help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
+                    ) {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            isLeftSidebarCollapsed.toggle()
+                        }
+                    }
+
+                    sidebarToggleButton(
+                        systemImage: "sidebar.right",
+                        isActive: !isInspectorCollapsed,
+                        help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
+                    ) {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            isInspectorCollapsed.toggle()
+                        }
                     }
                 }
+
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(TF.surface)
 
