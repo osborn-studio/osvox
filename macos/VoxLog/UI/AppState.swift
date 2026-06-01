@@ -316,13 +316,20 @@ final class AppState {
         isSyncing = true
         lastSyncSummary = nil
         Task {
-            let result = await GitSyncEngine.shared.sync()
+            let summary = await Self.performPreferredSyncSummary()
             await MainActor.run {
                 self.isSyncing = false
-                self.lastSyncSummary = result.summary
-                NSLog("[VoxLog] Sync: %@", result.summary)
+                self.lastSyncSummary = summary
+                NSLog("[VoxLog] Sync: %@", summary)
             }
         }
+    }
+
+    static func performPreferredSyncSummary() async -> String {
+        if NotionSyncSettings.load().isEnabled {
+            return await NotionSyncEngine.shared.sync().summary
+        }
+        return await GitSyncEngine.shared.sync().summary
     }
 
     // MARK: Update Check

@@ -73,8 +73,9 @@ On 2026-06-02, the local `/Applications/Vox Agent.app` build was refreshed with:
 - Conversation scrolling uses a single scroll container with a compact jump-to-bottom control and Codex-style edge scrollbar behavior.
 - Chat input async ASR and LLM polish write-backs are guarded by an input generation token so stale tasks cannot restore sent text after the input is cleared.
 - Language switching kept in Settings instead of the chat header.
-- Accessibility permission status refreshed through `PermissionManager` when the app becomes active.
-- Verification: `swift test` passed 173 tests; `swift build -c release` completed successfully.
+- Accessibility permission status refreshes through `PermissionManager` on app activation and polls briefly after opening System Settings so the General settings card reflects newly granted access.
+- The sidebar sync entry now prefers Notion sync when enabled and falls back to Git otherwise; Git sync commits this device's pending metadata before pull/rebase so stale local `manifest.json` changes cannot trigger `Pull failed`.
+- Verification: `swift test` passed 177 tests; `swift build -c release` completed successfully.
 
 ## DMG Release Workflow Status
 

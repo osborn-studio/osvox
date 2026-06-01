@@ -124,7 +124,7 @@ struct ChatSidebar: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(appState.isSyncing)
-                .help(L("Git 增量同步", "Git incremental sync"))
+                .help(L("同步（Notion 优先，未启用时使用 Git）", "Sync (Notion first, Git when disabled)"))
 
                 Spacer()
             }

@@ -22,6 +22,7 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
 
     @State private var hasMic = false
     @State private var hasAccessibility = false
+    @State private var permissionRefreshTask: Task<Void, Never>?
 
     typealias TestStatus = SettingsTestStatus
 
@@ -127,7 +128,7 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
                     ) {
                         PermissionManager.promptAccessibilityPermission()
                         PermissionManager.openAccessibilitySettings()
-                        checkPermissions()
+                        startPermissionRefreshPolling()
                     }
                 }
             }
@@ -166,10 +167,14 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
             syncLoginItemState()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            checkPermissions()
+            startPermissionRefreshPolling()
         }
         .onChange(of: launchAtLogin) { _, newValue in
             setLoginItem(enabled: newValue)
+        }
+        .onDisappear {
+            permissionRefreshTask?.cancel()
+            permissionRefreshTask = nil
         }
     }
 
@@ -463,6 +468,17 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
     private func checkPermissions() {
         hasMic = PermissionManager.hasMicrophonePermission
         hasAccessibility = PermissionManager.hasAccessibilityPermission
+    }
+
+    private func startPermissionRefreshPolling() {
+        permissionRefreshTask?.cancel()
+        permissionRefreshTask = Task { @MainActor in
+            for _ in 0..<20 {
+                checkPermissions()
+                if hasAccessibility { break }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
     }
 
     // MARK: - Login Item

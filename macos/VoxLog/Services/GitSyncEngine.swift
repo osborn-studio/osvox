@@ -113,6 +113,13 @@ actor GitSyncEngine {
                               duration: 0, error: err)
         }
 
+        // Previous runs may have written manifest/snippet/hotword files without a history export.
+        // Commit our own device directory before rebasing so local metadata cannot block pull.
+        if let err = commitLocalDeviceChangesIfNeeded(message: "sync: \(DeviceIdentity.shortName) metadata") {
+            return SyncResult(exported: 0, imported: 0, agentsMerged: 0, snippetsMerged: 0,
+                              duration: 0, error: err)
+        }
+
         // 2. Git pull (get latest from all devices)
         if let err = gitPull() {
             return SyncResult(exported: 0, imported: 0, agentsMerged: 0, snippetsMerged: 0,
@@ -128,7 +135,7 @@ actor GitSyncEngine {
 
         // 5. Export local data (write to myDir/)
         let exported = await exportHistory(historyStore: historyStore, lastExportDate: manifest.lastExportDate)
-        let agentExported = await exportAgents()
+        _ = await exportAgents()
         exportSnippets()
         exportHotwords()
         writeRemoteManifest(totalRecords: await historyStore.count())
@@ -143,10 +150,8 @@ actor GitSyncEngine {
         manifest.lastExportDate = fmt.string(from: Date())
         saveLocalManifest(manifest)
 
-        // 8. Git commit + push (only if we exported something)
-        if exported > 0 || agentExported {
-            gitCommitAndPush(message: "sync: \(DeviceIdentity.shortName) ↑\(exported) records")
-        }
+        // 8. Git commit + push if any tracked sync artifact changed.
+        gitCommitAndPush(message: "sync: \(DeviceIdentity.shortName) ↑\(exported) records")
 
         let elapsed = ContinuousClock.now - start
         let ms = elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000
@@ -419,6 +424,26 @@ actor GitSyncEngine {
     private func gitPull() -> String? {
         let (_, err, code) = shell("cd \(syncDir) && git pull --rebase --quiet 2>&1")
         if code != 0 { return "Pull failed: \(err)" }
+        return nil
+    }
+
+    private func commitLocalDeviceChangesIfNeeded(message: String) -> String? {
+        let device = DeviceIdentity.shortName
+        let (dirtyFiles, _, statusCode) = shell("cd \(syncDir) && git status --porcelain")
+        guard statusCode == 0 else { return "Status failed" }
+        let dirtyLines = dirtyFiles.split(separator: "\n").map(String.init)
+        guard !dirtyLines.isEmpty else { return nil }
+
+        let allowedPrefix = "\(device)/"
+        let disallowed = dirtyLines.filter { line in
+            let path = String(line.dropFirst(3))
+            return path != "README.md" && !path.hasPrefix(allowedPrefix)
+        }
+        if !disallowed.isEmpty {
+            return "Pull blocked by local changes outside this device: \(disallowed.joined(separator: ", "))"
+        }
+
+        gitCommitAndPush(message: message)
         return nil
     }
 

@@ -582,8 +582,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSLog("[VoxLog] Final sync before quit")
         appState.isSyncing = true
         Task.detached {
-            let result = await GitSyncEngine.shared.sync()
-            NSLog("[VoxLog] Quit sync: %@", result.summary)
+            let summary = await AppState.performPreferredSyncSummary()
+            NSLog("[VoxLog] Quit sync: %@", summary)
             await MainActor.run {
                 self.appState.isSyncing = false
                 NSApp.reply(toApplicationShouldTerminate: true)

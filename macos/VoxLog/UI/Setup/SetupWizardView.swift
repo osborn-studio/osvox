@@ -165,8 +165,8 @@ struct SetupWizardView: View {
     }
 
     private func refreshPermissions() {
-        hasMic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        hasAccessibility = AXIsProcessTrusted()
+        hasMic = PermissionManager.hasMicrophonePermission
+        hasAccessibility = PermissionManager.hasAccessibilityPermission
     }
 
     // MARK: - Step 1: Provider + Credentials
