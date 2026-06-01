@@ -202,7 +202,7 @@ struct ChatWindowView: View {
                         Color.clear.frame(height: 1).id("conversation-bottom")
                     }
                     .frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, ChatLayoutMetrics.conversationContentHorizontalInset)
                 .padding(.vertical, 12)
