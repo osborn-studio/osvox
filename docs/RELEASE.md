@@ -68,6 +68,7 @@ On 2026-06-01, the local `/Applications/Vox Agent.app` build was refreshed with:
 
 - Global three-column header removed from the main chat window.
 - Left and right sidebar toggles moved into the center chat toolbar.
+- Collapsed sidebars are fully hidden instead of leaving narrow icon rails.
 - Language switching kept in Settings instead of the chat header.
 - Accessibility permission status refreshed through `PermissionManager` when the app becomes active.
 - Verification: `swift test` passed 168 tests; `swift build -c release` completed successfully.

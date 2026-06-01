@@ -27,9 +27,13 @@ struct ChatWindowView: View {
 
     var body: some View {
         HSplitView {
-            leftColumn
+            if !isLeftSidebarCollapsed {
+                leftColumn
+            }
             conversationPane
-            rightColumn
+            if !isInspectorCollapsed {
+                rightColumn
+            }
         }
         .frame(minWidth: 720, minHeight: 620)
         .background(TF.appBackground)
@@ -98,126 +102,33 @@ struct ChatWindowView: View {
     }
 
     private var leftColumn: some View {
-        Group {
-            if isLeftSidebarCollapsed {
-                collapsedLeftSidebar
-            } else {
-                ChatSidebar(
-                    selectedAgent: $selectedAgent,
-                    agents: agents,
-                    messageCounts: messageCounts,
-                    onCollapse: { withAnimation(.easeInOut(duration: 0.16)) { isLeftSidebarCollapsed = true } },
-                    onAddAgent: { showAddAgent = true },
-                    onDeleteAgent: { id in
-                        Task {
-                            await agentStore.deleteAgent(id: id)
-                            await loadAgents()
-                        }
-                    }
-                )
+        ChatSidebar(
+            selectedAgent: $selectedAgent,
+            agents: agents,
+            messageCounts: messageCounts,
+            onCollapse: { withAnimation(.easeInOut(duration: 0.16)) { isLeftSidebarCollapsed = true } },
+            onAddAgent: { showAddAgent = true },
+            onDeleteAgent: { id in
+                Task {
+                    await agentStore.deleteAgent(id: id)
+                    await loadAgents()
+                }
             }
-        }
+        )
         .frame(
-            minWidth: isLeftSidebarCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : 196,
-            idealWidth: isLeftSidebarCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : ChatLayoutMetrics.leftSidebarExpandedWidth,
-            maxWidth: isLeftSidebarCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : 360
+            minWidth: 196,
+            idealWidth: ChatLayoutMetrics.leftSidebarExpandedWidth,
+            maxWidth: 360
         )
     }
 
     private var rightColumn: some View {
-        Group {
-            if isInspectorCollapsed {
-                collapsedInspector
-            } else {
-                inspectorPane
-            }
-        }
+        inspectorPane
         .frame(
-            minWidth: isInspectorCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : 220,
-            idealWidth: isInspectorCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : ChatLayoutMetrics.inspectorExpandedWidth,
-            maxWidth: isInspectorCollapsed ? ChatLayoutMetrics.collapsedSidebarWidth : 420
+            minWidth: 220,
+            idealWidth: ChatLayoutMetrics.inspectorExpandedWidth,
+            maxWidth: 420
         )
-    }
-
-    private var collapsedLeftSidebar: some View {
-        VStack(spacing: 12) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.16)) { isLeftSidebarCollapsed = false }
-            } label: {
-                Image(systemName: "sidebar.left")
-                    .font(.system(size: 17, weight: .medium))
-            }
-            .buttonStyle(.plain)
-            .help(L("展开侧边栏", "Expand sidebar"))
-
-            Divider()
-
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(agents.filter { $0.parentId == nil && !$0.isArchived }, id: \.id) { agent in
-                        Button {
-                            selectedAgent = agent.id
-                        } label: {
-                            Text(agent.emoji)
-                                .font(.system(size: 18))
-                                .frame(width: 32, height: 32)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(selectedAgent == agent.id ? Color.accentColor.opacity(0.22) : .clear)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help(agent.name)
-                    }
-                }
-                .padding(.vertical, 8)
-            }
-
-            Spacer()
-
-            Button {
-                openWindow(id: "settings")
-                NSApp.activate(ignoringOtherApps: true)
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 16))
-            }
-            .buttonStyle(.plain)
-            .help(L("设置", "Settings"))
-        }
-        .padding(.vertical, 12)
-        .frame(maxHeight: .infinity)
-        .background(TF.surface)
-    }
-
-    private var collapsedInspector: some View {
-        VStack(spacing: 12) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.16)) { isInspectorCollapsed = false }
-            } label: {
-                Image(systemName: "sidebar.right")
-                    .font(.system(size: 17, weight: .medium))
-            }
-            .buttonStyle(.plain)
-            .help(L("展开检查器", "Expand inspector"))
-
-            Divider()
-
-            Image(systemName: engine?.state == .running ? "bolt.fill" : "bolt.slash")
-                .font(.system(size: 16))
-                .foregroundStyle(engine?.state == .running ? TF.success : TF.amber)
-                .help(engine?.state.rawValue ?? "offline")
-
-            Text("\(activeTasks.count)")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .help(L("活跃任务", "Active tasks"))
-
-            Spacer()
-        }
-        .padding(.vertical, 12)
-        .frame(maxHeight: .infinity)
-        .background(TF.surface)
     }
 
     private var conversationPane: some View {
