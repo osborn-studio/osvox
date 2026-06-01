@@ -49,7 +49,7 @@
 4. **Three-DB separation** (WCDB-inspired): messages.db / tasks.db / activity.db
 5. **WebSocket real-time** — Python Agent Engine pushes execution events to SwiftUI
 6. **Agent configs read-only scan** from `~/.osborn/config/agents/`
-7. **Resizable command-center UI** — macOS `HSplitView` gives the left Agent tree, center chat, and right inspector native drag resizing; sidebars can collapse from prominent top-bar controls to compact icon rails.
+7. **Resizable command-center UI** — macOS `HSplitView` gives the left Agent tree, center chat, and right inspector native drag resizing; sidebars collapse completely from center-toolbar controls while the chat content keeps a readable max width and fluidly compresses for narrow windows.
 
 ### Release Path
 

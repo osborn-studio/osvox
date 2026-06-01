@@ -39,7 +39,7 @@ final class ChatWindowSourceTests: XCTestCase {
         XCTAssertTrue(chatWindowSource.contains("scrollToBottomButton"))
         XCTAssertTrue(chatWindowSource.contains("conversationContentMaxWidth"))
         XCTAssertTrue(chatWindowSource.contains("conversationContentHorizontalInset"))
-        XCTAssertTrue(chatWindowSource.contains(".frame(maxWidth: .infinity, alignment: .leading)"))
+        XCTAssertTrue(chatWindowSource.contains(".frame(maxWidth: .infinity, alignment: .center)"))
         XCTAssertTrue(chatWindowSource.contains("conversation-bottom"))
         XCTAssertFalse(chatAreaSource.contains("ScrollViewReader"))
         XCTAssertFalse(chatAreaSource.contains("ScrollView {"))

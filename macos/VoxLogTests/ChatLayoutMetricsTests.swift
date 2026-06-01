@@ -7,8 +7,9 @@ final class ChatLayoutMetricsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ChatLayoutMetrics.inputMaxVisibleLines, 8)
     }
 
-    func testConversationLocksAtContentWidthWithTightScrollbarGap() {
-        XCTAssertEqual(ChatLayoutMetrics.conversationMinWidth, 511)
+    func testConversationCanCompressBelowReadingWidth() {
+        XCTAssertLessThan(ChatLayoutMetrics.conversationMinWidth, ChatLayoutMetrics.conversationContentMaxWidth)
+        XCTAssertGreaterThanOrEqual(ChatLayoutMetrics.conversationMinWidth, 360)
     }
 
     func testExpandedSidebarsContributeToWindowMinimumWidth() {

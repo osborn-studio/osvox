@@ -31,7 +31,7 @@ SwiftUI (macOS native)              Python Agent Engine (48 modules)
 
 - The main Vox Agent window uses a three-pane `HSplitView`.
 - The left Agent sidebar and right status inspector collapse completely from the center chat toolbar, leaving no side rails behind.
-- The center chat pane can shrink for narrow windows or expand to full-width when sidebars are collapsed.
+- The center chat pane can shrink for narrow windows or expand to full-width when sidebars are collapsed; chat content keeps a 500px reading max while flowing down to compact widths.
 - The conversation uses one scroll container with a compact jump-to-bottom button above the input area.
 - Chat text and input controls use a larger readable type scale.
 - The text input grows to roughly 9 visible lines and resets its render identity after send to avoid stale text artifacts.

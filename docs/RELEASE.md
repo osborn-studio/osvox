@@ -69,10 +69,11 @@ On 2026-06-01, the local `/Applications/Vox Agent.app` build was refreshed with:
 - Global three-column header removed from the main chat window.
 - Left and right sidebar toggles moved into the center chat toolbar.
 - Collapsed sidebars are fully hidden instead of leaving narrow icon rails.
+- Sidebars keep independent minimum widths when visible, and the center chat content uses a Codex-style fluid column: 500px max reading width with compact centered compression.
 - Conversation scrolling uses a single scroll container with a compact jump-to-bottom control and Codex-style edge scrollbar behavior.
 - Language switching kept in Settings instead of the chat header.
 - Accessibility permission status refreshed through `PermissionManager` when the app becomes active.
-- Verification: `swift test` passed 171 tests; `swift build -c release` completed successfully.
+- Verification: `swift test` passed 172 tests; `swift build -c release` completed successfully.
 
 ## DMG Release Workflow Status
 
