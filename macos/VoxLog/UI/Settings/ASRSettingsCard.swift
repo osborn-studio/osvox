@@ -452,14 +452,7 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
 
     /// Whether Qwen3-ASR server is available (dev or bundled).
     private var hasQwen3ASR: Bool {
-        let home = NSHomeDirectory()
-        let devQwen3 = (home as NSString).appendingPathComponent("projects/voxlog/qwen3-asr-server/server.py")
-        if FileManager.default.fileExists(atPath: devQwen3) { return true }
-        if let bundled = Bundle.main.executableURL?
-            .deletingLastPathComponent()
-            .appendingPathComponent("qwen3-asr-server").path,
-           FileManager.default.fileExists(atPath: bundled) { return true }
-        return false
+        ModelManager.isQwen3ASRServerAvailable
     }
 
     private var localModelSection: some View {

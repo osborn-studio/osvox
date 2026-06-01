@@ -347,12 +347,8 @@ actor SenseVoiceServerManager {
             return bundled
         }
 
-        let home = NSHomeDirectory()
-        for path in [
-            "\(home)/voxlog/macos/\(name)",
-            "\(home)/projects/voxlog/\(name)",
-            "\(home)/projects/voxlog/macos/\(name)",
-        ] {
+        guard name == "qwen3-asr-server" else { return nil }
+        for path in ModelManager.qwen3ServerDirectories(home: NSHomeDirectory()) {
             if FileManager.default.fileExists(atPath: (path as NSString).appendingPathComponent("server.py")) {
                 return path
             }
