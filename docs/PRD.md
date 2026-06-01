@@ -47,7 +47,7 @@ IM-style command-center window (SwiftUI native):
 - Agents support Groups for batch forwarding
 - Messages tagged with source `agent` field
 - Output modes: paste / direct_typing / preview_only / none
-- Left and right sidebars collapse to compact rails for full-width chat.
+- Left and right sidebars collapse from prominent top-bar controls or compact rails for full-width chat.
 - The center chat pane resizes across narrow and full-window layouts.
 - The text input grows to roughly 9 visible lines and guards against stale async polish text.
 

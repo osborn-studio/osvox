@@ -87,6 +87,16 @@ struct ChatWindowView: View {
 
     private var workspaceHeader: some View {
         HStack(spacing: 12) {
+            sidebarToggleButton(
+                systemImage: "sidebar.left",
+                isActive: !isLeftSidebarCollapsed,
+                help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
+            ) {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    isLeftSidebarCollapsed.toggle()
+                }
+            }
+
             VStack(alignment: .leading, spacing: 2) {
                 Text("Vox Agent")
                     .font(.system(size: 18, weight: .bold))
@@ -104,10 +114,38 @@ struct ChatWindowView: View {
             )
             statusPill(title: L("历史已保留", "History kept"), systemImage: "archivebox.fill", color: TF.accent)
             LanguageSwitcher(compact: true)
+
+            sidebarToggleButton(
+                systemImage: "sidebar.right",
+                isActive: !isInspectorCollapsed,
+                help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
+            ) {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    isInspectorCollapsed.toggle()
+                }
+            }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .background(TF.surface)
+    }
+
+    private func sidebarToggleButton(systemImage: String, isActive: Bool, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isActive ? TF.accent : TF.settingsTextSecondary)
+                .frame(
+                    width: ChatLayoutMetrics.sidebarToggleButtonSize,
+                    height: ChatLayoutMetrics.sidebarToggleButtonSize
+                )
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(isActive ? TF.accent.opacity(0.12) : TF.settingsCardAlt)
+                )
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     private var leftColumn: some View {
@@ -253,16 +291,6 @@ struct ChatWindowView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-
-                Button {
-                    withAnimation(.easeInOut(duration: 0.16)) { isInspectorCollapsed.toggle() }
-                } label: {
-                    Image(systemName: isInspectorCollapsed ? "sidebar.right" : "sidebar.right")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help(isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar"))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -327,20 +355,6 @@ struct ChatWindowView: View {
 
     private var inspectorPane: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(L("概览", "Overview"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
-                Button {
-                    withAnimation(.easeInOut(duration: 0.16)) { isInspectorCollapsed = true }
-                } label: {
-                    Image(systemName: "sidebar.right")
-                        .font(.system(size: 13, weight: .medium))
-                }
-                .buttonStyle(.plain)
-                .help(L("收起右侧栏", "Collapse right sidebar"))
-            }
-
             inspectorSection(title: L("当前状态", "Current status")) {
                 metricRow(L("Agent", "Agent"), currentAgent?.name ?? selectedAgent)
                 metricRow(L("消息", "Messages"), "\(messages.count)")

@@ -15,4 +15,8 @@ final class ChatLayoutMetricsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ChatLayoutMetrics.messageFontSize, 15)
         XCTAssertGreaterThanOrEqual(ChatLayoutMetrics.inputFontSize, 15)
     }
+
+    func testSidebarToggleButtonsHaveVisibleHitTargets() {
+        XCTAssertGreaterThanOrEqual(ChatLayoutMetrics.sidebarToggleButtonSize, 32)
+    }
 }

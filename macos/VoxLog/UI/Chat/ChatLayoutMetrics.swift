@@ -8,6 +8,7 @@ enum ChatLayoutMetrics {
     static let inputFontSize: CGFloat = 15
     static let messageFontSize: CGFloat = 15
     static let metadataFontSize: CGFloat = 11
+    static let sidebarToggleButtonSize: CGFloat = 34
     static let inputMinHeight: CGFloat = 46
     static let inputMaxHeight: CGFloat = 176
     static let inputLineHeight: CGFloat = 18
