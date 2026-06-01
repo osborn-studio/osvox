@@ -7,8 +7,8 @@ final class ChatLayoutMetricsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ChatLayoutMetrics.inputMaxVisibleLines, 8)
     }
 
-    func testConversationCanShrinkForResizableThreeColumnLayout() {
-        XCTAssertLessThanOrEqual(ChatLayoutMetrics.conversationMinWidth, 240)
+    func testConversationLocksAtCompactReadableWidth() {
+        XCTAssertEqual(ChatLayoutMetrics.conversationMinWidth, 568)
     }
 
     func testScrollbarInsetStaysTight() {
@@ -18,7 +18,9 @@ final class ChatLayoutMetricsTests: XCTestCase {
     func testCodexInspiredChatMetricsStayCompact() {
         XCTAssertEqual(ChatLayoutMetrics.conversationToolbarHeight, 46)
         XCTAssertEqual(ChatLayoutMetrics.conversationContentMaxWidth, 568)
-        XCTAssertLessThanOrEqual(ChatLayoutMetrics.messageOppositeSideMinGap, 18)
+        XCTAssertLessThanOrEqual(ChatLayoutMetrics.conversationContentHorizontalInset, 8)
+        XCTAssertLessThanOrEqual(ChatLayoutMetrics.messageOppositeSideMinGap, 8)
+        XCTAssertLessThanOrEqual(ChatLayoutMetrics.messageBubbleHorizontalPadding, 8)
         XCTAssertLessThanOrEqual(ChatLayoutMetrics.sidebarToggleButtonSize, 32)
     }
 

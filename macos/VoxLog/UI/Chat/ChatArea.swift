@@ -100,7 +100,7 @@ struct ChatArea: View {
                             .font(.system(size: ChatLayoutMetrics.messageFontSize))
                             .textSelection(.enabled)
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, ChatLayoutMetrics.messageBubbleHorizontalPadding)
                     .padding(.vertical, 8)
                     .padding(.top, 2)
 
