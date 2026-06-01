@@ -13,6 +13,7 @@ struct ChatInputBar: View {
     @State private var consecutiveSame = 0       // How many times ASR returned same text
     @State private var hasPolished = false        // Already polished during this pause
     @State private var inputRenderID = UUID()
+    @State private var inputGeneration = UUID()
 
     var body: some View {
         HStack(spacing: 8) {
@@ -74,6 +75,7 @@ struct ChatInputBar: View {
         lastTranscript = ""
         consecutiveSame = 0
         hasPolished = false
+        inputGeneration = UUID()
 
         appState.startRecording()
         Task {
@@ -100,20 +102,22 @@ struct ChatInputBar: View {
         guard let delegate = AppDelegate.shared else { return }
         guard let pcm = await delegate.session.getRecordedAudioData(), pcm.count > 3200 else { return }
         guard let config = resolveASRConfig() else { return }
+        let generation = await MainActor.run { inputGeneration }
 
         let wav = buildWAV(pcm)
 
         do {
             // Get full transcription of all audio so far
-            var newFullText = ""
-            let _ = try await QwenFlashStreamASR.shared.transcribeStreaming(
+            let newFullText = try await QwenFlashStreamASR.shared.transcribeStreaming(
                 audioData: wav, config: config,
-                onChunk: { partial in newFullText = partial }
+                onChunk: { _ in }
             )
 
             guard !newFullText.isEmpty else { return }
 
             await MainActor.run {
+                guard inputGeneration == generation else { return }
+
                 if lastTranscript.isEmpty {
                     // First result — just set it (typewriter not needed for first batch)
                     textInput = newFullText
@@ -226,12 +230,14 @@ struct ChatInputBar: View {
         consecutiveSame = 0
         hasPolished = false
         inputRenderID = UUID()
+        inputGeneration = UUID()
     }
 
     // MARK: - LLM Polish
 
     private func polishInPlace() async {
         let text = await MainActor.run { textInput }
+        let generation = await MainActor.run { inputGeneration }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         guard let cfg = KeychainService.loadSelectedLLMConfig() else { return }
 
@@ -252,7 +258,7 @@ struct ChatInputBar: View {
             let cleaned = result.trimmingCharacters(in: .whitespacesAndNewlines)
             if !cleaned.isEmpty && cleaned != text {
                 await MainActor.run {
-                    guard textInput == text else { return }
+                    guard inputGeneration == generation, textInput == text else { return }
                     textInput = cleaned
                 }
             }
