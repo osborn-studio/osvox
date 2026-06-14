@@ -76,25 +76,9 @@ actor ModelManager {
         }
 
         // 2. Server script (bundled in Resources, or dev locations)
-        var hasServer = false
-        if let bundledServer = Bundle.main.resourceURL?
-            .appendingPathComponent("qwen3-asr-server/server.py").path,
-           fm.fileExists(atPath: bundledServer) {
-            hasServer = true
-        }
-        if !hasServer {
-            let serverPaths = [
-                "\(home)/voxlog/macos/qwen3-asr-server/server.py",
-                "\(home)/projects/voxlog/qwen3-asr-server/server.py",
-            ]
-            hasServer = serverPaths.contains { fm.fileExists(atPath: $0) }
-        }
+        var hasServer = isQwen3ASRServerAvailable(home: home)
         // Also need a Python venv with mlx-qwen3-asr
-        let venvPaths = [
-            "\(home)/.voxlog-venv/bin/python",
-            "\(home)/voxlog/.venv/bin/python",
-        ]
-        let hasVenv = venvPaths.contains { fm.fileExists(atPath: $0) }
+        let hasVenv = qwen3PythonPaths(home: home).contains { fm.fileExists(atPath: $0) }
         hasServer = hasServer && hasVenv
 
         // Check HuggingFace cache for downloaded model
@@ -112,6 +96,48 @@ actor ModelManager {
         let hasMSModel = fm.fileExists(atPath: msCache)
 
         return hasServer && (hasModel || hasMSModel)
+    }
+
+    nonisolated static var isQwen3ASRServerAvailable: Bool {
+        isQwen3ASRServerAvailable(home: NSHomeDirectory())
+    }
+
+    nonisolated static func isQwen3ASRServerAvailable(home: String) -> Bool {
+        let fm = FileManager.default
+        if let bundled = Bundle.main.executableURL?
+            .deletingLastPathComponent()
+            .appendingPathComponent("qwen3-asr-server"),
+           fm.fileExists(atPath: bundled.path) {
+            return true
+        }
+        if let bundledServer = Bundle.main.resourceURL?
+            .appendingPathComponent("qwen3-asr-server/server.py").path,
+           fm.fileExists(atPath: bundledServer) {
+            return true
+        }
+        return qwen3ServerScriptPaths(home: home).contains { fm.fileExists(atPath: $0) }
+    }
+
+    nonisolated static func qwen3ServerScriptPaths(home: String) -> [String] {
+        [
+            "\(home)/Documents/VOXLOG & VOXAGENT/macos/qwen3-asr-server/server.py",
+            "\(home)/voxlog/macos/qwen3-asr-server/server.py",
+            "\(home)/projects/voxlog/qwen3-asr-server/server.py",
+            "\(home)/projects/voxlog/macos/qwen3-asr-server/server.py",
+        ]
+    }
+
+    nonisolated static func qwen3ServerDirectories(home: String) -> [String] {
+        qwen3ServerScriptPaths(home: home).map {
+            ($0 as NSString).deletingLastPathComponent
+        }
+    }
+
+    nonisolated static func qwen3PythonPaths(home: String) -> [String] {
+        [
+            "\(home)/.voxlog-venv/bin/python",
+            "\(home)/voxlog/.venv/bin/python",
+        ]
     }
 
     // MARK: - Auxiliary Model Types (punctuation, offline, etc.)
