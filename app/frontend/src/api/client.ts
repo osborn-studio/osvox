@@ -2,6 +2,36 @@
  * VoxLog API client — talks to the Python backend on localhost.
  */
 
+import type {
+  AgentFull,
+  AgentInfo,
+  GroupInfo,
+  HealthResponse,
+  IdentityResponse,
+  ModelStatus,
+  TaskInfo,
+  VoiceMessage,
+} from './contracts'
+
+export type {
+  AgentFull,
+  AgentInfo,
+  AudioDeviceInfo,
+  DesktopCapabilityStatus,
+  DesktopPermissionState,
+  GroupInfo,
+  HealthResponse,
+  IdentityResponse,
+  LLMProviderId,
+  ModelStatus,
+  ProviderCredentialField,
+  ProviderSettings,
+  ASRProviderId,
+  TaskInfo,
+  VoiceMessage,
+  VoxEnvironment,
+} from './contracts'
+
 const BASE = 'http://127.0.0.1:7890'
 const TOKEN = 'voxlog-dev-token'
 
@@ -9,29 +39,11 @@ const headers = () => ({
   'Authorization': `Bearer ${TOKEN}`,
 })
 
-export interface Message {
-  id: string
-  created_at: string
-  raw_text: string
-  display_text: string
-  polished_text: string
-  stt_provider: string
-  latency_ms: number
-  target_app: string
-  role: 'me' | 'other'
-  agent: string
-  recording_mode?: string
-}
-
-export interface AgentInfo {
-  agent: string
-  count: number
-  last_active: string
-}
+export type Message = VoiceMessage
 
 // --- Health ---
 
-export async function checkHealth(): Promise<{ status: string; version: string }> {
+export async function checkHealth(): Promise<HealthResponse> {
   const r = await fetch(`${BASE}/health`)
   return r.json()
 }
@@ -151,19 +163,6 @@ export async function deleteDictTerm(wrong: string): Promise<void> {
 
 // --- Agent CRUD ---
 
-export interface AgentFull {
-  id: string
-  name: string
-  emoji: string
-  agent_type: string
-  parent_id: string
-  external_system?: string
-  external_agent_ref?: string
-  binding_status?: string
-  can_accept_tasks?: boolean
-  is_archived?: boolean
-}
-
 export async function getAllAgents(): Promise<AgentFull[]> {
   const r = await fetch(`${BASE}/v1/agents/all`, { headers: headers() })
   return r.json()
@@ -192,13 +191,6 @@ export async function bindAgent(id: string, ref: string): Promise<void> {
 
 // --- Groups ---
 
-export interface GroupInfo {
-  id: string
-  title: string
-  emoji: string
-  member_agent_ids: string[]
-}
-
 export async function getGroups(): Promise<GroupInfo[]> {
   const r = await fetch(`${BASE}/v1/groups`, { headers: headers() })
   return r.json()
@@ -218,17 +210,6 @@ export async function deleteGroup(id: string): Promise<void> {
 }
 
 // --- Tasks ---
-
-export interface TaskInfo {
-  id: string
-  title: string
-  description: string
-  assigned_context_id: string
-  status: string
-  priority: string
-  source_message_id: string
-  created_at: string
-}
 
 export async function getTasks(agent?: string, status?: string): Promise<TaskInfo[]> {
   const params = new URLSearchParams()
@@ -257,13 +238,6 @@ export async function updateTaskStatus(id: string, status: string): Promise<void
 
 // --- Local model ---
 
-export interface ModelStatus {
-  status: 'not_installed' | 'downloading' | 'loading' | 'ready' | 'error'
-  detail: string
-  model: string
-  downloaded: boolean
-}
-
 export async function getLocalModelStatus(): Promise<ModelStatus> {
   const r = await fetch(`${BASE}/v1/local-model/status`, { headers: headers() })
   return r.json()
@@ -279,7 +253,7 @@ export async function triggerModelDownload(): Promise<{ status: string; detail: 
 
 // --- Identity ---
 
-export async function getIdentity(): Promise<{ self_id: string; display_name: string; role: string }> {
+export async function getIdentity(): Promise<IdentityResponse> {
   const r = await fetch(`${BASE}/v1/identity`, { headers: headers() })
   return r.json()
 }

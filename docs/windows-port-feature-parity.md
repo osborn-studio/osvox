@@ -1,0 +1,68 @@
+# VoxLog Windows Feature Parity Checklist
+
+Date: 2026-06-15
+Owner: osstack card `card_05d6635c`
+
+This checklist tracks what the Windows Tauri shell must match from the current macOS VoxLog app before it can be called a full-function port.
+
+## Product Surface
+
+| Area | macOS source | Windows target | Status |
+|---|---|---|---|
+| First-run setup | `macos/VoxLog/UI/Setup` | React setup wizard plus Windows permission diagnostics | Not started |
+| Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Not started |
+| Chat window | `macos/VoxLog/UI/Chat` | Existing React chat shell, connected to engine events | In progress |
+| Settings | `macos/VoxLog/UI/Settings` | React settings tabs with matching ASR, LLM, modes, sync, history | In progress |
+| History | `HistoryStore.swift`, `/v1/history*` | React history UI plus Python archive APIs | In progress |
+| Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | React vocabulary tab plus shared dictionary contract | In progress |
+| Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Not started |
+| Agent command center | Python `engine/**`, React org/team views | WebSocket event stream and task APIs | In progress |
+
+## Windows Platform Capabilities
+
+| Capability | Required behavior | Windows implementation target | Status |
+|---|---|---|---|
+| Microphone capture | Record low-latency mono audio for ASR | Rust `cpal` over WASAPI | Spike needed |
+| Global hotkeys | Hold-to-talk, toggle, ESC abort, per-mode bindings | Tauri global shortcut or native hook | Spike needed |
+| Text injection | Insert polished text into active app | SendInput with clipboard fallback | Spike needed |
+| Secure secrets | Store ASR, LLM, Notion, sync credentials securely | Windows Credential Manager | Not started |
+| Tray | Show app status and quick actions | Tauri tray/menu | Not started |
+| Notifications | Task and capture completion toasts | Windows toast via Tauri plugin | Not started |
+| Startup | Optional launch at login | Tauri autostart or Startup folder/registry | Not started |
+| File/folder open | Open logs, vocab files, exports | Tauri shell opener with Windows paths | Not started |
+| Process supervision | Start/stop Python engine and local ASR sidecars | Rust sidecar manager | Not started |
+| Installer/update | Clean install, update, uninstall | Tauri MSI/NSIS plus signing | Not started |
+
+## Provider Parity
+
+| Provider family | Current source | Windows target | Status |
+|---|---|---|---|
+| OpenAI-compatible LLM | `macos/VoxLog/LLM`, `core/polisher.py` | Shared backend contract, React settings | Contract needed |
+| Doubao/Volc LLM | Swift clients/tests | Backend or TypeScript-compatible client | Contract needed |
+| Bailian/Qwen LLM | Swift clients/tests, `core/summarizer.py` | Backend or TypeScript-compatible client | Contract needed |
+| OpenAI Whisper ASR | `core/asr_router.py`, Swift client | Backend upload path | Partially available |
+| Qwen cloud ASR | Swift clients, Python core | Backend upload path | Contract needed |
+| Local Qwen/SenseVoice | macOS local servers | Windows sidecar or installable module | High risk |
+| Deepgram/Soniox/AssemblyAI/Baidu/Volc | Swift clients/tests | Prefer backend provider consolidation | Contract needed |
+
+## Data and Migration
+
+| Data | Current source | Windows target | Status |
+|---|---|---|---|
+| History archive | SQLite via Python/core and Swift store | Shared SQLite/archive APIs | Partially available |
+| User settings | `UserDefaults` keys | JSON/SQLite settings contract | Contract needed |
+| Secrets | macOS Keychain | Windows Credential Manager | Not started |
+| Hotwords/snippets | User files plus `UserDefaults` migration | Shared user data directory | Contract needed |
+| Obsidian sync | Swift/Python sync code | Windows path-safe sync | Not started |
+| Notion sync | Swift client/tests | Backend or Tauri command flow | Not started |
+| Git sync | `GitSyncEngine.swift` | Windows process/path-safe implementation | Not started |
+
+## Definition of Full Function
+
+- A Windows user can install VoxLog on a clean machine and complete setup.
+- The app can record audio, transcribe it, polish it with the selected LLM, and inject or copy the result into another Windows app.
+- All ASR/LLM settings visible on macOS have an equivalent Windows path, even if a high-risk local provider is behind an explicit install step.
+- History, vocabulary, modes, sync, agent tasks, and exports work with Windows paths.
+- Secrets are never stored in plaintext app configuration.
+- The Tauri shell can supervise the Python engine and report actionable errors when dependencies are missing.
+- Build, installer, and smoke-test instructions are documented.
