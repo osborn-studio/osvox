@@ -22,8 +22,9 @@ struct VoxLogApp: App {
                 .environment(appDelegate.appUpdater)
                 .environment(appDelegate.engineCoordinator)
         }
-        .defaultSize(width: 900, height: 700)
+        .defaultSize(width: ChatLayoutMetrics.windowStableMinWidth, height: 700)
         .defaultPosition(.center)
+        .windowResizability(.contentSize)
 
         Window(L("登录 Vox Agent", "Sign in to Vox Agent"), id: "login") {
             LoginView()
