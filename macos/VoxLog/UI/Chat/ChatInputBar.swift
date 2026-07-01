@@ -86,6 +86,7 @@ struct ChatInputBar: View {
             .padding(.bottom, 10)
         }
         .frame(minWidth: 0, maxWidth: .infinity)
+        .padding(.horizontal, ChatLayoutMetrics.inputHorizontalInset)
         .padding(.vertical, 10)
     }
 

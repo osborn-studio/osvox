@@ -17,6 +17,7 @@ enum ChatLayoutMetrics {
     static let sidebarToggleButtonSize: CGFloat = 32
     static let scrollContentTrailingInset: CGFloat = 0
     static let scrollToBottomButtonSize: CGFloat = 36
+    static let inputHorizontalInset: CGFloat = 12
     static let inputMinHeight: CGFloat = 46
     static let inputButtonReserveWidth: CGFloat = 92
     static let inputMaxHeight: CGFloat = 176

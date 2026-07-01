@@ -43,6 +43,7 @@ final class ChatInputBarSourceTests: XCTestCase {
         XCTAssertTrue(source.contains(".fixedSize()"))
         XCTAssertTrue(source.contains(".layoutPriority(10)"))
         XCTAssertTrue(source.contains(".padding(.trailing, 10)"))
+        XCTAssertTrue(source.contains(".padding(.horizontal, ChatLayoutMetrics.inputHorizontalInset)"))
         XCTAssertTrue(source.contains("composerIconButton("))
         XCTAssertTrue(source.contains("systemImage: isRecording ? \"stop.fill\" : \"mic.fill\""))
         XCTAssertTrue(source.contains("systemImage: \"arrow.up\""))

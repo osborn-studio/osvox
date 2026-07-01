@@ -9,6 +9,7 @@ final class ChatLayoutMetricsTests: XCTestCase {
 
     func testChatWindowDoesNotShrinkBelowStableComposerWidth() {
         XCTAssertEqual(ChatLayoutMetrics.windowStableMinWidth, 520)
+        XCTAssertEqual(ChatLayoutMetrics.inputHorizontalInset, 12)
         XCTAssertEqual(
             ChatLayoutMetrics.windowMinWidth(leftSidebarVisible: false, inspectorVisible: false),
             ChatLayoutMetrics.windowStableMinWidth
