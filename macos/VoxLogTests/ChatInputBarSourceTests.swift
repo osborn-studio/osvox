@@ -42,13 +42,14 @@ final class ChatInputBarSourceTests: XCTestCase {
         XCTAssertTrue(source.contains(".padding(.trailing, ChatLayoutMetrics.inputButtonReserveWidth)"))
         XCTAssertTrue(source.contains(".fixedSize()"))
         XCTAssertTrue(source.contains(".layoutPriority(10)"))
-        XCTAssertTrue(source.contains(".frame(maxWidth: .infinity, alignment: .center)"))
+        XCTAssertTrue(source.contains(".padding(.trailing, 10)"))
         XCTAssertTrue(source.contains("composerIconButton("))
         XCTAssertTrue(source.contains("systemImage: isRecording ? \"stop.fill\" : \"mic.fill\""))
         XCTAssertTrue(source.contains("systemImage: \"arrow.up\""))
         XCTAssertTrue(source.contains("guard hasText || isRecording else { return }"))
         XCTAssertTrue(source.contains(".frame(minWidth: 0, maxWidth: .infinity)"))
         XCTAssertFalse(source.contains("inputComposerHeight"))
+        XCTAssertFalse(source.contains(".frame(maxWidth: .infinity, alignment: .center)"))
         XCTAssertFalse(source.contains(".disabled(!hasText && !isRecording)"))
     }
 }

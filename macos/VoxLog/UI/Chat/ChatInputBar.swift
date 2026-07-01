@@ -82,7 +82,7 @@ struct ChatInputBar: View {
             }
             .fixedSize()
             .layoutPriority(10)
-            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.trailing, 10)
             .padding(.bottom, 10)
         }
         .frame(minWidth: 0, maxWidth: .infinity)
