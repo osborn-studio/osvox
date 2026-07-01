@@ -245,6 +245,9 @@ struct ChatWindowView: View {
                     saveTextMessage(text)
                 }
             )
+            .frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, ChatLayoutMetrics.conversationContentHorizontalInset)
             .background(TF.surface)
         }
         .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)

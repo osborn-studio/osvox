@@ -45,6 +45,19 @@ final class ChatWindowSourceTests: XCTestCase {
         XCTAssertFalse(chatAreaSource.contains("ScrollView {"))
     }
 
+    func testComposerUsesSameCenteredWidthAsConversationContent() throws {
+        let chatWindowURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("VoxLog/UI/Chat/ChatWindowView.swift")
+        let source = try String(contentsOf: chatWindowURL, encoding: .utf8)
+
+        XCTAssertTrue(source.contains("ChatInputBar("))
+        XCTAssertTrue(source.contains(".frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth)"))
+        XCTAssertTrue(source.contains(".frame(maxWidth: .infinity, alignment: .center)"))
+        XCTAssertTrue(source.contains(".padding(.horizontal, ChatLayoutMetrics.conversationContentHorizontalInset)"))
+    }
+
     func testSidebarFooterHasVisibleOnlineUpdateButton() throws {
         let sidebarURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

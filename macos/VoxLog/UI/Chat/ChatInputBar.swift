@@ -17,7 +17,7 @@ struct ChatInputBar: View {
     @State private var inputGeneration = UUID()
 
     var body: some View {
-        ZStack(alignment: .trailing) {
+        ZStack(alignment: .bottomTrailing) {
             ZStack(alignment: .topLeading) {
                 ChatInputTextView(
                     text: $textInput,
@@ -25,7 +25,7 @@ struct ChatInputBar: View {
                     onSubmit: handleSend
                 )
                 .id(inputRenderID)
-                .frame(height: ChatLayoutMetrics.inputComposerHeight)
+                .frame(minHeight: ChatLayoutMetrics.inputMinHeight, maxHeight: ChatLayoutMetrics.inputMaxHeight)
                 .padding(.trailing, ChatLayoutMetrics.inputButtonReserveWidth)
 
                 if textInput.isEmpty {
@@ -33,7 +33,7 @@ struct ChatInputBar: View {
                         .font(.system(size: ChatLayoutMetrics.inputFontSize))
                         .foregroundStyle(Color.secondary)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 16)
+                        .padding(.vertical, 12)
                         .padding(.trailing, ChatLayoutMetrics.inputButtonReserveWidth)
                         .allowsHitTesting(false)
                 }
@@ -52,7 +52,7 @@ struct ChatInputBar: View {
                     .padding(.top, 7)
                 }
             }
-            .frame(height: ChatLayoutMetrics.inputComposerHeight)
+            .frame(minHeight: ChatLayoutMetrics.inputMinHeight, maxHeight: ChatLayoutMetrics.inputMaxHeight)
             .frame(minWidth: 0, maxWidth: .infinity)
             .background(
                 RoundedRectangle(cornerRadius: 18)
@@ -83,9 +83,9 @@ struct ChatInputBar: View {
             .fixedSize()
             .layoutPriority(10)
             .padding(.trailing, 10)
+            .padding(.bottom, 10)
         }
         .frame(minWidth: 0, maxWidth: .infinity)
-        .padding(.horizontal, 12)
         .padding(.vertical, 10)
     }
 
