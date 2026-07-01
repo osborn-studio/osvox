@@ -8,7 +8,7 @@ This document describes the current production deployment path for the SwiftUI V
 
 - App: `Vox Agent.app`
 - Bundle ID: `com.osborn.voxagent`
-- Version: `3.2.12`
+- Version: `3.2.13`
 - Local install path: `/Applications/Vox Agent.app`
 - Source of truth: `main` on `gilosbornhello/vox-agents`
 
@@ -87,7 +87,7 @@ cd macos
 swift test
 swift build -c release
 
-git tag v3.2.12
+git tag v3.2.13
 git push origin main --tags
 ```
 
@@ -112,7 +112,7 @@ On 2026-06-02, the local `/Applications/Vox Agent.app` build was refreshed with:
 - Language switching kept in Settings instead of the chat header.
 - Accessibility permission status refreshes through `PermissionManager` on app activation and polls briefly after opening System Settings so the General settings card reflects newly granted access.
 - The sidebar sync entry now prefers Notion sync when enabled and falls back to Git otherwise; Git sync commits this device's pending metadata before pull/rebase so stale local `manifest.json` changes cannot trigger `Pull failed`.
-- Verification: `swift test` and `swift build -c release` should be re-run for each release; the latest narrow-composer fix was verified with the focused chat/update test set plus release build before publishing.
+- Verification: `swift test` and `swift build -c release` should be re-run for each release; the latest 520pt composer width fix was verified with focused chat layout tests plus release build before publishing.
 
 ## DMG Release Workflow Status
 

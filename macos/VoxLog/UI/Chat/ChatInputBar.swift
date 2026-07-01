@@ -17,6 +17,16 @@ struct ChatInputBar: View {
     @State private var inputGeneration = UUID()
 
     var body: some View {
+        GeometryReader { geometry in
+            composerBody(width: max(0, geometry.size.width - ChatLayoutMetrics.inputHorizontalInset * 2))
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, 10)
+        }
+        .frame(height: ChatLayoutMetrics.inputMaxHeight + 20)
+        .frame(minWidth: 0, maxWidth: .infinity)
+    }
+
+    private func composerBody(width: CGFloat) -> some View {
         ZStack(alignment: .bottomTrailing) {
             ZStack(alignment: .topLeading) {
                 ChatInputTextView(
@@ -85,9 +95,7 @@ struct ChatInputBar: View {
             .padding(.trailing, 10)
             .padding(.bottom, 10)
         }
-        .frame(minWidth: 0, maxWidth: .infinity)
-        .padding(.horizontal, ChatLayoutMetrics.inputHorizontalInset)
-        .padding(.vertical, 10)
+        .frame(width: width)
     }
 
     private func composerIconButton(
@@ -369,11 +377,13 @@ private struct ChatInputTextView: NSViewRepresentable {
     let onSubmit: () -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSScrollView()
+        let scrollView = CompressibleTextScrollView()
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = false
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
+        scrollView.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        scrollView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let textView = SubmitAwareTextView()
         textView.delegate = context.coordinator
@@ -396,6 +406,8 @@ private struct ChatInputTextView: NSViewRepresentable {
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.autoresizingMask = [.width]
+        textView.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textView.string = text
 
         scrollView.documentView = textView
@@ -426,6 +438,12 @@ private struct ChatInputTextView: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView else { return }
             text = textView.string
         }
+    }
+}
+
+private final class CompressibleTextScrollView: NSScrollView {
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
     }
 }
 
