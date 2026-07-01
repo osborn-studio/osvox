@@ -32,7 +32,7 @@ struct UpdateInfo: Codable, Identifiable {
     /// Resolved DMG download URL (explicit or fallback from version)
     var resolvedDmgURL: URL {
         if let urlStr = cloudDmgURL, let url = URL(string: urlStr) { return url }
-        return URL(string: "https://github.com/gilosbornhello/voxlog/releases/download/v\(version)/VoxLog-v\(version)-cloud.dmg")!
+        return URL(string: "https://github.com/gilosbornhello/vox-agents/releases/download/v\(version)/VoxAgent-v\(version)-cloud.dmg")!
     }
 
     /// Human-readable download size (e.g. "23.5 MB")
@@ -56,8 +56,7 @@ final class UpdateChecker {
 
     static let shared = UpdateChecker()
 
-    // VoxLog: disabled Type4Me update checker. Will add our own later.
-    private let url = URL(string: "https://localhost/disabled-updates.json")!
+    private let url = URL(string: "https://github.com/gilosbornhello/vox-agents/releases/latest/download/voxagent-updates.json")!
     private let checkIntervalKey = "tf_lastUpdateCheck"
     private let seenVersionKey = "tf_lastSeenVersion"
     private let checkInterval: TimeInterval = 24 * 60 * 60 // 24 hours

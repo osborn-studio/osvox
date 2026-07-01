@@ -56,6 +56,35 @@ git status --short --branch
 git push origin main
 ```
 
+## In-App Updates
+
+Vox Agent checks GitHub Releases for:
+
+```text
+https://github.com/gilosbornhello/vox-agents/releases/latest/download/voxagent-updates.json
+```
+
+The manifest points to the latest DMG release asset and includes its SHA256. In the app, users can open Settings → About → Software Update, then click:
+
+1. Check for Updates
+2. Download Update
+3. Install and Restart
+
+The updater downloads the DMG into Application Support, verifies the SHA256 when present, replaces the current app bundle, preserves local ASR components, and relaunches Vox Agent.
+
+To publish an update:
+
+```bash
+cd macos
+swift test
+swift build -c release
+
+git tag v3.2.1
+git push origin main --tags
+```
+
+The `Release DMG` GitHub Action builds `VoxAgent-v<version>-cloud.dmg`, generates `voxagent-updates.json`, and uploads both to the GitHub release.
+
 The current live source revision for the sidebar-toggle release is:
 
 ```text
@@ -79,14 +108,7 @@ On 2026-06-02, the local `/Applications/Vox Agent.app` build was refreshed with:
 
 ## DMG Release Workflow Status
 
-`.github/workflows/release-dmg.yml` still targets the legacy `VoxLog2 Alpha` Tauri packaging path. Do not use that workflow for Vox Agent SwiftUI releases until it is migrated to package `macos/.build/release/VoxLog` as `Vox Agent.app`.
-
-The safe release path today is:
-
-1. Run Swift tests.
-2. Build the SwiftUI release binary.
-3. Update and sign `/Applications/Vox Agent.app`.
-4. Push the verified source to `main`.
+`.github/workflows/release-dmg.yml` now packages the SwiftUI Vox Agent app and publishes the in-app update manifest.
 
 ## Rollback
 

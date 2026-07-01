@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MACOS_DIR="$ROOT_DIR/macos"
+DIST_DIR="$ROOT_DIR/dist"
+BUILD_DIR="$ROOT_DIR/build/voxagent-release"
+APP_NAME="Vox Agent"
+APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
+
+VERSION="${VERSION:-}"
+if [ -z "$VERSION" ]; then
+  VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$MACOS_DIR/VoxLog/Resources/Info.plist")"
+fi
+
+DMG_NAME="VoxAgent-v${VERSION}-cloud.dmg"
+DMG_PATH="$DIST_DIR/$DMG_NAME"
+
+require_command() {
+  local name="$1"
+  if ! command -v "$name" >/dev/null 2>&1; then
+    echo "missing dependency: $name" >&2
+    exit 1
+  fi
+}
+
+require_command swift
+require_command hdiutil
+require_command rsync
+
+rm -rf "$BUILD_DIR" "$DMG_PATH"
+mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$DIST_DIR"
+
+(
+  cd "$MACOS_DIR"
+  swift build -c release
+)
+
+cp "$MACOS_DIR/.build/release/VoxLog" "$APP_BUNDLE/Contents/MacOS/VoxLog"
+chmod +x "$APP_BUNDLE/Contents/MacOS/VoxLog"
+cp "$MACOS_DIR/VoxLog/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
+cp "$MACOS_DIR/VoxLog/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+
+if [ -d "$MACOS_DIR/VoxLog/Resources/Sounds" ]; then
+  rsync -a "$MACOS_DIR/VoxLog/Resources/Sounds" "$APP_BUNDLE/Contents/Resources/"
+fi
+if [ -f "$MACOS_DIR/VoxLog/Resources/THIRD_PARTY_LICENSES.txt" ]; then
+  cp "$MACOS_DIR/VoxLog/Resources/THIRD_PARTY_LICENSES.txt" "$APP_BUNDLE/Contents/Resources/"
+fi
+
+codesign --force --deep --sign "${CODESIGN_IDENTITY:--}" "$APP_BUNDLE"
+codesign --verify --deep --strict "$APP_BUNDLE"
+
+STAGING_DIR="$BUILD_DIR/dmg"
+mkdir -p "$STAGING_DIR"
+cp -R "$APP_BUNDLE" "$STAGING_DIR/"
+ln -s /Applications "$STAGING_DIR/Applications"
+
+hdiutil create \
+  -volname "$APP_NAME $VERSION" \
+  -srcfolder "$STAGING_DIR" \
+  -ov \
+  -format UDZO \
+  "$DMG_PATH" >/dev/null
+
+SHA256="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
+SIZE="$(stat -f%z "$DMG_PATH")"
+
+cat > "$DIST_DIR/voxagent-updates.json" <<JSON
+{
+  "latest": "$VERSION",
+  "releases": [
+    {
+      "version": "$VERSION",
+      "date": "$(date -u +%Y-%m-%d)",
+      "notes": "Vox Agent $VERSION",
+      "cloud_dmg_url": "https://github.com/gilosbornhello/vox-agents/releases/download/v$VERSION/$DMG_NAME",
+      "cloud_dmg_size": $SIZE,
+      "cloud_dmg_sha256": "$SHA256"
+    }
+  ]
+}
+JSON
+
+echo "dmg=$DMG_PATH"
+echo "manifest=$DIST_DIR/voxagent-updates.json"

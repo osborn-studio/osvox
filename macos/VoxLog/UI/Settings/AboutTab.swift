@@ -34,12 +34,12 @@ struct AboutTab: View {
             // Links
             HStack(spacing: 12) {
                 linkButton("GitHub", icon: "chevron.left.forwardslash.chevron.right") {
-                    if let url = URL(string: "https://github.com/gilosbornhello/voxlog") {
+                    if let url = URL(string: "https://github.com/gilosbornhello/vox-agents") {
                         NSWorkspace.shared.open(url)
                     }
                 }
                 linkButton(L("反馈", "Feedback"), icon: "envelope") {
-                    if let url = URL(string: "https://github.com/gilosbornhello/voxlog/issues") {
+                    if let url = URL(string: "https://github.com/gilosbornhello/vox-agents/issues") {
                         NSWorkspace.shared.open(url)
                     }
                 }
@@ -115,7 +115,7 @@ struct AboutTab: View {
 
                 // GitHub link as secondary option
                 Button {
-                    if let url = URL(string: "https://github.com/gilosbornhello/voxlog/releases") {
+                    if let url = URL(string: "https://github.com/gilosbornhello/vox-agents/releases") {
                         NSWorkspace.shared.open(url)
                     }
                 } label: {

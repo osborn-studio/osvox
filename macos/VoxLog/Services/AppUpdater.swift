@@ -175,7 +175,7 @@ final class AppUpdater {
     // MARK: - Download
 
     private func dmgPath(for version: String) -> URL {
-        stagingDir.appendingPathComponent("VoxLog-v\(version)-cloud.dmg")
+        stagingDir.appendingPathComponent("VoxAgent-v\(version)-cloud.dmg")
     }
 
     private func startDownload(url: URL, release: UpdateInfo) {
