@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct ChatInputBar: View {
 
@@ -17,19 +18,28 @@ struct ChatInputBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField(L("输入文字...", "Type a message..."), text: $textInput, axis: .vertical)
-                .id(inputRenderID)
-                .textFieldStyle(.plain)
-                .font(.system(size: ChatLayoutMetrics.inputFontSize))
-                .lineLimit(1...ChatLayoutMetrics.inputMaxVisibleLines)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .frame(minHeight: ChatLayoutMetrics.inputMinHeight, maxHeight: ChatLayoutMetrics.inputMaxHeight)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color(nsColor: .controlBackgroundColor))
+            ZStack(alignment: .topLeading) {
+                ChatInputTextView(
+                    text: $textInput,
+                    fontSize: ChatLayoutMetrics.inputFontSize,
+                    onSubmit: handleSend
                 )
-                .onSubmit { handleSend() }
+                .id(inputRenderID)
+                .frame(minHeight: ChatLayoutMetrics.inputMinHeight, maxHeight: ChatLayoutMetrics.inputMaxHeight)
+
+                if textInput.isEmpty {
+                    Text(L("输入文字...", "Type a message..."))
+                        .font(.system(size: ChatLayoutMetrics.inputFontSize))
+                        .foregroundStyle(Color.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .allowsHitTesting(false)
+                }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color(nsColor: .controlBackgroundColor))
+            )
 
             if isRecording {
                 HStack(spacing: 4) {
@@ -309,5 +319,84 @@ struct ChatInputBar: View {
         w.append(contentsOf: "data".utf8)
         w.append(withUnsafeBytes(of: ds.littleEndian){Data($0)})
         w.append(pcm); return w
+    }
+}
+
+private struct ChatInputTextView: NSViewRepresentable {
+    @Binding var text: String
+    let fontSize: CGFloat
+    let onSubmit: () -> Void
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = false
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+
+        let textView = SubmitAwareTextView()
+        textView.delegate = context.coordinator
+        textView.onSubmit = onSubmit
+        textView.isRichText = false
+        textView.isEditable = true
+        textView.isSelectable = true
+        textView.allowsUndo = true
+        textView.importsGraphics = false
+        textView.drawsBackground = false
+        textView.backgroundColor = .clear
+        textView.font = .systemFont(ofSize: fontSize)
+        textView.textColor = .labelColor
+        textView.insertionPointColor = .controlAccentColor
+        textView.textContainerInset = NSSize(width: 10, height: 8)
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.textContainer?.widthTracksTextView = true
+        textView.isHorizontallyResizable = false
+        textView.isVerticallyResizable = true
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.autoresizingMask = [.width]
+        textView.string = text
+
+        scrollView.documentView = textView
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        guard let textView = scrollView.documentView as? SubmitAwareTextView else { return }
+        textView.onSubmit = onSubmit
+        textView.font = .systemFont(ofSize: fontSize)
+        if textView.string != text {
+            textView.string = text
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text)
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        @Binding var text: String
+
+        init(text: Binding<String>) {
+            _text = text
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            text = textView.string
+        }
+    }
+}
+
+private final class SubmitAwareTextView: NSTextView {
+    var onSubmit: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        let isReturn = event.keyCode == 36 || event.keyCode == 76
+        if isReturn && !event.modifierFlags.contains(.shift) {
+            onSubmit?()
+            return
+        }
+        super.keyDown(with: event)
     }
 }

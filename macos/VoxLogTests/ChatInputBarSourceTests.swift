@@ -15,4 +15,18 @@ final class ChatInputBarSourceTests: XCTestCase {
         XCTAssertTrue(source.contains("inputGeneration = UUID()"))
         XCTAssertFalse(source.contains("var newFullText"))
     }
+
+    func testChatInputSupportsShiftEnterNewlineAndEnterSubmit() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("VoxLog/UI/Chat/ChatInputBar.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        XCTAssertTrue(source.contains("SubmitAwareTextView"))
+        XCTAssertTrue(source.contains("event.keyCode == 36 || event.keyCode == 76"))
+        XCTAssertTrue(source.contains("!event.modifierFlags.contains(.shift)"))
+        XCTAssertTrue(source.contains("onSubmit?()"))
+        XCTAssertTrue(source.contains("super.keyDown(with: event)"))
+    }
 }
