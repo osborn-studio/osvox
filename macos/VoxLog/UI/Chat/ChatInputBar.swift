@@ -17,7 +17,7 @@ struct ChatInputBar: View {
     @State private var inputGeneration = UUID()
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
+        ZStack(alignment: .trailing) {
             ZStack(alignment: .topLeading) {
                 ChatInputTextView(
                     text: $textInput,
@@ -25,16 +25,16 @@ struct ChatInputBar: View {
                     onSubmit: handleSend
                 )
                 .id(inputRenderID)
-                .frame(minHeight: ChatLayoutMetrics.inputMinHeight, maxHeight: ChatLayoutMetrics.inputMaxHeight)
-                .padding(.trailing, 82)
+                .frame(height: ChatLayoutMetrics.inputComposerHeight)
+                .padding(.trailing, ChatLayoutMetrics.inputButtonReserveWidth)
 
                 if textInput.isEmpty {
                     Text(L("输入文字...", "Type a message..."))
                         .font(.system(size: ChatLayoutMetrics.inputFontSize))
                         .foregroundStyle(Color.secondary)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .padding(.trailing, 82)
+                        .padding(.vertical, 16)
+                        .padding(.trailing, ChatLayoutMetrics.inputButtonReserveWidth)
                         .allowsHitTesting(false)
                 }
 
@@ -52,12 +52,14 @@ struct ChatInputBar: View {
                     .padding(.top, 7)
                 }
             }
+            .frame(height: ChatLayoutMetrics.inputComposerHeight)
+            .frame(minWidth: 0, maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: 18)
                     .fill(Color(nsColor: .controlBackgroundColor))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: 18)
                     .stroke(Color.primary.opacity(0.08), lineWidth: 1)
             )
 
@@ -77,10 +79,10 @@ struct ChatInputBar: View {
                     help: L("发送", "Send"),
                     action: handleSend
                 )
-                .disabled(!hasText && !isRecording)
             }
-            .padding(.trailing, 8)
-            .padding(.bottom, 7)
+            .fixedSize()
+            .layoutPriority(10)
+            .padding(.trailing, 10)
         }
         .frame(minWidth: 0, maxWidth: .infinity)
         .padding(.horizontal, 12)
@@ -227,6 +229,8 @@ struct ChatInputBar: View {
     // MARK: - Send
 
     private func handleSend() {
+        guard hasText || isRecording else { return }
+
         if isRecording {
             isRecording = false
             periodicTask?.cancel()

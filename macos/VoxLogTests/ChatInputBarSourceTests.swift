@@ -37,11 +37,16 @@ final class ChatInputBarSourceTests: XCTestCase {
             .appendingPathComponent("VoxLog/UI/Chat/ChatInputBar.swift")
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
 
-        XCTAssertTrue(source.contains("ZStack(alignment: .bottomTrailing)"))
-        XCTAssertTrue(source.contains(".padding(.trailing, 82)"))
+        XCTAssertTrue(source.contains("ZStack(alignment: .trailing)"))
+        XCTAssertTrue(source.contains(".frame(height: ChatLayoutMetrics.inputComposerHeight)"))
+        XCTAssertTrue(source.contains(".padding(.trailing, ChatLayoutMetrics.inputButtonReserveWidth)"))
+        XCTAssertTrue(source.contains(".fixedSize()"))
+        XCTAssertTrue(source.contains(".layoutPriority(10)"))
         XCTAssertTrue(source.contains("composerIconButton("))
         XCTAssertTrue(source.contains("systemImage: isRecording ? \"stop.fill\" : \"mic.fill\""))
         XCTAssertTrue(source.contains("systemImage: \"arrow.up\""))
+        XCTAssertTrue(source.contains("guard hasText || isRecording else { return }"))
         XCTAssertTrue(source.contains(".frame(minWidth: 0, maxWidth: .infinity)"))
+        XCTAssertFalse(source.contains(".disabled(!hasText && !isRecording)"))
     }
 }
