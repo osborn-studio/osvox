@@ -26,15 +26,7 @@ struct ChatWindowView: View {
     private let taskStore = TaskStore()
 
     var body: some View {
-        HSplitView {
-            if !isLeftSidebarCollapsed {
-                leftColumn
-            }
-            conversationPane
-            if !isInspectorCollapsed {
-                rightColumn
-            }
-        }
+        chatLayout
         .frame(minWidth: windowMinWidth, minHeight: 620)
         .background(TF.appBackground)
         .task {
@@ -78,6 +70,23 @@ struct ChatWindowView: View {
     }
 
     // MARK: - Layout
+
+    @ViewBuilder
+    private var chatLayout: some View {
+        if isLeftSidebarCollapsed && isInspectorCollapsed {
+            conversationPane
+        } else {
+            HSplitView {
+                if !isLeftSidebarCollapsed {
+                    leftColumn
+                }
+                conversationPane
+                if !isInspectorCollapsed {
+                    rightColumn
+                }
+            }
+        }
+    }
 
     private var currentAgent: Agent? {
         agents.first(where: { $0.id == selectedAgent })
