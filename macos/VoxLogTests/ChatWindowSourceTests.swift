@@ -45,7 +45,7 @@ final class ChatWindowSourceTests: XCTestCase {
         XCTAssertFalse(chatAreaSource.contains("ScrollView {"))
     }
 
-    func testComposerUsesSameCenteredWidthAsConversationContent() throws {
+    func testComposerUsesFullStableWindowWidth() throws {
         let chatWindowURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -53,9 +53,8 @@ final class ChatWindowSourceTests: XCTestCase {
         let source = try String(contentsOf: chatWindowURL, encoding: .utf8)
 
         XCTAssertTrue(source.contains("ChatInputBar("))
-        XCTAssertTrue(source.contains(".frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth)"))
-        XCTAssertTrue(source.contains(".frame(maxWidth: .infinity, alignment: .center)"))
-        XCTAssertTrue(source.contains(".padding(.horizontal, ChatLayoutMetrics.conversationContentHorizontalInset)"))
+        XCTAssertTrue(source.contains(".frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)"))
+        XCTAssertFalse(source.contains("ChatInputBar(\n                textInput: $textInput,\n                selectedAgent: selectedAgent,\n                onSend: { text in\n                    saveTextMessage(text)\n                }\n            )\n            .frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth)"))
     }
 
     func testSidebarFooterHasVisibleOnlineUpdateButton() throws {

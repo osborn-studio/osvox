@@ -8,7 +8,7 @@ This document describes the current production deployment path for the SwiftUI V
 
 - App: `Vox Agent.app`
 - Bundle ID: `com.osborn.voxagent`
-- Version: `3.2.7`
+- Version: `3.2.8`
 - Local install path: `/Applications/Vox Agent.app`
 - Source of truth: `main` on `gilosbornhello/vox-agents`
 
@@ -87,7 +87,7 @@ cd macos
 swift test
 swift build -c release
 
-git tag v3.2.7
+git tag v3.2.8
 git push origin main --tags
 ```
 
