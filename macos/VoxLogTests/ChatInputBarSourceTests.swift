@@ -29,4 +29,19 @@ final class ChatInputBarSourceTests: XCTestCase {
         XCTAssertTrue(source.contains("onSubmit?()"))
         XCTAssertTrue(source.contains("super.keyDown(with: event)"))
     }
+
+    func testComposerKeepsMicAndSendButtonsInsideInputAtNarrowWidths() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("VoxLog/UI/Chat/ChatInputBar.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        XCTAssertTrue(source.contains("ZStack(alignment: .bottomTrailing)"))
+        XCTAssertTrue(source.contains(".padding(.trailing, 82)"))
+        XCTAssertTrue(source.contains("composerIconButton("))
+        XCTAssertTrue(source.contains("systemImage: isRecording ? \"stop.fill\" : \"mic.fill\""))
+        XCTAssertTrue(source.contains("systemImage: \"arrow.up\""))
+        XCTAssertTrue(source.contains(".frame(minWidth: 0, maxWidth: .infinity)"))
+    }
 }

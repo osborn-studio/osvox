@@ -126,6 +126,32 @@ struct ChatSidebar: View {
                 .disabled(appState.isSyncing)
                 .help(L("同步（Notion 优先，未启用时使用 Git）", "Sync (Notion first, Git when disabled)"))
 
+                Button {
+                    openWindow(id: "settings")
+                    NSApp.activate(ignoringOtherApps: true)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        NotificationCenter.default.post(name: .navigateToAbout, object: nil)
+                    }
+                    Task {
+                        await UpdateChecker.shared.checkNow(appState: appState)
+                    }
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "arrow.down.circle")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(appState.hasUnseenUpdate || !appState.availableUpdates.isEmpty ? Color.accentColor : .secondary)
+                            .frame(width: 16, height: 16)
+                        if appState.hasUnseenUpdate || !appState.availableUpdates.isEmpty {
+                            Circle()
+                                .fill(.red)
+                                .frame(width: 6, height: 6)
+                                .offset(x: 2, y: -2)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .help(L("在线更新", "Online update"))
+
                 Spacer()
             }
             .padding(.horizontal, 14)

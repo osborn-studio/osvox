@@ -44,4 +44,30 @@ final class ChatWindowSourceTests: XCTestCase {
         XCTAssertFalse(chatAreaSource.contains("ScrollViewReader"))
         XCTAssertFalse(chatAreaSource.contains("ScrollView {"))
     }
+
+    func testSidebarFooterHasVisibleOnlineUpdateButton() throws {
+        let sidebarURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("VoxLog/UI/Chat/ChatSidebar.swift")
+        let settingsURL = sidebarURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Settings/SettingsView.swift")
+        let appStateURL = sidebarURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("AppState.swift")
+        let sidebarSource = try String(contentsOf: sidebarURL, encoding: .utf8)
+        let settingsSource = try String(contentsOf: settingsURL, encoding: .utf8)
+        let appStateSource = try String(contentsOf: appStateURL, encoding: .utf8)
+
+        XCTAssertTrue(sidebarSource.contains("Image(systemName: \"arrow.down.circle\")"))
+        XCTAssertTrue(sidebarSource.contains("UpdateChecker.shared.checkNow(appState: appState)"))
+        XCTAssertTrue(sidebarSource.contains("NotificationCenter.default.post(name: .navigateToAbout"))
+        XCTAssertTrue(sidebarSource.contains("在线更新"))
+        XCTAssertTrue(settingsSource.contains(".navigateToAbout"))
+        XCTAssertTrue(settingsSource.contains("selectedTab = .about"))
+        XCTAssertTrue(appStateSource.contains("navigateToAbout"))
+    }
 }

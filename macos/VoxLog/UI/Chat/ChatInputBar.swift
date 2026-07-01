@@ -17,7 +17,7 @@ struct ChatInputBar: View {
     @State private var inputGeneration = UUID()
 
     var body: some View {
-        HStack(spacing: 8) {
+        ZStack(alignment: .bottomTrailing) {
             ZStack(alignment: .topLeading) {
                 ChatInputTextView(
                     text: $textInput,
@@ -26,6 +26,7 @@ struct ChatInputBar: View {
                 )
                 .id(inputRenderID)
                 .frame(minHeight: ChatLayoutMetrics.inputMinHeight, maxHeight: ChatLayoutMetrics.inputMaxHeight)
+                .padding(.trailing, 82)
 
                 if textInput.isEmpty {
                     Text(L("输入文字...", "Type a message..."))
@@ -33,40 +34,75 @@ struct ChatInputBar: View {
                         .foregroundStyle(Color.secondary)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
+                        .padding(.trailing, 82)
                         .allowsHitTesting(false)
+                }
+
+                if isRecording {
+                    HStack(spacing: 4) {
+                        Circle().fill(.red).frame(width: 6, height: 6)
+                        Text("REC")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.red)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.red.opacity(0.12)))
+                    .padding(.leading, 10)
+                    .padding(.top, 7)
                 }
             }
             .background(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: 14)
                     .fill(Color(nsColor: .controlBackgroundColor))
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            )
 
-            if isRecording {
-                HStack(spacing: 4) {
-                    Circle().fill(.red).frame(width: 6, height: 6)
-                    Text("REC").font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(.red)
-                }
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Capsule().fill(Color.red.opacity(0.1)))
-            }
+            HStack(spacing: 6) {
+                composerIconButton(
+                    systemImage: isRecording ? "stop.fill" : "mic.fill",
+                    fill: isRecording ? Color.red : Color.accentColor,
+                    foreground: .black,
+                    help: isRecording ? L("停止录音", "Stop recording") : L("开始录音", "Start recording"),
+                    action: micTapped
+                )
 
-            Button { micTapped() } label: {
-                Image(systemName: isRecording ? "stop.circle.fill" : "mic.circle.fill")
-                    .font(.system(size: 26))
-                    .foregroundStyle(isRecording ? Color.red : Color.accentColor)
+                composerIconButton(
+                    systemImage: "arrow.up",
+                    fill: hasText || isRecording ? Color.accentColor : Color.secondary.opacity(0.2),
+                    foreground: hasText || isRecording ? .black : .secondary,
+                    help: L("发送", "Send"),
+                    action: handleSend
+                )
+                .disabled(!hasText && !isRecording)
             }
-            .buttonStyle(.plain)
-
-            Button { handleSend() } label: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 26))
-                    .foregroundStyle(hasText ? Color.accentColor : Color.secondary.opacity(0.3))
-            }
-            .buttonStyle(.plain)
-            .disabled(!hasText && !isRecording)
+            .padding(.trailing, 8)
+            .padding(.bottom, 7)
         }
+        .frame(minWidth: 0, maxWidth: .infinity)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+
+    private func composerIconButton(
+        systemImage: String,
+        fill: Color,
+        foreground: Color,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(foreground)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(fill))
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     private var hasText: Bool {

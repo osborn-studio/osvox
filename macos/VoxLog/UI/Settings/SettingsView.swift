@@ -78,6 +78,10 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .navigateToVocabulary)) { _ in
             selectedTab = .vocabulary
         }
+        .onReceive(NotificationCenter.default.publisher(for: .navigateToAbout)) { _ in
+            selectedTab = .about
+            UpdateChecker.shared.markAsSeen(appState: appState)
+        }
     }
 
     // MARK: - Sidebar
