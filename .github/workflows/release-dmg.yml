@@ -12,7 +12,7 @@ permissions:
 jobs:
   build-macos:
     name: Build Vox Agent DMG
-    runs-on: macos-14
+    runs-on: macos-26
 
     steps:
       - name: Checkout
