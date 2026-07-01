@@ -8,7 +8,7 @@ This document describes the current production deployment path for the SwiftUI V
 
 - App: `Vox Agent.app`
 - Bundle ID: `com.osborn.voxagent`
-- Version: `3.2.2`
+- Version: `3.2.3`
 - Local install path: `/Applications/Vox Agent.app`
 - Source of truth: `main` on `gilosbornhello/vox-agents`
 
@@ -72,6 +72,14 @@ The manifest points to the latest DMG release asset and includes its SHA256. In 
 
 The updater downloads the DMG into Application Support, verifies the SHA256 when present, replaces the current app bundle, preserves local ASR components, and relaunches Vox Agent.
 
+Because `gilosbornhello/vox-agents` is currently private, the app also falls back to the local GitHub CLI for this repository when anonymous GitHub release URLs return 404. Private-release updates therefore require:
+
+```bash
+gh auth status
+```
+
+The public URL path works without `gh` after the release assets are hosted in a public repository or public object storage.
+
 To publish an update:
 
 ```bash
@@ -79,7 +87,7 @@ cd macos
 swift test
 swift build -c release
 
-git tag v3.2.2
+git tag v3.2.3
 git push origin main --tags
 ```
 

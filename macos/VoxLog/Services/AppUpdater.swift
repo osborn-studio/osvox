@@ -36,6 +36,7 @@ final class AppUpdater {
     }
 
     private var updateLogURL: URL { stagingDir.appendingPathComponent("update.log") }
+    private let repo = "gilosbornhello/vox-agents"
 
     // MARK: - Init
 
@@ -231,11 +232,52 @@ final class AppUpdater {
         }
 
         if nsError.code == NSURLErrorCancelled { return } // User cancelled
+        if let release = currentRelease, shouldUseGitHubCLI(for: release) {
+            startGitHubCLIDownload(release: release)
+            return
+        }
         let hasResume = resumeData != nil
         let msg = hasResume
             ? L("下载中断，可以继续", "Download interrupted, can resume")
             : L("下载失败: \(error.localizedDescription)", "Download failed: \(error.localizedDescription)")
         state = .failed(msg)
+    }
+
+    private func shouldUseGitHubCLI(for release: UpdateInfo) -> Bool {
+        release.resolvedDmgURL.host == "github.com"
+            && release.resolvedDmgURL.path.contains("/gilosbornhello/vox-agents/releases/download/")
+    }
+
+    private func startGitHubCLIDownload(release: UpdateInfo) {
+        state = .downloading(progress: 0)
+        Task.detached(priority: .utility) { [repo, stagingDir] in
+            do {
+                let tempDir = stagingDir.appendingPathComponent("gh-\(UUID().uuidString)", isDirectory: true)
+                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: tempDir) }
+
+                let assetName = release.resolvedDmgURL.lastPathComponent
+                _ = try UpdateChecker.runGitHubCLI([
+                    "release", "download", "v\(release.version)",
+                    "--repo", repo,
+                    "--pattern", assetName,
+                    "--dir", tempDir.path,
+                    "--clobber",
+                ])
+
+                let downloaded = tempDir.appendingPathComponent(assetName)
+                await MainActor.run {
+                    self.finalizeDownload(tempURL: downloaded, release: release)
+                }
+            } catch {
+                await MainActor.run {
+                    self.state = .failed(L(
+                        "GitHub CLI 下载失败，请确认已安装并登录 gh: \(error.localizedDescription)",
+                        "GitHub CLI download failed. Make sure gh is installed and authenticated: \(error.localizedDescription)"
+                    ))
+                }
+            }
+        }
     }
 
     private func finalizeDownload(tempURL: URL, release: UpdateInfo) {

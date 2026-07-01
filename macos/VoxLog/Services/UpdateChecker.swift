@@ -56,6 +56,7 @@ final class UpdateChecker {
 
     static let shared = UpdateChecker()
 
+    private let repo = "gilosbornhello/vox-agents"
     private let url = URL(string: "https://github.com/gilosbornhello/vox-agents/releases/latest/download/voxagent-updates.json")!
     private let checkIntervalKey = "tf_lastUpdateCheck"
     private let seenVersionKey = "tf_lastSeenVersion"
@@ -117,7 +118,7 @@ final class UpdateChecker {
         defer { appState.isCheckingUpdate = false }
 
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let data = try await fetchManifestData()
             let manifest = try JSONDecoder().decode(UpdateManifest.self, from: data)
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: checkIntervalKey)
 
@@ -137,6 +138,77 @@ final class UpdateChecker {
         } catch {
             NSLog("[UpdateChecker] fetch failed: \(error)")
         }
+    }
+
+    private func fetchManifestData() async throws -> Data {
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            return data
+        } catch {
+            NSLog("[UpdateChecker] public manifest fetch failed, trying gh CLI: \(error)")
+            return try await fetchManifestWithGitHubCLI()
+        }
+    }
+
+    private func fetchManifestWithGitHubCLI() async throws -> Data {
+        try await Task.detached(priority: .utility) { [repo] in
+            let tempDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("voxagent-update-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tempDir) }
+
+            let tag = try Self.runGitHubCLI([
+                "release", "view",
+                "--repo", repo,
+                "--json", "tagName",
+                "--jq", ".tagName",
+            ]).trimmingCharacters(in: .whitespacesAndNewlines)
+
+            guard !tag.isEmpty else {
+                throw URLError(.cannotParseResponse)
+            }
+
+            _ = try Self.runGitHubCLI([
+                "release", "download", tag,
+                "--repo", repo,
+                "--pattern", "voxagent-updates.json",
+                "--dir", tempDir.path,
+                "--clobber",
+            ])
+
+            return try Data(contentsOf: tempDir.appendingPathComponent("voxagent-updates.json"))
+        }.value
+    }
+
+    nonisolated static func runGitHubCLI(_ arguments: [String]) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["gh"] + arguments
+        process.environment = [
+            "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        ]
+
+        let stdout = Pipe()
+        let stderr = Pipe()
+        process.standardOutput = stdout
+        process.standardError = stderr
+
+        try process.run()
+        process.waitUntilExit()
+
+        let output = String(data: stdout.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let errorOutput = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        guard process.terminationStatus == 0 else {
+            throw NSError(
+                domain: "VoxAgentGitHubCLI",
+                code: Int(process.terminationStatus),
+                userInfo: [NSLocalizedDescriptionKey: errorOutput.isEmpty ? "gh failed" : errorOutput]
+            )
+        }
+        return output
     }
 
     /// Semantic version comparison: "1.2.0" > "1.1.0"

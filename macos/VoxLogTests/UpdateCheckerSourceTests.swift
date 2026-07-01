@@ -10,6 +10,8 @@ final class UpdateCheckerSourceTests: XCTestCase {
 
         XCTAssertTrue(source.contains("gilosbornhello/vox-agents/releases/latest/download/voxagent-updates.json"))
         XCTAssertTrue(source.contains("gilosbornhello/vox-agents/releases/download/v\\(version)/VoxAgent-v\\(version)-cloud.dmg"))
+        XCTAssertTrue(source.contains("fetchManifestWithGitHubCLI()"))
+        XCTAssertTrue(source.contains("runGitHubCLI"))
         XCTAssertFalse(source.contains("disabled-updates.json"))
         XCTAssertFalse(source.contains("gilosbornhello/voxlog/releases"))
     }
@@ -22,6 +24,9 @@ final class UpdateCheckerSourceTests: XCTestCase {
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
 
         XCTAssertTrue(source.contains("VoxAgent-v\\(version)-cloud.dmg"))
+        XCTAssertTrue(source.contains("startGitHubCLIDownload(release: release)"))
+        XCTAssertTrue(source.contains("private func startGitHubCLIDownload(release: UpdateInfo)"))
+        XCTAssertTrue(source.contains("gh is installed and authenticated"))
         XCTAssertFalse(source.contains("VoxLog-v\\(version)-cloud.dmg"))
     }
 
