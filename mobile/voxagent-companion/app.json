@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "VOXAGENT Companion",
+    "slug": "voxagent-companion",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.voxagent.companion"
+    },
+    "android": {
+      "package": "com.voxagent.companion"
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
