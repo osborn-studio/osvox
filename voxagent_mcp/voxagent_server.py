@@ -1,25 +1,22 @@
 """VOXAGENT MCP tool server — thin client over the engine's voice-memory,
 device, and token HTTP API.
 
-NAMING CAVEAT: this module lives in the local `mcp/` package, which shares
-its name with the upstream Model Context Protocol Python SDK (`pip install
-mcp`). That SDK is intentionally NOT declared as a project dependency (see
-`serve()` below) and is not installed in this environment. Because of the
-name collision, a bare `import mcp` anywhere in this module — or anywhere
-this package's parent directory is on `sys.path` ahead of site-packages —
-would resolve to *this* local package, not the SDK, even once the SDK is
-pip-installed. To sidestep that entirely:
+NAMING NOTE: this module lives in the `voxagent_mcp` package — deliberately
+NOT `mcp/` as the original build plan named it. The repo root precedes
+site-packages on `sys.path` whenever this repo's own code/tests run, so a
+package literally named `mcp` would permanently shadow the upstream Model
+Context Protocol Python SDK (`pip install mcp`): a bare `import mcp` would
+always resolve to the local package instead of the SDK, even after the SDK
+is pip-installed, leaving `serve()` (below) dead on arrival. Renaming this
+package to `voxagent_mcp` removes the collision, so:
 
   * The pure tool functions and `VoxAgentApiClient` below have zero
     dependency on the SDK and are fully testable without it (see
     tests/test_mcp_voxagent_server.py).
-  * `serve()` imports the SDK lazily, by fully-qualified dotted path via
-    `importlib.import_module`, only at call time, and only after checking
-    `find_spec` so we can print a clear, actionable error instead of
-    crashing into an ImportError (or worse, silently binding to ourselves).
-    If you ever see a `serve()` call resolve to this file instead of the
-    real SDK, that's this name shadow — rename this package or install the
-    SDK in an environment where this repo isn't on `sys.path`.
+  * `serve()` does a plain `import mcp.server` guarded by `try/except
+    ImportError`, printing a clear, actionable error instead of crashing
+    into a raw traceback (or, previously, silently binding to ourselves)
+    when the SDK isn't installed.
 
 Design mirrors the plan (VOXAGENT Mobile Companion, Task 7 / build
 instructions §8): pure async functions taking `(client, ...)` and returning
@@ -37,8 +34,6 @@ unbounded text.
 
 from __future__ import annotations
 
-import importlib
-import importlib.util
 from typing import Any
 
 import httpx
@@ -306,23 +301,23 @@ async def get_action_items(client: Any, status: str | None = None) -> dict:
 
 _MCP_INSTALL_HINT = (
     "MCP SDK not installed — pip install mcp\n"
-    "(the VOXAGENT tool functions in mcp/voxagent_server.py work standalone; "
+    "(the VOXAGENT tool functions in voxagent_mcp/voxagent_server.py work standalone; "
     "only `serve()` needs the SDK to expose them over the MCP protocol.)"
 )
 
 
 def _load_mcp_sdk():
-    """Import the real `mcp` SDK package, distinct from this local package.
+    """Import the real `mcp` SDK's `mcp.server` module.
 
-    Returns the imported SDK module, or None if it isn't installed. Uses
-    `importlib.util.find_spec` purely as an installed-or-not probe; the
-    actual import goes through `importlib.import_module` so any ImportError
-    surfaces normally rather than being masked.
+    Returns the imported module, or None if the SDK isn't installed. Now
+    that this package is named `voxagent_mcp` (not `mcp`), a plain import is
+    safe: there's no local package left to shadow the SDK.
     """
-    spec = importlib.util.find_spec("mcp.server")
-    if spec is None:
+    try:
+        import mcp.server
+    except ImportError:
         return None
-    return importlib.import_module("mcp.server")
+    return mcp.server
 
 
 TOOL_REGISTRY: dict[str, Any] = {

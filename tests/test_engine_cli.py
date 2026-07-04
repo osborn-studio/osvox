@@ -37,6 +37,33 @@ class TestCLIHelp:
         assert "serve-mcp" in output
 
 
+class TestBareSubcommandsRequireSub:
+    """`vox-engine memory` / `device` / `tokens` with no sub-subcommand must
+    error with a nonzero exit instead of silently doing nothing.
+    """
+
+    def test_bare_memory_errors(self, capsys):
+        with patch("sys.argv", ["vox-engine", "memory"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        assert "memory_command" in capsys.readouterr().err
+
+    def test_bare_device_errors(self, capsys):
+        with patch("sys.argv", ["vox-engine", "device"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        assert "device_command" in capsys.readouterr().err
+
+    def test_bare_tokens_errors(self, capsys):
+        with patch("sys.argv", ["vox-engine", "tokens"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        assert "tokens_command" in capsys.readouterr().err
+
+
 class TestMemorySearch:
     def test_search_prints_json_results(self, httpx_mock, capsys):
         httpx_mock.add_response(
@@ -86,6 +113,21 @@ class TestMemorySearch:
         assert "mem_1" in output
         assert "Ship it" in output
 
+    def test_search_non_200_exits_nonzero_without_raising(self, httpx_mock, capsys):
+        # A 500 with a non-JSON body must not raise JSONDecodeError — it
+        # should print a clean error and exit nonzero.
+        httpx_mock.add_response(
+            url="http://127.0.0.1:18900/v1/memory/search?q=mobile&limit=10",
+            status_code=500,
+            text="internal server error",
+        )
+        with patch("sys.argv", ["vox-engine", "memory", "search", "mobile"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        output = capsys.readouterr().out
+        assert "failed" in output.lower()
+
 
 class TestMemoryRecent:
     def test_recent_prints_json(self, httpx_mock, capsys):
@@ -108,6 +150,19 @@ class TestMemoryRecent:
             main()
         output = capsys.readouterr().out
         assert json.loads(output) == []
+
+    def test_recent_non_200_exits_nonzero_without_raising(self, httpx_mock, capsys):
+        httpx_mock.add_response(
+            url="http://127.0.0.1:18900/v1/memory/recent?days=7&limit=20",
+            status_code=503,
+            text="service unavailable",
+        )
+        with patch("sys.argv", ["vox-engine", "memory", "recent"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        output = capsys.readouterr().out
+        assert "failed" in output.lower()
 
 
 class TestDevicePairingCode:
@@ -133,6 +188,20 @@ class TestDevicePairingCode:
             main()
         output = capsys.readouterr().out
         assert "ABC123" in output
+
+    def test_pairing_code_non_200_exits_nonzero_without_raising(self, httpx_mock, capsys):
+        httpx_mock.add_response(
+            method="POST",
+            url="http://127.0.0.1:18900/v1/devices/pairing-codes",
+            status_code=500,
+            text="internal server error",
+        )
+        with patch("sys.argv", ["vox-engine", "device", "pairing-code"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        output = capsys.readouterr().out
+        assert "failed" in output.lower()
 
 
 class TestDevicePair:
@@ -193,6 +262,19 @@ class TestTokensBalance:
             main()
         output = capsys.readouterr().out
         assert "99000" in output or "99,000" in output
+
+    def test_balance_non_200_exits_nonzero_without_raising(self, httpx_mock, capsys):
+        httpx_mock.add_response(
+            url="http://127.0.0.1:18900/v1/tokens/balance",
+            status_code=500,
+            text="internal server error",
+        )
+        with patch("sys.argv", ["vox-engine", "tokens", "balance"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        output = capsys.readouterr().out
+        assert "failed" in output.lower()
 
 
 class TestServeMcp:

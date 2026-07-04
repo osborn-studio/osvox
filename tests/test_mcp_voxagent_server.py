@@ -1,13 +1,13 @@
-"""Tests for mcp/voxagent_server.py — pure tool functions driven by a fake
-API client (no real HTTP). `asyncio_mode = "auto"` (pyproject.toml) lets us
-write plain `async def test_...` functions.
+"""Tests for voxagent_mcp/voxagent_server.py — pure tool functions driven by
+a fake API client (no real HTTP). `asyncio_mode = "auto"` (pyproject.toml)
+lets us write plain `async def test_...` functions.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from mcp.voxagent_server import (
+from voxagent_mcp.voxagent_server import (
     TOOL_REGISTRY,
     create_capture_note,
     get_action_items,

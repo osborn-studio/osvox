@@ -10,6 +10,19 @@ import sys
 import httpx
 
 
+def _error_body(r: httpx.Response):
+    """Best-effort error detail for a non-200 response.
+
+    Prefers the parsed JSON body (most engine error responses are JSON), but
+    falls back to raw text if the body isn't valid JSON — e.g. a 500 with an
+    HTML/plain-text error page — so callers never crash on `.json()`.
+    """
+    try:
+        return r.json()
+    except ValueError:
+        return f"HTTP {r.status_code}: {r.text[:200]}"
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog="vox-engine",
@@ -65,7 +78,7 @@ def main():
 
     # memory (VOXAGENT mobile companion voice-memory API)
     memory_p = sub.add_parser("memory", help="Search and browse voice-memory nodes")
-    memory_sub = memory_p.add_subparsers(dest="memory_command")
+    memory_sub = memory_p.add_subparsers(dest="memory_command", required=True)
 
     memory_search_p = memory_sub.add_parser("search", help="Search memory nodes")
     memory_search_p.add_argument("query", help="Search query")
@@ -79,7 +92,7 @@ def main():
 
     # device (VOXAGENT simulated device protocol)
     device_p = sub.add_parser("device", help="Pair and control VOXAGENT capture devices")
-    device_sub = device_p.add_subparsers(dest="device_command")
+    device_sub = device_p.add_subparsers(dest="device_command", required=True)
 
     device_sub.add_parser("pairing-code", help="Generate a device pairing code").add_argument(
         "--pretty", action="store_true", help="Human-readable summary"
@@ -99,7 +112,7 @@ def main():
 
     # tokens (VOXAGENT token ledger)
     tokens_p = sub.add_parser("tokens", help="Check the local token balance and ledger")
-    tokens_sub = tokens_p.add_subparsers(dest="tokens_command")
+    tokens_sub = tokens_p.add_subparsers(dest="tokens_command", required=True)
     tokens_sub.add_parser("balance", help="Show current token balance").add_argument(
         "--pretty", action="store_true", help="Human-readable summary"
     )
@@ -260,6 +273,9 @@ def _run_client_command(args):
 def _run_memory_command(args, base: str) -> None:
     if args.memory_command == "search":
         r = httpx.get(f"{base}/v1/memory/search", params={"q": args.query, "limit": args.limit}, timeout=5)
+        if r.status_code != 200:
+            print(f"Search failed: {_error_body(r)}")
+            sys.exit(1)
         data = r.json()
         if args.pretty:
             results = data.get("results", [])
@@ -274,6 +290,9 @@ def _run_memory_command(args, base: str) -> None:
 
     elif args.memory_command == "recent":
         r = httpx.get(f"{base}/v1/memory/recent", params={"days": args.days, "limit": args.limit}, timeout=5)
+        if r.status_code != 200:
+            print(f"Recent lookup failed: {_error_body(r)}")
+            sys.exit(1)
         data = r.json()
         if args.pretty:
             if not data:
@@ -288,6 +307,9 @@ def _run_memory_command(args, base: str) -> None:
 def _run_device_command(args, base: str) -> None:
     if args.device_command == "pairing-code":
         r = httpx.post(f"{base}/v1/devices/pairing-codes", timeout=5)
+        if r.status_code != 200:
+            print(f"Pairing code request failed: {_error_body(r)}")
+            sys.exit(1)
         data = r.json()
         if args.pretty:
             print(f"Pairing code: {data['code']}  (expires {data.get('expiresAt', '')})")
@@ -302,8 +324,8 @@ def _run_device_command(args, base: str) -> None:
             timeout=5,
         )
         if r.status_code != 200:
-            print(f"Pairing failed: {r.json()}")
-            return
+            print(f"Pairing failed: {_error_body(r)}")
+            sys.exit(1)
         data = r.json()
         if args.pretty:
             print(f"Paired device {data['id']}  status={data.get('status')}")
@@ -317,8 +339,8 @@ def _run_device_command(args, base: str) -> None:
             timeout=5,
         )
         if r.status_code != 200:
-            print(f"Event failed: {r.json()}")
-            return
+            print(f"Event failed: {_error_body(r)}")
+            sys.exit(1)
         data = r.json()
         if args.pretty:
             print(f"Event {data.get('id')}  session={data.get('sessionId')}")
@@ -329,6 +351,9 @@ def _run_device_command(args, base: str) -> None:
 def _run_tokens_command(args, base: str) -> None:
     if args.tokens_command == "balance":
         r = httpx.get(f"{base}/v1/tokens/balance", timeout=5)
+        if r.status_code != 200:
+            print(f"Balance lookup failed: {_error_body(r)}")
+            sys.exit(1)
         data = r.json()
         if args.pretty:
             print(f"Balance: {data.get('balance')} {data.get('currency', '')}")
@@ -337,7 +362,7 @@ def _run_tokens_command(args, base: str) -> None:
 
 
 def _run_serve_mcp() -> None:
-    from mcp.voxagent_server import serve
+    from voxagent_mcp.voxagent_server import serve
 
     try:
         serve()
