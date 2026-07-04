@@ -606,3 +606,35 @@ class TestProcessAndSummary:
         assert summary["summaryNodes"] == []
         assert summary["actionItems"] == []
         assert summary["decisions"] == []
+
+
+# ---------------------------------------------------------------------------
+# 9. Audio path store (both backends) — dedicated per-repo store, not on the
+#    session dict, so the wire contract stays pure.
+# ---------------------------------------------------------------------------
+
+class TestAudioPathStore:
+    def _session(self, client):
+        return client.post("/v1/capture/sessions", json={
+            "workspaceId": "ws_test", "ownerUserId": "user_test",
+            "source": "MOBILE", "mode": "MEETING", "languageHints": [],
+            "privacyLevel": "PERSONAL", "consentState": "GRANTED",
+            "deviceIds": [], "localOnlyUntilSync": False,
+        }).json()
+
+    def test_set_and_get_audio_path(self, client):
+        import engine.server as server
+        s = self._session(client)
+        assert server.voice_memory_repo.get_audio_path(s["id"]) is None
+        server.voice_memory_repo.set_audio_path(s["id"], "/tmp/a.wav")
+        assert server.voice_memory_repo.get_audio_path(s["id"]) == "/tmp/a.wav"
+
+    def test_set_audio_path_unknown_session_raises(self, client):
+        import engine.server as server
+        import pytest
+        with pytest.raises(KeyError):
+            server.voice_memory_repo.set_audio_path("cap_missing", "/tmp/a.wav")
+
+    def test_get_audio_path_unknown_session_returns_none(self, client):
+        import engine.server as server
+        assert server.voice_memory_repo.get_audio_path("cap_missing") is None
