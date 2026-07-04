@@ -64,8 +64,9 @@ from .annotations import AnnotationManager
 from .terminal_bridge import TerminalBridge
 from .openclaw_bridge import OpenClawBridge as OpenClawGateway
 from .middleware import RequestLoggingMiddleware
-from .voice_memory import VoiceMemoryRepository, TokenLedger
+from .voice_memory import VoiceMemoryRepository, TokenLedger, now_iso
 from .device_simulator import DeviceSimulatorRepository
+from .asr import get_asr_adapter
 
 logger = logging.getLogger(__name__)
 
@@ -1500,6 +1501,64 @@ async def list_transcript_segments(session_id: str):
         return voice_memory_repo.list_segments(session_id)
     except KeyError:
         raise HTTPException(404, "capture session not found")
+
+
+@app.post("/v1/capture/sessions/{session_id}/process")
+async def process_capture_session(session_id: str, payload: dict | None = None):
+    """Run ASR (if the session has no transcript yet) and generate a summary node.
+
+    Deterministic mock pipeline (master brief §13 Phase 1): real model
+    adapters plug in behind get_asr_adapter without touching this endpoint.
+    """
+    session = voice_memory_repo.get_session(session_id)
+    if not session:
+        raise HTTPException(404, "capture session not found")
+
+    body = payload or {}
+    if not voice_memory_repo.list_segments(session_id):
+        adapter = get_asr_adapter(body.get("asrAdapter"))
+        for segment_payload in adapter.transcribe(
+            session_id=session_id,
+            audio_path=body.get("audioPath"),
+            language_hints=session.get("languageHints", []),
+        ):
+            voice_memory_repo.add_segment(session_id, segment_payload)
+
+    segments = voice_memory_repo.list_segments(session_id)
+    detected = sorted({s["language"] for s in segments if s.get("language")})
+
+    if not voice_memory_repo.list_nodes_for_session(session_id, node_type="SUMMARY"):
+        lines = [s.get("textNormalized") or s.get("textRaw") or "" for s in segments]
+        voice_memory_repo.add_memory_node({
+            "workspaceId": session.get("workspaceId"),
+            "ownerUserId": session.get("ownerUserId"),
+            "sourceSessionId": session_id,
+            "type": "SUMMARY",
+            "title": f"Summary: {session.get('title') or session_id}",
+            "body": " ".join(line for line in lines if line)[:2000],
+            "tags": ["auto-summary"],
+            "confidence": 0.9,
+        })
+
+    return voice_memory_repo.update_session(session_id, {
+        "status": "READY",
+        "detectedLanguages": detected,
+        "endedAt": session.get("endedAt") or now_iso(),
+    })
+
+
+@app.get("/v1/capture/sessions/{session_id}/summary")
+async def get_capture_session_summary(session_id: str):
+    session = voice_memory_repo.get_session(session_id)
+    if not session:
+        raise HTTPException(404, "capture session not found")
+    return {
+        "sessionId": session_id,
+        "status": session["status"],
+        "summaryNodes": voice_memory_repo.list_nodes_for_session(session_id, node_type="SUMMARY"),
+        "actionItems": voice_memory_repo.list_nodes_for_session(session_id, node_type="ACTION_ITEM"),
+        "decisions": voice_memory_repo.list_nodes_for_session(session_id, node_type="DECISION"),
+    }
 
 
 @app.get("/v1/tokens/balance")

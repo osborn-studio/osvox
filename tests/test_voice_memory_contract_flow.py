@@ -529,3 +529,73 @@ class TestKillerWorkflow:
 
         action_items = await get_action_items(mcp_client)
         assert action_items["count"] == 3
+
+
+# ---------------------------------------------------------------------------
+# 8. Process + summary endpoints (mock ASR adapter -> deterministic summary)
+# ---------------------------------------------------------------------------
+
+class TestProcessAndSummary:
+    def _create_session(self, client):
+        return client.post("/v1/capture/sessions", json={
+            "workspaceId": "ws_test", "ownerUserId": "user_test",
+            "source": "MOBILE", "mode": "MEETING",
+            "languageHints": ["zh", "ja", "en"], "privacyLevel": "PERSONAL",
+            "consentState": "GRANTED", "deviceIds": [],
+            "localOnlyUntilSync": False,
+        }).json()
+
+    def test_process_transcribes_and_summarizes(self, client):
+        session = self._create_session(client)
+        r = client.post(f"/v1/capture/sessions/{session['id']}/process", json={})
+        assert r.status_code == 200
+        processed = r.json()
+        assert processed["status"] == "READY"
+        assert set(processed["detectedLanguages"]) == {"zh", "ja", "en"}
+
+        segments = client.get(f"/v1/capture/sessions/{session['id']}/transcript-segments").json()
+        assert len(segments) >= 6
+        assert all(seg["sessionId"] == session["id"] for seg in segments)
+
+        summary = client.get(f"/v1/capture/sessions/{session['id']}/summary").json()
+        assert summary["sessionId"] == session["id"]
+        assert summary["status"] == "READY"
+        assert len(summary["summaryNodes"]) == 1
+        node = summary["summaryNodes"][0]
+        assert node["type"] == "SUMMARY"
+        assert node["sourceSessionId"] == session["id"]
+        assert node["body"]  # non-empty deterministic summary
+
+    def test_process_is_idempotent_for_segments(self, client):
+        session = self._create_session(client)
+        client.post(f"/v1/capture/sessions/{session['id']}/process", json={})
+        first = client.get(f"/v1/capture/sessions/{session['id']}/transcript-segments").json()
+        client.post(f"/v1/capture/sessions/{session['id']}/process", json={})
+        second = client.get(f"/v1/capture/sessions/{session['id']}/transcript-segments").json()
+        assert len(second) == len(first)
+        summary = client.get(f"/v1/capture/sessions/{session['id']}/summary").json()
+        assert len(summary["summaryNodes"]) == 1  # no duplicate summaries either
+
+    def test_process_respects_existing_segments(self, client):
+        session = self._create_session(client)
+        client.post(f"/v1/capture/sessions/{session['id']}/transcript-segments", json={
+            "speakerId": "spk_1", "startMs": 0, "endMs": 1000,
+            "textRaw": "manual", "textNormalized": "Manual.",
+            "confidence": 0.9, "model": "manual", "language": "en",
+        })
+        client.post(f"/v1/capture/sessions/{session['id']}/process", json={})
+        segments = client.get(f"/v1/capture/sessions/{session['id']}/transcript-segments").json()
+        assert len(segments) == 1  # adapter did not run over existing transcript
+
+    def test_process_unknown_session_404(self, client):
+        assert client.post("/v1/capture/sessions/cap_missing/process", json={}).status_code == 404
+
+    def test_summary_unknown_session_404(self, client):
+        assert client.get("/v1/capture/sessions/cap_missing/summary").status_code == 404
+
+    def test_summary_before_process_is_empty(self, client):
+        session = self._create_session(client)
+        summary = client.get(f"/v1/capture/sessions/{session['id']}/summary").json()
+        assert summary["summaryNodes"] == []
+        assert summary["actionItems"] == []
+        assert summary["decisions"] == []
