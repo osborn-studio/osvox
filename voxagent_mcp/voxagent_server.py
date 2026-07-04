@@ -13,14 +13,16 @@ package to `voxagent_mcp` removes the collision, so:
   * The pure tool functions and `VoxAgentApiClient` below have zero
     dependency on the SDK and are fully testable without it (see
     tests/test_mcp_voxagent_server.py).
-  * `serve()` does a plain `import mcp.server` guarded by `try/except
-    ImportError`, printing a clear, actionable error instead of crashing
-    into a raw traceback (or, previously, silently binding to ourselves)
-    when the SDK isn't installed.
+  * `serve()` builds a real `mcp.server.fastmcp.FastMCP` server via
+    `build_mcp_server()` and calls `app.run()`. The `mcp` SDK is an
+    OPTIONAL dependency (the `mcp` extra in pyproject.toml — `pip install
+    '.[mcp]'`); `_load_mcp_sdk()` guards every SDK import so that when the
+    SDK is absent, `serve()` prints a clear, actionable install hint and
+    raises `RuntimeError` instead of crashing into a raw traceback.
 
 Design mirrors the plan (VOXAGENT Mobile Companion, Task 7 / build
 instructions §8): pure async functions taking `(client, ...)` and returning
-JSON-compatible dicts, wrapped by `serve()` into MCP tools named
+JSON-compatible dicts, wrapped by `build_mcp_server()` into MCP tools named
 `vox.search_memory`, `vox.get_session`, `vox.get_recent_context`,
 `vox.create_capture_note`, `vox.list_devices`, `vox.invoke_device_tool`,
 `vox.get_token_balance`, and `vox.get_action_items`.
@@ -309,7 +311,8 @@ _MCP_INSTALL_HINT = (
 def _load_mcp_sdk():
     """Import the real `mcp` SDK's `mcp.server` module.
 
-    Returns the imported module, or None if the SDK isn't installed. Now
+    Returns the imported module, or None if the SDK isn't installed (it's
+    an optional dependency — see the `mcp` extra in pyproject.toml). Now
     that this package is named `voxagent_mcp` (not `mcp`), a plain import is
     safe: there's no local package left to shadow the SDK.
     """
@@ -332,45 +335,66 @@ TOOL_REGISTRY: dict[str, Any] = {
 }
 
 
-def serve(base_url: str = DEFAULT_BASE_URL) -> None:
-    """Start the MCP server, wrapping the pure tool functions above.
+def build_mcp_server(client: "VoxAgentApiClient | Any", name: str = "voxagent"):
+    """Construct a FastMCP server exposing the 8 vox.* tools, bound to `client`.
 
-    Raises RuntimeError with an actionable install hint if the `mcp` SDK
-    is not installed. Never adds the SDK as a project dependency.
+    Wrappers carry explicit signatures so FastMCP derives correct input
+    schemas (a generic *args/**kwargs wrapper yields empty schemas). Raises
+    RuntimeError with an install hint when the SDK is missing.
     """
-    mcp_server_mod = _load_mcp_sdk()
-    if mcp_server_mod is None:
+    if _load_mcp_sdk() is None:
+        raise RuntimeError(_MCP_INSTALL_HINT)
+    from mcp.server.fastmcp import FastMCP
+
+    app = FastMCP(name)
+
+    @app.tool(name="vox.search_memory", description="Search voice memory nodes.")
+    async def _search_memory(query: str, limit: int = 10) -> dict:
+        return await search_memory(client, query, limit=limit)
+
+    @app.tool(name="vox.get_session", description="Get a capture session with bounded segment previews.")
+    async def _get_session(session_id: str) -> dict:
+        return await get_session(client, session_id)
+
+    @app.tool(name="vox.get_recent_context", description="List recent memory nodes.")
+    async def _get_recent_context(days: int = 7, limit: int = 20) -> dict:
+        return await get_recent_context(client, days=days, limit=limit)
+
+    @app.tool(name="vox.create_capture_note", description="Create a FACT memory node.")
+    async def _create_capture_note(
+        title: str, body: str, tags: list[str] | None = None, source: str | None = None
+    ) -> dict:
+        return await create_capture_note(client, title=title, body=body, tags=tags, source=source)
+
+    @app.tool(name="vox.list_devices", description="List paired devices.")
+    async def _list_devices() -> dict:
+        return await list_devices(client)
+
+    @app.tool(name="vox.invoke_device_tool", description="Invoke a tool on a paired device.")
+    async def _invoke_device_tool(device_id: str, tool: str, args: dict | None = None) -> dict:
+        return await invoke_device_tool(client, device_id, tool, args or {})
+
+    @app.tool(name="vox.get_token_balance", description="Get the local token balance.")
+    async def _get_token_balance() -> dict:
+        return await get_token_balance(client)
+
+    @app.tool(name="vox.get_action_items", description="List action-item memory nodes.")
+    async def _get_action_items(status: str | None = None) -> dict:
+        return await get_action_items(client, status=status)
+
+    return app
+
+
+def serve(base_url: str = DEFAULT_BASE_URL, transport: str = "stdio") -> None:
+    """Start the MCP server over the given transport (default stdio).
+
+    Builds the FastMCP server via build_mcp_server and runs it. Raises
+    RuntimeError with an actionable install hint if the `mcp` SDK is not
+    installed (the pure tool functions above work without it).
+    """
+    if _load_mcp_sdk() is None:
         print(_MCP_INSTALL_HINT)
         raise RuntimeError(_MCP_INSTALL_HINT)
-
-    # The SDK's precise API (FastMCP / Server / decorators) varies by
-    # version; import lazily and construct the server generically so this
-    # module doesn't hard-code a signature we can't test against here.
-    server_cls = getattr(mcp_server_mod, "FastMCP", None) or getattr(mcp_server_mod, "Server", None)
-    if server_cls is None:
-        raise RuntimeError(
-            "mcp SDK installed but no recognizable server class (FastMCP/Server) found"
-        )
-
     client = VoxAgentApiClient(base_url=base_url)
-    app = server_cls("voxagent")
-
-    for name, fn in TOOL_REGISTRY.items():
-        # Bind client + tool function into an MCP tool. Exact registration
-        # call depends on the installed SDK version's decorator surface.
-        tool_decorator = getattr(app, "tool", None)
-        if tool_decorator is None:
-            continue
-
-        def _make_wrapper(bound_fn):
-            async def _wrapper(*args, **kwargs):
-                return await bound_fn(client, *args, **kwargs)
-
-            return _wrapper
-
-        tool_decorator(name=name)(_make_wrapper(fn))
-
-    run = getattr(app, "run", None)
-    if run is None:
-        raise RuntimeError("mcp SDK server object has no run() method")
-    run()
+    app = build_mcp_server(client)
+    app.run(transport=transport)

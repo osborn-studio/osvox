@@ -5,6 +5,8 @@ lets us write plain `async def test_...` functions.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from voxagent_mcp.voxagent_server import (
@@ -17,7 +19,6 @@ from voxagent_mcp.voxagent_server import (
     invoke_device_tool,
     list_devices,
     search_memory,
-    serve,
 )
 
 
@@ -272,9 +273,74 @@ class TestToolRegistry:
 
 
 class TestServeWithoutSdk:
-    def test_serve_raises_clear_error_when_sdk_missing(self):
-        # The real `mcp` SDK is not installed in this environment (by design
-        # — see the module docstring). serve() must fail loudly with an
-        # actionable hint, not silently import the local `mcp` package.
+    def test_serve_raises_clear_error_when_sdk_missing(self, monkeypatch):
+        # Force the "SDK absent" branch deterministically (the real SDK may
+        # or may not be installed in a given environment). serve() must fail
+        # loudly with an actionable hint, not silently import the local
+        # `voxagent_mcp` package.
+        import voxagent_mcp.voxagent_server as srv
+
+        monkeypatch.setattr(srv, "_load_mcp_sdk", lambda: None)
         with pytest.raises(RuntimeError, match="MCP SDK not installed"):
-            serve()
+            srv.serve()
+
+    def test_serve_builds_and_runs_when_sdk_present(self, monkeypatch):
+        import voxagent_mcp.voxagent_server as srv
+
+        if srv._load_mcp_sdk() is None:
+            pytest.skip("mcp SDK not installed")
+
+        ran = {}
+        real_build = srv.build_mcp_server
+
+        def spy_build(client, *a, **k):
+            app = real_build(client, *a, **k)
+            monkeypatch.setattr(app, "run", lambda *a, **k: ran.setdefault("ran", True))
+            return app
+
+        monkeypatch.setattr(srv, "build_mcp_server", spy_build)
+        srv.serve()
+        assert ran.get("ran") is True
+
+
+class TestBuildMcpServer:
+    async def test_registers_all_eight_vox_tools(self):
+        from voxagent_mcp.voxagent_server import TOOL_REGISTRY, build_mcp_server
+
+        app = build_mcp_server(client=FakeApiClient())
+        tools = await app.list_tools()
+        names = {t.name for t in tools}
+        assert names == set(TOOL_REGISTRY.keys())
+        assert len(names) == 8
+
+    async def test_search_memory_tool_has_query_param_in_schema(self):
+        from voxagent_mcp.voxagent_server import build_mcp_server
+
+        app = build_mcp_server(client=FakeApiClient())
+        tools = {t.name: t for t in await app.list_tools()}
+        schema = tools["vox.search_memory"].inputSchema
+        assert "query" in schema.get("properties", {})
+
+    async def test_call_tool_routes_through_client(self):
+        from voxagent_mcp.voxagent_server import build_mcp_server
+
+        fake = FakeApiClient()  # returns canned search results
+        app = build_mcp_server(client=fake)
+        result = await app.call_tool("vox.search_memory", {"query": "mobile", "limit": 5})
+
+        # In mcp 1.28.1, FastMCP.call_tool returns Sequence[ContentBlock] |
+        # dict[str, Any]; a bare `-> dict` return annotation on the wrapper
+        # does NOT generate a pydantic output_schema, so no structured
+        # content tuple is produced — the result is a plain list containing
+        # one TextContent whose `.text` is the JSON-serialized dict our pure
+        # tool function returned. Assert on that concrete shape.
+        assert isinstance(result, list)
+        assert len(result) == 1
+        content = result[0]
+        assert content.type == "text"
+        payload = json.loads(content.text)
+        assert payload["count"] == 2
+        assert payload["results"][0]["id"] == "mem_1"
+
+        # And prove the wrapper actually reached the fake client.
+        assert fake.calls[0] == ("search_memory", "mobile", 5)
