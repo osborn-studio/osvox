@@ -35,6 +35,79 @@ _SESSION_PATCHABLE_FIELDS = (
 )
 
 
+def build_session(payload: dict) -> dict:
+    session_id = f"cap_{uuid4().hex[:12]}"
+    timestamp = now_iso()
+    return {
+        "id": session_id,
+        "workspaceId": payload.get("workspaceId"),
+        "ownerUserId": payload.get("ownerUserId"),
+        "edition": payload.get("edition", "PERSONAL"),
+        "source": payload.get("source"),
+        "mode": payload.get("mode"),
+        "title": payload.get("title"),
+        "startedAt": timestamp,
+        "endedAt": None,
+        "languageHints": payload.get("languageHints", []),
+        "detectedLanguages": payload.get("detectedLanguages", []),
+        "privacyLevel": payload.get("privacyLevel"),
+        "consentState": payload.get("consentState"),
+        "deviceIds": payload.get("deviceIds", []),
+        "localOnlyUntilSync": payload.get("localOnlyUntilSync", False),
+        "status": "RECORDING",
+        "createdAt": timestamp,
+        "updatedAt": timestamp,
+    }
+
+
+def build_segment(session_id: str, payload: dict) -> dict:
+    return {
+        "id": f"seg_{uuid4().hex[:12]}",
+        "sessionId": session_id,
+        "speakerId": payload.get("speakerId"),
+        "speakerLabel": payload.get("speakerLabel"),
+        "startMs": payload.get("startMs"),
+        "endMs": payload.get("endMs"),
+        "language": payload.get("language"),
+        "textRaw": payload.get("textRaw"),
+        "textNormalized": payload.get("textNormalized"),
+        "textTranslated": payload.get("textTranslated"),
+        "translationTargetLanguage": payload.get("translationTargetLanguage"),
+        "confidence": payload.get("confidence"),
+        "model": payload.get("model"),
+        "isUserMarked": payload.get("isUserMarked", False),
+        "embeddingId": payload.get("embeddingId"),
+    }
+
+
+def build_node(payload: dict) -> dict:
+    timestamp = now_iso()
+    return {
+        "id": f"mem_{uuid4().hex[:12]}",
+        "workspaceId": payload.get("workspaceId"),
+        "ownerUserId": payload.get("ownerUserId"),
+        "sourceSessionId": payload.get("sourceSessionId"),
+        "type": payload.get("type"),
+        "title": payload.get("title"),
+        "body": payload.get("body"),
+        "language": payload.get("language"),
+        "importance": payload.get("importance", "MEDIUM"),
+        "visibility": payload.get("visibility", "PRIVATE"),
+        "tags": payload.get("tags", []),
+        "metadata": payload.get("metadata", {}),
+        "confidence": payload.get("confidence"),
+        "createdAt": timestamp,
+        "updatedAt": timestamp,
+    }
+
+
+def node_matches(node: dict, needle: str) -> bool:
+    haystack = " ".join(
+        [node.get("title", ""), node.get("body", ""), *node.get("tags", [])]
+    ).lower()
+    return needle in haystack
+
+
 @dataclass
 class VoiceMemoryRepository:
     sessions: dict = field(default_factory=dict)
@@ -44,30 +117,9 @@ class VoiceMemoryRepository:
     # -- Capture sessions -----------------------------------------------
 
     def create_session(self, payload: dict) -> dict:
-        session_id = f"cap_{uuid4().hex[:12]}"
-        timestamp = now_iso()
-        session = {
-            "id": session_id,
-            "workspaceId": payload.get("workspaceId"),
-            "ownerUserId": payload.get("ownerUserId"),
-            "edition": payload.get("edition", "PERSONAL"),
-            "source": payload.get("source"),
-            "mode": payload.get("mode"),
-            "title": payload.get("title"),
-            "startedAt": timestamp,
-            "endedAt": None,
-            "languageHints": payload.get("languageHints", []),
-            "detectedLanguages": payload.get("detectedLanguages", []),
-            "privacyLevel": payload.get("privacyLevel"),
-            "consentState": payload.get("consentState"),
-            "deviceIds": payload.get("deviceIds", []),
-            "localOnlyUntilSync": payload.get("localOnlyUntilSync", False),
-            "status": "RECORDING",
-            "createdAt": timestamp,
-            "updatedAt": timestamp,
-        }
-        self.sessions[session_id] = session
-        self.segments[session_id] = []
+        session = build_session(payload)
+        self.sessions[session["id"]] = session
+        self.segments[session["id"]] = []
         return session
 
     def get_session(self, session_id: str) -> dict | None:
@@ -86,23 +138,7 @@ class VoiceMemoryRepository:
     def add_segment(self, session_id: str, payload: dict) -> dict:
         if session_id not in self.sessions:
             raise KeyError(session_id)
-        segment = {
-            "id": f"seg_{uuid4().hex[:12]}",
-            "sessionId": session_id,
-            "speakerId": payload.get("speakerId"),
-            "speakerLabel": payload.get("speakerLabel"),
-            "startMs": payload.get("startMs"),
-            "endMs": payload.get("endMs"),
-            "language": payload.get("language"),
-            "textRaw": payload.get("textRaw"),
-            "textNormalized": payload.get("textNormalized"),
-            "textTranslated": payload.get("textTranslated"),
-            "translationTargetLanguage": payload.get("translationTargetLanguage"),
-            "confidence": payload.get("confidence"),
-            "model": payload.get("model"),
-            "isUserMarked": payload.get("isUserMarked", False),
-            "embeddingId": payload.get("embeddingId"),
-        }
+        segment = build_segment(session_id, payload)
         self.segments[session_id].append(segment)
         return segment
 
@@ -114,24 +150,7 @@ class VoiceMemoryRepository:
     # -- Memory nodes -------------------------------------------------------
 
     def add_memory_node(self, payload: dict) -> dict:
-        timestamp = now_iso()
-        node = {
-            "id": f"mem_{uuid4().hex[:12]}",
-            "workspaceId": payload.get("workspaceId"),
-            "ownerUserId": payload.get("ownerUserId"),
-            "sourceSessionId": payload.get("sourceSessionId"),
-            "type": payload.get("type"),
-            "title": payload.get("title"),
-            "body": payload.get("body"),
-            "language": payload.get("language"),
-            "importance": payload.get("importance", "MEDIUM"),
-            "visibility": payload.get("visibility", "PRIVATE"),
-            "tags": payload.get("tags", []),
-            "metadata": payload.get("metadata", {}),
-            "confidence": payload.get("confidence"),
-            "createdAt": timestamp,
-            "updatedAt": timestamp,
-        }
+        node = build_node(payload)
         self.memory_nodes[node["id"]] = node
         return node
 
@@ -153,12 +172,21 @@ class VoiceMemoryRepository:
             items = [n for n in items if n.get("metadata", {}).get("status") == status]
         return items
 
+    def list_nodes_for_session(self, session_id: str, node_type: str | None = None) -> list:
+        nodes = [
+            n for n in self.memory_nodes.values()
+            if n.get("sourceSessionId") == session_id
+        ]
+        if node_type is not None:
+            nodes = [n for n in nodes if n["type"] == node_type]
+        nodes.sort(key=lambda n: n["createdAt"])
+        return nodes
+
     def search_memory(self, query: str, limit: int = 20) -> dict:
         needle = query.lower()
         results = []
         for node in self.memory_nodes.values():
-            haystack = " ".join([node.get("title", ""), node.get("body", ""), *node.get("tags", [])]).lower()
-            if needle in haystack:
+            if node_matches(node, needle):
                 results.append({
                     "node": node,
                     "score": 1.0,

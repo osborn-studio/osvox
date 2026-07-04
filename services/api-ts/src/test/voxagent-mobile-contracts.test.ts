@@ -233,6 +233,28 @@ function createMobileMockClient(): BackendClient {
       if (path.startsWith("/v1/capture/sessions/") && path.endsWith("/transcript-segments")) {
         return [] as T;
       }
+      if (path.startsWith("/v1/capture/sessions/") && path.endsWith("/summary")) {
+        return {
+          sessionId: "cap_123",
+          status: "READY",
+          summaryNodes: [
+            {
+              id: "mem_sum",
+              workspaceId: "ws_123",
+              sourceSessionId: "cap_123",
+              type: "SUMMARY",
+              title: "Summary: cap_123",
+              body: "Deterministic summary.",
+              tags: ["auto-summary"],
+              confidence: 0.9,
+              createdAt: "2026-07-04T08:30:00+09:00",
+              updatedAt: "2026-07-04T08:30:00+09:00"
+            }
+          ],
+          actionItems: [],
+          decisions: []
+        } as T;
+      }
       if (path.startsWith("/v1/capture/sessions/")) {
         return {
           id: "cap_123",
@@ -311,6 +333,24 @@ function createMobileMockClient(): BackendClient {
           deviceIds: payload.deviceIds ?? [],
           localOnlyUntilSync: payload.localOnlyUntilSync ?? true,
           status: "RECORDING"
+        } as T;
+      }
+      if (path.endsWith("/process")) {
+        return {
+          id: "cap_123",
+          workspaceId: "ws_123",
+          ownerUserId: "user_123",
+          source: "MOBILE",
+          mode: "MEETING",
+          startedAt: "2026-07-04T08:00:00+09:00",
+          endedAt: "2026-07-04T09:00:00+09:00",
+          languageHints: ["zh", "ja", "en"],
+          detectedLanguages: ["zh", "ja", "en"],
+          privacyLevel: "PERSONAL",
+          consentState: "UNKNOWN",
+          deviceIds: ["dev_123"],
+          localOnlyUntilSync: true,
+          status: "READY"
         } as T;
       }
       if (path.endsWith("/transcript-segments")) {
@@ -477,6 +517,39 @@ test("GET /v1/tokens/balance returns validated balance", async () => {
 
   assert.equal(response.statusCode, 200);
   assert.equal(response.json().balance, 100);
+
+  await app.close();
+});
+
+test("POST /v1/capture/sessions/:id/process returns processed session", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/capture/sessions/cap_123/process",
+    headers: { "content-type": "application/json" },
+    payload: JSON.stringify({})
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().status, "READY");
+  assert.deepEqual(response.json().detectedLanguages, ["zh", "ja", "en"]);
+
+  await app.close();
+});
+
+test("GET /v1/capture/sessions/:id/summary returns grouped nodes", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "GET",
+    url: "/v1/capture/sessions/cap_123/summary"
+  });
+
+  assert.equal(response.statusCode, 200);
+  const body = response.json();
+  assert.equal(body.sessionId, "cap_123");
+  assert.equal(body.summaryNodes.length, 1);
+  assert.equal(body.summaryNodes[0].type, "SUMMARY");
+  assert.deepEqual(body.actionItems, []);
 
   await app.close();
 });

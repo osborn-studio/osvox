@@ -23,13 +23,20 @@ from engine.device_simulator import DeviceSimulatorRepository
 from voxagent_mcp.voxagent_server import get_action_items, get_session, search_memory
 
 
-@pytest.fixture
-def client():
-    """Fresh in-memory repos per test + a TestClient that never runs lifespan."""
-    server.voice_memory_repo = VoiceMemoryRepository()
+@pytest.fixture(params=["memory", "sqlite"])
+def client(request, tmp_path):
+    """Fresh repos per test, parametrized over both persistence backends."""
+    if request.param == "memory":
+        server.voice_memory_repo = VoiceMemoryRepository()
+    else:
+        from engine.voice_memory_sqlite import SqliteVoiceMemoryRepository
+        server.voice_memory_repo = SqliteVoiceMemoryRepository(tmp_path / "voice_memory.db")
     server.device_simulator_repo = DeviceSimulatorRepository()
     server.token_ledger = TokenLedger()
-    return TestClient(server.app)
+    yield TestClient(server.app)
+    if request.param == "sqlite":
+        server.voice_memory_repo.close()
+    server.voice_memory_repo = VoiceMemoryRepository()
 
 
 # ---------------------------------------------------------------------------
@@ -214,6 +221,24 @@ class TestMemoryNodes:
         r2 = client.get("/v1/memory/action-items")
         ids = [n["id"] for n in r2.json()]
         assert node["id"] in ids
+
+    def test_list_nodes_for_session(self, client):
+        session = client.post("/v1/capture/sessions", json=SESSION_PAYLOAD).json()
+        other = client.post("/v1/capture/sessions", json=SESSION_PAYLOAD).json()
+        a = server.voice_memory_repo.add_memory_node(
+            {"workspaceId": "ws_test", "sourceSessionId": session["id"],
+             "type": "SUMMARY", "title": "s", "body": "b", "tags": [], "confidence": 0.9})
+        server.voice_memory_repo.add_memory_node(
+            {"workspaceId": "ws_test", "sourceSessionId": other["id"],
+             "type": "SUMMARY", "title": "s2", "body": "b2", "tags": [], "confidence": 0.9})
+        b = server.voice_memory_repo.add_memory_node(
+            {"workspaceId": "ws_test", "sourceSessionId": session["id"],
+             "type": "ACTION_ITEM", "title": "a", "body": "b", "tags": [], "confidence": 0.9})
+
+        nodes = server.voice_memory_repo.list_nodes_for_session(session["id"])
+        assert {n["id"] for n in nodes} == {a["id"], b["id"]}
+        summaries = server.voice_memory_repo.list_nodes_for_session(session["id"], node_type="SUMMARY")
+        assert [n["id"] for n in summaries] == [a["id"]]
 
 
 # ---------------------------------------------------------------------------
@@ -511,3 +536,73 @@ class TestKillerWorkflow:
 
         action_items = await get_action_items(mcp_client)
         assert action_items["count"] == 3
+
+
+# ---------------------------------------------------------------------------
+# 8. Process + summary endpoints (mock ASR adapter -> deterministic summary)
+# ---------------------------------------------------------------------------
+
+class TestProcessAndSummary:
+    def _create_session(self, client):
+        return client.post("/v1/capture/sessions", json={
+            "workspaceId": "ws_test", "ownerUserId": "user_test",
+            "source": "MOBILE", "mode": "MEETING",
+            "languageHints": ["zh", "ja", "en"], "privacyLevel": "PERSONAL",
+            "consentState": "GRANTED", "deviceIds": [],
+            "localOnlyUntilSync": False,
+        }).json()
+
+    def test_process_transcribes_and_summarizes(self, client):
+        session = self._create_session(client)
+        r = client.post(f"/v1/capture/sessions/{session['id']}/process", json={})
+        assert r.status_code == 200
+        processed = r.json()
+        assert processed["status"] == "READY"
+        assert set(processed["detectedLanguages"]) == {"zh", "ja", "en"}
+
+        segments = client.get(f"/v1/capture/sessions/{session['id']}/transcript-segments").json()
+        assert len(segments) >= 6
+        assert all(seg["sessionId"] == session["id"] for seg in segments)
+
+        summary = client.get(f"/v1/capture/sessions/{session['id']}/summary").json()
+        assert summary["sessionId"] == session["id"]
+        assert summary["status"] == "READY"
+        assert len(summary["summaryNodes"]) == 1
+        node = summary["summaryNodes"][0]
+        assert node["type"] == "SUMMARY"
+        assert node["sourceSessionId"] == session["id"]
+        assert node["body"]  # non-empty deterministic summary
+
+    def test_process_is_idempotent_for_segments(self, client):
+        session = self._create_session(client)
+        client.post(f"/v1/capture/sessions/{session['id']}/process", json={})
+        first = client.get(f"/v1/capture/sessions/{session['id']}/transcript-segments").json()
+        client.post(f"/v1/capture/sessions/{session['id']}/process", json={})
+        second = client.get(f"/v1/capture/sessions/{session['id']}/transcript-segments").json()
+        assert len(second) == len(first)
+        summary = client.get(f"/v1/capture/sessions/{session['id']}/summary").json()
+        assert len(summary["summaryNodes"]) == 1  # no duplicate summaries either
+
+    def test_process_respects_existing_segments(self, client):
+        session = self._create_session(client)
+        client.post(f"/v1/capture/sessions/{session['id']}/transcript-segments", json={
+            "speakerId": "spk_1", "startMs": 0, "endMs": 1000,
+            "textRaw": "manual", "textNormalized": "Manual.",
+            "confidence": 0.9, "model": "manual", "language": "en",
+        })
+        client.post(f"/v1/capture/sessions/{session['id']}/process", json={})
+        segments = client.get(f"/v1/capture/sessions/{session['id']}/transcript-segments").json()
+        assert len(segments) == 1  # adapter did not run over existing transcript
+
+    def test_process_unknown_session_404(self, client):
+        assert client.post("/v1/capture/sessions/cap_missing/process", json={}).status_code == 404
+
+    def test_summary_unknown_session_404(self, client):
+        assert client.get("/v1/capture/sessions/cap_missing/summary").status_code == 404
+
+    def test_summary_before_process_is_empty(self, client):
+        session = self._create_session(client)
+        summary = client.get(f"/v1/capture/sessions/{session['id']}/summary").json()
+        assert summary["summaryNodes"] == []
+        assert summary["actionItems"] == []
+        assert summary["decisions"] == []

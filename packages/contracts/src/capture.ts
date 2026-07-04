@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { memoryNodeListSchema } from "./memory-node.js";
+
 export const captureSourceSchema = z.enum([
   "MOBILE",
   "DESKTOP",
@@ -80,5 +82,14 @@ export const transcriptSegmentSchema = z
 export const captureSessionListSchema = z.array(captureSessionSchema);
 export const transcriptSegmentListSchema = z.array(transcriptSegmentSchema);
 
+export const captureSummarySchema = z.object({
+  sessionId: z.string().min(1),
+  status: captureStatusSchema,
+  summaryNodes: memoryNodeListSchema,
+  actionItems: memoryNodeListSchema,
+  decisions: memoryNodeListSchema
+});
+
 export type CaptureSession = z.infer<typeof captureSessionSchema>;
 export type TranscriptSegment = z.infer<typeof transcriptSegmentSchema>;
+export type CaptureSummary = z.infer<typeof captureSummarySchema>;

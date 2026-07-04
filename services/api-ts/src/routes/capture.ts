@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import {
   captureSessionSchema,
+  captureSummarySchema,
   transcriptSegmentSchema,
   transcriptSegmentListSchema
 } from "@voxlog/contracts";
@@ -48,5 +49,22 @@ export async function registerCaptureRoutes(
       `/v1/capture/sessions/${encodeURIComponent(id)}/transcript-segments`
     );
     return transcriptSegmentListSchema.parse(json);
+  });
+
+  app.post("/v1/capture/sessions/:id/process", async (request) => {
+    const { id } = request.params as { id: string };
+    const json = await client.postJsonToPython(
+      `/v1/capture/sessions/${encodeURIComponent(id)}/process`,
+      request.body ?? {}
+    );
+    return captureSessionSchema.parse(json);
+  });
+
+  app.get("/v1/capture/sessions/:id/summary", async (request) => {
+    const { id } = request.params as { id: string };
+    const json = await client.getJsonFromPython(
+      `/v1/capture/sessions/${encodeURIComponent(id)}/summary`
+    );
+    return captureSummarySchema.parse(json);
   });
 }
