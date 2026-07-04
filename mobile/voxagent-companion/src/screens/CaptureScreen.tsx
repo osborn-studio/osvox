@@ -16,7 +16,7 @@ import {
 } from "../api/client";
 import { colors, radius, spacing, typography } from "../theme";
 
-const MODES: CaptureMode[] = ["MEETING", "TRANSLATE", "INTERVIEW", "IDEA"];
+const MODES: CaptureMode[] = ["MEETING", "TRANSLATION", "INTERVIEW", "IDEA"];
 const LANGUAGES = ["Auto", "Chinese", "Japanese", "English"];
 const DEVICES = ["Phone Mic", "Simulated VOXPIN"];
 

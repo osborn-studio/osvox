@@ -22,11 +22,11 @@ export const BASE_URL = "http://127.0.0.1:18900";
 // Types (mirrors @voxlog/contracts field names, camelCase)
 // ---------------------------------------------------------------------------
 
-export type CaptureMode = "MEETING" | "TRANSLATE" | "INTERVIEW" | "IDEA";
+export type CaptureMode = "MEETING" | "TRANSLATION" | "INTERVIEW" | "IDEA";
 export type CaptureSource = "MOBILE" | "HARDWARE" | "DESKTOP";
-export type SessionStatus = "RECORDING" | "PROCESSING" | "READY" | "ARCHIVED";
-export type PrivacyLevel = "PERSONAL" | "TEAM" | "ORG";
-export type ConsentState = "UNKNOWN" | "GRANTED" | "DECLINED";
+export type SessionStatus = "RECORDING" | "PROCESSING" | "READY" | "FAILED" | "ARCHIVED";
+export type PrivacyLevel = "PERSONAL" | "TEAM" | "RESTRICTED" | "REGULATED";
+export type ConsentState = "UNKNOWN" | "REQUESTED" | "GRANTED" | "DENIED";
 
 export interface CaptureSession {
   id: string;
