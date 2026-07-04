@@ -47,3 +47,15 @@ export async function postJsonToPython<T = unknown>(
   });
   return parsePythonJson<T>(response);
 }
+
+export async function patchJsonToPython<T = unknown>(
+  path: string,
+  body: unknown
+): Promise<T> {
+  const response = await fetchFromPython(path, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  return parsePythonJson<T>(response);
+}
