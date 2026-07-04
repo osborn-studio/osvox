@@ -64,6 +64,7 @@ from .annotations import AnnotationManager
 from .terminal_bridge import TerminalBridge
 from .openclaw_bridge import OpenClawBridge as OpenClawGateway
 from .middleware import RequestLoggingMiddleware
+from .voice_memory import VoiceMemoryRepository, TokenLedger
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,15 @@ register_web_tools(tool_registry)
 
 agent_memory = AgentMemory()
 agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_loader, agent_memory)
+
+# VOXAGENT mobile companion — pure in-memory, no lifespan dependency. Declared
+# here (not near the endpoints) so the routes below can reference them, and so
+# they're instantiated before the legacy `/v1/memory/{agent_id}` route further
+# down claims the `/v1/memory/*` path prefix (Starlette matches route
+# registration order, not specificity — static segments must be registered
+# before the catch-all path param to win).
+voice_memory_repo = VoiceMemoryRepository()
+token_ledger = TokenLedger()
 
 # register built-in hooks (security + archive + memory)
 register_builtin_hooks(hook_chain, store, agent_memory)
@@ -273,6 +283,42 @@ class AddMemoryRequest(BaseModel):
     agent_id: str
     content: str
     source: str = "user"
+
+
+# NOTE: these VOXAGENT memory-node routes are registered here, ahead of the
+# legacy `GET/DELETE /v1/memory/{agent_id}` catch-all below, because Starlette
+# matches routes in registration order — `/v1/memory/nodes`, `/v1/memory/
+# search`, `/v1/memory/recent`, and `/v1/memory/action-items` would otherwise
+# be swallowed by the single-segment `{agent_id}` path parameter. Repos are
+# module globals defined in the bootstrap section near the top of this file;
+# referenced here by plain name lookup (resolved at call time, not import
+# time) so the pytest fixture can still rebind fresh instances per test.
+@app.post("/v1/memory/nodes")
+async def create_memory_node(payload: dict):
+    return voice_memory_repo.add_memory_node(payload)
+
+
+@app.get("/v1/memory/nodes/{node_id}")
+async def get_memory_node(node_id: str):
+    node = voice_memory_repo.get_node(node_id)
+    if node is None:
+        raise HTTPException(404, "memory node not found")
+    return node
+
+
+@app.get("/v1/memory/search")
+async def search_memory(q: str = "", limit: int = 20):
+    return voice_memory_repo.search_memory(q, limit=limit)
+
+
+@app.get("/v1/memory/recent")
+async def recent_memory(days: int = 7, limit: int = 20):
+    return voice_memory_repo.list_recent_nodes(days=days, limit=limit)
+
+
+@app.get("/v1/memory/action-items")
+async def memory_action_items(status: str | None = None):
+    return voice_memory_repo.list_action_items(status=status)
 
 
 @app.get("/v1/memory/{agent_id}")
@@ -1400,6 +1446,68 @@ async def enable_schedule(schedule_id: str):
 async def disable_schedule(schedule_id: str):
     recurring_scheduler.disable(schedule_id)
     return {"status": "disabled"}
+
+
+# ---------------------------------------------------------------------------
+# VOXAGENT Voice Memory (mobile companion)
+# ---------------------------------------------------------------------------
+#
+# Pure in-memory repos — no lifespan dependency. Endpoints look up the repo
+# via module-global name (`voice_memory_repo`, `token_ledger`) so tests can
+# rebind fresh instances per-test. The repos themselves are instantiated near
+# the top of the module (see bootstrap section). The `/v1/memory/nodes`,
+# `/v1/memory/search`, `/v1/memory/recent`, and `/v1/memory/action-items`
+# routes are registered up in the "Memory API" section (near line 280), ahead
+# of the legacy `/v1/memory/{agent_id}` route, so they aren't shadowed by it
+# (Starlette matches routes in registration order, not by specificity).
+
+
+@app.post("/v1/capture/sessions")
+async def create_capture_session(payload: dict):
+    return voice_memory_repo.create_session(payload)
+
+
+@app.get("/v1/capture/sessions/{session_id}")
+async def get_capture_session(session_id: str):
+    session = voice_memory_repo.get_session(session_id)
+    if session is None:
+        raise HTTPException(404, "capture session not found")
+    return session
+
+
+@app.patch("/v1/capture/sessions/{session_id}")
+async def patch_capture_session(session_id: str, payload: dict):
+    try:
+        return voice_memory_repo.update_session(session_id, payload)
+    except KeyError:
+        raise HTTPException(404, "capture session not found")
+
+
+@app.post("/v1/capture/sessions/{session_id}/transcript-segments")
+async def add_transcript_segment(session_id: str, payload: dict):
+    try:
+        return voice_memory_repo.add_segment(session_id, payload)
+    except KeyError:
+        raise HTTPException(404, "capture session not found")
+
+
+@app.get("/v1/capture/sessions/{session_id}/transcript-segments")
+async def list_transcript_segments(session_id: str):
+    try:
+        return voice_memory_repo.list_segments(session_id)
+    except KeyError:
+        raise HTTPException(404, "capture session not found")
+
+
+@app.get("/v1/tokens/balance")
+async def get_token_balance():
+    return token_ledger.get_balance()
+
+
+@app.get("/v1/tokens/ledger")
+async def get_token_ledger():
+    return token_ledger.list_ledger()
+
 
 
 # ---------------------------------------------------------------------------

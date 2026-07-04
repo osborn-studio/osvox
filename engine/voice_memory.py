@@ -1,0 +1,211 @@
+"""In-memory persistence for VOXAGENT mobile companion capture sessions,
+transcript segments, memory nodes, and a lightweight token ledger.
+
+Pure in-memory (no DB, no lifespan dependency) so it can be exercised in
+tests via a bare TestClient(app) without ever running FastAPI's lifespan.
+All public methods return plain dicts with camelCase keys that match the
+Zod schemas in packages/contracts/src/*.ts — the TS gateway parses these
+responses directly, so key names and shapes must stay in lockstep.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+# ---------------------------------------------------------------------------
+# Capture sessions / transcript segments / memory nodes
+# ---------------------------------------------------------------------------
+
+_SESSION_PATCHABLE_FIELDS = (
+    "title",
+    "status",
+    "endedAt",
+    "detectedLanguages",
+    "privacyLevel",
+    "consentState",
+    "languageHints",
+    "localOnlyUntilSync",
+)
+
+
+@dataclass
+class VoiceMemoryRepository:
+    sessions: dict = field(default_factory=dict)
+    segments: dict = field(default_factory=dict)  # session_id -> list[dict]
+    memory_nodes: dict = field(default_factory=dict)
+
+    # -- Capture sessions -----------------------------------------------
+
+    def create_session(self, payload: dict) -> dict:
+        session_id = f"cap_{uuid4().hex[:12]}"
+        timestamp = now_iso()
+        session = {
+            "id": session_id,
+            "workspaceId": payload.get("workspaceId"),
+            "ownerUserId": payload.get("ownerUserId"),
+            "edition": payload.get("edition", "PERSONAL"),
+            "source": payload.get("source"),
+            "mode": payload.get("mode"),
+            "title": payload.get("title"),
+            "startedAt": timestamp,
+            "endedAt": None,
+            "languageHints": payload.get("languageHints", []),
+            "detectedLanguages": payload.get("detectedLanguages", []),
+            "privacyLevel": payload.get("privacyLevel"),
+            "consentState": payload.get("consentState"),
+            "deviceIds": payload.get("deviceIds", []),
+            "localOnlyUntilSync": payload.get("localOnlyUntilSync", False),
+            "status": "RECORDING",
+            "createdAt": timestamp,
+            "updatedAt": timestamp,
+        }
+        self.sessions[session_id] = session
+        self.segments[session_id] = []
+        return session
+
+    def get_session(self, session_id: str) -> dict | None:
+        return self.sessions.get(session_id)
+
+    def update_session(self, session_id: str, payload: dict) -> dict:
+        session = self.sessions[session_id]
+        for key in _SESSION_PATCHABLE_FIELDS:
+            if key in payload:
+                session[key] = payload[key]
+        session["updatedAt"] = now_iso()
+        return session
+
+    # -- Transcript segments ----------------------------------------------
+
+    def add_segment(self, session_id: str, payload: dict) -> dict:
+        if session_id not in self.sessions:
+            raise KeyError(session_id)
+        segment = {
+            "id": f"seg_{uuid4().hex[:12]}",
+            "sessionId": session_id,
+            "speakerId": payload.get("speakerId"),
+            "speakerLabel": payload.get("speakerLabel"),
+            "startMs": payload.get("startMs"),
+            "endMs": payload.get("endMs"),
+            "language": payload.get("language"),
+            "textRaw": payload.get("textRaw"),
+            "textNormalized": payload.get("textNormalized"),
+            "textTranslated": payload.get("textTranslated"),
+            "translationTargetLanguage": payload.get("translationTargetLanguage"),
+            "confidence": payload.get("confidence"),
+            "model": payload.get("model"),
+            "isUserMarked": payload.get("isUserMarked", False),
+            "embeddingId": payload.get("embeddingId"),
+        }
+        self.segments[session_id].append(segment)
+        return segment
+
+    def list_segments(self, session_id: str) -> list:
+        if session_id not in self.sessions:
+            raise KeyError(session_id)
+        return self.segments.get(session_id, [])
+
+    # -- Memory nodes -------------------------------------------------------
+
+    def add_memory_node(self, payload: dict) -> dict:
+        timestamp = now_iso()
+        node = {
+            "id": f"mem_{uuid4().hex[:12]}",
+            "workspaceId": payload.get("workspaceId"),
+            "ownerUserId": payload.get("ownerUserId"),
+            "sourceSessionId": payload.get("sourceSessionId"),
+            "type": payload.get("type"),
+            "title": payload.get("title"),
+            "body": payload.get("body"),
+            "language": payload.get("language"),
+            "importance": payload.get("importance", "MEDIUM"),
+            "visibility": payload.get("visibility", "PRIVATE"),
+            "tags": payload.get("tags", []),
+            "metadata": payload.get("metadata", {}),
+            "confidence": payload.get("confidence"),
+            "createdAt": timestamp,
+            "updatedAt": timestamp,
+        }
+        self.memory_nodes[node["id"]] = node
+        return node
+
+    def get_node(self, node_id: str) -> dict | None:
+        return self.memory_nodes.get(node_id)
+
+    def list_recent_nodes(self, days: int = 7, limit: int = 20) -> list:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+        nodes = [
+            n for n in self.memory_nodes.values()
+            if datetime.fromisoformat(n["createdAt"]) >= cutoff
+        ]
+        nodes.sort(key=lambda n: n["createdAt"], reverse=True)
+        return nodes[:limit]
+
+    def list_action_items(self, status: str | None = None) -> list:
+        items = [n for n in self.memory_nodes.values() if n["type"] == "ACTION_ITEM"]
+        if status is not None:
+            items = [n for n in items if n.get("metadata", {}).get("status") == status]
+        return items
+
+    def search_memory(self, query: str, limit: int = 20) -> dict:
+        needle = query.lower()
+        results = []
+        for node in self.memory_nodes.values():
+            haystack = " ".join([node.get("title", ""), node.get("body", ""), *node.get("tags", [])]).lower()
+            if needle in haystack:
+                results.append({
+                    "node": node,
+                    "score": 1.0,
+                    "highlights": [node["body"]],
+                })
+        return {"query": query, "results": results[:limit]}
+
+
+# ---------------------------------------------------------------------------
+# Token ledger
+# ---------------------------------------------------------------------------
+
+_DEFAULT_SCOPE_ID = "user_local"
+_DEFAULT_SCOPE_TYPE = "USER"
+_DEFAULT_INITIAL_BALANCE = 100_000
+
+
+@dataclass
+class TokenLedger:
+    balance: int = _DEFAULT_INITIAL_BALANCE
+    scope_id: str = _DEFAULT_SCOPE_ID
+    scope_type: str = _DEFAULT_SCOPE_TYPE
+    entries: list = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        timestamp = now_iso()
+        self.entries.append({
+            "id": f"ledger_{uuid4().hex[:12]}",
+            "scopeId": self.scope_id,
+            "scopeType": self.scope_type,
+            "sessionId": None,
+            "spendType": "PURCHASE",
+            "delta": self.balance,
+            "balanceAfter": self.balance,
+            "description": "initial grant",
+            "createdAt": timestamp,
+        })
+        self._updated_at = timestamp
+
+    def get_balance(self, scope_id: str = _DEFAULT_SCOPE_ID, scope_type: str = _DEFAULT_SCOPE_TYPE) -> dict:
+        return {
+            "scopeId": scope_id,
+            "scopeType": scope_type,
+            "balance": self.balance,
+            "currency": "TOKENS",
+            "updatedAt": self._updated_at,
+        }
+
+    def list_ledger(self) -> list:
+        return self.entries
