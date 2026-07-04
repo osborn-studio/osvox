@@ -124,7 +124,61 @@ path (a paired device's record button starting a session) instead:
 `CaptureSession` with `source: "HARDWARE"` and the device's id in
 `deviceIds` (see `engine/server.py`'s `add_device_event`).
 
-## 6. Mobile shell
+## 6. Automatic processing (mock ASR)
+
+The seed script above posts transcript segments and memory nodes directly.
+The `process`/`summary` endpoints instead let a session process itself —
+useful for a client that only ever records audio and never talks to ASR or
+summarization directly:
+
+```bash
+curl -X POST http://127.0.0.1:18900/v1/capture/sessions/<id>/process
+curl http://127.0.0.1:18900/v1/capture/sessions/<id>/summary
+```
+
+`process` runs ASR (only if the session has no transcript segments yet, so
+it's safe to call repeatedly) via the adapter selected by
+`VOXAGENT_ASR_ADAPTER` (default `mock`; see `engine/asr.py`), then generates
+one deterministic `SUMMARY` memory node from the resulting transcript and
+marks the session `READY` with `detectedLanguages` populated. The mock
+adapter always returns the same multilingual (zh/ja/en) transcript, so
+`process` is deterministic and idempotent. A real sherpa-onnx adapter is
+planned behind the same `AsrAdapter` seam — swapping it in will not require
+any changes to the `process` endpoint or its callers.
+
+`summary` returns the session's memory nodes grouped by type:
+
+```json
+{
+  "sessionId": "cap_xxxxxxxxxxxx",
+  "status": "READY",
+  "summaryNodes": [ { "type": "SUMMARY", "...": "..." } ],
+  "actionItems": [],
+  "decisions": []
+}
+```
+
+Before `process` has run, `summary` returns empty arrays for all three
+groups rather than 404ing (only an unknown `session_id` 404s).
+
+## 7. Durable persistence
+
+By default the engine keeps all capture sessions, transcript segments, and
+memory nodes in memory — restarting `vox-engine start` loses everything.
+Set `VOXAGENT_VOICE_MEMORY_DB` to a file path to persist them in SQLite
+instead:
+
+```bash
+VOXAGENT_VOICE_MEMORY_DB=~/.voxlog/voice_memory.db .venv/bin/vox-engine start
+```
+
+Sessions, segments, and memory nodes then survive engine restarts (WAL-mode
+SQLite; see `engine/voice_memory_sqlite.py`). The env var is read once at
+process startup (`engine/server.py`'s `_create_voice_memory_repo`); leaving
+it unset keeps the default in-memory repository, which is what the rest of
+this demo (and the test suite) assumes.
+
+## 8. Mobile shell
 
 The seeded data (sessions, transcript segments, memory nodes, action items,
 token balance) is visible in the Expo mobile shell's Capture / Memory /
