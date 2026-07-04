@@ -6,6 +6,8 @@ dependency), so we use TestClient(app) WITHOUT the `with` context manager —
 lifespan never runs, and each test gets fresh repos via the fixture below.
 """
 
+import io
+import wave
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -638,3 +640,79 @@ class TestAudioPathStore:
     def test_get_audio_path_unknown_session_returns_none(self, client):
         import engine.server as server
         assert server.voice_memory_repo.get_audio_path("cap_missing") is None
+
+
+# ---------------------------------------------------------------------------
+# 10. Capture audio upload — POST .../audio saves the file and records its
+#     path; `process` falls back to it when the body omits `audioPath`.
+# ---------------------------------------------------------------------------
+
+def _tiny_wav_bytes(seconds=0.2, rate=16000) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x00\x00" * int(rate * seconds))
+    return buf.getvalue()
+
+
+class TestAudioUpload:
+    def _session(self, client):
+        return client.post("/v1/capture/sessions", json={
+            "workspaceId": "ws_test", "ownerUserId": "user_test",
+            "source": "MOBILE", "mode": "MEETING", "languageHints": [],
+            "privacyLevel": "PERSONAL", "consentState": "GRANTED",
+            "deviceIds": [], "localOnlyUntilSync": False,
+        }).json()
+
+    def test_upload_saves_file_and_records_path(self, client, tmp_path, monkeypatch):
+        monkeypatch.setenv("VOXAGENT_AUDIO_DIR", str(tmp_path))
+        import engine.server as server
+        s = self._session(client)
+        r = client.post(
+            f"/v1/capture/sessions/{s['id']}/audio",
+            files={"file": ("clip.wav", _tiny_wav_bytes(), "audio/wav")},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["sessionId"] == s["id"]
+        assert body["bytes"] > 0
+        from pathlib import Path
+        assert Path(body["audioPath"]).exists()
+        assert server.voice_memory_repo.get_audio_path(s["id"]) == body["audioPath"]
+
+    def test_upload_unknown_session_404(self, client, tmp_path, monkeypatch):
+        monkeypatch.setenv("VOXAGENT_AUDIO_DIR", str(tmp_path))
+        r = client.post(
+            "/v1/capture/sessions/cap_missing/audio",
+            files={"file": ("clip.wav", _tiny_wav_bytes(), "audio/wav")},
+        )
+        assert r.status_code == 404
+
+    def test_process_uses_uploaded_audio_when_body_omits_path(self, client, tmp_path, monkeypatch):
+        monkeypatch.setenv("VOXAGENT_AUDIO_DIR", str(tmp_path))
+        # Register a recording adapter that captures the audio_path it receives.
+        import engine.asr as asr
+        captured = {}
+
+        class _RecordingAdapter:
+            name = "record"
+
+            def transcribe(self, session_id, audio_path, language_hints):
+                captured["audio_path"] = audio_path
+                return [{
+                    "speakerId": "s", "startMs": 0, "endMs": 100,
+                    "textRaw": "x", "textNormalized": "X", "confidence": 0.9,
+                    "model": "record", "language": "en",
+                }]
+
+        monkeypatch.setitem(asr._ADAPTER_FACTORIES, "record", lambda: _RecordingAdapter())
+        s = self._session(client)
+        upload = client.post(
+            f"/v1/capture/sessions/{s['id']}/audio",
+            files={"file": ("clip.wav", _tiny_wav_bytes(), "audio/wav")},
+        ).json()
+        # process WITHOUT audioPath in the body — must fall back to the uploaded file
+        client.post(f"/v1/capture/sessions/{s['id']}/process", json={"asrAdapter": "record"})
+        assert captured["audio_path"] == upload["audioPath"]

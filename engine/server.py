@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, UploadFile, File
 from pydantic import BaseModel
 
 from .events import EventBus
@@ -1514,6 +1515,29 @@ async def list_transcript_segments(session_id: str):
         raise HTTPException(404, "capture session not found")
 
 
+def _audio_dir() -> Path:
+    return Path(os.environ.get("VOXAGENT_AUDIO_DIR", str(Path.home() / ".voxlog" / "audio")))
+
+
+@app.post("/v1/capture/sessions/{session_id}/audio")
+async def upload_capture_audio(session_id: str, file: UploadFile = File(...)):
+    """Store an uploaded audio file for a capture session and record its path.
+
+    The saved path is later used by `process` when the request body omits an
+    explicit `audioPath` (e.g. the real sherpa ASR adapter reads it).
+    """
+    if voice_memory_repo.get_session(session_id) is None:
+        raise HTTPException(404, "capture session not found")
+    audio_dir = _audio_dir()
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    suffix = Path(file.filename or "").suffix or ".wav"
+    dest = audio_dir / f"{session_id}{suffix}"
+    data = await file.read()
+    dest.write_bytes(data)
+    voice_memory_repo.set_audio_path(session_id, str(dest))
+    return {"sessionId": session_id, "audioPath": str(dest), "bytes": len(data)}
+
+
 @app.post("/v1/capture/sessions/{session_id}/process")
 async def process_capture_session(session_id: str, payload: dict | None = None):
     """Run ASR (if the session has no transcript yet) and generate a summary node.
@@ -1528,9 +1552,10 @@ async def process_capture_session(session_id: str, payload: dict | None = None):
     body = payload or {}
     if not voice_memory_repo.list_segments(session_id):
         adapter = get_asr_adapter(body.get("asrAdapter"))
+        audio_path = body.get("audioPath") or voice_memory_repo.get_audio_path(session_id)
         for segment_payload in adapter.transcribe(
             session_id=session_id,
-            audio_path=body.get("audioPath"),
+            audio_path=audio_path,
             language_hints=session.get("languageHints", []),
         ):
             voice_memory_repo.add_segment(session_id, segment_payload)
