@@ -65,6 +65,7 @@ from .terminal_bridge import TerminalBridge
 from .openclaw_bridge import OpenClawBridge as OpenClawGateway
 from .middleware import RequestLoggingMiddleware
 from .voice_memory import VoiceMemoryRepository, TokenLedger
+from .device_simulator import DeviceSimulatorRepository
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,7 @@ agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_load
 # registration order, not specificity — static segments must be registered
 # before the catch-all path param to win).
 voice_memory_repo = VoiceMemoryRepository()
+device_simulator_repo = DeviceSimulatorRepository()
 token_ledger = TokenLedger()
 
 # register built-in hooks (security + archive + memory)
@@ -1453,13 +1455,14 @@ async def disable_schedule(schedule_id: str):
 # ---------------------------------------------------------------------------
 #
 # Pure in-memory repos — no lifespan dependency. Endpoints look up the repo
-# via module-global name (`voice_memory_repo`, `token_ledger`) so tests can
-# rebind fresh instances per-test. The repos themselves are instantiated near
-# the top of the module (see bootstrap section). The `/v1/memory/nodes`,
-# `/v1/memory/search`, `/v1/memory/recent`, and `/v1/memory/action-items`
-# routes are registered up in the "Memory API" section (near line 280), ahead
-# of the legacy `/v1/memory/{agent_id}` route, so they aren't shadowed by it
-# (Starlette matches routes in registration order, not by specificity).
+# via module-global name (`voice_memory_repo`, `device_simulator_repo`,
+# `token_ledger`) so tests can rebind fresh instances per-test. The repos
+# themselves are instantiated near the top of the module (see bootstrap
+# section). The `/v1/memory/nodes`, `/v1/memory/search`, `/v1/memory/recent`,
+# and `/v1/memory/action-items` routes are registered up in the "Memory API"
+# section (near line 280), ahead of the legacy `/v1/memory/{agent_id}` route,
+# so they aren't shadowed by it (Starlette matches routes in registration
+# order, not by specificity).
 
 
 @app.post("/v1/capture/sessions")
@@ -1508,6 +1511,75 @@ async def get_token_balance():
 async def get_token_ledger():
     return token_ledger.list_ledger()
 
+
+# ---------------------------------------------------------------------------
+# VOXAGENT Simulated Device Protocol (mobile companion)
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/devices/pairing-codes")
+async def create_device_pairing_code():
+    return device_simulator_repo.create_pairing_code()
+
+
+@app.post("/v1/devices/pair")
+async def pair_device(payload: dict):
+    try:
+        return device_simulator_repo.pair(
+            payload.get("code"),
+            payload.get("ownerUserId"),
+            payload.get("workspaceId"),
+        )
+    except (KeyError, ValueError):
+        raise HTTPException(404, "pairing code invalid, expired, or already claimed")
+
+
+@app.get("/v1/devices")
+async def list_devices():
+    return device_simulator_repo.list_devices()
+
+
+@app.get("/v1/devices/{device_id}")
+async def get_device(device_id: str):
+    device = device_simulator_repo.get_device(device_id)
+    if device is None:
+        raise HTTPException(404, "device not found")
+    return device
+
+
+@app.post("/v1/devices/{device_id}/events")
+async def add_device_event(device_id: str, payload: dict):
+    try:
+        event = device_simulator_repo.add_event(device_id, payload)
+    except KeyError:
+        raise HTTPException(404, "device not found")
+
+    # PRD Flow 2: pressing the record button on a paired device starts a
+    # capture session server-side. Kept here (not in the repo) so the two
+    # repos stay decoupled from one another.
+    if event.get("type") == "RECORD_BUTTON_PRESSED":
+        device = device_simulator_repo.get_device(device_id)
+        session = voice_memory_repo.create_session({
+            "workspaceId": device["workspaceId"],
+            "ownerUserId": device["ownerUserId"],
+            "source": "HARDWARE",
+            "mode": "MEETING",
+            "languageHints": [],
+            "privacyLevel": "PERSONAL",
+            "consentState": "UNKNOWN",
+            "deviceIds": [device_id],
+            "localOnlyUntilSync": False,
+        })
+        event["sessionId"] = session["id"]
+
+    return event
+
+
+@app.post("/v1/devices/{device_id}/tools")
+async def invoke_device_tool(device_id: str, payload: dict):
+    try:
+        return device_simulator_repo.invoke_tool(device_id, payload)
+    except KeyError:
+        raise HTTPException(404, "device not found")
 
 
 # ---------------------------------------------------------------------------

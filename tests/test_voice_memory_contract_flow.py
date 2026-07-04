@@ -1,9 +1,9 @@
 """Contract flow tests for VOXAGENT mobile companion endpoints.
 
-Covers Task 5 (capture sessions / memory nodes / token ledger). Endpoints are
-pure in-memory (no lifespan dependency), so we use TestClient(app) WITHOUT
-the `with` context manager — lifespan never runs, and each test gets fresh
-repos via the fixture below.
+Covers Task 5 (capture sessions / memory nodes / token ledger) and Task 6
+(simulated device protocol). Endpoints are pure in-memory (no lifespan
+dependency), so we use TestClient(app) WITHOUT the `with` context manager —
+lifespan never runs, and each test gets fresh repos via the fixture below.
 """
 
 import pytest
@@ -11,12 +11,14 @@ from fastapi.testclient import TestClient
 
 import engine.server as server
 from engine.voice_memory import VoiceMemoryRepository
+from engine.device_simulator import DeviceSimulatorRepository
 
 
 @pytest.fixture
 def client():
-    """Fresh in-memory repo per test + a TestClient that never runs lifespan."""
+    """Fresh in-memory repos per test + a TestClient that never runs lifespan."""
     server.voice_memory_repo = VoiceMemoryRepository()
+    server.device_simulator_repo = DeviceSimulatorRepository()
     return TestClient(server.app)
 
 
@@ -41,6 +43,17 @@ REQUIRED_NODE_KEYS = {
     "id", "workspaceId", "sourceSessionId", "type", "title", "body", "tags",
     "confidence", "createdAt", "updatedAt",
 }
+
+REQUIRED_DEVICE_KEYS = {
+    "id", "workspaceId", "ownerUserId", "kind", "displayName", "status",
+    "batteryPercent", "firmwareVersion", "pairedAt", "lastSeenAt",
+}
+
+REQUIRED_PAIRING_KEYS = {"code", "qrPayload", "expiresAt"}
+
+REQUIRED_EVENT_KEYS = {"id", "deviceId", "type", "occurredAt", "payload", "signature"}
+
+REQUIRED_TOOL_KEYS = {"id", "deviceId", "tool", "args", "requestedAt", "status"}
 
 
 SESSION_PAYLOAD = {
@@ -240,3 +253,123 @@ class TestNotFound:
 
     def test_get_unknown_node(self, client):
         assert client.get("/v1/memory/nodes/unknown").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# 6. Simulated device protocol (Task 6)
+# ---------------------------------------------------------------------------
+
+class TestDevicePairing:
+    def test_create_pairing_code(self, client):
+        r = client.post("/v1/devices/pairing-codes")
+        assert r.status_code == 200
+        body = r.json()
+        assert len(body["code"]) >= 6
+        assert body["code"] in body["qrPayload"]
+        assert REQUIRED_PAIRING_KEYS <= body.keys()
+
+    def test_pair_success(self, client):
+        pairing = client.post("/v1/devices/pairing-codes").json()
+        r = client.post("/v1/devices/pair", json={
+            "code": pairing["code"],
+            "ownerUserId": "user_1",
+            "workspaceId": "ws_1",
+        })
+        assert r.status_code == 200
+        device = r.json()
+        assert device["status"] == "CONNECTED"
+        assert device["batteryPercent"] == 100
+        assert device["firmwareVersion"]
+        assert REQUIRED_DEVICE_KEYS <= device.keys()
+
+    def test_pair_unknown_code(self, client):
+        r = client.post("/v1/devices/pair", json={
+            "code": "NOPECODE",
+            "ownerUserId": "user_1",
+            "workspaceId": "ws_1",
+        })
+        assert r.status_code == 404
+
+    def test_pair_same_code_twice(self, client):
+        pairing = client.post("/v1/devices/pairing-codes").json()
+        body = {
+            "code": pairing["code"],
+            "ownerUserId": "user_1",
+            "workspaceId": "ws_1",
+        }
+        r1 = client.post("/v1/devices/pair", json=body)
+        assert r1.status_code == 200
+        r2 = client.post("/v1/devices/pair", json=body)
+        assert r2.status_code == 404
+
+
+class TestDeviceList:
+    def test_list_and_get_device(self, client):
+        pairing = client.post("/v1/devices/pairing-codes").json()
+        device = client.post("/v1/devices/pair", json={
+            "code": pairing["code"], "ownerUserId": "user_1", "workspaceId": "ws_1",
+        }).json()
+
+        r = client.get("/v1/devices")
+        assert r.status_code == 200
+        assert len(r.json()) == 1
+
+        r2 = client.get(f"/v1/devices/{device['id']}")
+        assert r2.status_code == 200
+        assert r2.json()["id"] == device["id"]
+
+    def test_get_unknown_device(self, client):
+        assert client.get("/v1/devices/unknown").status_code == 404
+
+
+class TestDeviceEvents:
+    def _paired_device(self, client):
+        pairing = client.post("/v1/devices/pairing-codes").json()
+        return client.post("/v1/devices/pair", json={
+            "code": pairing["code"], "ownerUserId": "user_1", "workspaceId": "ws_1",
+        }).json()
+
+    def test_record_button_pressed_creates_session(self, client):
+        device = self._paired_device(client)
+        r = client.post(f"/v1/devices/{device['id']}/events", json={
+            "type": "RECORD_BUTTON_PRESSED",
+            "occurredAt": "2026-07-03T00:00:00+00:00",
+            "payload": {},
+        })
+        assert r.status_code == 200
+        event = r.json()
+        assert REQUIRED_EVENT_KEYS <= event.keys()
+        assert event["sessionId"]
+
+        session = client.get(f"/v1/capture/sessions/{event['sessionId']}").json()
+        assert session["source"] == "HARDWARE"
+        assert device["id"] in session["deviceIds"]
+
+    def test_event_unknown_device(self, client):
+        r = client.post("/v1/devices/unknown/events", json={
+            "type": "RECORD_BUTTON_PRESSED", "occurredAt": "2026-07-03T00:00:00+00:00", "payload": {},
+        })
+        assert r.status_code == 404
+
+
+class TestDeviceTools:
+    def _paired_device(self, client):
+        pairing = client.post("/v1/devices/pairing-codes").json()
+        return client.post("/v1/devices/pair", json={
+            "code": pairing["code"], "ownerUserId": "user_1", "workspaceId": "ws_1",
+        }).json()
+
+    def test_invoke_tool(self, client):
+        device = self._paired_device(client)
+        r = client.post(f"/v1/devices/{device['id']}/tools", json={
+            "tool": "DEVICE_VIBRATE",
+            "args": {"pattern": "short"},
+        })
+        assert r.status_code == 200
+        body = r.json()
+        assert body["status"] == "ACKNOWLEDGED"
+        assert REQUIRED_TOOL_KEYS <= body.keys()
+
+    def test_tool_unknown_device(self, client):
+        r = client.post("/v1/devices/unknown/tools", json={"tool": "DEVICE_VIBRATE", "args": {}})
+        assert r.status_code == 404
