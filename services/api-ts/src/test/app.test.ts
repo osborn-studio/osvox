@@ -239,6 +239,9 @@ function createMockClient(): BackendClient {
     async parsePythonJson<T = unknown>(response: Response): Promise<T> {
       return response.json() as Promise<T>;
     },
+    async patchJsonToPython<T = unknown>(): Promise<T> {
+      throw new Error("patchJsonToPython not used in this test");
+    },
     async postFormToPython<T = unknown>(path: string, form: Record<string, string>): Promise<T> {
       if (path === "/v1/recent/mode") {
         return {

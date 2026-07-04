@@ -1,0 +1,482 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  captureSessionSchema,
+  transcriptSegmentSchema,
+  memoryNodeSchema,
+  memoryEdgeSchema,
+  memorySearchResponseSchema,
+  deviceSchema,
+  devicePairingSchema,
+  deviceEventSchema,
+  deviceToolInvocationSchema,
+  tokenBalanceSchema
+} from "@voxlog/contracts";
+
+import type { BackendClient } from "../lib/backend-client.js";
+import { createApp } from "../app.js";
+
+test("parses a valid capture session", () => {
+  const parsed = captureSessionSchema.parse({
+    id: "cap_123",
+    workspaceId: "ws_123",
+    ownerUserId: "user_123",
+    source: "MOBILE",
+    mode: "MEETING",
+    startedAt: "2026-07-04T08:00:00+09:00",
+    endedAt: null,
+    languageHints: ["zh", "ja", "en"],
+    privacyLevel: "PERSONAL",
+    consentState: "UNKNOWN",
+    deviceIds: ["dev_123"],
+    localOnlyUntilSync: true,
+    status: "RECORDING"
+  });
+
+  assert.equal(parsed.id, "cap_123");
+  assert.equal(parsed.status, "RECORDING");
+});
+
+test("rejects unknown capture session status", () => {
+  assert.throws(() => {
+    captureSessionSchema.parse({
+      id: "cap_123",
+      workspaceId: "ws_123",
+      ownerUserId: "user_123",
+      source: "MOBILE",
+      mode: "MEETING",
+      startedAt: "2026-07-04T08:00:00+09:00",
+      endedAt: null,
+      languageHints: [],
+      privacyLevel: "PERSONAL",
+      consentState: "UNKNOWN",
+      deviceIds: [],
+      localOnlyUntilSync: false,
+      status: "DONE"
+    });
+  });
+});
+
+test("parses a transcript segment", () => {
+  const parsed = transcriptSegmentSchema.parse({
+    id: "seg_123",
+    sessionId: "cap_123",
+    speakerId: "speaker_1",
+    startMs: 0,
+    endMs: 2400,
+    textRaw: "hello",
+    textNormalized: "Hello.",
+    textTranslated: "你好。",
+    confidence: 0.92,
+    model: "mock-asr",
+    isUserMarked: false,
+    embeddingId: null
+  });
+
+  assert.equal(parsed.endMs, 2400);
+});
+
+test("parses a memory node", () => {
+  const parsed = memoryNodeSchema.parse({
+    id: "mem_123",
+    workspaceId: "ws_123",
+    sourceSessionId: "cap_123",
+    type: "DECISION",
+    title: "Launch mobile MVP",
+    body: "The team decided to build Capture, Memory, and Agents first.",
+    tags: ["mobile", "mvp"],
+    confidence: 0.88,
+    createdAt: "2026-07-04T08:30:00+09:00",
+    updatedAt: "2026-07-04T08:30:00+09:00"
+  });
+
+  assert.equal(parsed.type, "DECISION");
+});
+
+test("parses memory search response", () => {
+  const parsed = memorySearchResponseSchema.parse({
+    query: "mobile MVP",
+    results: [
+      {
+        node: {
+          id: "mem_123",
+          workspaceId: "ws_123",
+          sourceSessionId: "cap_123",
+          type: "DECISION",
+          title: "Launch mobile MVP",
+          body: "Build Capture, Memory, and Agents first.",
+          tags: ["mobile"],
+          confidence: 0.9,
+          createdAt: "2026-07-04T08:30:00+09:00",
+          updatedAt: "2026-07-04T08:30:00+09:00"
+        },
+        score: 0.77,
+        highlights: ["Build Capture, Memory, and Agents first."]
+      }
+    ]
+  });
+
+  assert.equal(parsed.results.length, 1);
+});
+
+test("parses a memory edge", () => {
+  const parsed = memoryEdgeSchema.parse({
+    id: "edge_123",
+    fromNodeId: "mem_123",
+    toNodeId: "mem_456",
+    relation: "RELATES_TO",
+    confidence: 0.5,
+    createdAt: "2026-07-04T08:30:00+09:00"
+  });
+
+  assert.equal(parsed.relation, "RELATES_TO");
+});
+
+test("parses device contracts", () => {
+  const device = deviceSchema.parse({
+    id: "dev_123",
+    workspaceId: "ws_123",
+    ownerUserId: "user_123",
+    kind: "SIMULATOR",
+    displayName: "Simulated VOXPIN",
+    status: "CONNECTED",
+    batteryPercent: 84,
+    firmwareVersion: "0.1.0",
+    pairedAt: "2026-07-04T08:00:00+09:00",
+    lastSeenAt: "2026-07-04T08:20:00+09:00"
+  });
+  assert.equal(device.kind, "SIMULATOR");
+
+  const event = deviceEventSchema.parse({
+    id: "evt_123",
+    deviceId: "dev_123",
+    type: "RECORD_BUTTON_PRESSED",
+    occurredAt: "2026-07-04T08:20:00+09:00",
+    payload: { batteryPercent: 84 },
+    signature: null
+  });
+  assert.equal(event.type, "RECORD_BUTTON_PRESSED");
+
+  const invocation = deviceToolInvocationSchema.parse({
+    id: "tool_123",
+    deviceId: "dev_123",
+    tool: "DEVICE_VIBRATE",
+    args: { seconds: 1 },
+    requestedAt: "2026-07-04T08:21:00+09:00",
+    status: "REQUESTED"
+  });
+  assert.equal(invocation.tool, "DEVICE_VIBRATE");
+});
+
+test("parses a device pairing", () => {
+  const parsed = devicePairingSchema.parse({
+    id: "pair_123",
+    code: "123456",
+    qrPayload: "voxagent://pair/123456",
+    workspaceId: "ws_123",
+    ownerUserId: "user_123",
+    expiresAt: "2026-07-04T09:00:00+09:00",
+    claimedAt: null,
+    status: "PENDING"
+  });
+
+  assert.equal(parsed.status, "PENDING");
+});
+
+test("parses token balance", () => {
+  const parsed = tokenBalanceSchema.parse({
+    scopeId: "user_123",
+    scopeType: "USER",
+    balance: 12000,
+    currency: "TOKENS",
+    updatedAt: "2026-07-04T08:00:00+09:00"
+  });
+
+  assert.equal(parsed.balance, 12000);
+});
+
+function createMobileMockClient(): BackendClient {
+  return {
+    async fetchFromPython(): Promise<Response> {
+      throw new Error("fetchFromPython not used in this test");
+    },
+    async getJsonFromPython<T = unknown>(path: string): Promise<T> {
+      if (path.startsWith("/v1/memory/search")) {
+        return {
+          query: "mobile",
+          results: []
+        } as T;
+      }
+      if (path.startsWith("/v1/memory/recent")) {
+        return [] as T;
+      }
+      if (path.startsWith("/v1/memory/nodes/")) {
+        return {
+          id: "mem_123",
+          workspaceId: "ws_123",
+          ownerUserId: null,
+          sourceSessionId: "cap_123",
+          type: "DECISION",
+          title: "Launch mobile MVP",
+          body: "Build Capture, Memory, and Agents first.",
+          language: null,
+          importance: "MEDIUM",
+          visibility: "PRIVATE",
+          tags: ["mobile"],
+          metadata: {},
+          confidence: 0.9,
+          createdAt: "2026-07-04T08:30:00+09:00",
+          updatedAt: "2026-07-04T08:30:00+09:00"
+        } as T;
+      }
+      if (path.startsWith("/v1/capture/sessions/") && path.endsWith("/transcript-segments")) {
+        return [] as T;
+      }
+      if (path.startsWith("/v1/capture/sessions/")) {
+        return {
+          id: "cap_123",
+          workspaceId: "ws_123",
+          ownerUserId: "user_123",
+          source: "MOBILE",
+          mode: "MEETING",
+          startedAt: "2026-07-04T08:00:00+09:00",
+          endedAt: null,
+          languageHints: ["en"],
+          privacyLevel: "PERSONAL",
+          consentState: "UNKNOWN",
+          deviceIds: ["dev_123"],
+          localOnlyUntilSync: true,
+          status: "RECORDING"
+        } as T;
+      }
+      if (path === "/v1/devices") {
+        return [] as T;
+      }
+      if (path === "/v1/tokens/balance") {
+        return {
+          scopeId: "user_123",
+          scopeType: "USER",
+          balance: 100,
+          currency: "TOKENS",
+          updatedAt: "2026-07-04T08:00:00+09:00"
+        } as T;
+      }
+      if (path === "/v1/tokens/ledger") {
+        return [] as T;
+      }
+      return {} as T;
+    },
+    async parsePythonJson<T = unknown>(): Promise<T> {
+      throw new Error("parsePythonJson not used in this test");
+    },
+    async patchJsonToPython<T = unknown>(path: string, body: unknown): Promise<T> {
+      if (path === "/v1/capture/sessions/cap_123") {
+        const payload = body as Record<string, unknown>;
+        return {
+          id: "cap_123",
+          workspaceId: "ws_123",
+          ownerUserId: "user_123",
+          source: "MOBILE",
+          mode: "MEETING",
+          startedAt: "2026-07-04T08:00:00+09:00",
+          endedAt: "2026-07-04T09:00:00+09:00",
+          languageHints: ["en"],
+          privacyLevel: "PERSONAL",
+          consentState: "UNKNOWN",
+          deviceIds: ["dev_123"],
+          localOnlyUntilSync: true,
+          status: (payload.status as string) ?? "READY"
+        } as T;
+      }
+      return {} as T;
+    },
+    async postFormToPython<T = unknown>(): Promise<T> {
+      throw new Error("postFormToPython not used in this test");
+    },
+    async postJsonToPython<T = unknown>(path: string, body: unknown): Promise<T> {
+      if (path === "/v1/capture/sessions") {
+        const payload = body as Record<string, unknown>;
+        return {
+          id: "cap_123",
+          workspaceId: payload.workspaceId ?? "ws_123",
+          ownerUserId: payload.ownerUserId ?? "user_123",
+          source: payload.source ?? "MOBILE",
+          mode: payload.mode ?? "MEETING",
+          startedAt: payload.startedAt ?? "2026-07-04T08:00:00+09:00",
+          endedAt: null,
+          languageHints: payload.languageHints ?? [],
+          privacyLevel: payload.privacyLevel ?? "PERSONAL",
+          consentState: payload.consentState ?? "UNKNOWN",
+          deviceIds: payload.deviceIds ?? [],
+          localOnlyUntilSync: payload.localOnlyUntilSync ?? true,
+          status: "RECORDING"
+        } as T;
+      }
+      if (path.endsWith("/transcript-segments")) {
+        return {
+          id: "seg_123",
+          sessionId: "cap_123",
+          speakerId: "speaker_1",
+          speakerLabel: null,
+          startMs: 0,
+          endMs: 2400,
+          language: null,
+          textRaw: "hello",
+          textNormalized: "Hello.",
+          textTranslated: null,
+          translationTargetLanguage: null,
+          confidence: 0.9,
+          model: "mock-asr",
+          isUserMarked: false,
+          embeddingId: null
+        } as T;
+      }
+      if (path === "/v1/memory/nodes") {
+        return {
+          id: "mem_123",
+          workspaceId: "ws_123",
+          ownerUserId: null,
+          sourceSessionId: null,
+          type: "DECISION",
+          title: "Launch mobile MVP",
+          body: "Build Capture, Memory, and Agents first.",
+          language: null,
+          importance: "MEDIUM",
+          visibility: "PRIVATE",
+          tags: [],
+          metadata: {},
+          confidence: 0.9,
+          createdAt: "2026-07-04T08:30:00+09:00",
+          updatedAt: "2026-07-04T08:30:00+09:00"
+        } as T;
+      }
+      if (path === "/v1/devices/pairing-codes") {
+        return {
+          code: "123456",
+          qrPayload: "voxagent://pair/123456",
+          expiresAt: "2026-07-04T09:00:00+09:00"
+        } as T;
+      }
+      if (path === "/v1/devices/pair") {
+        return {
+          id: "dev_123",
+          workspaceId: "ws_123",
+          ownerUserId: "user_123",
+          kind: "SIMULATOR",
+          displayName: "Simulated VOXPIN",
+          status: "CONNECTED",
+          batteryPercent: 84,
+          firmwareVersion: "0.1.0",
+          pairedAt: "2026-07-04T08:00:00+09:00",
+          lastSeenAt: "2026-07-04T08:20:00+09:00"
+        } as T;
+      }
+      if (path.endsWith("/events")) {
+        return {
+          id: "evt_123",
+          deviceId: "dev_123",
+          type: "RECORD_BUTTON_PRESSED",
+          occurredAt: "2026-07-04T08:20:00+09:00",
+          payload: { batteryPercent: 84 },
+          signature: null,
+          sessionId: null
+        } as T;
+      }
+      if (path.endsWith("/tools")) {
+        return {
+          id: "tool_123",
+          deviceId: "dev_123",
+          tool: "DEVICE_VIBRATE",
+          args: { seconds: 1 },
+          requestedAt: "2026-07-04T08:21:00+09:00",
+          status: "REQUESTED"
+        } as T;
+      }
+      return {} as T;
+    }
+  };
+}
+
+test("POST /v1/capture/sessions creates a capture session", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/capture/sessions",
+    headers: { "content-type": "application/json" },
+    payload: JSON.stringify({
+      workspaceId: "ws_123",
+      ownerUserId: "user_123",
+      source: "MOBILE",
+      mode: "MEETING",
+      startedAt: "2026-07-04T08:00:00+09:00",
+      languageHints: ["en"],
+      privacyLevel: "PERSONAL",
+      consentState: "UNKNOWN",
+      deviceIds: ["dev_123"],
+      localOnlyUntilSync: true
+    })
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().id, "cap_123");
+  assert.equal(response.json().status, "RECORDING");
+
+  await app.close();
+});
+
+test("PATCH /v1/capture/sessions/:id updates a capture session", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "PATCH",
+    url: "/v1/capture/sessions/cap_123",
+    headers: { "content-type": "application/json" },
+    payload: JSON.stringify({ status: "READY" })
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().id, "cap_123");
+  assert.equal(response.json().status, "READY");
+
+  await app.close();
+});
+
+test("GET /v1/memory/search returns validated search response", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "GET",
+    url: "/v1/memory/search?q=mobile"
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().query, "mobile");
+  assert.deepEqual(response.json().results, []);
+
+  await app.close();
+});
+
+test("GET /v1/devices returns validated device list", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "GET",
+    url: "/v1/devices"
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json(), []);
+
+  await app.close();
+});
+
+test("GET /v1/tokens/balance returns validated balance", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "GET",
+    url: "/v1/tokens/balance"
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().balance, 100);
+
+  await app.close();
+});

@@ -1,0 +1,356 @@
+/**
+ * Typed fetch client for the VOXAGENT Python engine (engine/server.py).
+ *
+ * BASE_URL points at the local engine (`vox-engine start`, default port
+ * 18900) — the same HTTP surface exercised by the CLI and the MCP tool
+ * server (see voxagent_mcp/voxagent_server.py) and asserted against in
+ * tests/test_voice_memory_contract_flow.py.
+ *
+ * NOTE ON DUPLICATION: the interfaces below intentionally mirror the
+ * camelCase field names defined in packages/contracts/src (CaptureSession,
+ * MemoryNode, etc.) but are re-declared locally rather than imported. The
+ * Expo app is kept dependency-self-contained (no workspace package import)
+ * so the mobile shell can be installed/typechecked in isolation.
+ *
+ * Every function below catches network failures and falls back to typed
+ * mock/seed data so the shell renders standalone with no engine running.
+ */
+
+export const BASE_URL = "http://127.0.0.1:18900";
+
+// ---------------------------------------------------------------------------
+// Types (mirrors @voxlog/contracts field names, camelCase)
+// ---------------------------------------------------------------------------
+
+export type CaptureMode = "MEETING" | "TRANSLATION" | "INTERVIEW" | "IDEA";
+export type CaptureSource = "MOBILE" | "HARDWARE" | "DESKTOP";
+export type SessionStatus = "RECORDING" | "PROCESSING" | "READY" | "FAILED" | "ARCHIVED";
+export type PrivacyLevel = "PERSONAL" | "TEAM" | "RESTRICTED" | "REGULATED";
+export type ConsentState = "UNKNOWN" | "REQUESTED" | "GRANTED" | "DENIED";
+
+export interface CaptureSession {
+  id: string;
+  workspaceId: string;
+  ownerUserId: string;
+  source: CaptureSource;
+  mode: CaptureMode;
+  startedAt: string;
+  endedAt: string | null;
+  languageHints: string[];
+  privacyLevel: PrivacyLevel;
+  consentState: ConsentState;
+  deviceIds: string[];
+  localOnlyUntilSync: boolean;
+  status: SessionStatus;
+}
+
+export type MemoryNodeType =
+  | "SUMMARY"
+  | "DECISION"
+  | "ACTION_ITEM"
+  | "NOTE"
+  | "TRANSCRIPT";
+
+export interface MemoryNode {
+  id: string;
+  workspaceId: string;
+  sourceSessionId: string | null;
+  type: MemoryNodeType;
+  title: string;
+  body: string;
+  tags: string[];
+  confidence: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemorySearchResult {
+  node: MemoryNode;
+  score: number;
+}
+
+export interface MemorySearchResponse {
+  results: MemorySearchResult[];
+}
+
+export type DeviceKind = "VOXPIN" | "PHONE";
+export type DeviceStatus = "CONNECTED" | "DISCONNECTED" | "PAIRING";
+
+export interface Device {
+  id: string;
+  workspaceId: string;
+  ownerUserId: string;
+  kind: DeviceKind;
+  displayName: string;
+  status: DeviceStatus;
+  batteryPercent: number;
+  firmwareVersion: string;
+  pairedAt: string;
+  lastSeenAt: string;
+}
+
+export interface PairingCode {
+  code: string;
+  qrPayload: string;
+  expiresAt: string;
+}
+
+export interface TokenBalance {
+  balance: number;
+  currency: "TOKENS";
+}
+
+export interface TokenLedgerEntry {
+  id: string;
+  delta: number;
+  reason: string;
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Mock / seed fallback data
+// ---------------------------------------------------------------------------
+
+const nowIso = () => new Date().toISOString();
+
+function mockSession(mode: CaptureMode = "MEETING"): CaptureSession {
+  return {
+    id: `mock_cap_${Date.now()}`,
+    workspaceId: "ws_demo",
+    ownerUserId: "user_demo",
+    source: "MOBILE",
+    mode,
+    startedAt: nowIso(),
+    endedAt: null,
+    languageHints: ["auto"],
+    privacyLevel: "PERSONAL",
+    consentState: "UNKNOWN",
+    deviceIds: [],
+    localOnlyUntilSync: true,
+    status: "RECORDING",
+  };
+}
+
+export const MOCK_MEMORY_NODES: MemoryNode[] = [
+  {
+    id: "mock_mem_summary_1",
+    workspaceId: "ws_demo",
+    sourceSessionId: "mock_cap_japan_launch",
+    type: "SUMMARY",
+    title: "Japan launch meeting summary",
+    body: "Team aligned on the March timeline and localized onboarding flow for the Japan launch.",
+    tags: ["japan-launch"],
+    confidence: 0.91,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  },
+  {
+    id: "mock_mem_decision_1",
+    workspaceId: "ws_demo",
+    sourceSessionId: "mock_cap_japan_launch",
+    type: "DECISION",
+    title: "Ship the mobile companion this quarter",
+    body: "Decided to ship the VOXAGENT mobile companion alongside the Japan launch.",
+    tags: ["roadmap", "japan-launch"],
+    confidence: 0.9,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  },
+  {
+    id: "mock_mem_action_1",
+    workspaceId: "ws_demo",
+    sourceSessionId: "mock_cap_japan_launch",
+    type: "ACTION_ITEM",
+    title: "Follow up with customer on pricing",
+    body: "Send a follow up email with the finalized pricing tiers by Friday.",
+    tags: ["follow-up"],
+    confidence: 0.85,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  },
+  {
+    id: "mock_mem_action_2",
+    workspaceId: "ws_demo",
+    sourceSessionId: "mock_cap_japan_launch",
+    type: "ACTION_ITEM",
+    title: "Draft translated meeting minutes",
+    body: "Prepare Chinese, Japanese, and English minutes for distribution.",
+    tags: ["follow-up", "japan-launch"],
+    confidence: 0.82,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  },
+  {
+    id: "mock_mem_action_3",
+    workspaceId: "ws_demo",
+    sourceSessionId: "mock_cap_japan_launch",
+    type: "ACTION_ITEM",
+    title: "Schedule interview with design candidate",
+    body: "Book a 45 minute interview slot for next week.",
+    tags: ["hiring"],
+    confidence: 0.78,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  },
+  {
+    id: "mock_mem_note_1",
+    workspaceId: "ws_demo",
+    sourceSessionId: null,
+    type: "NOTE",
+    title: "Idea: on-device wake word",
+    body: "Explore an on-device wake word so VOXPIN can start capture without a button press.",
+    tags: ["idea"],
+    confidence: 0.6,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  },
+];
+
+const MOCK_RECENT_SESSIONS: CaptureSession[] = [
+  {
+    ...mockSession("MEETING"),
+    id: "mock_cap_japan_launch",
+    status: "READY",
+  },
+  {
+    ...mockSession("INTERVIEW"),
+    id: "mock_cap_design_interview",
+    status: "READY",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const FETCH_TIMEOUT_MS = 4000;
+
+async function safeFetch<T>(
+  input: string,
+  init: RequestInit | undefined,
+  fallback: () => T
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${BASE_URL}${input}`, {
+      headers: { "Content-Type": "application/json" },
+      ...init,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return fallback();
+    }
+    return (await res.json()) as T;
+  } catch {
+    return fallback();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// API functions
+// ---------------------------------------------------------------------------
+
+export interface CreateCaptureSessionInput {
+  mode: CaptureMode;
+  languageHints?: string[];
+  source?: CaptureSource;
+  workspaceId?: string;
+  ownerUserId?: string;
+}
+
+export async function createCaptureSession(
+  input: CreateCaptureSessionInput
+): Promise<CaptureSession> {
+  const payload = {
+    workspaceId: input.workspaceId ?? "ws_demo",
+    ownerUserId: input.ownerUserId ?? "user_demo",
+    source: input.source ?? "MOBILE",
+    mode: input.mode,
+    languageHints: input.languageHints ?? ["auto"],
+    privacyLevel: "PERSONAL",
+    consentState: "UNKNOWN",
+    deviceIds: [],
+    localOnlyUntilSync: false,
+  };
+  return safeFetch<CaptureSession>(
+    "/v1/capture/sessions",
+    { method: "POST", body: JSON.stringify(payload) },
+    () => mockSession(input.mode)
+  );
+}
+
+export async function searchMemory(query: string): Promise<MemorySearchResponse> {
+  const fallback = (): MemorySearchResponse => {
+    const q = query.trim().toLowerCase();
+    const results = MOCK_MEMORY_NODES.filter(
+      (node) =>
+        !q ||
+        node.title.toLowerCase().includes(q) ||
+        node.body.toLowerCase().includes(q) ||
+        node.tags.some((tag) => tag.toLowerCase().includes(q))
+    ).map((node) => ({ node, score: 1 }));
+    return { results };
+  };
+  return safeFetch<MemorySearchResponse>(
+    `/v1/memory/search?q=${encodeURIComponent(query)}`,
+    undefined,
+    fallback
+  );
+}
+
+export interface RecentContext {
+  sessions: CaptureSession[];
+  nodes: MemoryNode[];
+}
+
+export async function getRecent(): Promise<RecentContext> {
+  const nodes = await safeFetch<MemoryNode[]>(
+    "/v1/memory/recent",
+    undefined,
+    () => MOCK_MEMORY_NODES
+  );
+  return { sessions: MOCK_RECENT_SESSIONS, nodes };
+}
+
+export async function getActionItems(): Promise<MemoryNode[]> {
+  return safeFetch<MemoryNode[]>(
+    "/v1/memory/action-items",
+    undefined,
+    () => MOCK_MEMORY_NODES.filter((n) => n.type === "ACTION_ITEM")
+  );
+}
+
+export async function createPairingCode(): Promise<PairingCode> {
+  const fallback = (): PairingCode => {
+    const code = "MOCK42";
+    return {
+      code,
+      qrPayload: `voxagent://pair/${code}`,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    };
+  };
+  return safeFetch<PairingCode>(
+    "/v1/devices/pairing-codes",
+    { method: "POST" },
+    fallback
+  );
+}
+
+export async function getTokenBalance(): Promise<TokenBalance> {
+  return safeFetch<TokenBalance>(
+    "/v1/tokens/balance",
+    undefined,
+    () => ({ balance: 5000, currency: "TOKENS" })
+  );
+}
+
+export async function getTokenLedger(): Promise<TokenLedgerEntry[]> {
+  return safeFetch<TokenLedgerEntry[]>(
+    "/v1/tokens/ledger",
+    undefined,
+    () => []
+  );
+}
