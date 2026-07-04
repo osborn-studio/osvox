@@ -6,6 +6,8 @@ dependency), so we use TestClient(app) WITHOUT the `with` context manager —
 lifespan never runs, and each test gets fresh repos via the fixture below.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -301,6 +303,18 @@ class TestDevicePairing:
         assert r1.status_code == 200
         r2 = client.post("/v1/devices/pair", json=body)
         assert r2.status_code == 404
+
+    def test_pair_expired_code(self, client):
+        pairing = client.post("/v1/devices/pairing-codes").json()
+        expired_at = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+        server.device_simulator_repo.pairing_codes[pairing["code"]]["expiresAt"] = expired_at
+
+        r = client.post("/v1/devices/pair", json={
+            "code": pairing["code"],
+            "ownerUserId": "user_1",
+            "workspaceId": "ws_1",
+        })
+        assert r.status_code == 404
 
 
 class TestDeviceList:
