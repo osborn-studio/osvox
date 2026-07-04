@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 import httpx
@@ -61,6 +62,50 @@ def main():
     watch_p = sub.add_parser("watch", help="Watch real-time engine events")
     watch_p.add_argument("--task", help="Create a task and watch execution")
     watch_p.add_argument("--agent", "-a", default="claude-code")
+
+    # memory (VOXAGENT mobile companion voice-memory API)
+    memory_p = sub.add_parser("memory", help="Search and browse voice-memory nodes")
+    memory_sub = memory_p.add_subparsers(dest="memory_command")
+
+    memory_search_p = memory_sub.add_parser("search", help="Search memory nodes")
+    memory_search_p.add_argument("query", help="Search query")
+    memory_search_p.add_argument("--limit", type=int, default=10)
+    memory_search_p.add_argument("--pretty", action="store_true", help="Human-readable summary")
+
+    memory_recent_p = memory_sub.add_parser("recent", help="List recent memory nodes")
+    memory_recent_p.add_argument("--days", type=int, default=7)
+    memory_recent_p.add_argument("--limit", type=int, default=20)
+    memory_recent_p.add_argument("--pretty", action="store_true", help="Human-readable summary")
+
+    # device (VOXAGENT simulated device protocol)
+    device_p = sub.add_parser("device", help="Pair and control VOXAGENT capture devices")
+    device_sub = device_p.add_subparsers(dest="device_command")
+
+    device_sub.add_parser("pairing-code", help="Generate a device pairing code").add_argument(
+        "--pretty", action="store_true", help="Human-readable summary"
+    )
+
+    device_pair_p = device_sub.add_parser("pair", help="Pair a device with a pairing code")
+    device_pair_p.add_argument("code", help="Pairing code")
+    device_pair_p.add_argument("--owner", default="user_1", help="Owner user ID")
+    device_pair_p.add_argument("--workspace", default="ws_1", help="Workspace ID")
+    device_pair_p.add_argument("--pretty", action="store_true", help="Human-readable summary")
+
+    device_sim_p = device_sub.add_parser(
+        "simulate-record", help="Simulate a record-button press on a paired device"
+    )
+    device_sim_p.add_argument("device_id", help="Device ID")
+    device_sim_p.add_argument("--pretty", action="store_true", help="Human-readable summary")
+
+    # tokens (VOXAGENT token ledger)
+    tokens_p = sub.add_parser("tokens", help="Check the local token balance and ledger")
+    tokens_sub = tokens_p.add_subparsers(dest="tokens_command")
+    tokens_sub.add_parser("balance", help="Show current token balance").add_argument(
+        "--pretty", action="store_true", help="Human-readable summary"
+    )
+
+    # serve-mcp (VOXAGENT MCP tool server)
+    sub.add_parser("serve-mcp", help="Start the VOXAGENT MCP tool server")
 
     args = parser.parse_args()
     if not args.command:
@@ -195,8 +240,109 @@ def _run_client_command(args):
                 sys.argv += ["--task", args.task, "--agent", args.agent]
             _aio.run(ws_main())
 
+        elif args.command == "memory":
+            _run_memory_command(args, base)
+
+        elif args.command == "device":
+            _run_device_command(args, base)
+
+        elif args.command == "tokens":
+            _run_tokens_command(args, base)
+
+        elif args.command == "serve-mcp":
+            _run_serve_mcp()
+
     except httpx.ConnectError:
         print("Engine not running. Start with: vox-engine start")
+        sys.exit(1)
+
+
+def _run_memory_command(args, base: str) -> None:
+    if args.memory_command == "search":
+        r = httpx.get(f"{base}/v1/memory/search", params={"q": args.query, "limit": args.limit}, timeout=5)
+        data = r.json()
+        if args.pretty:
+            results = data.get("results", [])
+            if not results:
+                print("No matches.")
+                return
+            for item in results:
+                node = item.get("node", {})
+                print(f"  [{node.get('id', '')[:12]}] {node.get('title', '')}  (score={item.get('score')})")
+        else:
+            print(json.dumps(data))
+
+    elif args.memory_command == "recent":
+        r = httpx.get(f"{base}/v1/memory/recent", params={"days": args.days, "limit": args.limit}, timeout=5)
+        data = r.json()
+        if args.pretty:
+            if not data:
+                print("No recent memory nodes.")
+                return
+            for node in data:
+                print(f"  [{node.get('id', '')[:12]}] {node.get('title', '')}  ({node.get('createdAt', '')})")
+        else:
+            print(json.dumps(data))
+
+
+def _run_device_command(args, base: str) -> None:
+    if args.device_command == "pairing-code":
+        r = httpx.post(f"{base}/v1/devices/pairing-codes", timeout=5)
+        data = r.json()
+        if args.pretty:
+            print(f"Pairing code: {data['code']}  (expires {data.get('expiresAt', '')})")
+            print(f"QR payload: {data.get('qrPayload', '')}")
+        else:
+            print(json.dumps(data))
+
+    elif args.device_command == "pair":
+        r = httpx.post(
+            f"{base}/v1/devices/pair",
+            json={"code": args.code, "ownerUserId": args.owner, "workspaceId": args.workspace},
+            timeout=5,
+        )
+        if r.status_code != 200:
+            print(f"Pairing failed: {r.json()}")
+            return
+        data = r.json()
+        if args.pretty:
+            print(f"Paired device {data['id']}  status={data.get('status')}")
+        else:
+            print(json.dumps(data))
+
+    elif args.device_command == "simulate-record":
+        r = httpx.post(
+            f"{base}/v1/devices/{args.device_id}/events",
+            json={"type": "RECORD_BUTTON_PRESSED", "payload": {}},
+            timeout=5,
+        )
+        if r.status_code != 200:
+            print(f"Event failed: {r.json()}")
+            return
+        data = r.json()
+        if args.pretty:
+            print(f"Event {data.get('id')}  session={data.get('sessionId')}")
+        else:
+            print(json.dumps(data))
+
+
+def _run_tokens_command(args, base: str) -> None:
+    if args.tokens_command == "balance":
+        r = httpx.get(f"{base}/v1/tokens/balance", timeout=5)
+        data = r.json()
+        if args.pretty:
+            print(f"Balance: {data.get('balance')} {data.get('currency', '')}")
+        else:
+            print(json.dumps(data))
+
+
+def _run_serve_mcp() -> None:
+    from mcp.voxagent_server import serve
+
+    try:
+        serve()
+    except RuntimeError as exc:
+        print(str(exc))
         sys.exit(1)
 
 
