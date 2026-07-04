@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { captureSessionSchema, transcriptSegmentSchema } from "@voxlog/contracts";
+import {
+  captureSessionSchema,
+  transcriptSegmentSchema,
+  memoryNodeSchema,
+  memoryEdgeSchema,
+  memorySearchResponseSchema
+} from "@voxlog/contracts";
 
 test("parses a valid capture session", () => {
   const parsed = captureSessionSchema.parse({
@@ -61,4 +67,60 @@ test("parses a transcript segment", () => {
   });
 
   assert.equal(parsed.endMs, 2400);
+});
+
+test("parses a memory node", () => {
+  const parsed = memoryNodeSchema.parse({
+    id: "mem_123",
+    workspaceId: "ws_123",
+    sourceSessionId: "cap_123",
+    type: "DECISION",
+    title: "Launch mobile MVP",
+    body: "The team decided to build Capture, Memory, and Agents first.",
+    tags: ["mobile", "mvp"],
+    confidence: 0.88,
+    createdAt: "2026-07-04T08:30:00+09:00",
+    updatedAt: "2026-07-04T08:30:00+09:00"
+  });
+
+  assert.equal(parsed.type, "DECISION");
+});
+
+test("parses memory search response", () => {
+  const parsed = memorySearchResponseSchema.parse({
+    query: "mobile MVP",
+    results: [
+      {
+        node: {
+          id: "mem_123",
+          workspaceId: "ws_123",
+          sourceSessionId: "cap_123",
+          type: "DECISION",
+          title: "Launch mobile MVP",
+          body: "Build Capture, Memory, and Agents first.",
+          tags: ["mobile"],
+          confidence: 0.9,
+          createdAt: "2026-07-04T08:30:00+09:00",
+          updatedAt: "2026-07-04T08:30:00+09:00"
+        },
+        score: 0.77,
+        highlights: ["Build Capture, Memory, and Agents first."]
+      }
+    ]
+  });
+
+  assert.equal(parsed.results.length, 1);
+});
+
+test("parses a memory edge", () => {
+  const parsed = memoryEdgeSchema.parse({
+    id: "edge_123",
+    fromNodeId: "mem_123",
+    toNodeId: "mem_456",
+    relation: "RELATES_TO",
+    confidence: 0.5,
+    createdAt: "2026-07-04T08:30:00+09:00"
+  });
+
+  assert.equal(parsed.relation, "RELATES_TO");
 });

@@ -10,3 +10,4 @@ export * from "./settings.js";
 export * from "./digest.js";
 export * from "./integrations.js";
 export * from "./capture.js";
+export * from "./memory-node.js";
