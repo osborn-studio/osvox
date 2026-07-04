@@ -223,15 +223,20 @@ const MOCK_RECENT_SESSIONS: CaptureSession[] = [
 // Helpers
 // ---------------------------------------------------------------------------
 
+const FETCH_TIMEOUT_MS = 4000;
+
 async function safeFetch<T>(
   input: string,
   init: RequestInit | undefined,
   fallback: () => T
 ): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
     const res = await fetch(`${BASE_URL}${input}`, {
       headers: { "Content-Type": "application/json" },
       ...init,
+      signal: controller.signal,
     });
     if (!res.ok) {
       return fallback();
@@ -239,6 +244,8 @@ async function safeFetch<T>(
     return (await res.json()) as T;
   } catch {
     return fallback();
+  } finally {
+    clearTimeout(timer);
   }
 }
 

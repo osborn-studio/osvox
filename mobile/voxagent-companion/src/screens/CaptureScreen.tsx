@@ -76,10 +76,10 @@ export default function CaptureScreen() {
       <View style={styles.recordArea}>
         <TouchableOpacity
           style={[styles.recordButton, session && styles.recordButtonActive]}
-          onPress={() => startSession()}
+          onPress={() => (session ? setSession(null) : startSession())}
           disabled={isStarting}
           accessibilityRole="button"
-          accessibilityLabel="Start recording"
+          accessibilityLabel={session ? "Stop recording" : "Start recording"}
         >
           <Text style={styles.recordButtonLabel}>
             {isStarting ? "..." : session ? "STOP" : "REC"}
