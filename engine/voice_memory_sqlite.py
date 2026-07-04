@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS memory_nodes (
 );
 CREATE INDEX IF NOT EXISTS idx_nodes_session ON memory_nodes(source_session_id);
 CREATE INDEX IF NOT EXISTS idx_nodes_type ON memory_nodes(node_type);
+CREATE TABLE IF NOT EXISTS session_audio (
+    session_id TEXT PRIMARY KEY,
+    path TEXT NOT NULL
+);
 """
 
 class SqliteVoiceMemoryRepository:
@@ -119,6 +123,23 @@ class SqliteVoiceMemoryRepository:
             (session_id,),
         ).fetchall()
         return [json.loads(r[0]) for r in rows]
+
+    # -- Audio path store ---------------------------------------------------
+
+    def set_audio_path(self, session_id: str, path: str) -> None:
+        if self.get_session(session_id) is None:
+            raise KeyError(session_id)
+        self._db.execute(
+            "INSERT OR REPLACE INTO session_audio (session_id, path) VALUES (?, ?)",
+            (session_id, path),
+        )
+        self._db.commit()
+
+    def get_audio_path(self, session_id: str) -> str | None:
+        row = self._db.execute(
+            "SELECT path FROM session_audio WHERE session_id = ?", (session_id,)
+        ).fetchone()
+        return row[0] if row else None
 
     # -- Memory nodes -------------------------------------------------------
 

@@ -215,6 +215,26 @@ Audio should be 16 kHz/16-bit mono WAV; SenseVoice covers zh/en/ja/ko/yue.
 The mock adapter remains the default (`VOXAGENT_ASR_ADAPTER` unset), so
 tests and demos never require the model to be present.
 
+## 6b. Uploading audio to the engine
+
+The `--audio` flag above points at a file on the engine host. A remote
+client (mobile, web, hardware) instead uploads the recording to the session,
+then processes it — `process` picks up the uploaded file automatically when
+the request body omits `audioPath`:
+
+```bash
+# 1. deliver the audio (multipart) — stored and recorded on the session
+curl -F "file=@meeting.wav" \
+  http://127.0.0.1:18900/v1/capture/sessions/<session_id>/audio
+
+# 2. process without repeating the path — it falls back to the uploaded file
+curl -X POST http://127.0.0.1:18900/v1/capture/sessions/<session_id>/process \
+  -H 'content-type: application/json' -d '{"asrAdapter":"sherpa"}'
+```
+
+`VOXAGENT_AUDIO_DIR` overrides where uploads are stored (default
+`~/.voxlog/audio`; each file is saved as `<session_id><ext>`).
+
 ## 7. Durable persistence
 
 By default the engine keeps all capture sessions, transcript segments, and

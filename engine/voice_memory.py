@@ -113,6 +113,7 @@ class VoiceMemoryRepository:
     sessions: dict = field(default_factory=dict)
     segments: dict = field(default_factory=dict)  # session_id -> list[dict]
     memory_nodes: dict = field(default_factory=dict)
+    audio_paths: dict = field(default_factory=dict)  # session_id -> str
 
     # -- Capture sessions -----------------------------------------------
 
@@ -146,6 +147,16 @@ class VoiceMemoryRepository:
         if session_id not in self.sessions:
             raise KeyError(session_id)
         return self.segments.get(session_id, [])
+
+    # -- Audio path store ---------------------------------------------------
+
+    def set_audio_path(self, session_id: str, path: str) -> None:
+        if session_id not in self.sessions:
+            raise KeyError(session_id)
+        self.audio_paths[session_id] = path
+
+    def get_audio_path(self, session_id: str) -> str | None:
+        return self.audio_paths.get(session_id)
 
     # -- Memory nodes -------------------------------------------------------
 
