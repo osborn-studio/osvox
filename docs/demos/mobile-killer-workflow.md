@@ -1,0 +1,133 @@
+# Killer Workflow Demo: Mobile Companion
+
+This walks through the "killer workflow" seed (CLAUDE_BUILD_INSTRUCTIONS
+§11–12): a deterministic, multilingual (Chinese / Japanese / English) mock
+meeting that proves the full loop — capture session -> transcript segments
+-> memory nodes -> search -> agent-queryable (MCP) -> mobile shell.
+
+All fixture data lives in `engine/mock_asr.py`
+(`MOCK_MEETING_SESSION`, `MOCK_TRANSCRIPT_SEGMENTS`, `MOCK_MEMORY_NODES`,
+`seed_workflow`). The steps below exercise it against a real running engine;
+`tests/test_voice_memory_contract_flow.py::TestKillerWorkflow` exercises the
+same seed function in-process against `TestClient`, with no server required.
+
+## 1. Start the engine
+
+```bash
+.venv/bin/vox-engine start
+# or, equivalently:
+.venv/bin/python -m engine.cli start
+```
+
+This starts the FastAPI app (`engine/server.py`) on `127.0.0.1:18900` by
+default (`--host` / `--port` to override). It logs the REST base URL and the
+`/docs` OpenAPI page.
+
+## 2. Seed the mock meeting
+
+In another terminal:
+
+```bash
+.venv/bin/python scripts/seed_mobile_mvp.py
+# or against a different port:
+.venv/bin/python scripts/seed_mobile_mvp.py --base-url http://127.0.0.1:18999
+```
+
+This creates one `CaptureSession` ("Japan launch sync", `ws_demo` /
+`user_demo`), marks it `READY` with `detectedLanguages: ["zh", "ja", "en"]`,
+posts 7 timestamped transcript segments across 3 speakers and 3 languages,
+and posts 7 memory nodes: 3 `SUMMARY` nodes (formal meeting minutes in
+Chinese, Japanese, and English), 1 `DECISION` node ("Launch in Japan in
+July"), and 3 `ACTION_ITEM` nodes (each `OPEN` with an owner). It then prints
+a summary plus the three verification searches from §12.
+
+Expected output shape:
+
+```text
+Seeded killer workflow:
+  session:       cap_xxxxxxxxxxxx
+  segments:      7
+  memory nodes:  7
+
+Verification searches:
+  [OK] "Japan launch" -> N result(s)
+  [OK] "follow up" -> N result(s)
+  [OK] "正式会议纪要" -> N result(s)
+
+Action items: 3
+Token balance: 100000 TOKENS
+```
+
+If the engine is not reachable, the script prints
+`Engine not reachable at <url>. Start with: vox-engine start` and exits 1
+rather than hanging or throwing a raw traceback.
+
+## 3. Search from the CLI
+
+```bash
+.venv/bin/vox-engine memory search "Japan launch" --pretty
+.venv/bin/vox-engine memory search "正式会议纪要" --pretty
+.venv/bin/vox-engine memory recent --pretty
+```
+
+`memory search` hits `GET /v1/memory/search`; `--pretty` prints
+`[id] title (score=...)` lines instead of raw JSON. `memory recent` hits
+`GET /v1/memory/recent` and should list the summary/decision/action-item
+nodes seeded above.
+
+## 4. Query through MCP
+
+```bash
+.venv/bin/vox-engine serve-mcp
+```
+
+Starts the VOXAGENT MCP tool server (`voxagent_mcp/voxagent_server.py`),
+exposing `vox.search_memory`, `vox.get_session`, `vox.get_recent_context`,
+`vox.create_capture_note`, `vox.list_devices`, `vox.invoke_device_tool`,
+`vox.get_token_balance`, and `vox.get_action_items` as MCP tools (requires
+the `mcp` SDK to be installed; the pure tool functions underneath work and
+are tested without it — see `tests/test_mcp_voxagent_server.py`).
+
+Example of the underlying pure function an MCP client would call
+(`vox.search_memory`), if driving it directly in Python against a running
+engine:
+
+```python
+import asyncio
+from voxagent_mcp.voxagent_server import VoxAgentApiClient, search_memory
+
+async def main():
+    client = VoxAgentApiClient("http://127.0.0.1:18900")
+    result = await search_memory(client, "Japan launch", limit=5)
+    print(result)
+
+asyncio.run(main())
+```
+
+`vox.get_session` is deliberately bounded: it never returns the full
+transcript, only session metadata, a `segmentCount`, and up to 3 truncated
+segment previews.
+
+## 5. Simulated device flow
+
+The seed above uses `MOBILE` as the capture source. To see the `HARDWARE`
+path (a paired device's record button starting a session) instead:
+
+```bash
+.venv/bin/vox-engine device pairing-code --pretty
+.venv/bin/vox-engine device pair <code> --owner user_demo --workspace ws_demo --pretty
+.venv/bin/vox-engine device simulate-record <device-id> --pretty
+```
+
+`simulate-record` posts a `RECORD_BUTTON_PRESSED` event
+(`POST /v1/devices/{id}/events`), which server-side creates a new
+`CaptureSession` with `source: "HARDWARE"` and the device's id in
+`deviceIds` (see `engine/server.py`'s `add_device_event`).
+
+## 6. Mobile shell
+
+The seeded data (sessions, transcript segments, memory nodes, action items,
+token balance) is visible in the Expo mobile shell's Capture / Memory /
+Agents tabs once the engine above is running. See
+[`docs/mobile/README.md`](../mobile/README.md) for how to run it and what is
+live-vs-mocked in the app.

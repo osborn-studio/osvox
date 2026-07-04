@@ -12,8 +12,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 import engine.server as server
+from engine.mock_asr import (
+    MOCK_MEMORY_NODES,
+    MOCK_MEETING_SESSION,
+    MOCK_TRANSCRIPT_SEGMENTS,
+    seed_workflow,
+)
 from engine.voice_memory import TokenLedger, VoiceMemoryRepository
 from engine.device_simulator import DeviceSimulatorRepository
+from voxagent_mcp.voxagent_server import get_action_items, get_session, search_memory
 
 
 @pytest.fixture
@@ -388,3 +395,119 @@ class TestDeviceTools:
     def test_tool_unknown_device(self, client):
         r = client.post("/v1/devices/unknown/tools", json={"tool": "DEVICE_VIBRATE", "args": {}})
         assert r.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# 7. Killer workflow (CLAUDE_BUILD_INSTRUCTIONS §12) — the deterministic
+#    multilingual mock meeting proving capture -> transcript -> memory nodes
+#    -> search -> agent-queryable, end to end.
+# ---------------------------------------------------------------------------
+
+class _TestClientMcpAdapter:
+    """Wraps a sync `TestClient` with the async method surface
+    `voxagent_mcp.voxagent_server.VoxAgentApiClient` exposes, so the MCP pure
+    tool functions (`search_memory`, `get_session`, `get_action_items`) can be
+    exercised directly against the in-memory engine without real HTTP.
+    """
+
+    def __init__(self, client):
+        self._client = client
+
+    async def search_memory(self, query: str, limit: int = 10) -> dict:
+        r = self._client.get("/v1/memory/search", params={"q": query, "limit": limit})
+        r.raise_for_status()
+        return r.json()
+
+    async def get_session(self, session_id: str) -> dict:
+        r = self._client.get(f"/v1/capture/sessions/{session_id}")
+        r.raise_for_status()
+        session = r.json()
+        r2 = self._client.get(f"/v1/capture/sessions/{session_id}/transcript-segments")
+        r2.raise_for_status()
+        return {"session": session, "segments": r2.json()}
+
+    async def get_action_items(self, status: str | None = None) -> list:
+        params = {"status": status} if status else {}
+        r = self._client.get("/v1/memory/action-items", params=params)
+        r.raise_for_status()
+        return r.json()
+
+
+class TestKillerWorkflow:
+    def test_seed_workflow_end_to_end(self, client):
+        result = seed_workflow(client)
+
+        assert result["sessionId"].startswith("cap_")
+        assert len(result["segmentIds"]) == len(MOCK_TRANSCRIPT_SEGMENTS)
+        assert len(result["segmentIds"]) >= 6
+        assert len(result["nodeIds"]) == len(MOCK_MEMORY_NODES)
+
+        # 1 session, GET-able, READY with detectedLanguages.
+        session = client.get(f"/v1/capture/sessions/{result['sessionId']}").json()
+        assert session["status"] == "READY"
+        assert session["detectedLanguages"] == ["zh", "ja", "en"]
+        assert session["title"] == MOCK_MEETING_SESSION["title"]
+
+        # >= 6 segments listed.
+        segments = client.get(f"/v1/capture/sessions/{result['sessionId']}/transcript-segments").json()
+        assert len(segments) >= 6
+        languages = {seg["language"] for seg in segments}
+        assert {"zh", "ja", "en"} <= languages
+
+        # Search coverage required by §12.
+        for query in ("Japan launch", "follow up", "正式会议纪要"):
+            r = client.get("/v1/memory/search", params={"q": query})
+            assert r.status_code == 200
+            results = r.json()["results"]
+            assert len(results) >= 1, f'expected >=1 result for "{query}"'
+
+        # Exactly 3 action items, each OPEN with an owner in metadata.
+        action_items = client.get("/v1/memory/action-items").json()
+        assert len(action_items) == 3
+        for item in action_items:
+            assert item["metadata"]["status"] == "OPEN"
+            assert item["metadata"].get("owner")
+
+        # Recent contains the SUMMARY/DECISION nodes.
+        recent = client.get("/v1/memory/recent", params={"limit": 50}).json()
+        recent_ids = {n["id"] for n in recent}
+        assert set(result["nodeIds"]) <= recent_ids
+        recent_by_id = {n["id"]: n for n in recent}
+        summary_count = sum(1 for nid in result["nodeIds"] if recent_by_id[nid]["type"] == "SUMMARY")
+        decision_count = sum(1 for nid in result["nodeIds"] if recent_by_id[nid]["type"] == "DECISION")
+        assert summary_count == 3
+        assert decision_count == 1
+
+        # Token balance responds with an int balance.
+        balance = client.get("/v1/tokens/balance").json()
+        assert isinstance(balance["balance"], int)
+
+    async def test_mcp_compatible_query_proof(self, client):
+        """Same seed, but proven queryable through the MCP pure functions
+        (voxagent_mcp/voxagent_server.py) via a TestClient-backed adapter —
+        no real HTTP, no MCP SDK required.
+        """
+        result = seed_workflow(client)
+        mcp_client = _TestClientMcpAdapter(client)
+
+        search_result = await search_memory(mcp_client, "Japan launch", limit=10)
+        titles = {item["title"] for item in search_result["results"]}
+        assert any("Launch in Japan in July" == t for t in titles) or any(
+            "Japan launch" in (t or "") for t in titles
+        )
+        types = {item["type"] for item in search_result["results"]}
+        assert "DECISION" in types
+
+        summary_search = await search_memory(mcp_client, "正式会议纪要", limit=10)
+        assert summary_search["count"] >= 1
+        assert any(item["type"] == "SUMMARY" for item in summary_search["results"])
+
+        session_view = await get_session(mcp_client, result["sessionId"])
+        assert session_view["id"] == result["sessionId"]
+        assert session_view["segmentCount"] >= 6
+        # Bounded: no full transcript, only a small preview list.
+        assert "segments" not in session_view
+        assert len(session_view["segmentPreviews"]) <= 3
+
+        action_items = await get_action_items(mcp_client)
+        assert action_items["count"] == 3
