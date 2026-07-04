@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import engine.server as server
-from engine.voice_memory import VoiceMemoryRepository
+from engine.voice_memory import TokenLedger, VoiceMemoryRepository
 from engine.device_simulator import DeviceSimulatorRepository
 
 
@@ -21,6 +21,7 @@ def client():
     """Fresh in-memory repos per test + a TestClient that never runs lifespan."""
     server.voice_memory_repo = VoiceMemoryRepository()
     server.device_simulator_repo = DeviceSimulatorRepository()
+    server.token_ledger = TokenLedger()
     return TestClient(server.app)
 
 

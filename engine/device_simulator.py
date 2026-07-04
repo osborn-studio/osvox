@@ -82,11 +82,12 @@ class DeviceSimulatorRepository:
         if device_id not in self.devices:
             raise KeyError(device_id)
         event = {
+            "occurredAt": now_iso(),
+            **payload,
             "id": f"evt_{uuid4().hex[:12]}",
             "deviceId": device_id,
             "signature": None,
             "sessionId": None,
-            **payload,
         }
         self.events[device_id].append(event)
         self.devices[device_id]["lastSeenAt"] = now_iso()
@@ -103,11 +104,11 @@ class DeviceSimulatorRepository:
         if device_id not in self.devices:
             raise KeyError(device_id)
         invocation = {
+            **payload,
             "id": f"tool_{uuid4().hex[:12]}",
             "deviceId": device_id,
             "requestedAt": now_iso(),
             "status": "ACKNOWLEDGED",
-            **payload,
         }
         self.tools[device_id].append(invocation)
         return invocation
