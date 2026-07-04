@@ -17,7 +17,14 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .voice_memory import build_node, build_segment, build_session, node_matches, now_iso
+from .voice_memory import (
+    _SESSION_PATCHABLE_FIELDS,
+    build_node,
+    build_segment,
+    build_session,
+    node_matches,
+    now_iso,
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS capture_sessions (
@@ -42,12 +49,6 @@ CREATE TABLE IF NOT EXISTS memory_nodes (
 CREATE INDEX IF NOT EXISTS idx_nodes_session ON memory_nodes(source_session_id);
 CREATE INDEX IF NOT EXISTS idx_nodes_type ON memory_nodes(node_type);
 """
-
-_SESSION_PATCHABLE_FIELDS = (
-    "title", "status", "endedAt", "detectedLanguages", "privacyLevel",
-    "consentState", "languageHints", "localOnlyUntilSync",
-)
-
 
 class SqliteVoiceMemoryRepository:
     def __init__(self, db_path: Path | str) -> None:
