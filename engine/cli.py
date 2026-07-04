@@ -110,6 +110,16 @@ def main():
     device_sim_p.add_argument("device_id", help="Device ID")
     device_sim_p.add_argument("--pretty", action="store_true", help="Human-readable summary")
 
+    # capture (VOXAGENT capture session processing)
+    capture_p = sub.add_parser("capture", help="Process VOXAGENT capture sessions")
+    capture_sub = capture_p.add_subparsers(dest="capture_command", required=True)
+
+    capture_process_p = capture_sub.add_parser("process", help="Process a capture session (ASR)")
+    capture_process_p.add_argument("session_id", help="Capture session ID")
+    capture_process_p.add_argument("--audio", help="Path to the audio file to transcribe")
+    capture_process_p.add_argument("--asr", help="ASR adapter name (e.g. mock, sherpa)")
+    capture_process_p.add_argument("--pretty", action="store_true", help="Human-readable summary")
+
     # tokens (VOXAGENT token ledger)
     tokens_p = sub.add_parser("tokens", help="Check the local token balance and ledger")
     tokens_sub = tokens_p.add_subparsers(dest="tokens_command", required=True)
@@ -259,6 +269,9 @@ def _run_client_command(args):
         elif args.command == "device":
             _run_device_command(args, base)
 
+        elif args.command == "capture":
+            _run_capture_command(args, base)
+
         elif args.command == "tokens":
             _run_tokens_command(args, base)
 
@@ -344,6 +357,29 @@ def _run_device_command(args, base: str) -> None:
         data = r.json()
         if args.pretty:
             print(f"Event {data.get('id')}  session={data.get('sessionId')}")
+        else:
+            print(json.dumps(data))
+
+
+def _run_capture_command(args, base: str) -> None:
+    if args.capture_command == "process":
+        body = {}
+        if args.audio:
+            body["audioPath"] = args.audio
+        if args.asr:
+            body["asrAdapter"] = args.asr
+        r = httpx.post(
+            f"{base}/v1/capture/sessions/{args.session_id}/process",
+            json=body,
+            timeout=30,
+        )
+        if r.status_code != 200:
+            print(f"Process failed: {_error_body(r)}")
+            sys.exit(1)
+        data = r.json()
+        if args.pretty:
+            print(f"Session {data.get('id')}  status={data.get('status')}")
+            print(f"Detected languages: {', '.join(data.get('detectedLanguages', []))}")
         else:
             print(json.dumps(data))
 

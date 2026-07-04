@@ -143,8 +143,8 @@ one deterministic `SUMMARY` memory node from the resulting transcript and
 marks the session `READY` with `detectedLanguages` populated. The mock
 adapter always returns the same multilingual (zh/ja/en) transcript, so
 `process` is deterministic and idempotent. A real sherpa-onnx adapter is
-planned behind the same `AsrAdapter` seam — swapping it in will not require
-any changes to the `process` endpoint or its callers.
+available behind the same `AsrAdapter` seam — see the next section — and
+swapping it in requires no changes to the `process` endpoint or its callers.
 
 `summary` returns the session's memory nodes grouped by type:
 
@@ -160,6 +160,37 @@ any changes to the `process` endpoint or its callers.
 
 Before `process` has run, `summary` returns empty arrays for all three
 groups rather than 404ing (only an unknown `session_id` 404s).
+
+## 6a. Real ASR (sherpa-onnx)
+
+The mock adapter above is deterministic on purpose — it's what the demo
+script and test suite rely on. For real transcription, a `sherpa`
+adapter (SenseVoice, via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx))
+is available behind the same `AsrAdapter` seam (`engine/asr_sherpa.py`):
+
+```bash
+.venv/bin/pip install 'sherpa-onnx>=1.12'   # or: pip install '.[asr]'
+.venv/bin/python scripts/fetch_sherpa_model.py   # ~230 MB, one-time download
+```
+
+Use it for a single request with `--asr sherpa`:
+
+```bash
+.venv/bin/vox-engine capture process <session_id> --audio /path/to/audio.wav --asr sherpa
+```
+
+Or make it the default for every request by setting `VOXAGENT_ASR_ADAPTER=sherpa`
+before starting the engine:
+
+```bash
+VOXAGENT_ASR_ADAPTER=sherpa .venv/bin/vox-engine start
+```
+
+`VOXAGENT_SHERPA_MODEL_DIR` overrides where the model bundle is loaded from
+(default `~/.voxlog/models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`).
+Audio should be 16 kHz/16-bit mono WAV; SenseVoice covers zh/en/ja/ko/yue.
+The mock adapter remains the default (`VOXAGENT_ASR_ADAPTER` unset), so
+tests and demos never require the model to be present.
 
 ## 7. Durable persistence
 

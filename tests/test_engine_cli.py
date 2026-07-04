@@ -277,6 +277,86 @@ class TestTokensBalance:
         assert "failed" in output.lower()
 
 
+class TestCaptureProcess:
+    def test_capture_process_posts_and_prints_json(self, capsys, httpx_mock):
+        httpx_mock.add_response(
+            method="POST",
+            url="http://127.0.0.1:18900/v1/capture/sessions/cap_1/process",
+            json={"id": "cap_1", "status": "READY", "detectedLanguages": ["zh"]},
+        )
+        with patch(
+            "sys.argv",
+            ["vox-engine", "capture", "process", "cap_1", "--audio", "/tmp/a.wav", "--asr", "sherpa"],
+        ):
+            main()
+        output = capsys.readouterr().out
+        assert '"READY"' in output
+
+    def test_capture_process_sends_body(self, capsys, httpx_mock):
+        httpx_mock.add_response(
+            method="POST",
+            url="http://127.0.0.1:18900/v1/capture/sessions/cap_1/process",
+            json={"id": "cap_1", "status": "READY", "detectedLanguages": []},
+        )
+        with patch(
+            "sys.argv",
+            ["vox-engine", "capture", "process", "cap_1", "--audio", "/tmp/a.wav", "--asr", "sherpa"],
+        ):
+            main()
+        request = httpx_mock.get_requests()[0]
+        body = json.loads(request.content)
+        assert body == {"audioPath": "/tmp/a.wav", "asrAdapter": "sherpa"}
+
+    def test_capture_process_defaults_to_empty_body(self, capsys, httpx_mock):
+        httpx_mock.add_response(
+            method="POST",
+            url="http://127.0.0.1:18900/v1/capture/sessions/cap_1/process",
+            json={"id": "cap_1", "status": "READY", "detectedLanguages": []},
+        )
+        with patch("sys.argv", ["vox-engine", "capture", "process", "cap_1"]):
+            main()
+        assert json.loads(httpx_mock.get_requests()[0].content) == {}
+
+    def test_capture_process_non_200_exits_nonzero_without_raising(self, capsys, httpx_mock):
+        httpx_mock.add_response(
+            method="POST",
+            url="http://127.0.0.1:18900/v1/capture/sessions/cap_1/process",
+            status_code=500,
+            text="internal server error",
+        )
+        with patch("sys.argv", ["vox-engine", "capture", "process", "cap_1"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        output = capsys.readouterr().out
+        assert "failed" in output.lower()
+
+    def test_capture_process_pretty_prints_summary(self, capsys, httpx_mock):
+        httpx_mock.add_response(
+            method="POST",
+            url="http://127.0.0.1:18900/v1/capture/sessions/cap_1/process",
+            json={"id": "cap_1", "status": "READY", "detectedLanguages": ["zh", "en"]},
+        )
+        with patch(
+            "sys.argv",
+            ["vox-engine", "capture", "process", "cap_1", "--pretty"],
+        ):
+            main()
+        output = capsys.readouterr().out
+        assert "cap_1" in output
+        assert "READY" in output
+        assert "zh" in output and "en" in output
+
+
+class TestBareCaptureRequiresSub:
+    def test_bare_capture_errors(self, capsys):
+        with patch("sys.argv", ["vox-engine", "capture"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        assert "capture_command" in capsys.readouterr().err
+
+
 class TestServeMcp:
     def test_serve_mcp_prints_hint_when_sdk_missing(self, capsys):
         # The real mcp SDK is not installed in this environment, so serve()

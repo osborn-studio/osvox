@@ -47,3 +47,26 @@ class TestRegistry:
     def test_unknown_adapter_raises(self):
         with pytest.raises(ValueError, match="unknown ASR adapter"):
             get_asr_adapter("does-not-exist")
+
+
+class TestSherpaRegistration:
+    def test_sherpa_is_registered(self):
+        from engine.asr import _ADAPTER_FACTORIES
+        assert "sherpa" in _ADAPTER_FACTORIES
+
+    def test_importing_asr_does_not_import_sherpa_module(self):
+        import importlib
+        import sys
+        saved = {k: v for k, v in sys.modules.items() if k.startswith("engine.asr")}
+        for k in saved:
+            del sys.modules[k]
+        try:
+            importlib.import_module("engine.asr")
+            assert "engine.asr_sherpa" not in sys.modules
+        finally:
+            sys.modules.update(saved)
+
+    def test_get_sherpa_adapter_returns_named_adapter(self):
+        from engine.asr import get_asr_adapter
+        adapter = get_asr_adapter("sherpa")
+        assert adapter.name == "sherpa"
