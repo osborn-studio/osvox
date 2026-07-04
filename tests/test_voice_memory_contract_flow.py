@@ -215,6 +215,24 @@ class TestMemoryNodes:
         ids = [n["id"] for n in r2.json()]
         assert node["id"] in ids
 
+    def test_list_nodes_for_session(self, client):
+        session = client.post("/v1/capture/sessions", json=SESSION_PAYLOAD).json()
+        other = client.post("/v1/capture/sessions", json=SESSION_PAYLOAD).json()
+        a = server.voice_memory_repo.add_memory_node(
+            {"workspaceId": "ws_test", "sourceSessionId": session["id"],
+             "type": "SUMMARY", "title": "s", "body": "b", "tags": [], "confidence": 0.9})
+        server.voice_memory_repo.add_memory_node(
+            {"workspaceId": "ws_test", "sourceSessionId": other["id"],
+             "type": "SUMMARY", "title": "s2", "body": "b2", "tags": [], "confidence": 0.9})
+        b = server.voice_memory_repo.add_memory_node(
+            {"workspaceId": "ws_test", "sourceSessionId": session["id"],
+             "type": "ACTION_ITEM", "title": "a", "body": "b", "tags": [], "confidence": 0.9})
+
+        nodes = server.voice_memory_repo.list_nodes_for_session(session["id"])
+        assert {n["id"] for n in nodes} == {a["id"], b["id"]}
+        summaries = server.voice_memory_repo.list_nodes_for_session(session["id"], node_type="SUMMARY")
+        assert [n["id"] for n in summaries] == [a["id"]]
+
 
 # ---------------------------------------------------------------------------
 # 4. Token ledger
