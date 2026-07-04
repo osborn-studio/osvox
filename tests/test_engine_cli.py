@@ -358,10 +358,15 @@ class TestBareCaptureRequiresSub:
 
 
 class TestServeMcp:
-    def test_serve_mcp_prints_hint_when_sdk_missing(self, capsys):
-        # The real mcp SDK is not installed in this environment, so serve()
+    def test_serve_mcp_prints_hint_when_sdk_missing(self, capsys, monkeypatch):
+        # Force the "SDK absent" branch deterministically (the real mcp SDK
+        # may or may not be installed in a given environment, and if
+        # present, serve() would otherwise start a blocking server). serve()
         # is expected to raise RuntimeError with an install hint; the CLI
         # command catches it, prints the hint, and exits nonzero.
+        import voxagent_mcp.voxagent_server as srv
+
+        monkeypatch.setattr(srv, "_load_mcp_sdk", lambda: None)
         with patch("sys.argv", ["vox-engine", "serve-mcp"]):
             with pytest.raises(SystemExit) as exc:
                 main()
