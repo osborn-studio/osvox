@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
@@ -95,7 +96,17 @@ agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_load
 # down claims the `/v1/memory/*` path prefix (Starlette matches route
 # registration order, not specificity — static segments must be registered
 # before the catch-all path param to win).
-voice_memory_repo = VoiceMemoryRepository()
+def _create_voice_memory_repo():
+    """VOXAGENT_VOICE_MEMORY_DB=<path> selects durable SQLite persistence;
+    unset keeps the in-memory repository (tests, default dev)."""
+    db_path = os.environ.get("VOXAGENT_VOICE_MEMORY_DB")
+    if db_path:
+        from .voice_memory_sqlite import SqliteVoiceMemoryRepository
+        return SqliteVoiceMemoryRepository(db_path)
+    return VoiceMemoryRepository()
+
+
+voice_memory_repo = _create_voice_memory_repo()
 device_simulator_repo = DeviceSimulatorRepository()
 token_ledger = TokenLedger()
 

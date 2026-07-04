@@ -23,13 +23,20 @@ from engine.device_simulator import DeviceSimulatorRepository
 from voxagent_mcp.voxagent_server import get_action_items, get_session, search_memory
 
 
-@pytest.fixture
-def client():
-    """Fresh in-memory repos per test + a TestClient that never runs lifespan."""
-    server.voice_memory_repo = VoiceMemoryRepository()
+@pytest.fixture(params=["memory", "sqlite"])
+def client(request, tmp_path):
+    """Fresh repos per test, parametrized over both persistence backends."""
+    if request.param == "memory":
+        server.voice_memory_repo = VoiceMemoryRepository()
+    else:
+        from engine.voice_memory_sqlite import SqliteVoiceMemoryRepository
+        server.voice_memory_repo = SqliteVoiceMemoryRepository(tmp_path / "voice_memory.db")
     server.device_simulator_repo = DeviceSimulatorRepository()
     server.token_ledger = TokenLedger()
-    return TestClient(server.app)
+    yield TestClient(server.app)
+    if request.param == "sqlite":
+        server.voice_memory_repo.close()
+    server.voice_memory_repo = VoiceMemoryRepository()
 
 
 # ---------------------------------------------------------------------------
