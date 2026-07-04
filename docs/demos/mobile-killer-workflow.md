@@ -77,16 +77,39 @@ nodes seeded above.
 
 ## 4. Query through MCP
 
+Install the optional `mcp` extra (the official MCP Python SDK — FastMCP),
+if not already installed:
+
+```bash
+.venv/bin/pip install '.[mcp]'
+# or: .venv/bin/pip install mcp
+```
+
+Then start the server:
+
 ```bash
 .venv/bin/vox-engine serve-mcp
 ```
 
-Starts the VOXAGENT MCP tool server (`voxagent_mcp/voxagent_server.py`),
-exposing `vox.search_memory`, `vox.get_session`, `vox.get_recent_context`,
-`vox.create_capture_note`, `vox.list_devices`, `vox.invoke_device_tool`,
-`vox.get_token_balance`, and `vox.get_action_items` as MCP tools (requires
-the `mcp` SDK to be installed; the pure tool functions underneath work and
-are tested without it — see `tests/test_mcp_voxagent_server.py`).
+This builds a real `mcp.server.fastmcp.FastMCP("voxagent")` server (via
+`voxagent_mcp.voxagent_server.build_mcp_server`) and runs it over stdio
+transport, exposing `vox.search_memory`, `vox.get_session`,
+`vox.get_recent_context`, `vox.create_capture_note`, `vox.list_devices`,
+`vox.invoke_device_tool`, `vox.get_token_balance`, and
+`vox.get_action_items` as MCP tools (the full set is in
+`voxagent_mcp.voxagent_server.TOOL_REGISTRY`). An MCP client (Claude,
+Codex, Cursor, etc.) configured to launch `vox-engine serve-mcp` as a
+stdio MCP server can then call these tools directly — e.g.
+`vox.search_memory({"query": "Japan launch", "limit": 5})`.
+
+If the `mcp` SDK is not installed, `serve-mcp` prints an actionable
+`pip install mcp` hint and exits nonzero instead of crashing; the pure
+tool functions underneath (below) have zero SDK dependency and are fully
+tested without it — see `tests/test_mcp_voxagent_server.py`.
+
+Every tool's output stays bounded and read-only over the protocol: no
+tool returns a full transcript or unbounded text, and `search_memory` /
+`get_recent_context` always respect their `limit` argument.
 
 Example of the underlying pure function an MCP client would call
 (`vox.search_memory`), if driving it directly in Python against a running
