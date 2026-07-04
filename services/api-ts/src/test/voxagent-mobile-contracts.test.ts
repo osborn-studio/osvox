@@ -6,7 +6,12 @@ import {
   transcriptSegmentSchema,
   memoryNodeSchema,
   memoryEdgeSchema,
-  memorySearchResponseSchema
+  memorySearchResponseSchema,
+  deviceSchema,
+  devicePairingSchema,
+  deviceEventSchema,
+  deviceToolInvocationSchema,
+  tokenBalanceSchema
 } from "@voxlog/contracts";
 
 test("parses a valid capture session", () => {
@@ -123,4 +128,67 @@ test("parses a memory edge", () => {
   });
 
   assert.equal(parsed.relation, "RELATES_TO");
+});
+
+test("parses device contracts", () => {
+  const device = deviceSchema.parse({
+    id: "dev_123",
+    workspaceId: "ws_123",
+    ownerUserId: "user_123",
+    kind: "SIMULATOR",
+    displayName: "Simulated VOXPIN",
+    status: "CONNECTED",
+    batteryPercent: 84,
+    firmwareVersion: "0.1.0",
+    pairedAt: "2026-07-04T08:00:00+09:00",
+    lastSeenAt: "2026-07-04T08:20:00+09:00"
+  });
+  assert.equal(device.kind, "SIMULATOR");
+
+  const event = deviceEventSchema.parse({
+    id: "evt_123",
+    deviceId: "dev_123",
+    type: "RECORD_BUTTON_PRESSED",
+    occurredAt: "2026-07-04T08:20:00+09:00",
+    payload: { batteryPercent: 84 },
+    signature: null
+  });
+  assert.equal(event.type, "RECORD_BUTTON_PRESSED");
+
+  const invocation = deviceToolInvocationSchema.parse({
+    id: "tool_123",
+    deviceId: "dev_123",
+    tool: "DEVICE_VIBRATE",
+    args: { seconds: 1 },
+    requestedAt: "2026-07-04T08:21:00+09:00",
+    status: "REQUESTED"
+  });
+  assert.equal(invocation.tool, "DEVICE_VIBRATE");
+});
+
+test("parses a device pairing", () => {
+  const parsed = devicePairingSchema.parse({
+    id: "pair_123",
+    code: "123456",
+    qrPayload: "voxagent://pair/123456",
+    workspaceId: "ws_123",
+    ownerUserId: "user_123",
+    expiresAt: "2026-07-04T09:00:00+09:00",
+    claimedAt: null,
+    status: "PENDING"
+  });
+
+  assert.equal(parsed.status, "PENDING");
+});
+
+test("parses token balance", () => {
+  const parsed = tokenBalanceSchema.parse({
+    scopeId: "user_123",
+    scopeType: "USER",
+    balance: 12000,
+    currency: "TOKENS",
+    updatedAt: "2026-07-04T08:00:00+09:00"
+  });
+
+  assert.equal(parsed.balance, 12000);
 });
