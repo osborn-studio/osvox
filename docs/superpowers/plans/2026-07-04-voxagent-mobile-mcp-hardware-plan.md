@@ -26,7 +26,7 @@ Create:
 - `engine/voice_memory.py` - Python data models/helpers for capture sessions and memory nodes.
 - `engine/device_simulator.py` - in-memory/small SQLite device simulator support.
 - `tests/test_voice_memory_contract_flow.py` - Python capture-to-memory flow tests.
-- `mcp/voxagent_server.py` - MCP tool server wrapper around VOXAGENT API.
+- `mcp/voxagent_server.py` - MCP tool server wrapper around VOXAGENT API. (IMPLEMENTATION NOTE: shipped as `voxagent_mcp/voxagent_server.py` — a local `mcp/` package would shadow the `mcp` SDK import; see `voxagent_mcp/__init__.py`.)
 - `tests/test_mcp_voxagent_server.py` - MCP tool behavior tests with a fake API client.
 - `mobile/voxagent-companion/` - Expo app shell with Capture, Memory, and Agents tabs.
 - `docs/mobile/README.md` - mobile development notes.

@@ -186,7 +186,7 @@ Modify:
 
 Create:
 
-- `mcp/voxagent_server.py`
+- `voxagent_mcp/voxagent_server.py` (originally specified as `mcp/voxagent_server.py`; renamed because a local `mcp/` package permanently shadows the `mcp` SDK import — see `voxagent_mcp/__init__.py`. Do NOT recreate a top-level `mcp/` directory.)
 - `tests/test_mcp_voxagent_server.py`
 
 ### Mobile
