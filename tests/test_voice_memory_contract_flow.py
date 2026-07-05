@@ -203,13 +203,27 @@ class TestMemoryNodes:
         results = client.get("/v1/memory/search", params={"q": "japan launch"}).json()["results"]
         titles = [r["node"]["title"] for r in results]
         assert "Launch in Japan in July" in titles
-        # ranked: the full 2/2 match outranks any partial match, and scores are real
+        # ranked: the full 2-token match outranks any partial match; scores real
         assert results[0]["node"]["title"] == "Launch in Japan in July"
-        assert results[0]["score"] == 1.0
         assert all(r["score"] > 0 for r in results)
         # CJK phrase still matches as a single token
         cjk = client.get("/v1/memory/search", params={"q": "正式会议纪要"}).json()["results"]
         assert any(r["node"]["title"] == "正式会议纪要" for r in cjk)
+
+    def test_rare_term_outranks_common_term(self, client):
+        # "launch" is in every node (common → low IDF); "berlin" is in one
+        # (rare → high IDF). A query mixing both must rank the Berlin node top.
+        for title in ["Launch in Tokyo", "Launch in Osaka", "Launch in Berlin"]:
+            client.post("/v1/memory/nodes", json={
+                "type": "DECISION", "title": title, "body": "", "tags": [],
+                "confidence": 0.9, "workspaceId": "ws_1", "sourceSessionId": None,
+            })
+        results = client.get("/v1/memory/search", params={"q": "launch berlin"}).json()["results"]
+        assert results[0]["node"]["title"] == "Launch in Berlin"
+        # a lone ubiquitous term still returns matches but at a low score
+        common = client.get("/v1/memory/search", params={"q": "launch"}).json()["results"]
+        assert len(common) == 3  # all three matched
+        assert results[0]["score"] > common[0]["score"]  # rare+common beats common-only
 
     def test_recent_nodes(self, client):
         node_payload = {

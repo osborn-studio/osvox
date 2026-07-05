@@ -1,6 +1,6 @@
-"""Unit tests for token-overlap memory scoring (engine.voice_memory)."""
+"""Unit tests for token-overlap + IDF memory scoring (engine.voice_memory)."""
 
-from engine.voice_memory import query_tokens, score_node
+from engine.voice_memory import query_tokens, rank_nodes, score_node
 
 
 def _node(title, body="", tags=None):
@@ -44,3 +44,38 @@ class TestScoreNode:
 
     def test_empty_query_is_zero(self):
         assert score_node(_node("anything"), "   ") == 0.0
+
+
+class TestRankNodes:
+    def test_empty_query_returns_nothing(self):
+        assert rank_nodes([_node("anything")], "   ") == []
+
+    def test_ranks_rare_term_above_common_term(self):
+        nodes = [
+            _node("Launch in Tokyo"),
+            _node("Launch in Osaka"),
+            _node("Launch in Berlin"),
+        ]
+        ranked = rank_nodes(nodes, "launch berlin", limit=20)
+        assert ranked[0]["node"]["title"] == "Launch in Berlin"
+        # "launch" is ubiquitous (low IDF); "berlin" is rare (high IDF)
+        assert ranked[0]["score"] > ranked[1]["score"]
+
+    def test_lone_common_term_scores_low_but_returns(self):
+        nodes = [_node("Launch A"), _node("Launch B")]
+        ranked = rank_nodes(nodes, "launch", limit=20)
+        assert len(ranked) == 2
+        assert all(r["score"] > 0 for r in ranked)
+
+    def test_no_match_excluded(self):
+        ranked = rank_nodes([_node("Launch in Japan")], "berlin only", limit=20)
+        assert ranked == []
+
+    def test_cjk_phrase_matches(self):
+        nodes = [_node("正式会议纪要（中文）", "会议决定"), _node("Unrelated")]
+        ranked = rank_nodes(nodes, "正式会议纪要", limit=20)
+        assert ranked[0]["node"]["title"] == "正式会议纪要（中文）"
+
+    def test_limit_caps_results(self):
+        nodes = [_node(f"Launch {i}") for i in range(10)]
+        assert len(rank_nodes(nodes, "launch", limit=3)) == 3
