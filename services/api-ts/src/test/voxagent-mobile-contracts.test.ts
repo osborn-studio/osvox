@@ -13,7 +13,8 @@ import {
   deviceToolInvocationSchema,
   tokenBalanceSchema,
   agentAnswerSchema,
-  agentRecentContextSchema
+  agentRecentContextSchema,
+  auditEventListSchema
 } from "@voxlog/contracts";
 
 import type { BackendClient } from "../lib/backend-client.js";
@@ -218,12 +219,33 @@ test("parses recent agent context", () => {
   assert.equal(parsed.nodes.length, 1);
 });
 
+test("parses an audit event list", () => {
+  const parsed = auditEventListSchema.parse([
+    { id: "aud_1", action: "agent.query", actorId: null, workspaceId: "ws",
+      targetId: null, metadata: { query: "x" }, createdAt: "t" }
+  ]);
+  assert.equal(parsed[0].action, "agent.query");
+});
+
 function createMobileMockClient(): BackendClient {
   return {
     async fetchFromPython(): Promise<Response> {
       throw new Error("fetchFromPython not used in this test");
     },
     async getJsonFromPython<T = unknown>(path: string): Promise<T> {
+      if (path.startsWith("/v1/admin/audit-events")) {
+        return [
+          {
+            id: "aud_1",
+            action: "agent.query",
+            actorId: null,
+            workspaceId: "ws_123",
+            targetId: null,
+            metadata: { query: "mobile" },
+            createdAt: "2026-07-05T08:00:00+09:00"
+          }
+        ] as T;
+      }
       if (path.startsWith("/v1/memory/search")) {
         return {
           query: "mobile",
@@ -630,6 +652,21 @@ test("GET /v1/agents/context/recent returns validated recent context", async () 
   const body = response.json();
   assert.equal(body.count, 1);
   assert.equal(body.nodes[0].id, "mem_recent");
+
+  await app.close();
+});
+
+test("GET /v1/admin/audit-events returns validated audit events", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "GET",
+    url: "/v1/admin/audit-events"
+  });
+
+  assert.equal(response.statusCode, 200);
+  const body = response.json();
+  assert.equal(body.length, 1);
+  assert.equal(body[0].action, "agent.query");
 
   await app.close();
 });
