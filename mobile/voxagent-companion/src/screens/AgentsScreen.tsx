@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 
-import { MemoryNode, getRecent } from "../api/client";
+import { AgentAnswer, MemoryNode, askAgent, getRecent } from "../api/client";
 import { colors, radius, spacing, typography } from "../theme";
 
 const SUGGESTED_PROMPTS = [
@@ -39,15 +39,26 @@ const AGENTS: AgentDescriptor[] = [
 export default function AgentsScreen() {
   const [query, setQuery] = useState("");
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<AgentAnswer | null>(null);
+  const [isAsking, setIsAsking] = useState(false);
   const [contextPreview, setContextPreview] = useState<MemoryNode[] | null>(
     null
   );
   const [isLoadingContext, setIsLoadingContext] = useState(false);
 
-  const submitQuery = (text: string) => {
-    if (!text.trim()) return;
+  const submitQuery = async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
     setQuery(text);
-    setPendingQuery(text);
+    setPendingQuery(trimmed);
+    setAnswer(null);
+    setIsAsking(true);
+    try {
+      const result = await askAgent(trimmed);
+      setAnswer(result);
+    } finally {
+      setIsAsking(false);
+    }
   };
 
   const useRecentMemory = async () => {
@@ -81,8 +92,11 @@ export default function AgentsScreen() {
       <TouchableOpacity
         style={styles.primaryButton}
         onPress={() => submitQuery(query)}
+        disabled={isAsking}
       >
-        <Text style={styles.primaryButtonText}>Ask</Text>
+        <Text style={styles.primaryButtonText}>
+          {isAsking ? "Asking..." : "Ask"}
+        </Text>
       </TouchableOpacity>
 
       <View style={styles.section}>
@@ -102,13 +116,38 @@ export default function AgentsScreen() {
 
       {pendingQuery && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Pending task</Text>
+          <Text style={styles.sectionTitle}>Answer</Text>
           <View style={styles.pendingCard}>
             <Text style={styles.pendingQuery}>{pendingQuery}</Text>
-            <Text style={styles.pendingStatus}>
-              Queued · agent execution is not wired up in this shell yet.
-            </Text>
+            {isAsking ? (
+              <Text style={styles.pendingStatus}>Asking the agent...</Text>
+            ) : answer ? (
+              <>
+                <Text style={styles.answerText}>{answer.answer}</Text>
+                <Text style={styles.pendingStatus}>{answer.answerer}</Text>
+              </>
+            ) : null}
           </View>
+
+          {!isAsking && answer && (
+            <View style={{ marginTop: spacing.md }}>
+              <Text style={styles.sectionSubtitle}>Citations</Text>
+              {answer.citations.length === 0 ? (
+                <Text style={styles.emptyText}>No matching memory</Text>
+              ) : (
+                answer.citations.map((citation) => (
+                  <View key={citation.id} style={styles.contextRow}>
+                    <Text style={styles.contextTitle} numberOfLines={1}>
+                      {citation.title ?? "(untitled)"}
+                    </Text>
+                    <Text style={styles.contextBody} numberOfLines={1}>
+                      {citation.type ?? "UNKNOWN"} · {citation.id}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </View>
+          )}
         </View>
       )}
 
@@ -232,6 +271,20 @@ const styles = StyleSheet.create({
   pendingStatus: {
     ...typography.caption,
     color: colors.accent,
+  },
+  answerText: {
+    ...typography.body,
+    color: colors.textPrimary,
+    marginBottom: spacing.xs,
+  },
+  sectionSubtitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
+  },
+  emptyText: {
+    ...typography.caption,
+    color: colors.textMuted,
   },
   agentCard: {
     backgroundColor: colors.surface,

@@ -100,6 +100,20 @@ export interface TokenBalance {
   currency: "TOKENS";
 }
 
+export interface AgentCitation {
+  id: string;
+  title: string | null;
+  type: string | null;
+}
+
+export interface AgentAnswer {
+  query: string;
+  answer: string;
+  answerer: string;
+  citations: AgentCitation[];
+  contextNodeIds: string[];
+}
+
 export interface TokenLedgerEntry {
   id: string;
   delta: number;
@@ -335,6 +349,21 @@ export async function createPairingCode(): Promise<PairingCode> {
   return safeFetch<PairingCode>(
     "/v1/devices/pairing-codes",
     { method: "POST" },
+    fallback
+  );
+}
+
+export async function askAgent(query: string): Promise<AgentAnswer> {
+  const fallback = (): AgentAnswer => ({
+    query,
+    answer: "(offline) engine unreachable — no answer.",
+    answerer: "mock",
+    citations: [],
+    contextNodeIds: [],
+  });
+  return safeFetch<AgentAnswer>(
+    "/v1/agents/query",
+    { method: "POST", body: JSON.stringify({ query }) },
     fallback
   );
 }
