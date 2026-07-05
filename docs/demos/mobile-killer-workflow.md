@@ -166,11 +166,31 @@ node carries only `id`, `title`, `type`, and `createdAt` (no body text).
 
 The answer is produced by a pluggable answerer behind a seam
 (`engine/agent_answerer.py`), mirroring the `AsrAdapter` pattern used for
-transcription: `mock` (the default, `VOXAGENT_ANSWERER` unset) is a
-deterministic, extractive synthesizer over the matched memory nodes — a
-real answer, grounded and testable, with no LLM call. A real
-LLM/orchestrator-backed answerer plugs in later behind the same seam via
-`VOXAGENT_ANSWERER=<name>`, with no change to the endpoint or its callers.
+transcription:
+
+- `mock` (the default, `VOXAGENT_ANSWERER` unset) is a deterministic,
+  extractive synthesizer over the matched memory nodes — a real answer,
+  grounded and testable, with no LLM call.
+- `llm` synthesizes a real answer via an OpenAI-compatible
+  `chat/completions` endpoint (ARK / 硅基流动 / DeepSeek / OpenAI all work).
+  Select and configure it with:
+
+  ```bash
+  export VOXAGENT_ANSWERER=llm
+  export VOXAGENT_LLM_BASE_URL=https://api.siliconflow.cn/v1   # or your provider
+  export VOXAGENT_LLM_API_KEY=sk-...
+  export VOXAGENT_LLM_MODEL=deepseek-chat
+  ```
+
+  The prompt is bounded — only the matched memory nodes' titles and
+  truncated bodies (never raw transcript), capped to a handful of nodes —
+  and the model is instructed to answer only from that context and cite the
+  item numbers it used. If `llm` is selected but the `VOXAGENT_LLM_*` vars
+  are missing, `POST /v1/agents/query` returns `503` (not a 500) with a
+  clear "not configured" message.
+
+Either answerer plugs in behind the same seam with no change to the endpoint
+or its callers.
 
 The web console's **Agents** tab drives this same endpoint: typing a
 question (or picking a suggested prompt) and hitting **Ask** calls

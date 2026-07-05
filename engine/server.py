@@ -416,9 +416,14 @@ async def agent_query(payload: dict):
         answerer = get_answerer(payload.get("answerer"))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    try:
+        answer_text = answerer.answer(query, nodes)
+    except RuntimeError as exc:
+        # e.g. the `llm` answerer selected but VOXAGENT_LLM_* not configured.
+        raise HTTPException(503, str(exc))
     return {
         "query": query,
-        "answer": answerer.answer(query, nodes),
+        "answer": answer_text,
         "answerer": answerer.name,
         "citations": [
             {"id": n["id"], "title": n.get("title"), "type": n.get("type")} for n in nodes
