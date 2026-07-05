@@ -68,7 +68,7 @@ describe("web console api client", () => {
     expect(Array.isArray(devices)).toBe(true); // fell back, didn't hang
   });
 
-  it("askAgent parses a valid agent answer on success", async () => {
+  it("askAgent returns a live result with parsed data on success", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -87,11 +87,13 @@ describe("web console api client", () => {
     );
     const client = createClient("http://127.0.0.1:18900");
     const result = await client.askAgent("japan launch");
-    expect(result.answerer).toBe("mock");
-    expect(result.citations[0].id).toBe("mem_1");
+    expect(result.ok).toBe(true);
+    expect(result.offline).toBe(false);
+    expect(result.data.answerer).toBe("mock");
+    expect(result.data.citations[0].id).toBe("mem_1");
   });
 
-  it("askAgent returns the fallback answer on network failure", async () => {
+  it("askAgent returns an offline result carrying the fallback answer on network failure", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -100,8 +102,61 @@ describe("web console api client", () => {
     );
     const client = createClient("http://127.0.0.1:18900");
     const result = await client.askAgent("anything");
-    expect(result.answerer).toBe("mock");
-    expect(result.citations).toEqual([]);
-    expect(result.answer).toContain("offline");
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expected offline result");
+    expect(result.offline).toBe(true);
+    expect(result.status).toBeUndefined();
+    // fallback answer is still carried so the UI can render it beneath an offline banner
+    expect(result.data.answerer).toBe("mock");
+    expect(result.data.answer).toContain("offline");
+  });
+
+  it("createPairingCode returns a live result on success", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              code: "AB12CD",
+              qrPayload: "voxagent://pair/AB12CD",
+              expiresAt: "2026-07-05T09:10:00Z"
+            }),
+            { status: 200 }
+          )
+      )
+    );
+    const client = createClient("http://127.0.0.1:18900");
+    const result = await client.createPairingCode();
+    expect(result.ok).toBe(true);
+    expect(result.data.code).toBe("AB12CD");
+  });
+
+  it("pairDevice reports a server error (non-2xx) instead of a fake mock success", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: "unknown code" }), { status: 404 }))
+    );
+    const client = createClient("http://127.0.0.1:18900");
+    const result = await client.pairDevice("BADCODE", "user_local", "ws_demo");
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expected error result");
+    expect(result.offline).toBe(false);
+    expect(result.status).toBe(404);
+  });
+
+  it("pairDevice reports offline (no status) on network failure", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("refused");
+      })
+    );
+    const client = createClient("http://127.0.0.1:18900");
+    const result = await client.pairDevice("ANYCODE", "user_local", "ws_demo");
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expected offline result");
+    expect(result.offline).toBe(true);
+    expect(result.status).toBeUndefined();
   });
 });

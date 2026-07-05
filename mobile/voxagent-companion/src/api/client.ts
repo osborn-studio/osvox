@@ -263,6 +263,45 @@ async function safeFetch<T>(
   }
 }
 
+/**
+ * Result of a write/ask call that needs to distinguish a live engine response
+ * from an offline/error fallback. Read helpers keep using {@link safeFetch}
+ * (silent mock fallback so screens render standalone); write callers use this
+ * so a real failure surfaces instead of a fake success.
+ *
+ * - `ok: true`  → engine returned 2xx; `data` is live.
+ * - `ok: false` → `offline: true`: engine unreachable (no `status`);
+ *   `offline: false`: engine responded non-2xx (`status` set). `data` carries
+ *   the typed fallback so the UI can still render it beneath an offline banner.
+ */
+export type WriteResult<T> =
+  | { ok: true; offline: false; data: T }
+  | { ok: false; offline: boolean; status?: number; data: T };
+
+async function safeFetchResult<T>(
+  input: string,
+  init: RequestInit | undefined,
+  fallback: () => T
+): Promise<WriteResult<T>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${BASE_URL}${input}`, {
+      headers: { "Content-Type": "application/json" },
+      ...init,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { ok: false, offline: false, status: res.status, data: fallback() };
+    }
+    return { ok: true, offline: false, data: (await res.json()) as T };
+  } catch {
+    return { ok: false, offline: true, data: fallback() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // API functions
 // ---------------------------------------------------------------------------
@@ -353,7 +392,7 @@ export async function createPairingCode(): Promise<PairingCode> {
   );
 }
 
-export async function askAgent(query: string): Promise<AgentAnswer> {
+export async function askAgent(query: string): Promise<WriteResult<AgentAnswer>> {
   const fallback = (): AgentAnswer => ({
     query,
     answer: "(offline) engine unreachable — no answer.",
@@ -361,7 +400,7 @@ export async function askAgent(query: string): Promise<AgentAnswer> {
     citations: [],
     contextNodeIds: [],
   });
-  return safeFetch<AgentAnswer>(
+  return safeFetchResult<AgentAnswer>(
     "/v1/agents/query",
     { method: "POST", body: JSON.stringify({ query }) },
     fallback
