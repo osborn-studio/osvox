@@ -384,7 +384,10 @@ async def agent_query(payload: dict):
     else:
         limit = payload.get("limit", 5)
         nodes = [r["node"] for r in voice_memory_repo.search_memory(query, limit=limit)["results"]]
-    answerer = get_answerer(payload.get("answerer"))
+    try:
+        answerer = get_answerer(payload.get("answerer"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     return {
         "query": query,
         "answer": answerer.answer(query, nodes),

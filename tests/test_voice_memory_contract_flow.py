@@ -781,6 +781,10 @@ class TestAgentQuery:
     def test_query_empty_query_400(self, client):
         assert client.post("/v1/agents/query", json={"query": "   "}).status_code == 400
 
+    def test_query_unknown_answerer_400(self, client):
+        r = client.post("/v1/agents/query", json={"query": "x", "answerer": "nope"})
+        assert r.status_code == 400
+
     def test_query_no_matches_returns_empty_context(self, client):
         r = client.post("/v1/agents/query", json={"query": "zzz-nomatch"})
         body = r.json()
