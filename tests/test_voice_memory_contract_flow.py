@@ -785,6 +785,14 @@ class TestAgentQuery:
         r = client.post("/v1/agents/query", json={"query": "x", "answerer": "nope"})
         assert r.status_code == 400
 
+    def test_query_unconfigured_llm_answerer_503(self, client, monkeypatch):
+        # The `llm` answerer selected but VOXAGENT_LLM_* not set → 503, not 500.
+        for var in ("VOXAGENT_LLM_BASE_URL", "VOXAGENT_LLM_API_KEY", "VOXAGENT_LLM_MODEL"):
+            monkeypatch.delenv(var, raising=False)
+        self._node(client, "A decision", "some body")  # ensure non-empty context
+        r = client.post("/v1/agents/query", json={"query": "a decision", "answerer": "llm"})
+        assert r.status_code == 503
+
     def test_query_no_matches_returns_empty_context(self, client):
         r = client.post("/v1/agents/query", json={"query": "zzz-nomatch"})
         body = r.json()
