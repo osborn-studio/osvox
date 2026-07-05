@@ -131,6 +131,54 @@ asyncio.run(main())
 transcript, only session metadata, a `segmentCount`, and up to 3 truncated
 segment previews.
 
+## 4a. Ask an agent (query loop)
+
+Beyond the raw MCP tools above, the engine also exposes a higher-level
+"ask an agent" loop that turns a natural-language query into a grounded,
+cited answer over the seeded memory — no MCP client required:
+
+```bash
+curl -X POST http://127.0.0.1:18900/v1/agents/query \
+  -H 'content-type: application/json' \
+  -d '{"query":"Japan launch"}'
+```
+
+This resolves the query against `search_memory` (or, if the request
+includes an explicit `nodeIds` array, exactly those memory nodes — never
+unbounded transcript text), then synthesizes an answer over the matched
+nodes. The response is bounded and cited:
+
+```json
+{
+  "query": "Japan launch",
+  "answer": "Based on 5 memory item(s) for “Japan launch”: ...",
+  "answerer": "mock",
+  "citations": [
+    { "id": "mem_...", "title": "Launch in Japan in July", "type": "DECISION" }
+  ],
+  "contextNodeIds": ["mem_...", "..."]
+}
+```
+
+`GET /v1/agents/context/recent?days=7&limit=20` returns the same kind of
+bounded preview for "what's been happening lately" without a query — each
+node carries only `id`, `title`, `type`, and `createdAt` (no body text).
+
+The answer is produced by a pluggable answerer behind a seam
+(`engine/agent_answerer.py`), mirroring the `AsrAdapter` pattern used for
+transcription: `mock` (the default, `VOXAGENT_ANSWERER` unset) is a
+deterministic, extractive synthesizer over the matched memory nodes — a
+real answer, grounded and testable, with no LLM call. A real
+LLM/orchestrator-backed answerer plugs in later behind the same seam via
+`VOXAGENT_ANSWERER=<name>`, with no change to the endpoint or its callers.
+
+The web console's **Agents** tab drives this same endpoint: typing a
+question (or picking a suggested prompt) and hitting **Ask** calls
+`POST /v1/agents/query` through the typed client and renders the returned
+answer plus its citations (title, type badge, memory id) inline. If the
+engine isn't reachable, the tab falls back to an honest "(offline) engine
+unreachable" message rather than fabricating an answer.
+
 ## 5. Simulated device flow
 
 The seed above uses `MOBILE` as the capture source. To see the `HARDWARE`
