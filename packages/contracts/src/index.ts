@@ -14,3 +14,4 @@ export * from "./memory-node.js";
 export * from "./device.js";
 export * from "./token-ledger.js";
 export * from "./agent.js";
+export * from "./admin.js";

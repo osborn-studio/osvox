@@ -199,6 +199,24 @@ answer plus its citations (title, type badge, memory id) inline. If the
 engine isn't reachable, the tab falls back to an honest "(offline) engine
 unreachable" message rather than fabricating an answer.
 
+## 4b. Admin audit log
+
+Every mutating VOXAGENT action records a structured, bounded audit event
+(master brief §18): creating a capture session, creating a memory node,
+running an agent query, pairing a device, and uploading audio. Read them
+newest-first:
+
+```bash
+curl "http://127.0.0.1:18900/v1/admin/audit-events?limit=50"
+```
+
+Each event is `{id, action, actorId, workspaceId, targetId, metadata,
+createdAt}` — e.g. `capture.session.created` targets the session id,
+`agent.query` carries `{query, citations: <count>}`. Events are bounded
+(no raw transcript or unbounded text) and, in this build, kept in memory
+(reset on restart, like the token ledger). The web console's **Admin** tab
+surfaces token usage today; wiring the audit feed into it is a follow-up.
+
 ## 5. Simulated device flow
 
 The seed above uses `MOBILE` as the capture source. To see the `HARDWARE`

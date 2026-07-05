@@ -22,6 +22,7 @@ from engine.mock_asr import (
 )
 from engine.voice_memory import TokenLedger, VoiceMemoryRepository
 from engine.device_simulator import DeviceSimulatorRepository
+from engine.voice_audit import VoiceAuditLog
 from voxagent_mcp.voxagent_server import get_action_items, get_session, search_memory
 
 
@@ -35,6 +36,7 @@ def client(request, tmp_path):
         server.voice_memory_repo = SqliteVoiceMemoryRepository(tmp_path / "voice_memory.db")
     server.device_simulator_repo = DeviceSimulatorRepository()
     server.token_ledger = TokenLedger()
+    server.voice_audit_log = VoiceAuditLog()
     yield TestClient(server.app)
     if request.param == "sqlite":
         server.voice_memory_repo.close()
@@ -845,3 +847,59 @@ class TestAgentQuery:
         # bounded: nodes carry id/title/type/createdAt only, not full body
         for n in body["nodes"]:
             assert set(n.keys()) == {"id", "title", "type", "createdAt"}
+
+
+# ---------------------------------------------------------------------------
+# 6. Admin audit log (master brief §18 / §11.6)
+# ---------------------------------------------------------------------------
+
+class TestAuditRecorder:
+    def test_record_and_list_newest_first(self):
+        from engine.voice_audit import VoiceAuditLog
+        log = VoiceAuditLog()
+        a = log.record("capture.session.created", actor_id="u", workspace_id="ws", target_id="cap_1")
+        b = log.record("memory.node.created", target_id="mem_1", metadata={"type": "DECISION"})
+        assert a["id"].startswith("aud_")
+        assert set(a.keys()) >= {"id", "action", "actorId", "workspaceId", "targetId", "metadata", "createdAt"}
+        events = log.list_events()
+        assert [e["action"] for e in events] == ["memory.node.created", "capture.session.created"]  # newest first
+        assert events[0]["metadata"] == {"type": "DECISION"}
+
+    def test_list_limit(self):
+        from engine.voice_audit import VoiceAuditLog
+        log = VoiceAuditLog()
+        for i in range(5):
+            log.record("x", target_id=str(i))
+        assert len(log.list_events(limit=2)) == 2
+
+
+class TestAuditEndpoint:
+    def test_actions_are_audited(self, client):
+        session = client.post("/v1/capture/sessions", json=SESSION_PAYLOAD).json()
+        client.post("/v1/memory/nodes", json={
+            "type": "DECISION", "title": "T", "body": "b", "tags": [],
+            "confidence": 0.9, "workspaceId": "ws_1", "sourceSessionId": None,
+        })
+        client.post("/v1/agents/query", json={"query": "t"})
+        events = client.get("/v1/admin/audit-events").json()
+        actions = [e["action"] for e in events]
+        assert "capture.session.created" in actions
+        assert "memory.node.created" in actions
+        assert "agent.query" in actions
+        # newest-first: the agent query (last action) is at or near the top
+        assert events[0]["action"] == "agent.query"
+        # bounded event shape — no raw transcript / unbounded text
+        for e in events:
+            assert set(e.keys()) == {"id", "action", "actorId", "workspaceId", "targetId", "metadata", "createdAt"}
+
+    def test_audit_events_limit(self, client):
+        for _ in range(4):
+            client.post("/v1/capture/sessions", json=SESSION_PAYLOAD)
+        assert len(client.get("/v1/admin/audit-events?limit=2").json()) == 2
+
+    def test_capture_session_audit_targets_the_session(self, client):
+        session = client.post("/v1/capture/sessions", json=SESSION_PAYLOAD).json()
+        events = client.get("/v1/admin/audit-events").json()
+        created = [e for e in events if e["action"] == "capture.session.created"]
+        assert created and created[0]["targetId"] == session["id"]
+        assert created[0]["workspaceId"] == SESSION_PAYLOAD["workspaceId"]

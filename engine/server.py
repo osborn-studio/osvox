@@ -68,6 +68,7 @@ from .terminal_bridge import TerminalBridge
 from .openclaw_bridge import OpenClawBridge as OpenClawGateway
 from .middleware import RequestLoggingMiddleware
 from .voice_memory import VoiceMemoryRepository, TokenLedger, now_iso
+from .voice_audit import VoiceAuditLog
 from .device_simulator import DeviceSimulatorRepository
 from .asr import get_asr_adapter
 from .agent_answerer import get_answerer
@@ -112,6 +113,7 @@ def _create_voice_memory_repo():
 voice_memory_repo = _create_voice_memory_repo()
 device_simulator_repo = DeviceSimulatorRepository()
 token_ledger = TokenLedger()
+voice_audit_log = VoiceAuditLog()
 
 # register built-in hooks (security + archive + memory)
 register_builtin_hooks(hook_chain, store, agent_memory)
@@ -339,7 +341,14 @@ class AddMemoryRequest(BaseModel):
 # time) so the pytest fixture can still rebind fresh instances per test.
 @app.post("/v1/memory/nodes")
 async def create_memory_node(payload: dict):
-    return voice_memory_repo.add_memory_node(payload)
+    node = voice_memory_repo.add_memory_node(payload)
+    voice_audit_log.record(
+        "memory.node.created",
+        workspace_id=node.get("workspaceId"),
+        target_id=node["id"],
+        metadata={"type": node.get("type")},
+    )
+    return node
 
 
 @app.get("/v1/memory/nodes/{node_id}")
@@ -421,6 +430,11 @@ async def agent_query(payload: dict):
     except RuntimeError as exc:
         # e.g. the `llm` answerer selected but VOXAGENT_LLM_* not configured.
         raise HTTPException(503, str(exc))
+    voice_audit_log.record(
+        "agent.query",
+        target_id=None,
+        metadata={"query": query, "citations": len(nodes)},
+    )
     return {
         "query": query,
         "answer": answer_text,
@@ -1566,7 +1580,14 @@ async def disable_schedule(schedule_id: str):
 
 @app.post("/v1/capture/sessions")
 async def create_capture_session(payload: dict):
-    return voice_memory_repo.create_session(payload)
+    session = voice_memory_repo.create_session(payload)
+    voice_audit_log.record(
+        "capture.session.created",
+        actor_id=session.get("ownerUserId"),
+        workspace_id=session.get("workspaceId"),
+        target_id=session["id"],
+    )
+    return session
 
 
 @app.get("/v1/capture/sessions")
@@ -1626,6 +1647,11 @@ async def upload_capture_audio(session_id: str, file: UploadFile = File(...)):
     data = await file.read()
     dest.write_bytes(data)
     voice_memory_repo.set_audio_path(session_id, str(dest))
+    voice_audit_log.record(
+        "capture.audio.uploaded",
+        target_id=session_id,
+        metadata={"bytes": len(data)},
+    )
     return {"sessionId": session_id, "audioPath": str(dest), "bytes": len(data)}
 
 
@@ -1698,6 +1724,11 @@ async def get_token_ledger():
     return token_ledger.list_ledger()
 
 
+@app.get("/v1/admin/audit-events")
+async def list_audit_events(limit: int = 50):
+    return voice_audit_log.list_events(limit=limit)
+
+
 # ---------------------------------------------------------------------------
 # VOXAGENT Simulated Device Protocol (mobile companion)
 # ---------------------------------------------------------------------------
@@ -1710,13 +1741,20 @@ async def create_device_pairing_code():
 @app.post("/v1/devices/pair")
 async def pair_device(payload: dict):
     try:
-        return device_simulator_repo.pair(
+        device = device_simulator_repo.pair(
             payload.get("code"),
             payload.get("ownerUserId"),
             payload.get("workspaceId"),
         )
     except (KeyError, ValueError):
         raise HTTPException(404, "pairing code invalid, expired, or already claimed")
+    voice_audit_log.record(
+        "device.paired",
+        actor_id=device.get("ownerUserId"),
+        workspace_id=device.get("workspaceId"),
+        target_id=device["id"],
+    )
+    return device
 
 
 @app.get("/v1/devices")
