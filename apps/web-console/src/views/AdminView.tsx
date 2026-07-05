@@ -1,0 +1,120 @@
+import { useEffect, useState } from "react";
+import type { TokenBalance, TokenLedgerEntry } from "@voxlog/contracts";
+import { client } from "../api";
+
+interface PlaceholderCard {
+  title: string;
+  note: string;
+}
+
+const PLACEHOLDER_CARDS: PlaceholderCard[] = [
+  { title: "Users & Roles", note: "Not available in this build." },
+  { title: "Retention Policy", note: "Not available in this build." },
+  { title: "Audit Log", note: "Not available in this build." },
+  { title: "Model Routing", note: "Not available in this build." }
+];
+
+export function AdminView() {
+  const [balance, setBalance] = useState<TokenBalance | null>(null);
+  const [balanceLoading, setBalanceLoading] = useState(true);
+
+  const [ledger, setLedger] = useState<TokenLedgerEntry[]>([]);
+  const [ledgerLoading, setLedgerLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    setBalanceLoading(true);
+    client.getTokenBalance().then((result) => {
+      if (!mounted) return;
+      setBalance(result);
+      setBalanceLoading(false);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    setLedgerLoading(true);
+    client.getTokenLedger().then((result) => {
+      if (!mounted) return;
+      setLedger(result);
+      setLedgerLoading(false);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  return (
+    <section>
+      <div className="card" style={{ marginBottom: "1.5rem" }}>
+        <p className="section-title">Token usage</p>
+        {balanceLoading ? (
+          <div className="empty-state">Loading balance…</div>
+        ) : !balance ? (
+          <div className="empty-state">No balance available.</div>
+        ) : (
+          <p className="list-item-title" style={{ marginTop: 0 }}>
+            {balance.balance.toLocaleString()} {balance.currency}
+            <span className="list-item-meta" style={{ display: "inline-flex", marginLeft: "0.75rem" }}>
+              <span className="badge badge--muted">{balance.scopeType}</span>
+              <span>Updated: {balance.updatedAt || "unknown"}</span>
+            </span>
+          </p>
+        )}
+
+        <p className="section-title" style={{ marginTop: "1.25rem" }}>
+          Recent ledger entries
+        </p>
+        {ledgerLoading ? (
+          <div className="empty-state">Loading ledger…</div>
+        ) : ledger.length === 0 ? (
+          <div className="empty-state">No ledger entries yet.</div>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Spend type</th>
+                  <th>Delta</th>
+                  <th>Balance after</th>
+                  <th>Description</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ledger.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>
+                      <span className="badge badge--muted">{entry.spendType}</span>
+                    </td>
+                    <td>{entry.delta}</td>
+                    <td>{entry.balanceAfter}</td>
+                    <td>{entry.description}</td>
+                    <td>{entry.createdAt}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <p className="section-title">Enterprise admin</p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "1rem" }}>
+        {PLACEHOLDER_CARDS.map((c) => (
+          <div key={c.title} className="card">
+            <p className="list-item-title" style={{ marginTop: 0 }}>
+              {c.title}
+            </p>
+            <div className="empty-state" style={{ padding: "0.5rem 0", textAlign: "left" }}>
+              {c.note}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
