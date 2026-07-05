@@ -67,4 +67,41 @@ describe("web console api client", () => {
     const devices = await client.listDevices();
     expect(Array.isArray(devices)).toBe(true); // fell back, didn't hang
   });
+
+  it("askAgent parses a valid agent answer on success", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              query: "japan launch",
+              answer: "Based on 1 memory item...",
+              answerer: "mock",
+              citations: [{ id: "mem_1", title: "Launch in Japan", type: "DECISION" }],
+              contextNodeIds: ["mem_1"]
+            }),
+            { status: 200 }
+          )
+      )
+    );
+    const client = createClient("http://127.0.0.1:18900");
+    const result = await client.askAgent("japan launch");
+    expect(result.answerer).toBe("mock");
+    expect(result.citations[0].id).toBe("mem_1");
+  });
+
+  it("askAgent returns the fallback answer on network failure", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("refused");
+      })
+    );
+    const client = createClient("http://127.0.0.1:18900");
+    const result = await client.askAgent("anything");
+    expect(result.answerer).toBe("mock");
+    expect(result.citations).toEqual([]);
+    expect(result.answer).toContain("offline");
+  });
 });

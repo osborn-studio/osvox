@@ -69,6 +69,7 @@ from .middleware import RequestLoggingMiddleware
 from .voice_memory import VoiceMemoryRepository, TokenLedger, now_iso
 from .device_simulator import DeviceSimulatorRepository
 from .asr import get_asr_adapter
+from .agent_answerer import get_answerer
 
 logger = logging.getLogger(__name__)
 
@@ -357,6 +358,58 @@ async def clear_memory(agent_id: str):
 @app.get("/v1/memory")
 async def list_memory_agents():
     return agent_memory.list_agents_with_memory()
+
+
+# ---------------------------------------------------------------------------
+# Agent Query API (master brief §11.3) — memory-grounded, cited answers.
+# Registered adjacent to the VOXAGENT memory routes above so `voice_memory_repo`
+# (a module global rebound per-test by the `client` fixture) is in scope.
+# `POST /v1/agents/query` (method) and `GET /v1/agents/context/recent`
+# (two path segments) do not collide with the legacy `GET /v1/agents/{agent_id}`
+# single-segment route above.
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/agents/query")
+async def agent_query(payload: dict):
+    query = (payload.get("query") or "").strip()
+    if not query:
+        raise HTTPException(400, "query is required")
+    node_ids = payload.get("nodeIds")
+    if node_ids:
+        nodes = []
+        for nid in node_ids:
+            node = voice_memory_repo.get_node(nid)
+            if node:
+                nodes.append(node)
+    else:
+        limit = payload.get("limit", 5)
+        nodes = [r["node"] for r in voice_memory_repo.search_memory(query, limit=limit)["results"]]
+    try:
+        answerer = get_answerer(payload.get("answerer"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {
+        "query": query,
+        "answer": answerer.answer(query, nodes),
+        "answerer": answerer.name,
+        "citations": [
+            {"id": n["id"], "title": n.get("title"), "type": n.get("type")} for n in nodes
+        ],
+        "contextNodeIds": [n["id"] for n in nodes],
+    }
+
+
+@app.get("/v1/agents/context/recent")
+async def agent_recent_context(days: int = 7, limit: int = 20):
+    nodes = voice_memory_repo.list_recent_nodes(days=days, limit=limit)
+    return {
+        "days": days,
+        "count": len(nodes),
+        "nodes": [
+            {"id": n["id"], "title": n.get("title"), "type": n.get("type"), "createdAt": n.get("createdAt")}
+            for n in nodes
+        ],
+    }
 
 
 # ---------------------------------------------------------------------------

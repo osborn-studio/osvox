@@ -748,3 +748,56 @@ class TestListSessions:
             self._mk(client, f"S{i}")
         listed = client.get("/v1/capture/sessions?limit=2").json()
         assert len(listed) == 2
+
+
+class TestAgentQuery:
+    def _node(self, client, title, body, ntype="DECISION"):
+        return client.post("/v1/memory/nodes", json={
+            "type": ntype, "title": title, "body": body, "tags": [],
+            "confidence": 0.9, "workspaceId": "ws_test", "sourceSessionId": None,
+        }).json()
+
+    def test_query_returns_grounded_cited_answer(self, client):
+        # node_matches (engine.voice_memory) does literal-substring matching,
+        # so the query must appear verbatim (case-insensitive) in the node's
+        # title/body/tags — mirror that here with "launch in japan".
+        node = self._node(client, "Launch in Japan", "We will launch in July.")
+        r = client.post("/v1/agents/query", json={"query": "launch in japan"})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["query"] == "launch in japan"
+        assert body["answerer"] == "mock"
+        assert node["id"] in body["contextNodeIds"]
+        assert any(c["id"] == node["id"] for c in body["citations"])
+        assert body["answer"]  # non-empty grounded answer
+
+    def test_query_with_explicit_node_ids(self, client):
+        a = self._node(client, "Alpha decision", "alpha body")
+        self._node(client, "Beta decision", "beta body")
+        r = client.post("/v1/agents/query", json={"query": "anything", "nodeIds": [a["id"]]})
+        body = r.json()
+        assert body["contextNodeIds"] == [a["id"]]
+
+    def test_query_empty_query_400(self, client):
+        assert client.post("/v1/agents/query", json={"query": "   "}).status_code == 400
+
+    def test_query_unknown_answerer_400(self, client):
+        r = client.post("/v1/agents/query", json={"query": "x", "answerer": "nope"})
+        assert r.status_code == 400
+
+    def test_query_no_matches_returns_empty_context(self, client):
+        r = client.post("/v1/agents/query", json={"query": "zzz-nomatch"})
+        body = r.json()
+        assert body["contextNodeIds"] == []
+        assert body["answer"]  # still a (no-memory) answer, not a crash
+
+    def test_recent_context(self, client):
+        node = self._node(client, "Recent decision", "body")
+        r = client.get("/v1/agents/context/recent")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["count"] >= 1
+        assert any(n["id"] == node["id"] for n in body["nodes"])
+        # bounded: nodes carry id/title/type/createdAt only, not full body
+        for n in body["nodes"]:
+            assert set(n.keys()) == {"id", "title", "type", "createdAt"}

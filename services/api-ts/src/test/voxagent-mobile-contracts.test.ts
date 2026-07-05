@@ -11,7 +11,9 @@ import {
   devicePairingSchema,
   deviceEventSchema,
   deviceToolInvocationSchema,
-  tokenBalanceSchema
+  tokenBalanceSchema,
+  agentAnswerSchema,
+  agentRecentContextSchema
 } from "@voxlog/contracts";
 
 import type { BackendClient } from "../lib/backend-client.js";
@@ -196,6 +198,26 @@ test("parses token balance", () => {
   assert.equal(parsed.balance, 12000);
 });
 
+test("parses an agent answer", () => {
+  const parsed = agentAnswerSchema.parse({
+    query: "japan launch",
+    answer: "Based on 1 memory item...",
+    answerer: "mock",
+    citations: [{ id: "mem_1", title: "Launch in Japan", type: "DECISION" }],
+    contextNodeIds: ["mem_1"]
+  });
+  assert.equal(parsed.citations[0].id, "mem_1");
+});
+
+test("parses recent agent context", () => {
+  const parsed = agentRecentContextSchema.parse({
+    days: 7,
+    count: 1,
+    nodes: [{ id: "mem_1", title: "T", type: "DECISION", createdAt: "t" }]
+  });
+  assert.equal(parsed.nodes.length, 1);
+});
+
 function createMobileMockClient(): BackendClient {
   return {
     async fetchFromPython(): Promise<Response> {
@@ -286,6 +308,20 @@ function createMobileMockClient(): BackendClient {
       }
       if (path === "/v1/tokens/ledger") {
         return [] as T;
+      }
+      if (path.startsWith("/v1/agents/context/recent")) {
+        return {
+          days: 7,
+          count: 1,
+          nodes: [
+            {
+              id: "mem_recent",
+              title: "Recent decision",
+              type: "DECISION",
+              createdAt: "2026-07-04T08:30:00+09:00"
+            }
+          ]
+        } as T;
       }
       return {} as T;
     },
@@ -433,6 +469,17 @@ function createMobileMockClient(): BackendClient {
           status: "REQUESTED"
         } as T;
       }
+      if (path === "/v1/agents/query") {
+        const payload = body as Record<string, unknown>;
+        const query = (payload.query as string) ?? "";
+        return {
+          query,
+          answer: `Based on 1 memory item(s) for "${query}": Launch in Japan`,
+          answerer: "mock",
+          citations: [{ id: "mem_1", title: "Launch in Japan", type: "DECISION" }],
+          contextNodeIds: ["mem_1"]
+        } as T;
+      }
       return {} as T;
     }
   };
@@ -550,6 +597,39 @@ test("GET /v1/capture/sessions/:id/summary returns grouped nodes", async () => {
   assert.equal(body.summaryNodes.length, 1);
   assert.equal(body.summaryNodes[0].type, "SUMMARY");
   assert.deepEqual(body.actionItems, []);
+
+  await app.close();
+});
+
+test("POST /v1/agents/query returns a validated grounded answer", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/agents/query",
+    headers: { "content-type": "application/json" },
+    payload: JSON.stringify({ query: "x" })
+  });
+
+  assert.equal(response.statusCode, 200);
+  const body = response.json();
+  assert.equal(body.answerer, "mock");
+  assert.equal(body.query, "x");
+  assert.deepEqual(body.contextNodeIds, ["mem_1"]);
+
+  await app.close();
+});
+
+test("GET /v1/agents/context/recent returns validated recent context", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "GET",
+    url: "/v1/agents/context/recent"
+  });
+
+  assert.equal(response.statusCode, 200);
+  const body = response.json();
+  assert.equal(body.count, 1);
+  assert.equal(body.nodes[0].id, "mem_recent");
 
   await app.close();
 });

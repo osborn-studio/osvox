@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { MemoryNode, TokenBalance } from "@voxlog/contracts";
+import type { AgentAnswer, MemoryNode, TokenBalance } from "@voxlog/contracts";
 import { client } from "../api";
 
 const SUGGESTED_PROMPTS = [
@@ -10,7 +10,8 @@ const SUGGESTED_PROMPTS = [
 
 export function AgentsView() {
   const [query, setQuery] = useState("");
-  const [stubNotice, setStubNotice] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<AgentAnswer | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const [balance, setBalance] = useState<TokenBalance | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(true);
@@ -46,10 +47,14 @@ export function AgentsView() {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!query.trim()) return;
-    setStubNotice(
-      "Agent execution isn't wired up in this shell yet — this is a stub. Run `vox-engine serve-mcp` and connect an MCP client to actually execute agent queries."
-    );
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    setAsking(true);
+    setAnswer(null);
+    client.askAgent(trimmed).then((result) => {
+      setAnswer(result);
+      setAsking(false);
+    });
   }
 
   return (
@@ -64,11 +69,10 @@ export function AgentsView() {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              setStubNotice(null);
             }}
           />
-          <button type="submit" className="button button--primary" disabled={!query.trim()}>
-            Ask
+          <button type="submit" className="button button--primary" disabled={!query.trim() || asking}>
+            {asking ? "Asking…" : "Ask"}
           </button>
         </div>
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
@@ -79,17 +83,43 @@ export function AgentsView() {
               className="chip"
               onClick={() => {
                 setQuery(prompt);
-                setStubNotice(null);
               }}
             >
               {prompt}
             </button>
           ))}
         </div>
-        {stubNotice && (
+
+        {asking && (
           <p className="empty-state" style={{ marginTop: "1rem", textAlign: "left" }}>
-            {stubNotice}
+            Asking the agent…
           </p>
+        )}
+
+        {answer && !asking && (
+          <div style={{ marginTop: "1rem" }}>
+            <p style={{ margin: 0 }}>{answer.answer}</p>
+            <p className="list-item-meta" style={{ marginTop: "0.5rem" }}>
+              <span className="badge badge--muted">{answer.answerer}</span>
+            </p>
+            {answer.citations.length === 0 ? (
+              <p className="empty-state" style={{ textAlign: "left" }}>
+                No citations — no matching memory found.
+              </p>
+            ) : (
+              <div className="list" style={{ marginTop: "0.5rem" }}>
+                {answer.citations.map((citation) => (
+                  <div key={citation.id} className="list-item" style={{ cursor: "default" }}>
+                    <span className="list-item-meta">
+                      <span className="badge">{citation.type ?? "UNKNOWN"}</span>
+                      {citation.id}
+                    </span>
+                    <span className="list-item-title">{citation.title ?? "(untitled)"}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </form>
 
