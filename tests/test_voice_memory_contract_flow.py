@@ -716,3 +716,35 @@ class TestAudioUpload:
         # process WITHOUT audioPath in the body — must fall back to the uploaded file
         client.post(f"/v1/capture/sessions/{s['id']}/process", json={"asrAdapter": "record"})
         assert captured["audio_path"] == upload["audioPath"]
+
+
+class TestListSessions:
+    def _mk(self, client, title):
+        return client.post("/v1/capture/sessions", json={
+            "workspaceId": "ws_test", "ownerUserId": "user_test",
+            "source": "MOBILE", "mode": "MEETING", "title": title,
+            "languageHints": [], "privacyLevel": "PERSONAL",
+            "consentState": "GRANTED", "deviceIds": [], "localOnlyUntilSync": False,
+        }).json()
+
+    def test_list_sessions_empty(self, client):
+        assert client.get("/v1/capture/sessions").json() == []
+
+    def test_list_sessions_returns_created_sessions(self, client):
+        a = self._mk(client, "A")
+        b = self._mk(client, "B")
+        listed = client.get("/v1/capture/sessions").json()
+        assert {s["id"] for s in listed} == {a["id"], b["id"]}
+        # newest first
+        assert listed[0]["id"] == b["id"]
+        # each item has the capture-session required keys
+        for s in listed:
+            for key in ("id", "workspaceId", "ownerUserId", "source", "mode",
+                        "status", "startedAt", "createdAt"):
+                assert key in s
+
+    def test_list_sessions_limit(self, client):
+        for i in range(3):
+            self._mk(client, f"S{i}")
+        listed = client.get("/v1/capture/sessions?limit=2").json()
+        assert len(listed) == 2
