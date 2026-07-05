@@ -40,6 +40,7 @@ export default function AgentsScreen() {
   const [query, setQuery] = useState("");
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [answer, setAnswer] = useState<AgentAnswer | null>(null);
+  const [answerNotice, setAnswerNotice] = useState<string | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   const [contextPreview, setContextPreview] = useState<MemoryNode[] | null>(
     null
@@ -52,10 +53,18 @@ export default function AgentsScreen() {
     setQuery(text);
     setPendingQuery(trimmed);
     setAnswer(null);
+    setAnswerNotice(null);
     setIsAsking(true);
     try {
       const result = await askAgent(trimmed);
-      setAnswer(result);
+      setAnswer(result.data);
+      setAnswerNotice(
+        result.ok
+          ? null
+          : result.offline
+            ? "Engine unreachable — showing an offline placeholder, not a live answer."
+            : `Engine error (server responded ${result.status}) — showing an offline placeholder.`
+      );
     } finally {
       setIsAsking(false);
     }
@@ -123,6 +132,9 @@ export default function AgentsScreen() {
               <Text style={styles.pendingStatus}>Asking the agent...</Text>
             ) : answer ? (
               <>
+                {answerNotice && (
+                  <Text style={styles.offlineNotice}>{answerNotice}</Text>
+                )}
                 <Text style={styles.answerText}>{answer.answer}</Text>
                 <Text style={styles.pendingStatus}>{answer.answerer}</Text>
               </>
@@ -271,6 +283,12 @@ const styles = StyleSheet.create({
   pendingStatus: {
     ...typography.caption,
     color: colors.accent,
+  },
+  offlineNotice: {
+    ...typography.caption,
+    color: colors.danger,
+    marginBottom: spacing.xs,
+    fontWeight: "600",
   },
   answerText: {
     ...typography.body,

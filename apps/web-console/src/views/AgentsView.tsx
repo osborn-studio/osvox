@@ -11,6 +11,7 @@ const SUGGESTED_PROMPTS = [
 export function AgentsView() {
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState<AgentAnswer | null>(null);
+  const [answerNotice, setAnswerNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
 
   const [balance, setBalance] = useState<TokenBalance | null>(null);
@@ -51,8 +52,16 @@ export function AgentsView() {
     if (!trimmed) return;
     setAsking(true);
     setAnswer(null);
+    setAnswerNotice(null);
     client.askAgent(trimmed).then((result) => {
-      setAnswer(result);
+      setAnswer(result.data);
+      setAnswerNotice(
+        result.ok
+          ? null
+          : result.offline
+            ? "Engine unreachable — showing an offline placeholder, not a live answer."
+            : `Engine error (server responded ${result.status}) — showing an offline placeholder.`
+      );
       setAsking(false);
     });
   }
@@ -94,6 +103,22 @@ export function AgentsView() {
           <p className="empty-state" style={{ marginTop: "1rem", textAlign: "left" }}>
             Asking the agent…
           </p>
+        )}
+
+        {answerNotice && !asking && (
+          <div
+            role="alert"
+            style={{
+              marginTop: "1rem",
+              padding: "0.6rem 0.8rem",
+              borderRadius: "8px",
+              border: "1px solid var(--color-danger)",
+              color: "var(--color-danger)",
+              background: "rgba(214, 69, 69, 0.08)"
+            }}
+          >
+            {answerNotice}
+          </div>
         )}
 
         {answer && !asking && (

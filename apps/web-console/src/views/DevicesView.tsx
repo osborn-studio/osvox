@@ -26,6 +26,7 @@ export function DevicesView() {
   const [ownerUserId, setOwnerUserId] = useState("user_local");
   const [workspaceId, setWorkspaceId] = useState("ws_demo");
   const [pairing, setPairing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function loadDevices() {
     let mounted = true;
@@ -46,9 +47,19 @@ export function DevicesView() {
 
   function handleCreateCode() {
     setCreatingCode(true);
+    setError(null);
     client.createPairingCode().then((result) => {
-      setPairingCode(result);
       setCreatingCode(false);
+      if (result.ok) {
+        setPairingCode(result.data);
+        return;
+      }
+      setPairingCode(null);
+      setError(
+        result.offline
+          ? "Engine unreachable — start vox-engine to generate a pairing code."
+          : `Could not generate a pairing code (server responded ${result.status}).`
+      );
     });
   }
 
@@ -57,11 +68,20 @@ export function DevicesView() {
     const trimmedCode = code.trim();
     if (!trimmedCode || !ownerUserId.trim() || !workspaceId.trim()) return;
     setPairing(true);
-    client.pairDevice(trimmedCode, ownerUserId.trim(), workspaceId.trim()).then(() => {
+    setError(null);
+    client.pairDevice(trimmedCode, ownerUserId.trim(), workspaceId.trim()).then((result) => {
       setPairing(false);
-      setCode("");
-      setPairingCode(null);
-      loadDevices();
+      if (result.ok) {
+        setCode("");
+        setPairingCode(null);
+        loadDevices();
+        return;
+      }
+      setError(
+        result.offline
+          ? "Engine unreachable — pairing needs a live connection to vox-engine."
+          : `Pairing failed (server responded ${result.status}). Check the code hasn't expired and try again.`
+      );
     });
   }
 
@@ -97,6 +117,22 @@ export function DevicesView() {
         <button className="button button--primary" onClick={handleCreateCode} disabled={creatingCode}>
           {creatingCode ? "Generating…" : "Generate pairing code"}
         </button>
+
+        {error && (
+          <div
+            role="alert"
+            style={{
+              marginTop: "1rem",
+              padding: "0.6rem 0.8rem",
+              borderRadius: "8px",
+              border: "1px solid var(--color-danger)",
+              color: "var(--color-danger)",
+              background: "rgba(214, 69, 69, 0.08)"
+            }}
+          >
+            {error}
+          </div>
+        )}
 
         {pairingCode && (
           <div className="card" style={{ marginTop: "1rem" }}>

@@ -21,6 +21,23 @@ import { z } from "zod";
 const DEFAULT_TIMEOUT_MS = 4000;
 const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
 
+/**
+ * Result of a write (POST) call. Unlike the read helpers — which silently fall
+ * back to typed mock data so read-only views render offline — write callers
+ * must be able to tell a real success apart from an offline/error fallback, so
+ * a genuine server-side failure (e.g. HTTP 404 for a bad/expired pairing code)
+ * is surfaced instead of masquerading as a fake success.
+ *
+ * - `ok: true`  → the engine returned 2xx and the body parsed; `data` is live.
+ * - `ok: false` → `offline: true` means the engine was unreachable (network
+ *   error / timeout / unparseable body, no `status`); `offline: false` means
+ *   the engine responded with a non-2xx `status`. `data` carries the typed
+ *   fallback so callers that want to (e.g. askAgent) can still render it.
+ */
+export type WriteResult<T> =
+  | { ok: true; offline: false; data: T }
+  | { ok: false; offline: boolean; status?: number; data: T };
+
 async function safeGet<S extends z.ZodTypeAny>(
   base: string,
   path: string,
@@ -48,7 +65,7 @@ async function safePost<S extends z.ZodTypeAny>(
   schema: S,
   fallback: () => z.output<S>,
   timeoutMs: number
-): Promise<z.output<S>> {
+): Promise<WriteResult<z.output<S>>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -58,10 +75,10 @@ async function safePost<S extends z.ZodTypeAny>(
       body: JSON.stringify(body),
       signal: controller.signal
     });
-    if (!res.ok) return fallback();
-    return schema.parse(await res.json());
+    if (!res.ok) return { ok: false, offline: false, status: res.status, data: fallback() };
+    return { ok: true, offline: false, data: schema.parse(await res.json()) };
   } catch {
-    return fallback();
+    return { ok: false, offline: true, data: fallback() };
   } finally {
     clearTimeout(timer);
   }
