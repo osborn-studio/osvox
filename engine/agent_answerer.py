@@ -98,21 +98,34 @@ class LlmAnswerer:
         self._ensure_config()
         import httpx
 
-        with httpx.Client(timeout=30.0) as client:
-            response = client.post(
-                f"{self.base_url.rstrip('/')}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "content-type": "application/json",
-                },
-                json={
-                    "model": self.model,
-                    "messages": messages,
-                    "temperature": 0.2,
-                },
-            )
-            response.raise_for_status()
-            return response.json()["choices"][0]["message"]["content"]
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                response = client.post(
+                    f"{self.base_url.rstrip('/')}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "content-type": "application/json",
+                    },
+                    json={
+                        "model": self.model,
+                        "messages": messages,
+                        "temperature": 0.2,
+                    },
+                )
+                response.raise_for_status()
+                data = response.json()
+        except httpx.HTTPStatusError as exc:
+            # Normalize upstream failures (bad key/quota/etc.) — never echo the
+            # response body, which could contain sensitive detail. Status only.
+            raise RuntimeError(
+                f"LLM request failed with status {exc.response.status_code}"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"LLM request failed: {type(exc).__name__}") from exc
+        try:
+            return data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError("LLM response was not in the expected format") from exc
 
     def _build_messages(self, query: str, context_nodes: list[dict]) -> list[dict]:
         lines = []

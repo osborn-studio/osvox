@@ -101,6 +101,41 @@ class TestLlmAnswerer:
         with pytest.raises(RuntimeError, match="not configured"):
             answerer.answer("q", [_node("mem_1", "T", "B")])
 
+    def test_upstream_http_error_normalized_to_runtime_error(self, monkeypatch):
+        import httpx
+
+        monkeypatch.setenv("VOXAGENT_LLM_BASE_URL", "http://llm.test/v1")
+        monkeypatch.setenv("VOXAGENT_LLM_API_KEY", "sk-secret-should-not-leak")
+        monkeypatch.setenv("VOXAGENT_LLM_MODEL", "m")
+
+        class _FakeResponse:
+            status_code = 401
+
+            def raise_for_status(self):
+                raise httpx.HTTPStatusError("unauthorized", request=None, response=self)
+
+            def json(self):  # pragma: no cover - not reached
+                return {}
+
+        class _FakeClient:
+            def __init__(self, *a, **k):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def post(self, *a, **k):
+                return _FakeResponse()
+
+        monkeypatch.setattr(httpx, "Client", _FakeClient)
+        answerer = LlmAnswerer()  # real _http_complete path
+        with pytest.raises(RuntimeError, match="status 401") as exc:
+            answerer.answer("q", [_node("mem_1", "T", "B")])
+        assert "sk-secret" not in str(exc.value)  # key never leaks into the error
+
 
 _LLM_CONFIGURED = all(
     os.environ.get(v)
