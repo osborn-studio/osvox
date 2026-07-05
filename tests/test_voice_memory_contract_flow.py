@@ -845,3 +845,27 @@ class TestAgentQuery:
         # bounded: nodes carry id/title/type/createdAt only, not full body
         for n in body["nodes"]:
             assert set(n.keys()) == {"id", "title", "type", "createdAt"}
+
+
+# ---------------------------------------------------------------------------
+# 6. Admin audit log (master brief §18 / §11.6)
+# ---------------------------------------------------------------------------
+
+class TestAuditRecorder:
+    def test_record_and_list_newest_first(self):
+        from engine.voice_audit import VoiceAuditLog
+        log = VoiceAuditLog()
+        a = log.record("capture.session.created", actor_id="u", workspace_id="ws", target_id="cap_1")
+        b = log.record("memory.node.created", target_id="mem_1", metadata={"type": "DECISION"})
+        assert a["id"].startswith("aud_")
+        assert set(a.keys()) >= {"id", "action", "actorId", "workspaceId", "targetId", "metadata", "createdAt"}
+        events = log.list_events()
+        assert [e["action"] for e in events] == ["memory.node.created", "capture.session.created"]  # newest first
+        assert events[0]["metadata"] == {"type": "DECISION"}
+
+    def test_list_limit(self):
+        from engine.voice_audit import VoiceAuditLog
+        log = VoiceAuditLog()
+        for i in range(5):
+            log.record("x", target_id=str(i))
+        assert len(log.list_events(limit=2)) == 2
