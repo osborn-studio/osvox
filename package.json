@@ -18,6 +18,7 @@
   },
   "workspaces": [
     "apps/desktop-tauri",
+    "apps/web-console",
     "packages/contracts",
     "services/api-ts"
   ]

@@ -83,6 +83,13 @@ class SqliteVoiceMemoryRepository:
         ).fetchone()
         return json.loads(row[0]) if row else None
 
+    def list_sessions(self, limit: int = 50) -> list:
+        rows = self._db.execute(
+            "SELECT data FROM capture_sessions ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [json.loads(r[0]) for r in rows]
+
     def update_session(self, session_id: str, payload: dict) -> dict:
         session = self.get_session(session_id)
         if session is None:

@@ -1483,6 +1483,11 @@ async def create_capture_session(payload: dict):
     return voice_memory_repo.create_session(payload)
 
 
+@app.get("/v1/capture/sessions")
+async def list_capture_sessions(limit: int = 50):
+    return voice_memory_repo.list_sessions(limit=limit)
+
+
 @app.get("/v1/capture/sessions/{session_id}")
 async def get_capture_session(session_id: str):
     session = voice_memory_repo.get_session(session_id)

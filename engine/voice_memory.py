@@ -126,6 +126,12 @@ class VoiceMemoryRepository:
     def get_session(self, session_id: str) -> dict | None:
         return self.sessions.get(session_id)
 
+    def list_sessions(self, limit: int = 50) -> list:
+        sessions = sorted(
+            self.sessions.values(), key=lambda s: s["createdAt"], reverse=True
+        )
+        return sessions[:limit]
+
     def update_session(self, session_id: str, payload: dict) -> dict:
         session = self.sessions[session_id]
         for key in _SESSION_PATCHABLE_FIELDS:

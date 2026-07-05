@@ -259,3 +259,22 @@ token balance) is visible in the Expo mobile shell's Capture / Memory /
 Agents tabs once the engine above is running. See
 [`docs/mobile/README.md`](../mobile/README.md) for how to run it and what is
 live-vs-mocked in the app.
+
+## 9. Web console
+
+The same seeded data is browsable from a desktop-oriented web console
+(`apps/web-console`, Vite + React + TS), once the engine above is running:
+
+```bash
+npm --prefix packages/contracts run build
+npm install
+npm --prefix apps/web-console run dev
+```
+
+Open **http://localhost:5273**. The Sessions tab lists the seeded "Japan
+launch sync" session and its transcript/summary; the Memory tab's Recent and
+Action Items views show the seeded memory nodes; searching `Japan launch`
+in the Memory tab's search box surfaces the seeded `SUMMARY` and `DECISION`
+nodes from §2/§12. See [`apps/web-console/README.md`](../../apps/web-console/README.md)
+for the full command reference and what falls back to mock data when the
+engine isn't reachable.
