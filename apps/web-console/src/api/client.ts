@@ -14,13 +14,13 @@ import { z } from "zod";
 const DEFAULT_TIMEOUT_MS = 4000;
 const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
 
-async function safeGet<T>(
+async function safeGet<S extends z.ZodTypeAny>(
   base: string,
   path: string,
-  schema: z.ZodType<T>,
-  fallback: () => T,
+  schema: S,
+  fallback: () => z.output<S>,
   timeoutMs: number
-): Promise<T> {
+): Promise<z.output<S>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
