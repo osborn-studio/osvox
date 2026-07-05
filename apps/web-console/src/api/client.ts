@@ -6,10 +6,15 @@ import {
   memoryNodeListSchema,
   captureSummarySchema,
   tokenBalanceSchema,
+  tokenLedgerEntryListSchema,
   agentAnswerSchema,
   agentRecentContextSchema,
+  deviceListSchema,
+  deviceSchema,
+  pairingCodeSchema,
   type CaptureSession,
-  type MemoryNode
+  type MemoryNode,
+  type Device
 } from "@voxlog/contracts";
 import { z } from "zod";
 
@@ -139,6 +144,21 @@ export const MOCK_NODES: MemoryNode[] = [
   }
 ];
 
+export const MOCK_DEVICES: Device[] = [
+  {
+    id: "device_mock_ring",
+    workspaceId: "ws_mock",
+    ownerUserId: "user_mock",
+    kind: "RING",
+    displayName: "VoxAgent Ring (mock)",
+    status: "PAIRED",
+    batteryPercent: 72,
+    firmwareVersion: "1.2.0",
+    pairedAt: "2026-07-01T09:00:00Z",
+    lastSeenAt: "2026-07-05T08:00:00Z"
+  }
+];
+
 export function createClient(baseUrl: string = DEFAULT_BASE_URL, timeoutMs: number = DEFAULT_TIMEOUT_MS) {
   const base = baseUrl.replace(/\/$/, "");
   return {
@@ -194,7 +214,30 @@ export function createClient(baseUrl: string = DEFAULT_BASE_URL, timeoutMs: numb
         () => ({ scopeId: "user_local", scopeType: "USER" as const, balance: 0, currency: "TOKENS" as const, updatedAt: "" }),
         timeoutMs
       ),
-    listDevices: () => safeGet(base, "/v1/devices", z.array(z.unknown()), () => [], timeoutMs),
+    getTokenLedger: () => safeGet(base, "/v1/tokens/ledger", tokenLedgerEntryListSchema, () => [], timeoutMs),
+    listDevices: () => safeGet(base, "/v1/devices", deviceListSchema, () => MOCK_DEVICES, timeoutMs),
+    createPairingCode: () =>
+      safePost(
+        base,
+        "/v1/devices/pairing-codes",
+        {},
+        pairingCodeSchema,
+        () => ({
+          code: "MOCK01",
+          qrPayload: "voxagent://pair/MOCK01",
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString()
+        }),
+        timeoutMs
+      ),
+    pairDevice: (code: string, ownerUserId: string, workspaceId: string) =>
+      safePost(
+        base,
+        "/v1/devices/pair",
+        { code, ownerUserId, workspaceId },
+        deviceSchema,
+        () => MOCK_DEVICES[0],
+        timeoutMs
+      ),
     askAgent: (query: string, opts?: { nodeIds?: string[]; limit?: number }) =>
       safePost(
         base,
