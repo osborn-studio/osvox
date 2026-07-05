@@ -6,6 +6,8 @@ import {
   memoryNodeListSchema,
   captureSummarySchema,
   tokenBalanceSchema,
+  agentAnswerSchema,
+  agentRecentContextSchema,
   type CaptureSession,
   type MemoryNode
 } from "@voxlog/contracts";
@@ -25,6 +27,32 @@ async function safeGet<S extends z.ZodTypeAny>(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${base}${path}`, { signal: controller.signal });
+    if (!res.ok) return fallback();
+    return schema.parse(await res.json());
+  } catch {
+    return fallback();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function safePost<S extends z.ZodTypeAny>(
+  base: string,
+  path: string,
+  body: unknown,
+  schema: S,
+  fallback: () => z.output<S>,
+  timeoutMs: number
+): Promise<z.output<S>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${base}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
     if (!res.ok) return fallback();
     return schema.parse(await res.json());
   } catch {
@@ -166,7 +194,30 @@ export function createClient(baseUrl: string = DEFAULT_BASE_URL, timeoutMs: numb
         () => ({ scopeId: "user_local", scopeType: "USER" as const, balance: 0, currency: "TOKENS" as const, updatedAt: "" }),
         timeoutMs
       ),
-    listDevices: () => safeGet(base, "/v1/devices", z.array(z.unknown()), () => [], timeoutMs)
+    listDevices: () => safeGet(base, "/v1/devices", z.array(z.unknown()), () => [], timeoutMs),
+    askAgent: (query: string, opts?: { nodeIds?: string[]; limit?: number }) =>
+      safePost(
+        base,
+        "/v1/agents/query",
+        { query, ...opts },
+        agentAnswerSchema,
+        () => ({
+          query,
+          answer: "(offline) engine unreachable — no answer.",
+          answerer: "mock",
+          citations: [],
+          contextNodeIds: []
+        }),
+        timeoutMs
+      ),
+    getAgentContext: (days = 7, limit = 20) =>
+      safeGet(
+        base,
+        `/v1/agents/context/recent?days=${days}&limit=${limit}`,
+        agentRecentContextSchema,
+        () => ({ days, count: 0, nodes: [] }),
+        timeoutMs
+      )
   };
 }
 
