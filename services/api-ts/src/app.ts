@@ -5,6 +5,7 @@ import { healthResponseSchema } from "@voxlog/contracts";
 
 import { config } from "./config.js";
 import { pythonBackendClient, type BackendClient } from "./lib/backend-client.js";
+import { registerAgentQueryRoutes } from "./routes/agents-query.js";
 import { registerCaptureRoutes } from "./routes/capture.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
 import { registerDictionaryRoutes } from "./routes/dictionary.js";
@@ -42,6 +43,7 @@ export async function createApp(client: BackendClient = pythonBackendClient): Pr
   await registerMemoryRoutes(app, client);
   await registerDeviceRoutes(app, client);
   await registerTokenRoutes(app, client);
+  await registerAgentQueryRoutes(app, client);
 
   return app;
 }
