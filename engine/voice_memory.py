@@ -10,9 +10,15 @@ responses directly, so key names and shapes must stay in lockstep.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
+
+# Word-ish tokens: runs of unicode letters/digits (underscore included). CJK
+# runs have no interior spaces/punctuation, so a Chinese/Japanese phrase stays
+# a single token and still matches as a substring — no segmenter, no regression.
+_TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 
 
 def now_iso() -> str:
@@ -101,11 +107,35 @@ def build_node(payload: dict) -> dict:
     }
 
 
-def node_matches(node: dict, needle: str) -> bool:
-    haystack = " ".join(
+def _haystack(node: dict) -> str:
+    return " ".join(
         [node.get("title", ""), node.get("body", ""), *node.get("tags", [])]
     ).lower()
-    return needle in haystack
+
+
+def query_tokens(query: str) -> list[str]:
+    """Word-order-independent query tokens (lowercased, punctuation stripped)."""
+    return _TOKEN_RE.findall(query.lower())
+
+
+def score_node(node: dict, query: str) -> float:
+    """Relevance in [0, 1]: fraction of query tokens found in the node.
+
+    Token overlap (not whole-string substring) so "japan launch" matches a
+    node titled "Launch in Japan"; a single CJK token still substring-matches.
+    Returns 0.0 when nothing matches (caller filters those out).
+    """
+    tokens = query_tokens(query)
+    if not tokens:
+        return 0.0
+    haystack = _haystack(node)
+    matched = sum(1 for token in tokens if token in haystack)
+    return matched / len(tokens)
+
+
+def node_matches(node: dict, query: str) -> bool:
+    """Back-compat boolean form of :func:`score_node`."""
+    return score_node(node, query) > 0
 
 
 @dataclass
@@ -200,15 +230,16 @@ class VoiceMemoryRepository:
         return nodes
 
     def search_memory(self, query: str, limit: int = 20) -> dict:
-        needle = query.lower()
         results = []
         for node in self.memory_nodes.values():
-            if node_matches(node, needle):
+            score = score_node(node, query)
+            if score > 0:
                 results.append({
                     "node": node,
-                    "score": 1.0,
+                    "score": score,
                     "highlights": [node["body"]],
                 })
+        results.sort(key=lambda r: r["score"], reverse=True)
         return {"query": query, "results": results[:limit]}
 
 

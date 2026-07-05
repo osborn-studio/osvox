@@ -189,6 +189,28 @@ class TestMemoryNodes:
         assert len(results) == 1
         assert results[0]["node"]["title"] == "Ship the mobile companion"
 
+    def test_search_is_word_order_independent_and_ranked(self, client):
+        for title, body in [
+            ("Launch in Japan in July", "Tokyo first."),
+            ("Berlin office update", "unrelated to launch"),
+            ("正式会议纪要", "会议决定七月在日本发布"),
+        ]:
+            client.post("/v1/memory/nodes", json={
+                "type": "DECISION", "title": title, "body": body, "tags": [],
+                "confidence": 0.9, "workspaceId": "ws_1", "sourceSessionId": None,
+            })
+        # word-order-independent: "japan launch" matches "Launch in Japan in July"
+        results = client.get("/v1/memory/search", params={"q": "japan launch"}).json()["results"]
+        titles = [r["node"]["title"] for r in results]
+        assert "Launch in Japan in July" in titles
+        # ranked: the full 2/2 match outranks any partial match, and scores are real
+        assert results[0]["node"]["title"] == "Launch in Japan in July"
+        assert results[0]["score"] == 1.0
+        assert all(r["score"] > 0 for r in results)
+        # CJK phrase still matches as a single token
+        cjk = client.get("/v1/memory/search", params={"q": "正式会议纪要"}).json()["results"]
+        assert any(r["node"]["title"] == "正式会议纪要" for r in cjk)
+
     def test_recent_nodes(self, client):
         node_payload = {
             "type": "DECISION",
