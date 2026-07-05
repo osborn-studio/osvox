@@ -10,6 +10,7 @@ responses directly, so key names and shapes must stay in lockstep.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -138,6 +139,39 @@ def node_matches(node: dict, query: str) -> bool:
     return score_node(node, query) > 0
 
 
+def _idf(n_docs: int, doc_freq: int) -> float:
+    """BM25-style inverse document frequency (always > 0, ~0 for ubiquitous
+    terms). A term present in most nodes contributes almost nothing, so a
+    lone stopword like "in" no longer scores as high as a rare, specific term.
+    """
+    return math.log((n_docs - doc_freq + 0.5) / (doc_freq + 0.5) + 1)
+
+
+def rank_nodes(nodes, query: str, limit: int = 20) -> list[dict]:
+    """Rank nodes for a query by summed IDF of the matched query tokens.
+
+    Substring matching (so CJK phrases with no interior spaces still match and
+    partial terms hit), weighted by IDF over the given corpus so common terms
+    are down-weighted. Returns [{"node", "score", "highlights"}] sorted by
+    score descending, capped to `limit`. `score` is a non-negative float
+    (unbounded — larger means more/rarer query terms matched).
+    """
+    tokens = query_tokens(query)
+    if not tokens:
+        return []
+    docs = [(node, _haystack(node)) for node in nodes]
+    n_docs = len(docs)
+    unique = set(tokens)
+    idf = {t: _idf(n_docs, sum(1 for _, hay in docs if t in hay)) for t in unique}
+    results = []
+    for node, hay in docs:
+        score = sum(idf[t] for t in unique if t in hay)
+        if score > 0:
+            results.append({"node": node, "score": score, "highlights": [node["body"]]})
+    results.sort(key=lambda r: r["score"], reverse=True)
+    return results[:limit]
+
+
 @dataclass
 class VoiceMemoryRepository:
     sessions: dict = field(default_factory=dict)
@@ -230,17 +264,10 @@ class VoiceMemoryRepository:
         return nodes
 
     def search_memory(self, query: str, limit: int = 20) -> dict:
-        results = []
-        for node in self.memory_nodes.values():
-            score = score_node(node, query)
-            if score > 0:
-                results.append({
-                    "node": node,
-                    "score": score,
-                    "highlights": [node["body"]],
-                })
-        results.sort(key=lambda r: r["score"], reverse=True)
-        return {"query": query, "results": results[:limit]}
+        return {
+            "query": query,
+            "results": rank_nodes(self.memory_nodes.values(), query, limit),
+        }
 
 
 # ---------------------------------------------------------------------------

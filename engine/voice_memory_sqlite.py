@@ -23,7 +23,7 @@ from .voice_memory import (
     build_segment,
     build_session,
     now_iso,
-    score_node,
+    rank_nodes,
 )
 
 _SCHEMA = """
@@ -201,11 +201,5 @@ class SqliteVoiceMemoryRepository:
 
     def search_memory(self, query: str, limit: int = 20) -> dict:
         rows = self._db.execute("SELECT data FROM memory_nodes").fetchall()
-        results = []
-        for row in rows:
-            node = json.loads(row[0])
-            score = score_node(node, query)
-            if score > 0:
-                results.append({"node": node, "score": score, "highlights": [node["body"]]})
-        results.sort(key=lambda r: r["score"], reverse=True)
-        return {"query": query, "results": results[:limit]}
+        nodes = [json.loads(row[0]) for row in rows]
+        return {"query": query, "results": rank_nodes(nodes, query, limit)}
