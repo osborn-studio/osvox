@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from .events import EventBus
@@ -160,6 +161,33 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Vox Agents Engine", version="0.1.0", lifespan=lifespan)
 app.add_middleware(RequestLoggingMiddleware)
+
+# CORS — let the browser-based web console (and other local UIs) reach the
+# engine cross-origin. VOXAGENT_CORS_ORIGINS is a comma-separated allowlist
+# ("*" allows any origin); unset defaults to the local dev origins the web
+# console / Vite use.
+def _cors_origins() -> list[str]:
+    raw = os.environ.get("VOXAGENT_CORS_ORIGINS")
+    if raw:
+        return [o.strip() for o in raw.split(",") if o.strip()]
+    return [
+        "http://localhost:5273",
+        "http://127.0.0.1:5273",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+
+_cors = _cors_origins()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors,
+    # Credentialed requests can't use a wildcard origin per the CORS spec, so
+    # only enable credentials for an explicit allowlist.
+    allow_credentials="*" not in _cors,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # ---------------------------------------------------------------------------

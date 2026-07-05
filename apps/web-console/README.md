@@ -33,6 +33,11 @@ default. Start the engine in another terminal:
 .venv/bin/vox-engine start
 ```
 
+The engine allows this console's dev origin (`http://localhost:5273`) for
+browser cross-origin requests out of the box. Override the allowlist with
+`VOXAGENT_CORS_ORIGINS` (comma-separated, or `*` to allow any origin) — e.g.
+`VOXAGENT_CORS_ORIGINS=http://localhost:5273,https://console.example.com`.
+
 If the engine is unreachable (not started, wrong port, network error, or a
 request hangs past its timeout), every API call falls back to small,
 contract-typed mock/seed data instead of showing a broken screen — so the
