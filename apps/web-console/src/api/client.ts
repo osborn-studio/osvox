@@ -1,0 +1,173 @@
+import {
+  captureSessionListSchema,
+  captureSessionSchema,
+  transcriptSegmentListSchema,
+  memorySearchResponseSchema,
+  memoryNodeListSchema,
+  captureSummarySchema,
+  tokenBalanceSchema,
+  type CaptureSession,
+  type MemoryNode
+} from "@voxlog/contracts";
+import { z } from "zod";
+
+const DEFAULT_TIMEOUT_MS = 4000;
+const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
+
+async function safeGet<T>(
+  base: string,
+  path: string,
+  schema: z.ZodType<T>,
+  fallback: () => T,
+  timeoutMs: number
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${base}${path}`, { signal: controller.signal });
+    if (!res.ok) return fallback();
+    return schema.parse(await res.json());
+  } catch {
+    return fallback();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const MOCK_SESSIONS: CaptureSession[] = [
+  {
+    id: "cap_mock_japan_launch",
+    workspaceId: "ws_mock",
+    ownerUserId: "user_mock",
+    edition: "PERSONAL",
+    source: "MOBILE",
+    mode: "MEETING",
+    title: "Japan launch planning",
+    startedAt: "2026-07-01T09:00:00Z",
+    endedAt: "2026-07-01T09:42:00Z",
+    languageHints: ["en"],
+    detectedLanguages: ["en", "ja"],
+    privacyLevel: "PERSONAL",
+    consentState: "GRANTED",
+    deviceIds: ["device_mock"],
+    localOnlyUntilSync: false,
+    status: "READY",
+    createdAt: "2026-07-01T09:00:00Z",
+    updatedAt: "2026-07-01T09:42:00Z"
+  }
+];
+
+export const MOCK_NODES: MemoryNode[] = [
+  {
+    id: "node_mock_summary",
+    workspaceId: "ws_mock",
+    ownerUserId: "user_mock",
+    sourceSessionId: "cap_mock_japan_launch",
+    type: "SUMMARY",
+    title: "Japan launch planning summary",
+    body: "Team reviewed timeline for the Japan launch and confirmed the localization vendor.",
+    language: "en",
+    importance: "MEDIUM",
+    visibility: "PRIVATE",
+    tags: ["japan-launch"],
+    metadata: {},
+    confidence: 0.9,
+    createdAt: "2026-07-01T09:42:00Z",
+    updatedAt: "2026-07-01T09:42:00Z"
+  },
+  {
+    id: "node_mock_decision",
+    workspaceId: "ws_mock",
+    ownerUserId: "user_mock",
+    sourceSessionId: "cap_mock_japan_launch",
+    type: "DECISION",
+    title: "Use local vendor for JP localization",
+    body: "Decided to engage the Tokyo-based localization vendor instead of building in-house.",
+    language: "en",
+    importance: "HIGH",
+    visibility: "PRIVATE",
+    tags: ["japan-launch", "vendor"],
+    metadata: {},
+    confidence: 0.85,
+    createdAt: "2026-07-01T09:42:00Z",
+    updatedAt: "2026-07-01T09:42:00Z"
+  },
+  {
+    id: "node_mock_action_item",
+    workspaceId: "ws_mock",
+    ownerUserId: "user_mock",
+    sourceSessionId: "cap_mock_japan_launch",
+    type: "ACTION_ITEM",
+    title: "Send vendor contract for review",
+    body: "Gil to send the localization vendor contract to legal for review by Friday.",
+    language: "en",
+    importance: "MEDIUM",
+    visibility: "PRIVATE",
+    tags: ["japan-launch", "follow-up"],
+    metadata: {},
+    confidence: 0.8,
+    createdAt: "2026-07-01T09:42:00Z",
+    updatedAt: "2026-07-01T09:42:00Z"
+  }
+];
+
+export function createClient(baseUrl: string = DEFAULT_BASE_URL, timeoutMs: number = DEFAULT_TIMEOUT_MS) {
+  const base = baseUrl.replace(/\/$/, "");
+  return {
+    listSessions: () =>
+      safeGet(base, "/v1/capture/sessions", captureSessionListSchema, () => MOCK_SESSIONS, timeoutMs),
+    getSession: (id: string) =>
+      safeGet(
+        base,
+        `/v1/capture/sessions/${encodeURIComponent(id)}`,
+        captureSessionSchema,
+        () => MOCK_SESSIONS[0],
+        timeoutMs
+      ),
+    getSegments: (id: string) =>
+      safeGet(
+        base,
+        `/v1/capture/sessions/${encodeURIComponent(id)}/transcript-segments`,
+        transcriptSegmentListSchema,
+        () => [],
+        timeoutMs
+      ),
+    getSummary: (id: string) =>
+      safeGet(
+        base,
+        `/v1/capture/sessions/${encodeURIComponent(id)}/summary`,
+        captureSummarySchema,
+        () => ({ sessionId: id, status: "READY" as const, summaryNodes: [], actionItems: [], decisions: [] }),
+        timeoutMs
+      ),
+    searchMemory: (q: string, limit = 20) =>
+      safeGet(
+        base,
+        `/v1/memory/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+        memorySearchResponseSchema,
+        () => ({ query: q, results: [] }),
+        timeoutMs
+      ),
+    getRecent: (days = 7, limit = 20) =>
+      safeGet(base, `/v1/memory/recent?days=${days}&limit=${limit}`, memoryNodeListSchema, () => MOCK_NODES, timeoutMs),
+    getActionItems: (status?: string) =>
+      safeGet(
+        base,
+        `/v1/memory/action-items${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+        memoryNodeListSchema,
+        () => [],
+        timeoutMs
+      ),
+    getTokenBalance: () =>
+      safeGet(
+        base,
+        "/v1/tokens/balance",
+        tokenBalanceSchema,
+        () => ({ scopeId: "user_local", scopeType: "USER" as const, balance: 0, currency: "TOKENS" as const, updatedAt: "" }),
+        timeoutMs
+      ),
+    listDevices: () => safeGet(base, "/v1/devices", z.array(z.unknown()), () => [], timeoutMs)
+  };
+}
+
+export type VoxClient = ReturnType<typeof createClient>;
