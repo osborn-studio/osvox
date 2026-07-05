@@ -348,6 +348,61 @@ class TestCaptureProcess:
         assert "zh" in output and "en" in output
 
 
+class TestCaptureUpload:
+    def test_upload_posts_file_and_prints_json(self, tmp_path, capsys, httpx_mock):
+        wav = tmp_path / "clip.wav"
+        wav.write_bytes(b"RIFFxxxx")
+        httpx_mock.add_response(
+            method="POST",
+            url="http://127.0.0.1:18900/v1/capture/sessions/cap_1/audio",
+            json={"sessionId": "cap_1", "audioPath": "/x/cap_1.wav", "bytes": 8},
+        )
+        with patch("sys.argv", ["vox-engine", "capture", "upload", "cap_1", "--file", str(wav)]):
+            main()
+        output = capsys.readouterr().out
+        assert '"cap_1"' in output
+        # a multipart body was sent (not JSON)
+        req = httpx_mock.get_requests()[0]
+        assert req.headers["content-type"].startswith("multipart/form-data")
+        assert b"RIFFxxxx" in req.content
+
+    def test_upload_pretty_prints_summary(self, tmp_path, capsys, httpx_mock):
+        wav = tmp_path / "clip.wav"
+        wav.write_bytes(b"data")
+        httpx_mock.add_response(
+            method="POST",
+            url="http://127.0.0.1:18900/v1/capture/sessions/cap_1/audio",
+            json={"sessionId": "cap_1", "audioPath": "/x/cap_1.wav", "bytes": 4},
+        )
+        with patch("sys.argv", ["vox-engine", "capture", "upload", "cap_1", "-f", str(wav), "--pretty"]):
+            main()
+        output = capsys.readouterr().out
+        assert "4 bytes" in output
+        assert "capture process cap_1" in output  # next-step hint
+
+    def test_upload_missing_file_exits_nonzero(self, capsys):
+        with patch("sys.argv", ["vox-engine", "capture", "upload", "cap_1", "--file", "/no/such.wav"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        assert "not found" in capsys.readouterr().out.lower()
+
+    def test_upload_non_200_exits_nonzero(self, tmp_path, capsys, httpx_mock):
+        wav = tmp_path / "clip.wav"
+        wav.write_bytes(b"data")
+        httpx_mock.add_response(
+            method="POST",
+            url="http://127.0.0.1:18900/v1/capture/sessions/cap_1/audio",
+            status_code=404,
+            text="capture session not found",
+        )
+        with patch("sys.argv", ["vox-engine", "capture", "upload", "cap_1", "--file", str(wav)]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+            assert exc.value.code != 0
+        assert "failed" in capsys.readouterr().out.lower()
+
+
 class TestBareCaptureRequiresSub:
     def test_bare_capture_errors(self, capsys):
         with patch("sys.argv", ["vox-engine", "capture"]):

@@ -300,6 +300,13 @@ curl -X POST http://127.0.0.1:18900/v1/capture/sessions/<session_id>/process \
   -H 'content-type: application/json' -d '{"asrAdapter":"sherpa"}'
 ```
 
+The CLI wraps the upload step:
+
+```bash
+.venv/bin/vox-engine capture upload <session_id> --file meeting.wav --pretty
+.venv/bin/vox-engine capture process <session_id> --asr sherpa
+```
+
 `VOXAGENT_AUDIO_DIR` overrides where uploads are stored (default
 `~/.voxlog/audio`; each file is saved as `<session_id><ext>`).
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 import httpx
 
@@ -119,6 +120,13 @@ def main():
     capture_process_p.add_argument("--audio", help="Path to the audio file to transcribe")
     capture_process_p.add_argument("--asr", help="ASR adapter name (e.g. mock, sherpa)")
     capture_process_p.add_argument("--pretty", action="store_true", help="Human-readable summary")
+
+    capture_upload_p = capture_sub.add_parser(
+        "upload", help="Upload an audio file to a capture session"
+    )
+    capture_upload_p.add_argument("session_id", help="Capture session ID")
+    capture_upload_p.add_argument("--file", "-f", required=True, help="Path to the audio file")
+    capture_upload_p.add_argument("--pretty", action="store_true", help="Human-readable summary")
 
     # tokens (VOXAGENT token ledger)
     tokens_p = sub.add_parser("tokens", help="Check the local token balance and ledger")
@@ -380,6 +388,27 @@ def _run_capture_command(args, base: str) -> None:
         if args.pretty:
             print(f"Session {data.get('id')}  status={data.get('status')}")
             print(f"Detected languages: {', '.join(data.get('detectedLanguages', []))}")
+        else:
+            print(json.dumps(data))
+
+    elif args.capture_command == "upload":
+        path = Path(args.file)
+        if not path.is_file():
+            print(f"Audio file not found: {args.file}")
+            sys.exit(1)
+        with path.open("rb") as fh:
+            r = httpx.post(
+                f"{base}/v1/capture/sessions/{args.session_id}/audio",
+                files={"file": (path.name, fh, "audio/wav")},
+                timeout=60,
+            )
+        if r.status_code != 200:
+            print(f"Upload failed: {_error_body(r)}")
+            sys.exit(1)
+        data = r.json()
+        if args.pretty:
+            print(f"Uploaded {data.get('bytes')} bytes → {data.get('audioPath')}")
+            print(f"Next: vox-engine capture process {data.get('sessionId')} --asr sherpa")
         else:
             print(json.dumps(data))
 
