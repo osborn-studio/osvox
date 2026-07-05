@@ -11,7 +11,9 @@ import {
   devicePairingSchema,
   deviceEventSchema,
   deviceToolInvocationSchema,
-  tokenBalanceSchema
+  tokenBalanceSchema,
+  agentAnswerSchema,
+  agentRecentContextSchema
 } from "@voxlog/contracts";
 
 import type { BackendClient } from "../lib/backend-client.js";
@@ -194,6 +196,26 @@ test("parses token balance", () => {
   });
 
   assert.equal(parsed.balance, 12000);
+});
+
+test("parses an agent answer", () => {
+  const parsed = agentAnswerSchema.parse({
+    query: "japan launch",
+    answer: "Based on 1 memory item...",
+    answerer: "mock",
+    citations: [{ id: "mem_1", title: "Launch in Japan", type: "DECISION" }],
+    contextNodeIds: ["mem_1"]
+  });
+  assert.equal(parsed.citations[0].id, "mem_1");
+});
+
+test("parses recent agent context", () => {
+  const parsed = agentRecentContextSchema.parse({
+    days: 7,
+    count: 1,
+    nodes: [{ id: "mem_1", title: "T", type: "DECISION", createdAt: "t" }]
+  });
+  assert.equal(parsed.nodes.length, 1);
 });
 
 function createMobileMockClient(): BackendClient {
