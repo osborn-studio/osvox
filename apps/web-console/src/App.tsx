@@ -2,13 +2,17 @@ import { useState } from "react";
 import { SessionsView } from "./views/SessionsView";
 import { MemoryView } from "./views/MemoryView";
 import { AgentsView } from "./views/AgentsView";
+import { DevicesView } from "./views/DevicesView";
+import { AdminView } from "./views/AdminView";
 
-type Tab = "sessions" | "memory" | "agents";
+type Tab = "sessions" | "memory" | "agents" | "devices" | "admin";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "sessions", label: "Sessions" },
   { key: "memory", label: "Memory" },
-  { key: "agents", label: "Agents" }
+  { key: "agents", label: "Agents" },
+  { key: "devices", label: "Devices" },
+  { key: "admin", label: "Admin" }
 ];
 
 export function App() {
@@ -33,6 +37,8 @@ export function App() {
         {tab === "sessions" && <SessionsView />}
         {tab === "memory" && <MemoryView />}
         {tab === "agents" && <AgentsView />}
+        {tab === "devices" && <DevicesView />}
+        {tab === "admin" && <AdminView />}
       </main>
     </div>
   );
