@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { TokenBalance, TokenLedgerEntry } from "@voxlog/contracts";
+import type { AuditEvent, TokenBalance, TokenLedgerEntry } from "@voxlog/contracts";
 import { client } from "../api";
 
 interface PlaceholderCard {
@@ -10,7 +10,6 @@ interface PlaceholderCard {
 const PLACEHOLDER_CARDS: PlaceholderCard[] = [
   { title: "Users & Roles", note: "Not available in this build." },
   { title: "Retention Policy", note: "Not available in this build." },
-  { title: "Audit Log", note: "Not available in this build." },
   { title: "Model Routing", note: "Not available in this build." }
 ];
 
@@ -20,6 +19,22 @@ export function AdminView() {
 
   const [ledger, setLedger] = useState<TokenLedgerEntry[]>([]);
   const [ledgerLoading, setLedgerLoading] = useState(true);
+
+  const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const [auditLoading, setAuditLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    setAuditLoading(true);
+    client.getAuditEvents().then((result) => {
+      if (!mounted) return;
+      setAudit(result);
+      setAuditLoading(false);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -94,6 +109,42 @@ export function AdminView() {
                     <td>{entry.balanceAfter}</td>
                     <td>{entry.description}</td>
                     <td>{entry.createdAt}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="card" style={{ marginBottom: "1.5rem" }}>
+        <p className="section-title" style={{ marginTop: 0 }}>Audit log</p>
+        {auditLoading ? (
+          <div className="empty-state">Loading audit events…</div>
+        ) : audit.length === 0 ? (
+          <div className="empty-state">No audit events yet.</div>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Target</th>
+                  <th>Workspace</th>
+                  <th>Details</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                {audit.map((event) => (
+                  <tr key={event.id}>
+                    <td>
+                      <span className="badge badge--muted">{event.action}</span>
+                    </td>
+                    <td>{event.targetId ?? "—"}</td>
+                    <td>{event.workspaceId ?? "—"}</td>
+                    <td>{Object.keys(event.metadata).length ? JSON.stringify(event.metadata) : "—"}</td>
+                    <td>{event.createdAt}</td>
                   </tr>
                 ))}
               </tbody>
