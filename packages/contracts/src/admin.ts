@@ -13,3 +13,16 @@ export const auditEventSchema = z.object({
 export const auditEventListSchema = z.array(auditEventSchema);
 
 export type AuditEvent = z.infer<typeof auditEventSchema>;
+
+export const modelPolicySchema = z.object({
+  answerer: z.string().min(1),
+  asrAdapter: z.string().min(1),
+  answererOverride: z.string().nullable(),
+  asrAdapterOverride: z.string().nullable(),
+  availableAnswerers: z.array(z.string()),
+  availableAsrAdapters: z.array(z.string()),
+  llmConfigured: z.boolean(),
+  llmModel: z.string().nullable()
+});
+
+export type ModelPolicy = z.infer<typeof modelPolicySchema>;

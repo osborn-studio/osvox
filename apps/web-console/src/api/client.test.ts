@@ -193,4 +193,27 @@ describe("web console api client", () => {
     expect(result.offline).toBe(true);
     expect(result.status).toBeUndefined();
   });
+
+  it("returns the model policy on success", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({
+        answerer: "llm", asrAdapter: "sherpa",
+        answererOverride: "llm", asrAdapterOverride: null,
+        availableAnswerers: ["llm", "mock"], availableAsrAdapters: ["mock", "sherpa"],
+        llmConfigured: true, llmModel: "deepseek-chat"
+      }), { status: 200 })
+    ));
+    const client = createClient("http://127.0.0.1:18900");
+    const policy = await client.getModelPolicy();
+    expect(policy.answerer).toBe("llm");
+    expect(policy.llmConfigured).toBe(true);
+  });
+
+  it("getModelPolicy falls back to a mock default on network failure", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("refused"); }));
+    const client = createClient("http://127.0.0.1:18900");
+    const policy = await client.getModelPolicy();
+    expect(policy.answerer).toBe("mock");
+    expect(policy.llmConfigured).toBe(false);
+  });
 });
