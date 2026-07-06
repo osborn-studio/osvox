@@ -22,6 +22,7 @@ from engine.mock_asr import (
 )
 from engine.voice_memory import TokenLedger, VoiceMemoryRepository
 from engine.model_policy import ModelPolicy
+from engine.retention_policy import RetentionPolicy
 from engine.device_simulator import DeviceSimulatorRepository
 from engine.voice_audit import VoiceAuditLog
 from voxagent_mcp.voxagent_server import get_action_items, get_session, search_memory
@@ -39,6 +40,7 @@ def client(request, tmp_path):
     server.token_ledger = TokenLedger()
     server.voice_audit_log = VoiceAuditLog()
     server.model_policy = ModelPolicy()
+    server.retention_policy = RetentionPolicy()
     yield TestClient(server.app)
     if request.param == "sqlite":
         server.voice_memory_repo.close()
@@ -958,3 +960,64 @@ class TestModelPolicy:
             "type": "DECISION", "title": title, "body": body, "tags": [],
             "confidence": 0.9, "workspaceId": "ws_1", "sourceSessionId": None,
         }).json()
+
+
+class TestRetentionPolicy:
+    def test_default_effective_policy(self, client, monkeypatch):
+        for var in (
+            "VOXAGENT_AUDIO_RETENTION_DAYS",
+            "VOXAGENT_TRANSCRIPT_RETENTION_DAYS",
+            "VOXAGENT_MEMORY_RETENTION_DAYS",
+            "VOXAGENT_AUTO_DELETE",
+        ):
+            monkeypatch.delenv(var, raising=False)
+        body = client.get("/v1/admin/retention-policy").json()
+        assert body["audioRetentionDays"] == 30
+        assert body["transcriptRetentionDays"] == 90
+        assert body["memoryRetentionDays"] == 365
+        assert body["autoDeleteEnabled"] is False
+        assert body["audioRetentionDaysOverride"] is None
+        assert body["autoDeleteOverride"] is None
+
+    def test_env_default_used_when_no_override(self, client, monkeypatch):
+        monkeypatch.setenv("VOXAGENT_AUDIO_RETENTION_DAYS", "7")
+        monkeypatch.setenv("VOXAGENT_AUTO_DELETE", "true")
+        body = client.get("/v1/admin/retention-policy").json()
+        assert body["audioRetentionDays"] == 7
+        assert body["audioRetentionDaysOverride"] is None
+        assert body["autoDeleteEnabled"] is True
+
+    def test_patch_sets_override_and_affects_effective(self, client):
+        r = client.patch("/v1/admin/retention-policy", json={"audioRetentionDays": 14})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["audioRetentionDays"] == 14
+        assert body["audioRetentionDaysOverride"] == 14
+        # persists on subsequent GET (real server-side storage)
+        assert client.get("/v1/admin/retention-policy").json()["audioRetentionDays"] == 14
+
+    def test_patch_auto_delete_toggle(self, client):
+        r = client.patch("/v1/admin/retention-policy", json={"autoDeleteEnabled": True})
+        assert r.status_code == 200
+        assert r.json()["autoDeleteEnabled"] is True
+        assert r.json()["autoDeleteOverride"] is True
+
+    def test_patch_clear_override(self, client):
+        client.patch("/v1/admin/retention-policy", json={"memoryRetentionDays": 30})
+        client.patch("/v1/admin/retention-policy", json={"memoryRetentionDays": None})
+        body = client.get("/v1/admin/retention-policy").json()
+        assert body["memoryRetentionDaysOverride"] is None
+        assert body["memoryRetentionDays"] == 365
+
+    def test_patch_rejects_zero_days(self, client):
+        assert client.patch("/v1/admin/retention-policy", json={"audioRetentionDays": 0}).status_code == 400
+
+    def test_patch_rejects_non_int_days(self, client):
+        assert client.patch("/v1/admin/retention-policy", json={"transcriptRetentionDays": "soon"}).status_code == 400
+
+    def test_patch_rejects_bool_days(self, client):
+        # bool is a subclass of int; must not be accepted as a day count.
+        assert client.patch("/v1/admin/retention-policy", json={"audioRetentionDays": True}).status_code == 400
+
+    def test_patch_rejects_non_bool_auto_delete(self, client):
+        assert client.patch("/v1/admin/retention-policy", json={"autoDeleteEnabled": "yes"}).status_code == 400
