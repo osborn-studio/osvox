@@ -69,6 +69,7 @@ from .openclaw_bridge import OpenClawBridge as OpenClawGateway
 from .middleware import RequestLoggingMiddleware
 from .voice_memory import VoiceMemoryRepository, TokenLedger, now_iso
 from .voice_audit import VoiceAuditLog
+from .model_policy import ModelPolicy, available_answerers, available_asr_adapters
 from .device_simulator import DeviceSimulatorRepository
 from .asr import get_asr_adapter
 from .agent_answerer import get_answerer
@@ -114,6 +115,7 @@ voice_memory_repo = _create_voice_memory_repo()
 device_simulator_repo = DeviceSimulatorRepository()
 token_ledger = TokenLedger()
 voice_audit_log = VoiceAuditLog()
+model_policy = ModelPolicy()
 
 # register built-in hooks (security + archive + memory)
 register_builtin_hooks(hook_chain, store, agent_memory)
@@ -422,7 +424,7 @@ async def agent_query(payload: dict):
         limit = payload.get("limit", 5)
         nodes = [r["node"] for r in voice_memory_repo.search_memory(query, limit=limit)["results"]]
     try:
-        answerer = get_answerer(payload.get("answerer"))
+        answerer = get_answerer(payload.get("answerer") or model_policy.answerer)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     try:
@@ -1668,7 +1670,7 @@ async def process_capture_session(session_id: str, payload: dict | None = None):
 
     body = payload or {}
     if not voice_memory_repo.list_segments(session_id):
-        adapter = get_asr_adapter(body.get("asrAdapter"))
+        adapter = get_asr_adapter(body.get("asrAdapter") or model_policy.asr_adapter)
         audio_path = body.get("audioPath") or voice_memory_repo.get_audio_path(session_id)
         for segment_payload in adapter.transcribe(
             session_id=session_id,
@@ -1727,6 +1729,31 @@ async def get_token_ledger():
 @app.get("/v1/admin/audit-events")
 async def list_audit_events(limit: int = 50):
     return voice_audit_log.list_events(limit=limit)
+
+
+@app.get("/v1/admin/model-policy")
+async def get_model_policy():
+    return model_policy.effective()
+
+
+@app.patch("/v1/admin/model-policy")
+async def patch_model_policy(payload: dict):
+    """Set/clear runtime overrides for the default answerer and ASR adapter.
+
+    A per-request `answerer`/`asrAdapter` still wins over these. Pass a name to
+    override, or null to clear back to the env default. Unknown names → 400.
+    """
+    if "answerer" in payload:
+        value = payload["answerer"]
+        if value is not None and value not in available_answerers():
+            raise HTTPException(400, f"unknown answerer: {value!r}")
+        model_policy.answerer = value
+    if "asrAdapter" in payload:
+        value = payload["asrAdapter"]
+        if value is not None and value not in available_asr_adapters():
+            raise HTTPException(400, f"unknown asrAdapter: {value!r}")
+        model_policy.asr_adapter = value
+    return model_policy.effective()
 
 
 # ---------------------------------------------------------------------------

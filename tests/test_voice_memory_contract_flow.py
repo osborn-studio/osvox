@@ -21,6 +21,7 @@ from engine.mock_asr import (
     seed_workflow,
 )
 from engine.voice_memory import TokenLedger, VoiceMemoryRepository
+from engine.model_policy import ModelPolicy
 from engine.device_simulator import DeviceSimulatorRepository
 from engine.voice_audit import VoiceAuditLog
 from voxagent_mcp.voxagent_server import get_action_items, get_session, search_memory
@@ -37,6 +38,7 @@ def client(request, tmp_path):
     server.device_simulator_repo = DeviceSimulatorRepository()
     server.token_ledger = TokenLedger()
     server.voice_audit_log = VoiceAuditLog()
+    server.model_policy = ModelPolicy()
     yield TestClient(server.app)
     if request.param == "sqlite":
         server.voice_memory_repo.close()
@@ -903,3 +905,56 @@ class TestAuditEndpoint:
         created = [e for e in events if e["action"] == "capture.session.created"]
         assert created and created[0]["targetId"] == session["id"]
         assert created[0]["workspaceId"] == SESSION_PAYLOAD["workspaceId"]
+
+
+class TestModelPolicy:
+    def test_default_effective_policy(self, client, monkeypatch):
+        monkeypatch.delenv("VOXAGENT_ANSWERER", raising=False)
+        monkeypatch.delenv("VOXAGENT_ASR_ADAPTER", raising=False)
+        for var in ("VOXAGENT_LLM_BASE_URL", "VOXAGENT_LLM_API_KEY", "VOXAGENT_LLM_MODEL"):
+            monkeypatch.delenv(var, raising=False)
+        body = client.get("/v1/admin/model-policy").json()
+        assert body["answerer"] == "mock"
+        assert body["asrAdapter"] == "mock"
+        assert body["answererOverride"] is None
+        assert body["llmConfigured"] is False
+        assert "mock" in body["availableAnswerers"]
+        assert "sherpa" in body["availableAsrAdapters"]
+
+    def test_patch_sets_override_and_affects_effective(self, client):
+        r = client.patch("/v1/admin/model-policy", json={"answerer": "llm"})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["answererOverride"] == "llm"
+        assert body["answerer"] == "llm"
+        # persists on subsequent GET
+        assert client.get("/v1/admin/model-policy").json()["answerer"] == "llm"
+
+    def test_patch_clear_override(self, client):
+        client.patch("/v1/admin/model-policy", json={"answerer": "llm"})
+        client.patch("/v1/admin/model-policy", json={"answerer": None})
+        assert client.get("/v1/admin/model-policy").json()["answererOverride"] is None
+
+    def test_patch_unknown_answerer_400(self, client):
+        assert client.patch("/v1/admin/model-policy", json={"answerer": "nope"}).status_code == 400
+
+    def test_patch_unknown_asr_400(self, client):
+        assert client.patch("/v1/admin/model-policy", json={"asrAdapter": "nope"}).status_code == 400
+
+    def test_policy_answerer_used_when_body_omits_it(self, client):
+        # override the default answerer to a bad name → agent_query resolves it
+        # via the policy and returns 400 (proving the policy default is applied).
+        client.patch("/v1/admin/model-policy", json={"answerer": "llm"})
+        self._node(client, "Launch", "body")
+        # llm answerer selected via policy but unconfigured → 503 (not mock 200)
+        for var in ("VOXAGENT_LLM_BASE_URL", "VOXAGENT_LLM_API_KEY", "VOXAGENT_LLM_MODEL"):
+            import os
+            os.environ.pop(var, None)
+        r = client.post("/v1/agents/query", json={"query": "launch"})
+        assert r.status_code == 503  # policy's llm default took effect
+
+    def _node(self, client, title, body):
+        return client.post("/v1/memory/nodes", json={
+            "type": "DECISION", "title": title, "body": body, "tags": [],
+            "confidence": 0.9, "workspaceId": "ws_1", "sourceSessionId": None,
+        }).json()
