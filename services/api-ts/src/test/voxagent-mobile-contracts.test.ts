@@ -14,7 +14,8 @@ import {
   tokenBalanceSchema,
   agentAnswerSchema,
   agentRecentContextSchema,
-  auditEventListSchema
+  auditEventListSchema,
+  modelPolicySchema
 } from "@voxlog/contracts";
 
 import type { BackendClient } from "../lib/backend-client.js";
@@ -246,6 +247,18 @@ function createMobileMockClient(): BackendClient {
           }
         ] as T;
       }
+      if (path === "/v1/admin/model-policy") {
+        return {
+          answerer: "mock",
+          asrAdapter: "mock",
+          answererOverride: null,
+          asrAdapterOverride: null,
+          availableAnswerers: ["llm", "mock"],
+          availableAsrAdapters: ["mock", "sherpa"],
+          llmConfigured: false,
+          llmModel: null
+        } as T;
+      }
       if (path.startsWith("/v1/memory/search")) {
         return {
           query: "mobile",
@@ -351,6 +364,20 @@ function createMobileMockClient(): BackendClient {
       throw new Error("parsePythonJson not used in this test");
     },
     async patchJsonToPython<T = unknown>(path: string, body: unknown): Promise<T> {
+      if (path === "/v1/admin/model-policy") {
+        const payload = body as Record<string, unknown>;
+        const answerer = (payload.answerer as string | null | undefined) ?? null;
+        return {
+          answerer: answerer ?? "mock",
+          asrAdapter: "mock",
+          answererOverride: answerer,
+          asrAdapterOverride: null,
+          availableAnswerers: ["llm", "mock"],
+          availableAsrAdapters: ["mock", "sherpa"],
+          llmConfigured: false,
+          llmModel: null
+        } as T;
+      }
       if (path === "/v1/capture/sessions/cap_123") {
         const payload = body as Record<string, unknown>;
         return {
@@ -668,5 +695,41 @@ test("GET /v1/admin/audit-events returns validated audit events", async () => {
   assert.equal(body.length, 1);
   assert.equal(body[0].action, "agent.query");
 
+  await app.close();
+});
+
+test("parses a model policy", () => {
+  const parsed = modelPolicySchema.parse({
+    answerer: "mock",
+    asrAdapter: "mock",
+    answererOverride: null,
+    asrAdapterOverride: null,
+    availableAnswerers: ["llm", "mock"],
+    availableAsrAdapters: ["mock", "sherpa"],
+    llmConfigured: false,
+    llmModel: null
+  });
+  assert.equal(parsed.answerer, "mock");
+});
+
+test("GET /v1/admin/model-policy returns the effective policy", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({ method: "GET", url: "/v1/admin/model-policy" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().answerer, "mock");
+  assert.equal(response.json().llmConfigured, false);
+  await app.close();
+});
+
+test("PATCH /v1/admin/model-policy sets an override", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "PATCH",
+    url: "/v1/admin/model-policy",
+    payload: { answerer: "llm" }
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().answererOverride, "llm");
+  assert.equal(response.json().answerer, "llm");
   await app.close();
 });
