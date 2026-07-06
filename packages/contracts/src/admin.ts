@@ -26,3 +26,16 @@ export const modelPolicySchema = z.object({
 });
 
 export type ModelPolicy = z.infer<typeof modelPolicySchema>;
+
+export const retentionPolicySchema = z.object({
+  audioRetentionDays: z.number().int().positive(),
+  transcriptRetentionDays: z.number().int().positive(),
+  memoryRetentionDays: z.number().int().positive(),
+  autoDeleteEnabled: z.boolean(),
+  audioRetentionDaysOverride: z.number().int().positive().nullable(),
+  transcriptRetentionDaysOverride: z.number().int().positive().nullable(),
+  memoryRetentionDaysOverride: z.number().int().positive().nullable(),
+  autoDeleteOverride: z.boolean().nullable()
+});
+
+export type RetentionPolicy = z.infer<typeof retentionPolicySchema>;

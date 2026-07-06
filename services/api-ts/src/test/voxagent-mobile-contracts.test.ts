@@ -15,7 +15,8 @@ import {
   agentAnswerSchema,
   agentRecentContextSchema,
   auditEventListSchema,
-  modelPolicySchema
+  modelPolicySchema,
+  retentionPolicySchema
 } from "@voxlog/contracts";
 
 import type { BackendClient } from "../lib/backend-client.js";
@@ -259,6 +260,18 @@ function createMobileMockClient(): BackendClient {
           llmModel: null
         } as T;
       }
+      if (path === "/v1/admin/retention-policy") {
+        return {
+          audioRetentionDays: 30,
+          transcriptRetentionDays: 90,
+          memoryRetentionDays: 365,
+          autoDeleteEnabled: false,
+          audioRetentionDaysOverride: null,
+          transcriptRetentionDaysOverride: null,
+          memoryRetentionDaysOverride: null,
+          autoDeleteOverride: null
+        } as T;
+      }
       if (path.startsWith("/v1/memory/search")) {
         return {
           query: "mobile",
@@ -376,6 +389,20 @@ function createMobileMockClient(): BackendClient {
           availableAsrAdapters: ["mock", "sherpa"],
           llmConfigured: false,
           llmModel: null
+        } as T;
+      }
+      if (path === "/v1/admin/retention-policy") {
+        const payload = body as Record<string, unknown>;
+        const audioOverride = (payload.audioRetentionDays as number | null | undefined) ?? null;
+        return {
+          audioRetentionDays: audioOverride ?? 30,
+          transcriptRetentionDays: 90,
+          memoryRetentionDays: 365,
+          autoDeleteEnabled: false,
+          audioRetentionDaysOverride: audioOverride,
+          transcriptRetentionDaysOverride: null,
+          memoryRetentionDaysOverride: null,
+          autoDeleteOverride: null
         } as T;
       }
       if (path === "/v1/capture/sessions/cap_123") {
@@ -731,5 +758,56 @@ test("PATCH /v1/admin/model-policy sets an override", async () => {
   assert.equal(response.statusCode, 200);
   assert.equal(response.json().answererOverride, "llm");
   assert.equal(response.json().answerer, "llm");
+  await app.close();
+});
+
+test("parses a retention policy", () => {
+  const parsed = retentionPolicySchema.parse({
+    audioRetentionDays: 30,
+    transcriptRetentionDays: 90,
+    memoryRetentionDays: 365,
+    autoDeleteEnabled: false,
+    audioRetentionDaysOverride: null,
+    transcriptRetentionDaysOverride: null,
+    memoryRetentionDaysOverride: null,
+    autoDeleteOverride: null
+  });
+  assert.equal(parsed.transcriptRetentionDays, 90);
+});
+
+test("retention policy rejects a zero-day window", () => {
+  assert.throws(() =>
+    retentionPolicySchema.parse({
+      audioRetentionDays: 0,
+      transcriptRetentionDays: 90,
+      memoryRetentionDays: 365,
+      autoDeleteEnabled: false,
+      audioRetentionDaysOverride: null,
+      transcriptRetentionDaysOverride: null,
+      memoryRetentionDaysOverride: null,
+      autoDeleteOverride: null
+    })
+  );
+});
+
+test("GET /v1/admin/retention-policy returns the effective policy", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({ method: "GET", url: "/v1/admin/retention-policy" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().audioRetentionDays, 30);
+  assert.equal(response.json().autoDeleteEnabled, false);
+  await app.close();
+});
+
+test("PATCH /v1/admin/retention-policy sets an override", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({
+    method: "PATCH",
+    url: "/v1/admin/retention-policy",
+    payload: { audioRetentionDays: 14 }
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().audioRetentionDaysOverride, 14);
+  assert.equal(response.json().audioRetentionDays, 14);
   await app.close();
 });
