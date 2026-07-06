@@ -8,13 +8,25 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.voxagent.companion"
+      "bundleIdentifier": "com.voxagent.companion",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "VOXAGENT records audio to capture meetings and notes."
+      }
     },
     "android": {
-      "package": "com.voxagent.companion"
+      "package": "com.voxagent.companion",
+      "permissions": ["android.permission.RECORD_AUDIO"]
     },
     "web": {
       "bundler": "metro"
-    }
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "VOXAGENT records audio to capture meetings and notes."
+        }
+      ]
+    ]
   }
 }

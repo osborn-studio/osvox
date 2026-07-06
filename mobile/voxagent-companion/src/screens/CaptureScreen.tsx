@@ -6,15 +6,87 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  useAudioRecorder,
+} from "expo-audio";
 
 import {
+  AudioUploadResult,
   CaptureMode,
   CaptureSession,
   createCaptureSession,
   createPairingCode,
   PairingCode,
+  uploadAudio,
 } from "../api/client";
 import { colors, radius, spacing, typography } from "../theme";
+
+// The recording lifecycle is a small state machine so the UI can show exactly
+// where a capture is (and, on failure, why). See RECORD_FLOW notes below.
+type RecState =
+  | "idle"
+  | "requesting-permission"
+  | "recording"
+  | "stopping"
+  | "uploading"
+  | "uploaded"
+  | "failed";
+
+type RecError =
+  | "permission-denied"
+  | "recorder-unavailable"
+  | "upload-failed"
+  | "offline"
+  | "server-error";
+
+const REC_ERROR_TEXT: Record<RecError, string> = {
+  "permission-denied":
+    "Microphone permission denied — enable it in Settings to record.",
+  "recorder-unavailable": "The recorder is unavailable on this device.",
+  "upload-failed": "Upload failed. Please try again.",
+  offline: "Engine unreachable — try the upload again when back online.",
+  "server-error": "The server rejected the upload. Please try again.",
+};
+
+function recButtonLabel(state: RecState): string {
+  switch (state) {
+    case "requesting-permission":
+      return "Requesting mic…";
+    case "recording":
+      return "Stop & upload";
+    case "stopping":
+      return "Stopping…";
+    case "uploading":
+      return "Uploading…";
+    case "uploaded":
+      return "Record again";
+    case "failed":
+      return "Retry recording";
+    default:
+      return "Record audio";
+  }
+}
+
+function recStatusText(state: RecState): string {
+  switch (state) {
+    case "requesting-permission":
+      return "Asking for microphone permission…";
+    case "recording":
+      return "Recording — tap to stop and upload.";
+    case "stopping":
+      return "Finishing the recording…";
+    case "uploading":
+      return "Uploading the recording to the session…";
+    case "uploaded":
+      return "Uploaded. Process it with the sherpa ASR adapter to transcribe.";
+    case "failed":
+      return "Recording did not complete.";
+    default:
+      return "Record from the phone mic and upload to a capture session.";
+  }
+}
 
 const MODES: CaptureMode[] = ["MEETING", "TRANSLATION", "INTERVIEW", "IDEA"];
 const LANGUAGES = ["Auto", "Chinese", "Japanese", "English"];
@@ -28,6 +100,11 @@ export default function CaptureScreen() {
   const [isStarting, setIsStarting] = useState(false);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
   const [isPairing, setIsPairing] = useState(false);
+
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [recState, setRecState] = useState<RecState>("idle");
+  const [recError, setRecError] = useState<RecError | null>(null);
+  const [uploadInfo, setUploadInfo] = useState<AudioUploadResult | null>(null);
 
   const languageHintFor = (label: string) => {
     switch (label) {
@@ -64,6 +141,81 @@ export default function CaptureScreen() {
       setIsPairing(false);
     }
   };
+
+  // NOTE: the microphone-capture path (permission prompt, prepare/record/stop,
+  // and the real file URI) can only be exercised on a device/simulator — it is
+  // typecheck-verified here, not run. The upload half (uploadAudio) is unit
+  // tested in ../api/client.test.ts.
+  const startRecording = async () => {
+    setRecError(null);
+    setUploadInfo(null);
+    setRecState("requesting-permission");
+    try {
+      const perm = await requestRecordingPermissionsAsync();
+      if (!perm.granted) {
+        setRecError("permission-denied");
+        setRecState("failed");
+        return;
+      }
+    } catch {
+      setRecError("permission-denied");
+      setRecState("failed");
+      return;
+    }
+    try {
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      setRecState("recording");
+    } catch {
+      setRecError("recorder-unavailable");
+      setRecState("failed");
+    }
+  };
+
+  const stopAndUpload = async () => {
+    setRecState("stopping");
+    let uri: string | null = null;
+    try {
+      await recorder.stop();
+      uri = recorder.uri;
+    } catch {
+      setRecError("recorder-unavailable");
+      setRecState("failed");
+      return;
+    }
+    if (!uri) {
+      setRecError("recorder-unavailable");
+      setRecState("failed");
+      return;
+    }
+
+    // Ensure a capture session exists to upload the audio into.
+    let sessionId = session?.id;
+    if (!sessionId) {
+      const created = await createCaptureSession({
+        mode,
+        source: "MOBILE",
+        languageHints: [languageHintFor(language)],
+      });
+      setSession(created);
+      sessionId = created.id;
+    }
+
+    setRecState("uploading");
+    const result = await uploadAudio(sessionId, uri);
+    if (result.ok) {
+      setUploadInfo(result.data);
+      setRecState("uploaded");
+    } else {
+      setRecError(result.offline ? "offline" : "server-error");
+      setRecState("failed");
+    }
+  };
+
+  const recBusy =
+    recState === "requesting-permission" ||
+    recState === "stopping" ||
+    recState === "uploading";
 
   return (
     <ScrollView
@@ -144,6 +296,32 @@ export default function CaptureScreen() {
       >
         <Text style={styles.demoButtonText}>Start demo session</Text>
       </TouchableOpacity>
+
+      <View style={styles.divider} />
+
+      <Section title="Record & upload audio">
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={recState === "recording" ? stopAndUpload : startRecording}
+          disabled={recBusy}
+          accessibilityRole="button"
+          accessibilityLabel={recButtonLabel(recState)}
+        >
+          <Text style={styles.secondaryButtonText}>{recButtonLabel(recState)}</Text>
+        </TouchableOpacity>
+
+        <Text style={styles.hint}>{recStatusText(recState)}</Text>
+
+        {recState === "uploaded" && uploadInfo && (
+          <Text style={styles.uploadOk}>
+            Uploaded {uploadInfo.bytes} bytes → {uploadInfo.audioPath}
+          </Text>
+        )}
+
+        {recState === "failed" && recError && (
+          <Text style={styles.errorText}>{REC_ERROR_TEXT[recError]}</Text>
+        )}
+      </Section>
 
       <View style={styles.divider} />
 
@@ -263,6 +441,16 @@ const styles = StyleSheet.create({
   hint: {
     marginTop: spacing.md,
     color: colors.textSecondary,
+    ...typography.body,
+  },
+  uploadOk: {
+    marginTop: spacing.sm,
+    color: colors.success,
+    ...typography.body,
+  },
+  errorText: {
+    marginTop: spacing.sm,
+    color: colors.danger,
     ...typography.body,
   },
   statusPill: {
