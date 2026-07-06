@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AuditEvent, TokenBalance, TokenLedgerEntry } from "@voxlog/contracts";
+import type { AuditEvent, ModelPolicy, TokenBalance, TokenLedgerEntry } from "@voxlog/contracts";
 import { client } from "../api";
 
 interface PlaceholderCard {
@@ -9,8 +9,7 @@ interface PlaceholderCard {
 
 const PLACEHOLDER_CARDS: PlaceholderCard[] = [
   { title: "Users & Roles", note: "Not available in this build." },
-  { title: "Retention Policy", note: "Not available in this build." },
-  { title: "Model Routing", note: "Not available in this build." }
+  { title: "Retention Policy", note: "Not available in this build." }
 ];
 
 export function AdminView() {
@@ -22,6 +21,22 @@ export function AdminView() {
 
   const [audit, setAudit] = useState<AuditEvent[]>([]);
   const [auditLoading, setAuditLoading] = useState(true);
+
+  const [policy, setPolicy] = useState<ModelPolicy | null>(null);
+  const [policyLoading, setPolicyLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    setPolicyLoading(true);
+    client.getModelPolicy().then((result) => {
+      if (!mounted) return;
+      setPolicy(result);
+      setPolicyLoading(false);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -149,6 +164,32 @@ export function AdminView() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </div>
+
+      <div className="card" style={{ marginBottom: "1.5rem" }}>
+        <p className="section-title" style={{ marginTop: 0 }}>Model routing</p>
+        {policyLoading ? (
+          <div className="empty-state">Loading policy…</div>
+        ) : !policy ? (
+          <div className="empty-state">No policy available.</div>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
+            <span className="badge badge--muted">
+              Answerer: {policy.answerer}
+              {policy.answererOverride ? " (override)" : " (default)"}
+            </span>
+            <span className="badge badge--muted">
+              ASR: {policy.asrAdapter}
+              {policy.asrAdapterOverride ? " (override)" : " (default)"}
+            </span>
+            <span className="badge badge--muted">
+              LLM: {policy.llmConfigured ? `configured (${policy.llmModel ?? "?"})` : "not configured"}
+            </span>
+            <span className="list-item-meta">
+              Available answerers: {policy.availableAnswerers.join(", ") || "—"} · ASR: {policy.availableAsrAdapters.join(", ") || "—"}
+            </span>
           </div>
         )}
       </div>
