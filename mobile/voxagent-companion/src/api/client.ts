@@ -335,6 +335,56 @@ export async function createCaptureSession(
   );
 }
 
+export interface AudioUploadResult {
+  sessionId: string;
+  audioPath: string;
+  bytes: number;
+}
+
+// A longer timeout than the JSON helpers — audio uploads are larger.
+const UPLOAD_TIMEOUT_MS = 30000;
+
+/**
+ * Upload a recorded audio file to a capture session's /audio endpoint as
+ * multipart form-data. Returns a {@link WriteResult} so the caller can tell a
+ * live success from an offline/server-error fallback (reusing the same
+ * live-vs-offline contract as {@link askAgent}). `fileUri` is the on-device
+ * URI produced by the recorder (e.g. expo-audio's `recorder.uri`).
+ */
+export async function uploadAudio(
+  sessionId: string,
+  fileUri: string,
+  opts?: { fileName?: string; mimeType?: string }
+): Promise<WriteResult<AudioUploadResult>> {
+  const fallback = (): AudioUploadResult => ({ sessionId, audioPath: "", bytes: 0 });
+  const form = new FormData();
+  // React Native's FormData accepts a { uri, name, type } file descriptor;
+  // the cast satisfies the DOM FormData typings used by tsc.
+  form.append("file", {
+    uri: fileUri,
+    name: opts?.fileName ?? "recording.m4a",
+    type: opts?.mimeType ?? "audio/m4a",
+  } as unknown as Blob);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    // No explicit Content-Type — fetch sets the multipart boundary from FormData.
+    const res = await fetch(
+      `${BASE_URL}/v1/capture/sessions/${encodeURIComponent(sessionId)}/audio`,
+      { method: "POST", body: form, signal: controller.signal }
+    );
+    if (!res.ok) {
+      return { ok: false, offline: false, status: res.status, data: fallback() };
+    }
+    return { ok: true, offline: false, data: (await res.json()) as AudioUploadResult };
+  } catch {
+    return { ok: false, offline: true, data: fallback() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function searchMemory(query: string): Promise<MemorySearchResponse> {
   const fallback = (): MemorySearchResponse => {
     const q = query.trim().toLowerCase();

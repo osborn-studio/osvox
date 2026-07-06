@@ -119,3 +119,24 @@ mobile/voxagent-companion/
 No navigation library is used on purpose — three tabs are cheap to hand-roll
 with `useState` and avoids pulling in `react-navigation` for a shell this
 small.
+
+## Audio recording & upload
+
+`CaptureScreen`'s **Record & upload audio** section records from the phone
+mic via `expo-audio` and uploads the file to the capture session's
+`POST /v1/capture/sessions/:id/audio` endpoint, then you can transcribe it
+with `vox-engine capture process <id> --asr sherpa`. It runs a small state
+machine — `idle → requesting-permission → recording → stopping → uploading →
+uploaded / failed` — and distinguishes failure causes (permission denied,
+recorder unavailable, upload failed, offline, server error).
+
+**Verified locally:** `tsc --noEmit` (the whole screen + client), and
+`vitest` unit tests for `uploadAudio` (`src/api/client.test.ts`) covering the
+multipart request shape, URL/session-id encoding, and the live / server-error
+/ offline `WriteResult` branches.
+
+**Requires a real device or simulator to verify** (not exercised here): the
+actual microphone capture, the OS permission prompt, the real recorded-file
+URI from `expo-audio`, and the end-to-end upload success against a running
+engine. `npm run test` runs in Node and stubs `fetch`/`FormData`, so it proves
+the request construction and error handling but not native audio capture.
