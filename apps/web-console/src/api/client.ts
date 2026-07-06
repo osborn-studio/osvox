@@ -12,6 +12,7 @@ import {
   deviceListSchema,
   deviceSchema,
   pairingCodeSchema,
+  auditEventListSchema,
   type CaptureSession,
   type MemoryNode,
   type Device
@@ -232,6 +233,8 @@ export function createClient(baseUrl: string = DEFAULT_BASE_URL, timeoutMs: numb
         timeoutMs
       ),
     getTokenLedger: () => safeGet(base, "/v1/tokens/ledger", tokenLedgerEntryListSchema, () => [], timeoutMs),
+    getAuditEvents: (limit = 50) =>
+      safeGet(base, `/v1/admin/audit-events?limit=${limit}`, auditEventListSchema, () => [], timeoutMs),
     listDevices: () => safeGet(base, "/v1/devices", deviceListSchema, () => MOCK_DEVICES, timeoutMs),
     createPairingCode: () =>
       safePost(

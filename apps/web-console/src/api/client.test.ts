@@ -41,6 +41,40 @@ describe("web console api client", () => {
     expect(sessions[0].id).toBe("cap_1");
   });
 
+  it("returns parsed audit events on success", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify([
+              {
+                id: "aud_1",
+                action: "agent.query",
+                actorId: null,
+                workspaceId: "ws",
+                targetId: null,
+                metadata: { query: "x" },
+                createdAt: "t"
+              }
+            ]),
+            { status: 200 }
+          )
+      )
+    );
+    const client = createClient("http://127.0.0.1:18900");
+    const events = await client.getAuditEvents();
+    expect(events[0].action).toBe("agent.query");
+  });
+
+  it("getAuditEvents falls back to an empty list on network failure", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new Error("refused");
+    }));
+    const client = createClient("http://127.0.0.1:18900");
+    expect(await client.getAuditEvents()).toEqual([]);
+  });
+
   it("falls back to mock data on network failure", async () => {
     vi.stubGlobal(
       "fetch",
