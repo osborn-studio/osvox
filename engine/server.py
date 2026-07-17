@@ -70,6 +70,7 @@ from .middleware import RequestLoggingMiddleware
 from .voice_memory import VoiceMemoryRepository, TokenLedger, now_iso
 from .voice_audit import VoiceAuditLog
 from .model_policy import ModelPolicy, available_answerers, available_asr_adapters
+from .retention_policy import RetentionPolicy
 from .device_simulator import DeviceSimulatorRepository
 from .asr import get_asr_adapter
 from .agent_answerer import get_answerer
@@ -116,6 +117,7 @@ device_simulator_repo = DeviceSimulatorRepository()
 token_ledger = TokenLedger()
 voice_audit_log = VoiceAuditLog()
 model_policy = ModelPolicy()
+retention_policy = RetentionPolicy()
 
 # register built-in hooks (security + archive + memory)
 register_builtin_hooks(hook_chain, store, agent_memory)
@@ -1754,6 +1756,46 @@ async def patch_model_policy(payload: dict):
             raise HTTPException(400, f"unknown asrAdapter: {value!r}")
         model_policy.asr_adapter = value
     return model_policy.effective()
+
+
+_RETENTION_DAY_FIELDS = {
+    "audioRetentionDays": "audio_retention_days",
+    "transcriptRetentionDays": "transcript_retention_days",
+    "memoryRetentionDays": "memory_retention_days",
+}
+
+
+@app.get("/v1/admin/retention-policy")
+async def get_retention_policy():
+    return retention_policy.effective()
+
+
+@app.patch("/v1/admin/retention-policy")
+async def patch_retention_policy(payload: dict):
+    """Set/clear runtime overrides for the data-retention windows.
+
+    Each of audioRetentionDays / transcriptRetentionDays / memoryRetentionDays
+    takes a positive integer (days) to override, or null to clear back to the
+    env default. autoDeleteEnabled takes a bool, or null to clear. A non-int /
+    non-positive day value, or a non-bool autoDeleteEnabled → 400.
+    """
+    for key, attr in _RETENTION_DAY_FIELDS.items():
+        if key not in payload:
+            continue
+        value = payload[key]
+        if value is None:
+            setattr(retention_policy, attr, None)
+            continue
+        # bool is a subclass of int — reject it explicitly for day fields.
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise HTTPException(400, f"{key} must be a positive integer or null, got {value!r}")
+        setattr(retention_policy, attr, value)
+    if "autoDeleteEnabled" in payload:
+        value = payload["autoDeleteEnabled"]
+        if value is not None and not isinstance(value, bool):
+            raise HTTPException(400, f"autoDeleteEnabled must be a boolean or null, got {value!r}")
+        retention_policy.auto_delete_enabled = value
+    return retention_policy.effective()
 
 
 # ---------------------------------------------------------------------------

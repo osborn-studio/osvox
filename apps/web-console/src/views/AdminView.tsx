@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AuditEvent, ModelPolicy, TokenBalance, TokenLedgerEntry } from "@voxlog/contracts";
+import type { AuditEvent, ModelPolicy, RetentionPolicy, TokenBalance, TokenLedgerEntry } from "@voxlog/contracts";
 import { client } from "../api";
 
 interface PlaceholderCard {
@@ -8,8 +8,7 @@ interface PlaceholderCard {
 }
 
 const PLACEHOLDER_CARDS: PlaceholderCard[] = [
-  { title: "Users & Roles", note: "Not available in this build." },
-  { title: "Retention Policy", note: "Not available in this build." }
+  { title: "Users & Roles", note: "Not available in this build." }
 ];
 
 export function AdminView() {
@@ -25,6 +24,9 @@ export function AdminView() {
   const [policy, setPolicy] = useState<ModelPolicy | null>(null);
   const [policyLoading, setPolicyLoading] = useState(true);
 
+  const [retention, setRetention] = useState<RetentionPolicy | null>(null);
+  const [retentionLoading, setRetentionLoading] = useState(true);
+
   useEffect(() => {
     let mounted = true;
     setPolicyLoading(true);
@@ -32,6 +34,19 @@ export function AdminView() {
       if (!mounted) return;
       setPolicy(result);
       setPolicyLoading(false);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    setRetentionLoading(true);
+    client.getRetentionPolicy().then((result) => {
+      if (!mounted) return;
+      setRetention(result);
+      setRetentionLoading(false);
     });
     return () => {
       mounted = false;
@@ -189,6 +204,34 @@ export function AdminView() {
             </span>
             <span className="list-item-meta">
               Available answerers: {policy.availableAnswerers.join(", ") || "—"} · ASR: {policy.availableAsrAdapters.join(", ") || "—"}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="card" style={{ marginBottom: "1.5rem" }}>
+        <p className="section-title" style={{ marginTop: 0 }}>Retention policy</p>
+        {retentionLoading ? (
+          <div className="empty-state">Loading retention policy…</div>
+        ) : !retention ? (
+          <div className="empty-state">No retention policy available.</div>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
+            <span className="badge badge--muted">
+              Audio: {retention.audioRetentionDays}d
+              {retention.audioRetentionDaysOverride !== null ? " (override)" : " (default)"}
+            </span>
+            <span className="badge badge--muted">
+              Transcripts: {retention.transcriptRetentionDays}d
+              {retention.transcriptRetentionDaysOverride !== null ? " (override)" : " (default)"}
+            </span>
+            <span className="badge badge--muted">
+              Memory: {retention.memoryRetentionDays}d
+              {retention.memoryRetentionDaysOverride !== null ? " (override)" : " (default)"}
+            </span>
+            <span className="badge badge--muted">
+              Auto-delete: {retention.autoDeleteEnabled ? "on" : "off"}
+              {retention.autoDeleteOverride !== null ? " (override)" : " (default)"}
             </span>
           </div>
         )}

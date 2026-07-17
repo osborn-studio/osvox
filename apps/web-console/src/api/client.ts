@@ -14,6 +14,7 @@ import {
   pairingCodeSchema,
   auditEventListSchema,
   modelPolicySchema,
+  retentionPolicySchema,
   type CaptureSession,
   type MemoryNode,
   type Device
@@ -246,6 +247,17 @@ export function createClient(baseUrl: string = DEFAULT_BASE_URL, timeoutMs: numb
         availableAsrAdapters: [],
         llmConfigured: false,
         llmModel: null
+      }), timeoutMs),
+    getRetentionPolicy: () =>
+      safeGet(base, "/v1/admin/retention-policy", retentionPolicySchema, () => ({
+        audioRetentionDays: 30,
+        transcriptRetentionDays: 90,
+        memoryRetentionDays: 365,
+        autoDeleteEnabled: false,
+        audioRetentionDaysOverride: null,
+        transcriptRetentionDaysOverride: null,
+        memoryRetentionDaysOverride: null,
+        autoDeleteOverride: null
       }), timeoutMs),
     listDevices: () => safeGet(base, "/v1/devices", deviceListSchema, () => MOCK_DEVICES, timeoutMs),
     createPairingCode: () =>

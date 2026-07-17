@@ -216,4 +216,29 @@ describe("web console api client", () => {
     expect(policy.answerer).toBe("mock");
     expect(policy.llmConfigured).toBe(false);
   });
+
+  it("returns the retention policy on success", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({
+        audioRetentionDays: 14, transcriptRetentionDays: 90, memoryRetentionDays: 365,
+        autoDeleteEnabled: true,
+        audioRetentionDaysOverride: 14, transcriptRetentionDaysOverride: null,
+        memoryRetentionDaysOverride: null, autoDeleteOverride: true
+      }), { status: 200 })
+    ));
+    const client = createClient("http://127.0.0.1:18900");
+    const retention = await client.getRetentionPolicy();
+    expect(retention.audioRetentionDays).toBe(14);
+    expect(retention.audioRetentionDaysOverride).toBe(14);
+    expect(retention.autoDeleteEnabled).toBe(true);
+  });
+
+  it("getRetentionPolicy falls back to a mock default on network failure", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("refused"); }));
+    const client = createClient("http://127.0.0.1:18900");
+    const retention = await client.getRetentionPolicy();
+    expect(retention.audioRetentionDays).toBe(30);
+    expect(retention.autoDeleteEnabled).toBe(false);
+    expect(retention.audioRetentionDaysOverride).toBeNull();
+  });
 });
