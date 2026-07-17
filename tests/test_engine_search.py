@@ -1,7 +1,6 @@
 """Tests for engine.search — task history search and filtering."""
 
 import pytest
-from pathlib import Path
 
 from engine.search import TaskSearch, SearchQuery
 from engine.store import StoreManager

@@ -1,8 +1,7 @@
 """Tests for engine.agent_config — scan ~/.osborn/config/agents/."""
 
 import pytest
-from pathlib import Path
-from engine.agent_config import AgentConfigScanner, AgentConfig
+from engine.agent_config import AgentConfigScanner
 
 
 @pytest.fixture

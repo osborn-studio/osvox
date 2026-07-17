@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import ToolDefinition, ToolResult
+
+if TYPE_CHECKING:
+    from . import ToolRegistry
 
 
 async def _bash(params: dict[str, Any]) -> ToolResult:
@@ -41,8 +44,6 @@ async def _bash(params: dict[str, Any]) -> ToolResult:
 
 
 def register_shell_tools(registry: "ToolRegistry") -> None:
-    from . import ToolRegistry
-
     registry.register(ToolDefinition(
         name="bash",
         description="Execute a bash command",

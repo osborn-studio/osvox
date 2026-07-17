@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import os
 import re
-from fnmatch import fnmatch
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import ToolDefinition, ToolResult
+
+if TYPE_CHECKING:
+    from . import ToolRegistry
 
 
 async def _read(params: dict[str, Any]) -> ToolResult:
@@ -113,8 +114,6 @@ async def _grep(params: dict[str, Any]) -> ToolResult:
 
 
 def register_file_tools(registry: "ToolRegistry") -> None:
-    from . import ToolRegistry
-
     registry.register(ToolDefinition(
         name="read",
         description="Read a file from disk",

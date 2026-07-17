@@ -174,7 +174,6 @@ class AgentEngine:
         provider: str,
         skills: list[Skill],
     ) -> AsyncGenerator[EngineEvent, None]:
-        import httpx
 
         messages = [{"role": "user", "content": prompt}]
         system_prompt = self._build_system_prompt(skills, agent_id=agent_id)

@@ -1,7 +1,6 @@
 """Tests for engine.context — execution context assembly."""
 
 import pytest
-from pathlib import Path
 
 from engine.context import ContextBuilder
 from engine.agent_memory import AgentMemory

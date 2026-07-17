@@ -3,9 +3,7 @@
 
 import argparse
 import asyncio
-import json
 import struct
-import sys
 import socket
 from pathlib import Path
 

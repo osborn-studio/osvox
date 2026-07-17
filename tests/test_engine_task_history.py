@@ -3,7 +3,6 @@
 import pytest
 from engine.task_history import TaskHistory
 from engine.store import StoreManager
-from engine.models import Task
 
 
 @pytest.fixture

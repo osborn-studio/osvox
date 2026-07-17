@@ -4,7 +4,7 @@ import pytest
 import tempfile
 from pathlib import Path
 
-from engine.tools import ToolRegistry, ToolResult
+from engine.tools import ToolRegistry
 from engine.tools.file_tools import register_file_tools
 from engine.tools.shell_tools import register_shell_tools
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .hooks import HookResult
+from .hooks import HookChain, HookResult
 from .permissions import ToolCall
 from .store import StoreManager
 from .models import ActivityEntry
@@ -134,8 +134,6 @@ def register_builtin_hooks(
     memory: AgentMemory,
 ) -> None:
     """Register all built-in pre/post hooks."""
-    from .hooks import HookChain
-
     hook_chain.register_pre(security_check_hook)
     hook_chain.register_post(make_archive_hook(store))
     hook_chain.register_post(make_memory_hook(memory))

@@ -18,12 +18,10 @@ Plugin format (plugin.json):
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +100,7 @@ class PluginLoader:
         try:
             data = json.loads(manifest_path.read_text())
             manifest = PluginManifest(**data)
-        except Exception as e:
+        except Exception:
             logger.exception("failed to parse plugin %s", plugin_name)
             return None
 

@@ -1,11 +1,7 @@
 """End-to-end integration test — API + scheduler + engine + WebSocket events."""
 
 import asyncio
-import json
 import pytest
-import tempfile
-from pathlib import Path
-from unittest.mock import AsyncMock
 
 from httpx import AsyncClient, ASGITransport
 

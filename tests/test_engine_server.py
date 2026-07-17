@@ -2,14 +2,10 @@
 
 import asyncio
 import pytest
-import tempfile
-from pathlib import Path
-from unittest.mock import patch
 
 from httpx import AsyncClient, ASGITransport
 
 from engine import server as srv
-from engine.models import TaskStatus
 
 
 @pytest.fixture(autouse=True)

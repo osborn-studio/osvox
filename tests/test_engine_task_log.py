@@ -1,7 +1,6 @@
 """Tests for engine.task_log — structured execution logging."""
 
 import pytest
-from pathlib import Path
 from engine.task_log import TaskLog
 
 
@@ -66,7 +65,8 @@ class TestTaskLog:
     def test_cleanup(self, tlog):
         tlog.log("t1", "test")
         # Make file old
-        import os, time
+        import os
+        import time
         path = tlog._path("t1")
         old_time = time.time() - (31 * 86400)
         os.utime(path, (old_time, old_time))

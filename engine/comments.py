@@ -6,12 +6,10 @@ and the system can add status notes.
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from uuid import uuid4
-from typing import Any
 
 from .store import StoreManager
 

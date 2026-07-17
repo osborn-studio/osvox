@@ -119,9 +119,9 @@ struct AgentStatRow: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(Color.gray.opacity(0.15))
+                        .fill(TF.line)
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(agent.successRate > 0.8 ? Color.green : agent.successRate > 0.5 ? Color.orange : Color.red)
+                        .fill(agent.successRate > 0.8 ? TF.success : agent.successRate > 0.5 ? Color.orange : Color.red)
                         .frame(width: geo.size.width * agent.successRate)
                 }
             }

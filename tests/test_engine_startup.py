@@ -6,15 +6,18 @@ from httpx import AsyncClient, ASGITransport
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """Boot the server with isolated storage."""
+    """Boot the server with isolated storage.
+
+    `rebind_store` repoints the module-level store AND every store-backed
+    singleton (analytics, search, health, diff, favorites, history, …) at the
+    isolated DB in one call, so no endpoint leaks the real production database.
+    """
     from engine import server as srv
 
-    # Isolate all stateful components
-    srv.store = type(srv.store)(tmp_path / "db")
-    srv.store.connect()
-    srv.scheduler.store = srv.store
-    srv.tag_mgr = type(srv.tag_mgr)(srv.store)
-    srv.comment_mgr = type(srv.comment_mgr)(srv.store)
+    isolated = type(srv.store)(tmp_path / "db")
+    isolated.connect()
+    srv.rebind_store(isolated)
+
     srv.skill_loader.skills_dir = tmp_path / "skills"
     (tmp_path / "skills").mkdir()
 

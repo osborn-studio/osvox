@@ -1,8 +1,6 @@
 """Tests for engine.chaining — multi-agent workflow pipelines."""
 
-import asyncio
 import pytest
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 from engine.chaining import AgentChain, ChainStep
@@ -10,7 +8,7 @@ from engine.scheduler import TaskScheduler
 from engine.events import EventBus
 from engine.engine import AgentEngine
 from engine.store import StoreManager
-from engine.models import EngineEvent, EventType, TaskMessage
+from engine.models import EngineEvent, EventType
 
 
 @pytest.fixture

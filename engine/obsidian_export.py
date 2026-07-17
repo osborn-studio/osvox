@@ -6,11 +6,9 @@ Generates daily task logs alongside the existing voice logs:
 
 from __future__ import annotations
 
-import json
 import logging
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from typing import Any
 
 from .store import StoreManager
 

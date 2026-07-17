@@ -7,7 +7,7 @@ import pytest
 
 from core.config import VoxLogConfig
 from core.dictionary import Dictionary
-from core.models import Environment, LLMProvider
+from core.models import Environment
 from core.polisher import polish
 
 

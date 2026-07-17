@@ -1,12 +1,10 @@
 """Tests for engine.analytics — task execution statistics."""
 
 import pytest
-from pathlib import Path
-from datetime import datetime, timezone
 
 from engine.analytics import TaskAnalytics
 from engine.store import StoreManager
-from engine.models import Task, TaskStatus, TaskPriority
+from engine.models import Task, TaskStatus
 
 
 @pytest.fixture

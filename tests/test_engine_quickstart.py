@@ -1,7 +1,6 @@
 """Tests for engine.quickstart — one-function bootstrap."""
 
 import pytest
-from pathlib import Path
 from engine.quickstart import create_engine
 
 

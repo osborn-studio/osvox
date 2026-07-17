@@ -14,13 +14,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
 from .store import StoreManager
 from .scheduler import TaskScheduler
 from .events import EventBus
-from .models import Task, TaskStatus, TaskPriority
+from .models import TaskStatus, TaskPriority
 
 logger = logging.getLogger(__name__)
 

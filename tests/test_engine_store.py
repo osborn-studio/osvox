@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 from engine.store import StoreManager
-from engine.models import Task, TaskStatus, TaskPriority, TaskMessage, ActivityEntry
+from engine.models import Task, TaskStatus, TaskMessage, ActivityEntry
 
 
 @pytest.fixture

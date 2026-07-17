@@ -10,12 +10,10 @@ Server must be running: voxlog-server (or python -m uvicorn server.app:app --por
 
 from __future__ import annotations
 
-import io
 import struct
 import subprocess
 import sys
 import threading
-import time
 
 import httpx
 import numpy as np

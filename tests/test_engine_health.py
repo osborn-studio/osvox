@@ -1,7 +1,6 @@
 """Tests for engine.health — comprehensive health diagnostics."""
 
 import pytest
-from pathlib import Path
 
 from engine.health import HealthChecker
 from engine.store import StoreManager

@@ -8,7 +8,6 @@ Skip in CI with: pytest -m "not e2e"
 """
 
 import asyncio
-import os
 import shutil
 import pytest
 

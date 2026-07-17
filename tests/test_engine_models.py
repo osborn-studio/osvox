@@ -1,9 +1,7 @@
 """Tests for engine.models — Task state machine and data structures."""
 
-import pytest
 from engine.models import (
-    Task, TaskStatus, TaskPriority, VALID_TRANSITIONS,
-    EngineEvent, EventType, TaskMessage, ActivityEntry,
+    Task, TaskStatus, TaskPriority, EngineEvent, EventType, TaskMessage, ActivityEntry,
 )
 
 

@@ -1,6 +1,5 @@
 """Tests for engine.retry — exponential backoff retry logic."""
 
-import asyncio
 import pytest
 from engine.retry import with_retry, RetryConfig, is_transient
 

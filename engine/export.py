@@ -13,7 +13,6 @@ import io
 import json
 import logging
 from datetime import datetime, timezone, timedelta
-from typing import Any
 
 from .store import StoreManager
 from .analytics import TaskAnalytics
@@ -78,8 +77,8 @@ class ReportExporter:
             "",
             "## Summary",
             "",
-            f"| Metric | Value |",
-            f"|--------|-------|",
+            "| Metric | Value |",
+            "|--------|-------|",
             f"| Total tasks | {stats.total_tasks} |",
             f"| Completed | {stats.completed} |",
             f"| Failed | {stats.failed} |",

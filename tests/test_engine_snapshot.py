@@ -1,7 +1,6 @@
 """Tests for engine.snapshot — engine state snapshots."""
 
 import pytest
-from pathlib import Path
 
 from engine.snapshot import SnapshotManager
 from engine.store import StoreManager

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import ToolDefinition, ToolResult
+
+if TYPE_CHECKING:
+    from . import ToolRegistry
 
 
 async def _web_fetch(params: dict[str, Any]) -> ToolResult:
@@ -73,8 +76,6 @@ async def _web_search(params: dict[str, Any]) -> ToolResult:
 
 
 def register_web_tools(registry: "ToolRegistry") -> None:
-    from . import ToolRegistry
-
     registry.register(ToolDefinition(
         name="web_fetch",
         description="Fetch a URL and return its text content",

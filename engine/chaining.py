@@ -10,10 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
-from .models import Task, TaskStatus
 from .scheduler import TaskScheduler
 from .store import StoreManager
 from .events import EventBus

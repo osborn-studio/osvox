@@ -1,7 +1,7 @@
 """Tests for engine.intent — voice input intent classification."""
 
 import pytest
-from engine.intent import IntentParser, Intent, IntentResult
+from engine.intent import IntentParser, Intent
 
 
 @pytest.fixture

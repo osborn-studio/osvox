@@ -1,9 +1,6 @@
 """Tests for engine.recurring — scheduled and interval task execution."""
 
-import asyncio
-import json
 import pytest
-from pathlib import Path
 
 from engine.recurring import RecurringScheduler, RecurringSchedule
 

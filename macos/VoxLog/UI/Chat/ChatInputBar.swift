@@ -84,7 +84,7 @@ struct ChatInputBar: View {
 
                 composerIconButton(
                     systemImage: "arrow.up",
-                    fill: hasText || isRecording ? Color.accentColor : Color.secondary.opacity(0.2),
+                    fill: hasText || isRecording ? TF.accent : Color.secondary.opacity(0.2),
                     foreground: hasText || isRecording ? .black : .secondary,
                     help: L("发送", "Send"),
                     action: handleSend

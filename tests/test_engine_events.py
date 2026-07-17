@@ -1,6 +1,5 @@
 """Tests for engine.events — EventBus dispatch and WebSocket subscription."""
 
-import asyncio
 import pytest
 from engine.events import EventBus
 

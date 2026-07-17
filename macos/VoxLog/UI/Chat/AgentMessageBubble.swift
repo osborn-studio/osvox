@@ -61,7 +61,7 @@ struct AgentMessageBubble: View {
         Text(message.content)
             .font(.system(size: ChatLayoutMetrics.messageFontSize))
             .padding(10)
-            .background(Color.accentColor.opacity(0.08))
+            .background(TF.accent.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .textSelection(.enabled)
     }

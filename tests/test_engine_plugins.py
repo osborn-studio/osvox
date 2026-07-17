@@ -2,8 +2,7 @@
 
 import json
 import pytest
-from pathlib import Path
-from engine.plugins import PluginLoader, PluginManifest
+from engine.plugins import PluginLoader
 
 
 @pytest.fixture

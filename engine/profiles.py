@@ -12,9 +12,7 @@ import json
 import logging
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
-from typing import Any
 
-from .permissions import PermissionMode
 
 logger = logging.getLogger(__name__)
 

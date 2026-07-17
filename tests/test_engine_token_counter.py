@@ -1,6 +1,5 @@
 """Tests for engine.token_counter — context window management."""
 
-import pytest
 from engine.token_counter import (
     count_tokens, count_message_tokens, fits_context,
     truncate_to_tokens, context_budget,

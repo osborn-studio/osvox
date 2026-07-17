@@ -24,6 +24,12 @@ local = [
     "faster-whisper>=1.0.0",
     "ollama>=0.3.0",
 ]
+asr = [
+    "sherpa-onnx>=1.12",
+]
+mcp = [
+    "mcp>=1.0",
+]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24.0",
@@ -54,3 +60,20 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Vendored third-party ASR model servers — not our code, don't lint.
+extend-exclude = [
+    "macos/sensevoice-server",
+    "macos/qwen3-asr-server",
+    "scripts",
+    "legacy-python",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# __init__.py re-export the package's public surface intentionally.
+"**/__init__.py" = ["F401", "F403"]
+# Tests routinely bind a result for clarity/side-effects without asserting it,
+# and the legacy v1/v2 voice-log servers predate this lint config.
+"tests/**" = ["F841"]
+"server/app.py" = ["E702"]
+"apps/desktop/server.py" = ["E402"]
+"apps/gateway/server.py" = ["F841"]

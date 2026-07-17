@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
 import logging
+import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from .events import EventBus
 from .store import StoreManager
-from .permissions import PermissionManager, PermissionConfig
+from .permissions import PermissionManager
 from .hooks import HookChain
 from .skills import SkillLoader
 from .tools import ToolRegistry
@@ -39,7 +40,7 @@ from .recurring import RecurringScheduler, RecurringSchedule
 from .heartbeat import HeartbeatMonitor
 from .webhooks import WebhookHandler, WebhookConfig, WebhookEvent
 from .cost_tracker import CostTracker
-from .rate_limiter import RateLimiter, RateLimitConfig
+from .rate_limiter import RateLimiter
 from .task_log import TaskLog
 from .workspace import WorkspaceManager
 from .profiles import ProfileManager
@@ -65,6 +66,14 @@ from .agent_groups import GroupManager, AgentGroup
 from .annotations import AnnotationManager
 from .terminal_bridge import TerminalBridge
 from .openclaw_bridge import OpenClawBridge as OpenClawGateway
+from .middleware import RequestLoggingMiddleware
+from .voice_memory import VoiceMemoryRepository, TokenLedger, now_iso
+from .voice_audit import VoiceAuditLog
+from .model_policy import ModelPolicy, available_answerers, available_asr_adapters
+from .retention_policy import RetentionPolicy
+from .device_simulator import DeviceSimulatorRepository
+from .asr import get_asr_adapter
+from .agent_answerer import get_answerer
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +95,29 @@ register_web_tools(tool_registry)
 
 agent_memory = AgentMemory()
 agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_loader, agent_memory)
+
+# VOXAGENT mobile companion — pure in-memory, no lifespan dependency. Declared
+# here (not near the endpoints) so the routes below can reference them, and so
+# they're instantiated before the legacy `/v1/memory/{agent_id}` route further
+# down claims the `/v1/memory/*` path prefix (Starlette matches route
+# registration order, not specificity — static segments must be registered
+# before the catch-all path param to win).
+def _create_voice_memory_repo():
+    """VOXAGENT_VOICE_MEMORY_DB=<path> selects durable SQLite persistence;
+    unset keeps the in-memory repository (tests, default dev)."""
+    db_path = os.environ.get("VOXAGENT_VOICE_MEMORY_DB")
+    if db_path:
+        from .voice_memory_sqlite import SqliteVoiceMemoryRepository
+        return SqliteVoiceMemoryRepository(db_path)
+    return VoiceMemoryRepository()
+
+
+voice_memory_repo = _create_voice_memory_repo()
+device_simulator_repo = DeviceSimulatorRepository()
+token_ledger = TokenLedger()
+voice_audit_log = VoiceAuditLog()
+model_policy = ModelPolicy()
+retention_policy = RetentionPolicy()
 
 # register built-in hooks (security + archive + memory)
 register_builtin_hooks(hook_chain, store, agent_memory)
@@ -134,10 +166,34 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Vox Agents Engine", version="0.1.0", lifespan=lifespan)
-
-# Add middleware
-from .middleware import RequestLoggingMiddleware
 app.add_middleware(RequestLoggingMiddleware)
+
+# CORS — let the browser-based web console (and other local UIs) reach the
+# engine cross-origin. VOXAGENT_CORS_ORIGINS is a comma-separated allowlist
+# ("*" allows any origin); unset defaults to the local dev origins the web
+# console / Vite use.
+def _cors_origins() -> list[str]:
+    raw = os.environ.get("VOXAGENT_CORS_ORIGINS")
+    if raw:
+        return [o.strip() for o in raw.split(",") if o.strip()]
+    return [
+        "http://localhost:5273",
+        "http://127.0.0.1:5273",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+
+_cors = _cors_origins()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors,
+    # Credentialed requests can't use a wildcard origin per the CORS spec, so
+    # only enable credentials for an explicit allowlist.
+    allow_credentials="*" not in _cors,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # ---------------------------------------------------------------------------
@@ -279,6 +335,49 @@ class AddMemoryRequest(BaseModel):
     source: str = "user"
 
 
+# NOTE: these VOXAGENT memory-node routes are registered here, ahead of the
+# legacy `GET/DELETE /v1/memory/{agent_id}` catch-all below, because Starlette
+# matches routes in registration order — `/v1/memory/nodes`, `/v1/memory/
+# search`, `/v1/memory/recent`, and `/v1/memory/action-items` would otherwise
+# be swallowed by the single-segment `{agent_id}` path parameter. Repos are
+# module globals defined in the bootstrap section near the top of this file;
+# referenced here by plain name lookup (resolved at call time, not import
+# time) so the pytest fixture can still rebind fresh instances per test.
+@app.post("/v1/memory/nodes")
+async def create_memory_node(payload: dict):
+    node = voice_memory_repo.add_memory_node(payload)
+    voice_audit_log.record(
+        "memory.node.created",
+        workspace_id=node.get("workspaceId"),
+        target_id=node["id"],
+        metadata={"type": node.get("type")},
+    )
+    return node
+
+
+@app.get("/v1/memory/nodes/{node_id}")
+async def get_memory_node(node_id: str):
+    node = voice_memory_repo.get_node(node_id)
+    if node is None:
+        raise HTTPException(404, "memory node not found")
+    return node
+
+
+@app.get("/v1/memory/search")
+async def search_memory(q: str = "", limit: int = 20):
+    return voice_memory_repo.search_memory(q, limit=limit)
+
+
+@app.get("/v1/memory/recent")
+async def recent_memory(days: int = 7, limit: int = 20):
+    return voice_memory_repo.list_recent_nodes(days=days, limit=limit)
+
+
+@app.get("/v1/memory/action-items")
+async def memory_action_items(status: str | None = None):
+    return voice_memory_repo.list_action_items(status=status)
+
+
 @app.get("/v1/memory/{agent_id}")
 async def get_memory(agent_id: str):
     entries = agent_memory.load(agent_id)
@@ -300,6 +399,68 @@ async def clear_memory(agent_id: str):
 @app.get("/v1/memory")
 async def list_memory_agents():
     return agent_memory.list_agents_with_memory()
+
+
+# ---------------------------------------------------------------------------
+# Agent Query API (master brief §11.3) — memory-grounded, cited answers.
+# Registered adjacent to the VOXAGENT memory routes above so `voice_memory_repo`
+# (a module global rebound per-test by the `client` fixture) is in scope.
+# `POST /v1/agents/query` (method) and `GET /v1/agents/context/recent`
+# (two path segments) do not collide with the legacy `GET /v1/agents/{agent_id}`
+# single-segment route above.
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/agents/query")
+async def agent_query(payload: dict):
+    query = (payload.get("query") or "").strip()
+    if not query:
+        raise HTTPException(400, "query is required")
+    node_ids = payload.get("nodeIds")
+    if node_ids:
+        nodes = []
+        for nid in node_ids:
+            node = voice_memory_repo.get_node(nid)
+            if node:
+                nodes.append(node)
+    else:
+        limit = payload.get("limit", 5)
+        nodes = [r["node"] for r in voice_memory_repo.search_memory(query, limit=limit)["results"]]
+    try:
+        answerer = get_answerer(payload.get("answerer") or model_policy.answerer)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    try:
+        answer_text = answerer.answer(query, nodes)
+    except RuntimeError as exc:
+        # e.g. the `llm` answerer selected but VOXAGENT_LLM_* not configured.
+        raise HTTPException(503, str(exc))
+    voice_audit_log.record(
+        "agent.query",
+        target_id=None,
+        metadata={"query": query, "citations": len(nodes)},
+    )
+    return {
+        "query": query,
+        "answer": answer_text,
+        "answerer": answerer.name,
+        "citations": [
+            {"id": n["id"], "title": n.get("title"), "type": n.get("type")} for n in nodes
+        ],
+        "contextNodeIds": [n["id"] for n in nodes],
+    }
+
+
+@app.get("/v1/agents/context/recent")
+async def agent_recent_context(days: int = 7, limit: int = 20):
+    nodes = voice_memory_repo.list_recent_nodes(days=days, limit=limit)
+    return {
+        "days": days,
+        "count": len(nodes),
+        "nodes": [
+            {"id": n["id"], "title": n.get("title"), "type": n.get("type"), "createdAt": n.get("createdAt")}
+            for n in nodes
+        ],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -401,6 +562,53 @@ dashboard_agg = DashboardAggregator(
     store, task_analytics, queue_stats, health_checker,
     cost_tracker, agent_memory, skill_loader, tool_registry, heartbeat_monitor,
 )
+
+
+# ---------------------------------------------------------------------------
+# Store rebinding (test isolation)
+# ---------------------------------------------------------------------------
+#
+# Every store-backed singleton above captures `store` at import time. Tests that
+# want a hermetic database must point ALL of them at an isolated store, not just
+# a subset — otherwise endpoints like /v1/analytics silently read the real
+# production DB. `rebind_store` centralizes that knowledge so the test fixture
+# (and any future store-swapping caller) stays correct as singletons are added.
+#
+# Production code never calls this; it exists purely to make the wiring
+# rebindable in one place instead of scattering attribute pokes across tests.
+
+# Singletons that hold a `.store` reference and read from it lazily.
+_STORE_BACKED_SINGLETONS = [
+    "scheduler", "task_exporter", "task_analytics", "dep_mgr", "task_search",
+    "health_checker", "report_exporter", "tag_mgr", "comment_mgr", "audit",
+    "timeout_mgr", "task_diff", "favorites_mgr", "task_history", "queue_stats",
+    "session_mgr", "event_replay", "annotation_mgr", "dashboard_agg",
+]
+
+
+def rebind_store(new_store) -> None:
+    """Point the module-level `store` and every store-backed singleton at
+    `new_store`. Used by tests to guarantee an isolated database across *all*
+    endpoints, not just the ones a fixture happens to remember.
+
+    Some managers (tags, comments, dependencies, favorites, task_history,
+    annotations) run a schema migration in their constructor (`_ensure_table` /
+    `_ensure_column`). After swapping the store we re-run those so the new DB
+    has the required columns/tables.
+    """
+    global store
+    store = new_store
+    for name in _STORE_BACKED_SINGLETONS:
+        obj = globals().get(name)
+        if obj is not None and hasattr(obj, "store"):
+            obj.store = new_store
+            for ensure in ("_ensure_table", "_ensure_column", "_ensure_schema"):
+                fn = getattr(obj, ensure, None)
+                if callable(fn):
+                    fn()
+    # Nested references that don't expose `.store` directly.
+    dashboard_agg.analytics = task_analytics
+    agent_router.analytics = task_analytics
 
 
 # ---------------------------------------------------------------------------
@@ -1357,6 +1565,314 @@ async def enable_schedule(schedule_id: str):
 async def disable_schedule(schedule_id: str):
     recurring_scheduler.disable(schedule_id)
     return {"status": "disabled"}
+
+
+# ---------------------------------------------------------------------------
+# VOXAGENT Voice Memory (mobile companion)
+# ---------------------------------------------------------------------------
+#
+# Pure in-memory repos — no lifespan dependency. Endpoints look up the repo
+# via module-global name (`voice_memory_repo`, `device_simulator_repo`,
+# `token_ledger`) so tests can rebind fresh instances per-test. The repos
+# themselves are instantiated near the top of the module (see bootstrap
+# section). The `/v1/memory/nodes`, `/v1/memory/search`, `/v1/memory/recent`,
+# and `/v1/memory/action-items` routes are registered up in the "Memory API"
+# section (near line 280), ahead of the legacy `/v1/memory/{agent_id}` route,
+# so they aren't shadowed by it (Starlette matches routes in registration
+# order, not by specificity).
+
+
+@app.post("/v1/capture/sessions")
+async def create_capture_session(payload: dict):
+    session = voice_memory_repo.create_session(payload)
+    voice_audit_log.record(
+        "capture.session.created",
+        actor_id=session.get("ownerUserId"),
+        workspace_id=session.get("workspaceId"),
+        target_id=session["id"],
+    )
+    return session
+
+
+@app.get("/v1/capture/sessions")
+async def list_capture_sessions(limit: int = 50):
+    return voice_memory_repo.list_sessions(limit=limit)
+
+
+@app.get("/v1/capture/sessions/{session_id}")
+async def get_capture_session(session_id: str):
+    session = voice_memory_repo.get_session(session_id)
+    if session is None:
+        raise HTTPException(404, "capture session not found")
+    return session
+
+
+@app.patch("/v1/capture/sessions/{session_id}")
+async def patch_capture_session(session_id: str, payload: dict):
+    try:
+        return voice_memory_repo.update_session(session_id, payload)
+    except KeyError:
+        raise HTTPException(404, "capture session not found")
+
+
+@app.post("/v1/capture/sessions/{session_id}/transcript-segments")
+async def add_transcript_segment(session_id: str, payload: dict):
+    try:
+        return voice_memory_repo.add_segment(session_id, payload)
+    except KeyError:
+        raise HTTPException(404, "capture session not found")
+
+
+@app.get("/v1/capture/sessions/{session_id}/transcript-segments")
+async def list_transcript_segments(session_id: str):
+    try:
+        return voice_memory_repo.list_segments(session_id)
+    except KeyError:
+        raise HTTPException(404, "capture session not found")
+
+
+def _audio_dir() -> Path:
+    return Path(os.environ.get("VOXAGENT_AUDIO_DIR", str(Path.home() / ".voxlog" / "audio")))
+
+
+@app.post("/v1/capture/sessions/{session_id}/audio")
+async def upload_capture_audio(session_id: str, file: UploadFile = File(...)):
+    """Store an uploaded audio file for a capture session and record its path.
+
+    The saved path is later used by `process` when the request body omits an
+    explicit `audioPath` (e.g. the real sherpa ASR adapter reads it).
+    """
+    if voice_memory_repo.get_session(session_id) is None:
+        raise HTTPException(404, "capture session not found")
+    audio_dir = _audio_dir()
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    suffix = Path(file.filename or "").suffix or ".wav"
+    dest = audio_dir / f"{session_id}{suffix}"
+    data = await file.read()
+    dest.write_bytes(data)
+    voice_memory_repo.set_audio_path(session_id, str(dest))
+    voice_audit_log.record(
+        "capture.audio.uploaded",
+        target_id=session_id,
+        metadata={"bytes": len(data)},
+    )
+    return {"sessionId": session_id, "audioPath": str(dest), "bytes": len(data)}
+
+
+@app.post("/v1/capture/sessions/{session_id}/process")
+async def process_capture_session(session_id: str, payload: dict | None = None):
+    """Run ASR (if the session has no transcript yet) and generate a summary node.
+
+    Deterministic mock pipeline (master brief §13 Phase 1): real model
+    adapters plug in behind get_asr_adapter without touching this endpoint.
+    """
+    session = voice_memory_repo.get_session(session_id)
+    if not session:
+        raise HTTPException(404, "capture session not found")
+
+    body = payload or {}
+    if not voice_memory_repo.list_segments(session_id):
+        adapter = get_asr_adapter(body.get("asrAdapter") or model_policy.asr_adapter)
+        audio_path = body.get("audioPath") or voice_memory_repo.get_audio_path(session_id)
+        for segment_payload in adapter.transcribe(
+            session_id=session_id,
+            audio_path=audio_path,
+            language_hints=session.get("languageHints", []),
+        ):
+            voice_memory_repo.add_segment(session_id, segment_payload)
+
+    segments = voice_memory_repo.list_segments(session_id)
+    detected = sorted({s["language"] for s in segments if s.get("language")})
+
+    if not voice_memory_repo.list_nodes_for_session(session_id, node_type="SUMMARY"):
+        lines = [s.get("textNormalized") or s.get("textRaw") or "" for s in segments]
+        voice_memory_repo.add_memory_node({
+            "workspaceId": session.get("workspaceId"),
+            "ownerUserId": session.get("ownerUserId"),
+            "sourceSessionId": session_id,
+            "type": "SUMMARY",
+            "title": f"Summary: {session.get('title') or session_id}",
+            "body": " ".join(line for line in lines if line)[:2000],
+            "tags": ["auto-summary"],
+            "confidence": 0.9,
+        })
+
+    return voice_memory_repo.update_session(session_id, {
+        "status": "READY",
+        "detectedLanguages": detected,
+        "endedAt": session.get("endedAt") or now_iso(),
+    })
+
+
+@app.get("/v1/capture/sessions/{session_id}/summary")
+async def get_capture_session_summary(session_id: str):
+    session = voice_memory_repo.get_session(session_id)
+    if not session:
+        raise HTTPException(404, "capture session not found")
+    return {
+        "sessionId": session_id,
+        "status": session["status"],
+        "summaryNodes": voice_memory_repo.list_nodes_for_session(session_id, node_type="SUMMARY"),
+        "actionItems": voice_memory_repo.list_nodes_for_session(session_id, node_type="ACTION_ITEM"),
+        "decisions": voice_memory_repo.list_nodes_for_session(session_id, node_type="DECISION"),
+    }
+
+
+@app.get("/v1/tokens/balance")
+async def get_token_balance():
+    return token_ledger.get_balance()
+
+
+@app.get("/v1/tokens/ledger")
+async def get_token_ledger():
+    return token_ledger.list_ledger()
+
+
+@app.get("/v1/admin/audit-events")
+async def list_audit_events(limit: int = 50):
+    return voice_audit_log.list_events(limit=limit)
+
+
+@app.get("/v1/admin/model-policy")
+async def get_model_policy():
+    return model_policy.effective()
+
+
+@app.patch("/v1/admin/model-policy")
+async def patch_model_policy(payload: dict):
+    """Set/clear runtime overrides for the default answerer and ASR adapter.
+
+    A per-request `answerer`/`asrAdapter` still wins over these. Pass a name to
+    override, or null to clear back to the env default. Unknown names → 400.
+    """
+    if "answerer" in payload:
+        value = payload["answerer"]
+        if value is not None and value not in available_answerers():
+            raise HTTPException(400, f"unknown answerer: {value!r}")
+        model_policy.answerer = value
+    if "asrAdapter" in payload:
+        value = payload["asrAdapter"]
+        if value is not None and value not in available_asr_adapters():
+            raise HTTPException(400, f"unknown asrAdapter: {value!r}")
+        model_policy.asr_adapter = value
+    return model_policy.effective()
+
+
+_RETENTION_DAY_FIELDS = {
+    "audioRetentionDays": "audio_retention_days",
+    "transcriptRetentionDays": "transcript_retention_days",
+    "memoryRetentionDays": "memory_retention_days",
+}
+
+
+@app.get("/v1/admin/retention-policy")
+async def get_retention_policy():
+    return retention_policy.effective()
+
+
+@app.patch("/v1/admin/retention-policy")
+async def patch_retention_policy(payload: dict):
+    """Set/clear runtime overrides for the data-retention windows.
+
+    Each of audioRetentionDays / transcriptRetentionDays / memoryRetentionDays
+    takes a positive integer (days) to override, or null to clear back to the
+    env default. autoDeleteEnabled takes a bool, or null to clear. A non-int /
+    non-positive day value, or a non-bool autoDeleteEnabled → 400.
+    """
+    for key, attr in _RETENTION_DAY_FIELDS.items():
+        if key not in payload:
+            continue
+        value = payload[key]
+        if value is None:
+            setattr(retention_policy, attr, None)
+            continue
+        # bool is a subclass of int — reject it explicitly for day fields.
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise HTTPException(400, f"{key} must be a positive integer or null, got {value!r}")
+        setattr(retention_policy, attr, value)
+    if "autoDeleteEnabled" in payload:
+        value = payload["autoDeleteEnabled"]
+        if value is not None and not isinstance(value, bool):
+            raise HTTPException(400, f"autoDeleteEnabled must be a boolean or null, got {value!r}")
+        retention_policy.auto_delete_enabled = value
+    return retention_policy.effective()
+
+
+# ---------------------------------------------------------------------------
+# VOXAGENT Simulated Device Protocol (mobile companion)
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/devices/pairing-codes")
+async def create_device_pairing_code():
+    return device_simulator_repo.create_pairing_code()
+
+
+@app.post("/v1/devices/pair")
+async def pair_device(payload: dict):
+    try:
+        device = device_simulator_repo.pair(
+            payload.get("code"),
+            payload.get("ownerUserId"),
+            payload.get("workspaceId"),
+        )
+    except (KeyError, ValueError):
+        raise HTTPException(404, "pairing code invalid, expired, or already claimed")
+    voice_audit_log.record(
+        "device.paired",
+        actor_id=device.get("ownerUserId"),
+        workspace_id=device.get("workspaceId"),
+        target_id=device["id"],
+    )
+    return device
+
+
+@app.get("/v1/devices")
+async def list_devices():
+    return device_simulator_repo.list_devices()
+
+
+@app.get("/v1/devices/{device_id}")
+async def get_device(device_id: str):
+    device = device_simulator_repo.get_device(device_id)
+    if device is None:
+        raise HTTPException(404, "device not found")
+    return device
+
+
+@app.post("/v1/devices/{device_id}/events")
+async def add_device_event(device_id: str, payload: dict):
+    try:
+        event = device_simulator_repo.add_event(device_id, payload)
+    except KeyError:
+        raise HTTPException(404, "device not found")
+
+    # PRD Flow 2: pressing the record button on a paired device starts a
+    # capture session server-side. Kept here (not in the repo) so the two
+    # repos stay decoupled from one another.
+    if event.get("type") == "RECORD_BUTTON_PRESSED":
+        device = device_simulator_repo.get_device(device_id)
+        session = voice_memory_repo.create_session({
+            "workspaceId": device["workspaceId"],
+            "ownerUserId": device["ownerUserId"],
+            "source": "HARDWARE",
+            "mode": "MEETING",
+            "languageHints": [],
+            "privacyLevel": "PERSONAL",
+            "consentState": "UNKNOWN",
+            "deviceIds": [device_id],
+            "localOnlyUntilSync": False,
+        })
+        event["sessionId"] = session["id"]
+
+    return event
+
+
+@app.post("/v1/devices/{device_id}/tools")
+async def invoke_device_tool(device_id: str, payload: dict):
+    try:
+        return device_simulator_repo.invoke_tool(device_id, payload)
+    except KeyError:
+        raise HTTPException(404, "device not found")
 
 
 # ---------------------------------------------------------------------------

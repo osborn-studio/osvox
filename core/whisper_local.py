@@ -60,7 +60,7 @@ def benchmark(audio_path: str, model_size: str = "large-v3"):
     transcribe_time = time.monotonic() - start
     text = " ".join(text_parts)
 
-    print(f"\n--- Result ---")
+    print("\n--- Result ---")
     print(f"Text: {text}")
     print(f"Language: {info.language} (prob: {info.language_probability:.2f})")
     print(f"Duration: {info.duration:.1f}s audio")

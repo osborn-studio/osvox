@@ -6,7 +6,6 @@ for embedding in README, dashboards, or notifications.
 
 from __future__ import annotations
 
-from typing import Any
 
 from .analytics import TaskAnalytics
 from .health import HealthChecker

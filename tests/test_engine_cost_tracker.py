@@ -1,7 +1,6 @@
 """Tests for engine.cost_tracker — API cost monitoring."""
 
 import pytest
-from pathlib import Path
 from engine.cost_tracker import CostTracker, PRICING
 
 

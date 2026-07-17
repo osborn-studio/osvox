@@ -13,9 +13,7 @@ and appears in OpenClaw's web UI simultaneously.
 
 from __future__ import annotations
 
-import json
 import logging
-from typing import Any
 
 import httpx
 
