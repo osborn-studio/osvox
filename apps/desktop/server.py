@@ -821,6 +821,7 @@ async def export_ai_mate_memory_endpoint(request: Request, _auth: None = Depends
         "ok": True,
         "base_path": result.base_path,
         "record_path": result.record_path,
+        "bytes_written": result.bytes_written,
     }
 
 @app.post("/v1/dictionary")

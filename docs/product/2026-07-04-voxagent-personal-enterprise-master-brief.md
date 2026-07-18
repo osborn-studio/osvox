@@ -1155,6 +1155,11 @@ Hardware enables:
 
 ## 21. Roadmap
 
+Execution note (2026-07-17): Phase 3–5 now have dependency order, accountable
+owner functions, acceptance evidence, migration/security requirements, and
+phase exit gates in
+[VOXAGENT Phase 3–5 execution roadmap](2026-07-17-phase3-5-execution-roadmap.md).
+
 ### Phase 0: Contracts And Architecture
 
 - Freeze Personal/Enterprise product split.
@@ -1297,4 +1302,3 @@ The enterprise product is successful if a buyer can believe:
 The personal product is successful if a user can believe:
 
 > This helps me communicate with the world and remember what matters.
-

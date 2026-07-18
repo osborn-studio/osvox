@@ -31,9 +31,16 @@ class Polisher:
 
         try:
             if "openai" in llm_name:
+                if not config.openai_key:
+                    logger.debug("polisher.skip", provider=llm_name, reason="missing_key")
+                    return None
                 return await self._call_openai(text, config.openai_key)
             elif "qwen" in llm_name:
-                return await self._call_qwen(text, config.dashscope_key_cn or config.dashscope_key_us)
+                key = config.dashscope_key_cn or config.dashscope_key_us
+                if not key:
+                    logger.debug("polisher.skip", provider=llm_name, reason="missing_key")
+                    return None
+                return await self._call_qwen(text, key)
             elif "ollama" in llm_name:
                 return await self._call_ollama(text)
         except Exception as e:

@@ -11,6 +11,7 @@ from runtime.models.config import VoxLogConfig
 from runtime.models.events import VoiceEvent
 from runtime.slowpath.digester import DailyDigester, ProjectDigester, SessionDigester
 from runtime.slowpath.enhancer import DigestEnhancer
+from runtime.slowpath.polisher import Polisher
 
 
 @pytest_asyncio.fixture
@@ -128,6 +129,24 @@ async def test_digest_enhancer_falls_back_without_provider_keys():
 
 
 @pytest.mark.asyncio
+async def test_polisher_skips_cloud_provider_without_a_key(monkeypatch):
+    polisher = Polisher()
+    config = VoxLogConfig(openai_key="")
+    config.profiles["home"].llm_main = "openai-gpt"
+    called = False
+
+    async def unexpected_call(*_args):
+        nonlocal called
+        called = True
+        return "unexpected"
+
+    monkeypatch.setattr(polisher, "_call_openai", unexpected_call)
+
+    assert await polisher.polish("keep this raw", config) is None
+    assert called is False
+
+
+@pytest.mark.asyncio
 async def test_store_upserts_session_digest(store: SQLiteStore):
     await store.upsert_session_digest(
         session_id="sess-digest",
@@ -223,3 +242,31 @@ async def test_store_upserts_project_digest(store: SQLiteStore):
     assert digest["summary"] == "updated project summary"
     assert digest["enhanced"] is True
     assert digest["enhancer_provider"] == "ollama"
+
+
+@pytest.mark.asyncio
+async def test_store_keeps_multiple_session_and_project_digests(store: SQLiteStore):
+    for session_id in ("session-a", "session-b"):
+        await store.upsert_session_digest(
+            session_id=session_id,
+            source_event_id=f"event-{session_id}",
+            summary=session_id,
+            intent="general",
+            suggested_tags=[],
+            mentioned_entities=[],
+        )
+
+    for project_key in ("cursor", "mobile"):
+        await store.upsert_project_digest(
+            project_key=project_key,
+            source_event_id=f"event-{project_key}",
+            summary=project_key,
+            intent="general",
+            suggested_tags=[],
+            mentioned_entities=[],
+        )
+
+    assert (await store.get_session_digest("session-a"))["summary"] == "session-a"
+    assert (await store.get_session_digest("session-b"))["summary"] == "session-b"
+    assert (await store.get_project_digest("cursor"))["summary"] == "cursor"
+    assert (await store.get_project_digest("mobile"))["summary"] == "mobile"

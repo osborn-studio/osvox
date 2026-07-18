@@ -82,9 +82,12 @@ INDEXES_V2 = """
 CREATE INDEX IF NOT EXISTS idx_ve_created ON voice_events(created_at);
 CREATE INDEX IF NOT EXISTS idx_ve_agent ON voice_events(agent);
 CREATE INDEX IF NOT EXISTS idx_ve_session ON voice_events(session_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_digest_session_type ON memory_digests(session_id, digest_type);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_digest_date_type ON memory_digests(digest_date, digest_type);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_digest_project_type ON memory_digests(project_key, digest_type);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_digest_session_type ON memory_digests(session_id)
+  WHERE digest_type='session_digest' AND session_id<>'';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_digest_date_type ON memory_digests(digest_date)
+  WHERE digest_type='daily_digest' AND digest_date<>'';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_digest_project_type ON memory_digests(project_key)
+  WHERE digest_type='project_digest' AND project_key<>'';
 """
 
 ALTERS_V2 = [
@@ -160,14 +163,6 @@ class SQLiteStore:
         rows = await cursor.fetchall()
         return {str(row[1]) for row in rows}
 
-    async def _index_exists(self, index_name: str) -> bool:
-        assert self._db
-        cursor = await self._db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='index' AND name=?",
-            (index_name,),
-        )
-        return await cursor.fetchone() is not None
-
     async def _ensure_digest_schema(self) -> None:
         assert self._db
         digest_columns = await self._table_columns("memory_digests")
@@ -200,24 +195,34 @@ class SQLiteStore:
             (
                 "idx_digest_session_type",
                 {"session_id", "digest_type"},
-                "CREATE UNIQUE INDEX IF NOT EXISTS idx_digest_session_type ON memory_digests(session_id, digest_type)",
+                """CREATE UNIQUE INDEX idx_digest_session_type
+                   ON memory_digests(session_id)
+                   WHERE digest_type='session_digest' AND session_id<>''""",
             ),
             (
                 "idx_digest_date_type",
                 {"digest_date", "digest_type"},
-                "CREATE UNIQUE INDEX IF NOT EXISTS idx_digest_date_type ON memory_digests(digest_date, digest_type)",
+                """CREATE UNIQUE INDEX idx_digest_date_type
+                   ON memory_digests(digest_date)
+                   WHERE digest_type='daily_digest' AND digest_date<>''""",
             ),
             (
                 "idx_digest_project_type",
                 {"project_key", "digest_type"},
-                "CREATE UNIQUE INDEX IF NOT EXISTS idx_digest_project_type ON memory_digests(project_key, digest_type)",
+                """CREATE UNIQUE INDEX idx_digest_project_type
+                   ON memory_digests(project_key)
+                   WHERE digest_type='project_digest' AND project_key<>''""",
             ),
         ]
         for index_name, required_columns, statement in digest_indexes:
             if not required_columns.issubset(digest_columns):
                 continue
-            if await self._index_exists(index_name):
-                continue
+            # Older schemas indexed every digest type on fields that were empty
+            # for unrelated types. A second session/project could therefore
+            # collide on the empty date/project/session field. Recreate these
+            # as type-specific partial indexes on every startup; this is
+            # idempotent and upgrades existing databases in place.
+            await self._db.execute(f"DROP INDEX IF EXISTS {index_name}")
             await self._db.execute(statement)
         await self._db.commit()
 
@@ -410,9 +415,17 @@ class SQLiteStore:
             lines.append(f"## {time_part}{tag} {role_tag}\n\n{text}\n")
         return "\n".join(lines)
 
-    async def upsert_session_digest(self, session_id: str, source_event_id: str, summary: str, intent: str,
-                                    suggested_tags: list[str], mentioned_entities: list[str],
-                                    enhanced: bool = False, enhancer_provider: str = "heuristic") -> None:
+    async def upsert_session_digest(
+        self,
+        session_id: str,
+        source_event_id: str,
+        summary: str,
+        intent: str,
+        suggested_tags: list[str],
+        mentioned_entities: list[str],
+        enhanced: bool = False,
+        enhancer_provider: str = "heuristic",
+    ) -> None:
         assert self._db
         import json
         digest_id = f"session:{session_id or source_event_id}"
@@ -421,7 +434,8 @@ class SQLiteStore:
             """INSERT INTO memory_digests
                (id, digest_type, session_id, digest_date, project_key, source_event_id, created_at, updated_at, summary, intent, suggested_tags, mentioned_entities, enhanced, enhancer_provider)
                VALUES (?, 'session_digest', ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(session_id, digest_type) DO UPDATE SET
+               ON CONFLICT(id) DO UPDATE SET
+                 session_id=excluded.session_id,
                  source_event_id=excluded.source_event_id,
                  updated_at=excluded.updated_at,
                  summary=excluded.summary,
@@ -465,7 +479,8 @@ class SQLiteStore:
             """INSERT INTO memory_digests
                (id, digest_type, session_id, digest_date, project_key, source_event_id, created_at, updated_at, summary, intent, suggested_tags, mentioned_entities, enhanced, enhancer_provider)
                VALUES (?, 'daily_digest', '', ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(digest_date, digest_type) DO UPDATE SET
+               ON CONFLICT(id) DO UPDATE SET
+                 digest_date=excluded.digest_date,
                  source_event_id=excluded.source_event_id,
                  updated_at=excluded.updated_at,
                  summary=excluded.summary,
@@ -509,7 +524,8 @@ class SQLiteStore:
             """INSERT INTO memory_digests
                (id, digest_type, session_id, digest_date, project_key, source_event_id, created_at, updated_at, summary, intent, suggested_tags, mentioned_entities, enhanced, enhancer_provider)
                VALUES (?, 'project_digest', '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(project_key, digest_type) DO UPDATE SET
+               ON CONFLICT(id) DO UPDATE SET
+                 project_key=excluded.project_key,
                  source_event_id=excluded.source_event_id,
                  updated_at=excluded.updated_at,
                  summary=excluded.summary,

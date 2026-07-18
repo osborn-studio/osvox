@@ -6,6 +6,10 @@ Source baseline: `ff21885`
 
 Implementation branch: `codex/complete-audit-backlog`
 
+Status: implementation complete; final release-gate evidence is recorded in
+`AUDIT_COMPLETION_2026-07-17.md`. Physical Mobile and Windows checks remain
+explicitly pending until hardware evidence is attached, as required below.
+
 This plan turns the findings in `AUDIT_HANDOFF_2026-07-17.md` and
 `REFACTOR_AUDIT.md` into independently testable delivery slices. A slice is
 complete only when its behavior is covered by tests, its supported clients are
@@ -157,18 +161,20 @@ Acceptance:
 Run from the repository root unless noted:
 
 ```bash
-.venv/bin/python -m ruff check .
-.venv/bin/python -m pytest tests/test_engine_*.py --ignore=tests/test_engine_e2e_claude.py -q
-.venv/bin/python -m pytest tests/test_voice_memory_contract_flow.py tests/org_collab -q
-pnpm --filter @voxagent/contracts build
-pnpm --filter @voxagent/api-ts check
-pnpm --filter @voxagent/api-ts test
-pnpm --filter @voxagent/web-console typecheck
-pnpm --filter @voxagent/web-console test
-pnpm --filter @voxagent/web-console build
-pnpm --filter @voxagent/mobile typecheck
-pnpm --filter @voxagent/mobile test
-cd macos && swift build
+uv run --extra dev --extra mcp ruff check .
+uv run --extra dev --extra mcp pytest -q
+npm run build --workspace packages/contracts
+npm run check --workspace services/api-ts
+npm run test --workspace services/api-ts
+npm run typecheck --workspace apps/web-console
+npm run test --workspace apps/web-console
+npm run build --workspace apps/web-console
+npm --prefix mobile/voxagent-companion run typecheck
+npm --prefix mobile/voxagent-companion test
+cargo fmt --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --all -- --check
+cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked
+swift build --package-path macos
+swift test --package-path macos
 ```
 
 The final handoff also includes a repository-wide code review, a secret-pattern scan,

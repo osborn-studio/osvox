@@ -10,6 +10,7 @@ Server must be running: voxlog-server (or python -m uvicorn server.app:app --por
 
 from __future__ import annotations
 
+import os
 import struct
 import subprocess
 import sys
@@ -21,8 +22,8 @@ import sounddevice as sd
 from pynput import keyboard
 
 # Config
-SERVER_URL = "http://127.0.0.1:7890"
-API_TOKEN = "voxlog-dev-token"
+SERVER_URL = os.getenv("VOXLOG_SERVER_URL", "http://127.0.0.1:7890").rstrip("/")
+API_TOKEN = os.getenv("VOXLOG_API_TOKEN", "")
 SAMPLE_RATE = 16000
 CHANNELS = 1
 MAX_SECONDS = 60
@@ -97,9 +98,10 @@ def stop_recording_and_process():
 
     # Send to server
     try:
+        headers = {"Authorization": f"Bearer {API_TOKEN}"} if API_TOKEN else {}
         resp = httpx.post(
             f"{SERVER_URL}/v1/voice",
-            headers={"Authorization": f"Bearer {API_TOKEN}"},
+            headers=headers,
             files={"audio": ("recording.wav", wav_data, "audio/wav")},
             data={"source": "python_client", "env": "home", "target_app": get_frontmost_app()},
             timeout=30.0,
