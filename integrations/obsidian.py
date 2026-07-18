@@ -3,10 +3,74 @@
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 VOICE_LOG_DIR = Path.home() / "obsidian-vault" / "06-osborn" / "voice-logs"
+
+
+@dataclass(frozen=True)
+class ObsidianExportResult:
+    """Metadata returned after writing a digest note."""
+
+    vault_path: str
+    note_path: str
+    bytes_written: int
+
+
+class ObsidianSink:
+    """Write scoped digest markdown into a user-selected Obsidian vault."""
+
+    _SCOPE_DIRECTORIES = {
+        "session": "Sessions",
+        "daily": "Daily",
+        "project": "Projects",
+    }
+
+    def __init__(self, vault_path: Path) -> None:
+        self._vault_path = vault_path.expanduser()
+
+    def export_digest(
+        self,
+        *,
+        scope: str,
+        content: str,
+        session_id: str = "",
+        digest_date: str = "",
+        project_key: str = "",
+    ) -> ObsidianExportResult:
+        normalized_scope = scope.strip().lower()
+        if normalized_scope not in self._SCOPE_DIRECTORIES:
+            raise ValueError(f"unsupported digest scope: {scope}")
+
+        identifiers = {
+            "session": session_id,
+            "daily": digest_date,
+            "project": project_key,
+        }
+        identifier = _safe_note_component(identifiers[normalized_scope])
+        if not identifier:
+            raise ValueError(f"{normalized_scope} digest identifier is required")
+
+        note_dir = self._vault_path / "VoxLog" / self._SCOPE_DIRECTORIES[normalized_scope]
+        note_dir.mkdir(parents=True, exist_ok=True)
+        note_path = note_dir / f"{identifier}.md"
+        body = content if content.endswith("\n") else f"{content}\n"
+        note_path.write_text(body, encoding="utf-8")
+        return ObsidianExportResult(
+            vault_path=str(self._vault_path),
+            note_path=str(note_path),
+            bytes_written=len(body.encode("utf-8")),
+        )
+
+
+def _safe_note_component(value: str) -> str:
+    """Return a filename component that cannot escape the selected vault."""
+
+    normalized = re.sub(r"[^A-Za-z0-9._-]+", "-", value.strip()).strip(".-")
+    return normalized[:120]
 
 
 def sync_day(db_path: Path, date_str: str) -> bool:
