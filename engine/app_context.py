@@ -87,6 +87,8 @@ def create_app_context(
 ) -> AppContext:
     """Build an isolated set of core services without connecting the task store."""
 
+    if data_dir is None and os.environ.get("VOXAGENT_DATA_DIR"):
+        data_dir = Path(os.environ["VOXAGENT_DATA_DIR"]).expanduser()
     event_bus = EventBus()
     store = StoreManager(data_dir)
     tool_registry = ToolRegistry()

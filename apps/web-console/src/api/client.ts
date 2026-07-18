@@ -13,11 +13,22 @@ import {
   deviceSchema,
   pairingCodeSchema,
   auditEventListSchema,
+  adminUserListSchema,
+  adminUserSchema,
+  createAdminUserSchema,
+  issuedCredentialSchema,
   modelPolicySchema,
+  modelPolicyPatchSchema,
   retentionPolicySchema,
+  retentionPolicyPatchSchema,
+  updateAdminUserSchema,
   type CaptureSession,
   type MemoryNode,
-  type Device
+  type Device,
+  type CreateAdminUser,
+  type ModelPolicyPatch,
+  type RetentionPolicyPatch,
+  type UpdateAdminUser
 } from "@voxlog/contracts";
 import { z } from "zod";
 
@@ -40,6 +51,17 @@ const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
 export type WriteResult<T> =
   | { ok: true; offline: false; data: T }
   | { ok: false; offline: boolean; status?: number; data: T };
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status?: number,
+    public readonly code?: string
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 
 async function safeGet<S extends z.ZodTypeAny>(
   base: string,
@@ -82,6 +104,70 @@ async function safePost<S extends z.ZodTypeAny>(
     return { ok: true, offline: false, data: schema.parse(await res.json()) };
   } catch {
     return { ok: false, offline: true, data: fallback() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function strictJson<S extends z.ZodTypeAny>(
+  base: string,
+  path: string,
+  schema: S,
+  timeoutMs: number,
+  token: string,
+  init: RequestInit = {}
+): Promise<z.output<S>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined) headers.set("content-type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  try {
+    const response = await fetch(`${base}${path}`, {
+      ...init,
+      headers,
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as
+        | { detail?: { code?: string; message?: string } | string }
+        | null;
+      const detail = body?.detail;
+      const message = typeof detail === "string"
+        ? detail
+        : detail?.message || `Admin request failed (${response.status})`;
+      throw new ApiError(message, response.status, typeof detail === "object" ? detail?.code : undefined);
+    }
+    return schema.parse(await response.json());
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(
+      error instanceof DOMException && error.name === "AbortError"
+        ? "Admin request timed out"
+        : "Admin service is unreachable"
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function strictNoContent(
+  base: string,
+  path: string,
+  timeoutMs: number,
+  token: string,
+  init: RequestInit
+): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  try {
+    const response = await fetch(`${base}${path}`, { ...init, headers, signal: controller.signal });
+    if (!response.ok) throw new ApiError(`Admin request failed (${response.status})`, response.status);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError("Admin service is unreachable");
   } finally {
     clearTimeout(timer);
   }
@@ -181,7 +267,11 @@ export const MOCK_DEVICES: Device[] = [
 
 export function createClient(baseUrl: string = DEFAULT_BASE_URL, timeoutMs: number = DEFAULT_TIMEOUT_MS) {
   const base = baseUrl.replace(/\/$/, "");
+  let adminToken = "";
   return {
+    setAdminToken: (token: string) => {
+      adminToken = token.trim();
+    },
     listSessions: () =>
       safeGet(base, "/v1/capture/sessions", captureSessionListSchema, () => MOCK_SESSIONS, timeoutMs),
     getSession: (id: string) =>
@@ -236,29 +326,54 @@ export function createClient(baseUrl: string = DEFAULT_BASE_URL, timeoutMs: numb
       ),
     getTokenLedger: () => safeGet(base, "/v1/tokens/ledger", tokenLedgerEntryListSchema, () => [], timeoutMs),
     getAuditEvents: (limit = 50) =>
-      safeGet(base, `/v1/admin/audit-events?limit=${limit}`, auditEventListSchema, () => [], timeoutMs),
+      strictJson(base, `/v1/admin/audit-events?limit=${limit}`, auditEventListSchema, timeoutMs, adminToken),
     getModelPolicy: () =>
-      safeGet(base, "/v1/admin/model-policy", modelPolicySchema, () => ({
-        answerer: "mock",
-        asrAdapter: "mock",
-        answererOverride: null,
-        asrAdapterOverride: null,
-        availableAnswerers: [],
-        availableAsrAdapters: [],
-        llmConfigured: false,
-        llmModel: null
-      }), timeoutMs),
+      strictJson(base, "/v1/admin/model-policy", modelPolicySchema, timeoutMs, adminToken),
+    patchModelPolicy: (payload: ModelPolicyPatch) =>
+      strictJson(base, "/v1/admin/model-policy", modelPolicySchema, timeoutMs, adminToken, {
+        method: "PATCH",
+        body: JSON.stringify(modelPolicyPatchSchema.parse(payload))
+      }),
     getRetentionPolicy: () =>
-      safeGet(base, "/v1/admin/retention-policy", retentionPolicySchema, () => ({
-        audioRetentionDays: 30,
-        transcriptRetentionDays: 90,
-        memoryRetentionDays: 365,
-        autoDeleteEnabled: false,
-        audioRetentionDaysOverride: null,
-        transcriptRetentionDaysOverride: null,
-        memoryRetentionDaysOverride: null,
-        autoDeleteOverride: null
-      }), timeoutMs),
+      strictJson(base, "/v1/admin/retention-policy", retentionPolicySchema, timeoutMs, adminToken),
+    patchRetentionPolicy: (payload: RetentionPolicyPatch) =>
+      strictJson(base, "/v1/admin/retention-policy", retentionPolicySchema, timeoutMs, adminToken, {
+        method: "PATCH",
+        body: JSON.stringify(retentionPolicyPatchSchema.parse(payload))
+      }),
+    listAdminUsers: () =>
+      strictJson(base, "/v1/admin/users", adminUserListSchema, timeoutMs, adminToken),
+    createAdminUser: (payload: CreateAdminUser) =>
+      strictJson(base, "/v1/admin/users", adminUserSchema, timeoutMs, adminToken, {
+        method: "POST",
+        body: JSON.stringify(createAdminUserSchema.parse(payload))
+      }),
+    updateAdminUser: (id: string, payload: UpdateAdminUser) =>
+      strictJson(
+        base,
+        `/v1/admin/users/${encodeURIComponent(id)}`,
+        adminUserSchema,
+        timeoutMs,
+        adminToken,
+        { method: "PATCH", body: JSON.stringify(updateAdminUserSchema.parse(payload)) }
+      ),
+    issueAdminCredential: (userId: string, name: string) =>
+      strictJson(
+        base,
+        `/v1/admin/users/${encodeURIComponent(userId)}/credentials`,
+        issuedCredentialSchema,
+        timeoutMs,
+        adminToken,
+        { method: "POST", body: JSON.stringify({ name }) }
+      ),
+    revokeAdminCredential: (credentialId: string) =>
+      strictNoContent(
+        base,
+        `/v1/admin/credentials/${encodeURIComponent(credentialId)}`,
+        timeoutMs,
+        adminToken,
+        { method: "DELETE" }
+      ),
     listDevices: () => safeGet(base, "/v1/devices", deviceListSchema, () => MOCK_DEVICES, timeoutMs),
     createPairingCode: () =>
       safePost(

@@ -272,6 +272,17 @@ function createMobileMockClient(): BackendClient {
           autoDeleteOverride: null
         } as T;
       }
+      if (path === "/v1/admin/users") {
+        return [{
+          id: "user_admin",
+          orgId: "org_1",
+          email: "admin@example.com",
+          displayName: "Administrator",
+          role: "admin",
+          status: "active",
+          createdAt: "2026-07-17T00:00:00Z"
+        }] as T;
+      }
       if (path.startsWith("/v1/memory/search")) {
         return {
           query: "mobile",
@@ -809,5 +820,33 @@ test("PATCH /v1/admin/retention-policy sets an override", async () => {
   assert.equal(response.statusCode, 200);
   assert.equal(response.json().audioRetentionDaysOverride, 14);
   assert.equal(response.json().audioRetentionDays, 14);
+  await app.close();
+});
+
+test("GET /v1/admin/users returns validated users", async () => {
+  const app = await createApp(createMobileMockClient());
+  const response = await app.inject({ method: "GET", url: "/v1/admin/users" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json()[0].role, "admin");
+  await app.close();
+});
+
+test("admin routes forward the caller credential instead of inheriting a service credential", async () => {
+  const backend = createMobileMockClient();
+  const getJson = backend.getJsonFromPython.bind(backend);
+  let forwardedAuthorization: string | null = null;
+  backend.getJsonFromPython = async <T = unknown>(path: string, init?: RequestInit): Promise<T> => {
+    forwardedAuthorization = new Headers(init?.headers).get("Authorization");
+    return getJson<T>(path, init);
+  };
+  const app = await createApp(backend);
+
+  await app.inject({
+    method: "GET",
+    url: "/v1/admin/users",
+    headers: { Authorization: "Bearer caller-token" }
+  });
+
+  assert.equal(forwardedAuthorization, "Bearer caller-token");
   await app.close();
 });

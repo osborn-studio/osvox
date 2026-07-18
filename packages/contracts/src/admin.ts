@@ -27,6 +27,15 @@ export const modelPolicySchema = z.object({
 
 export type ModelPolicy = z.infer<typeof modelPolicySchema>;
 
+export const modelPolicyPatchSchema = z
+  .object({
+    answerer: z.string().min(1).nullable().optional(),
+    asrAdapter: z.string().min(1).nullable().optional()
+  })
+  .strict();
+
+export type ModelPolicyPatch = z.infer<typeof modelPolicyPatchSchema>;
+
 export const retentionPolicySchema = z.object({
   audioRetentionDays: z.number().int().positive(),
   transcriptRetentionDays: z.number().int().positive(),
@@ -39,3 +48,65 @@ export const retentionPolicySchema = z.object({
 });
 
 export type RetentionPolicy = z.infer<typeof retentionPolicySchema>;
+
+export const retentionPolicyPatchSchema = z
+  .object({
+    audioRetentionDays: z.number().int().positive().nullable().optional(),
+    transcriptRetentionDays: z.number().int().positive().nullable().optional(),
+    memoryRetentionDays: z.number().int().positive().nullable().optional(),
+    autoDeleteEnabled: z.boolean().nullable().optional()
+  })
+  .strict();
+
+export type RetentionPolicyPatch = z.infer<typeof retentionPolicyPatchSchema>;
+
+export const adminRoleSchema = z.enum([
+  "member",
+  "product_manager",
+  "tech_lead",
+  "engineering_manager",
+  "admin"
+]);
+
+export const adminUserSchema = z.object({
+  id: z.string().min(1),
+  orgId: z.string().min(1),
+  email: z.string().min(3),
+  displayName: z.string().min(1),
+  role: adminRoleSchema,
+  status: z.enum(["active", "suspended"]),
+  createdAt: z.string().min(1)
+});
+
+export const adminUserListSchema = z.array(adminUserSchema);
+
+export const createAdminUserSchema = z
+  .object({
+    email: z.string().min(3),
+    displayName: z.string().min(1),
+    role: adminRoleSchema.default("member")
+  })
+  .strict();
+
+export const updateAdminUserSchema = z
+  .object({
+    displayName: z.string().min(1).optional(),
+    role: adminRoleSchema.optional(),
+    status: z.enum(["active", "suspended"]).optional()
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, "at least one user field is required");
+
+export const issuedCredentialSchema = z.object({
+  id: z.string().min(1),
+  userId: z.string().min(1),
+  name: z.string().min(1),
+  createdAt: z.string().min(1),
+  token: z.string().min(24)
+});
+
+export type AdminRole = z.infer<typeof adminRoleSchema>;
+export type AdminUser = z.infer<typeof adminUserSchema>;
+export type CreateAdminUser = z.input<typeof createAdminUserSchema>;
+export type UpdateAdminUser = z.infer<typeof updateAdminUserSchema>;
+export type IssuedCredential = z.infer<typeof issuedCredentialSchema>;

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createClient } from "./client";
+import { ApiError, createClient } from "./client";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("web console api client", () => {
   it("returns parsed sessions on success", async () => {
@@ -67,12 +70,12 @@ describe("web console api client", () => {
     expect(events[0].action).toBe("agent.query");
   });
 
-  it("getAuditEvents falls back to an empty list on network failure", async () => {
+  it("getAuditEvents fails closed on network failure", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => {
       throw new Error("refused");
     }));
     const client = createClient("http://127.0.0.1:18900");
-    expect(await client.getAuditEvents()).toEqual([]);
+    await expect(client.getAuditEvents()).rejects.toBeInstanceOf(ApiError);
   });
 
   it("falls back to mock data on network failure", async () => {
@@ -209,12 +212,10 @@ describe("web console api client", () => {
     expect(policy.llmConfigured).toBe(true);
   });
 
-  it("getModelPolicy falls back to a mock default on network failure", async () => {
+  it("getModelPolicy fails closed on network failure", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("refused"); }));
     const client = createClient("http://127.0.0.1:18900");
-    const policy = await client.getModelPolicy();
-    expect(policy.answerer).toBe("mock");
-    expect(policy.llmConfigured).toBe(false);
+    await expect(client.getModelPolicy()).rejects.toBeInstanceOf(ApiError);
   });
 
   it("returns the retention policy on success", async () => {
@@ -233,12 +234,43 @@ describe("web console api client", () => {
     expect(retention.autoDeleteEnabled).toBe(true);
   });
 
-  it("getRetentionPolicy falls back to a mock default on network failure", async () => {
+  it("getRetentionPolicy fails closed on network failure", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("refused"); }));
     const client = createClient("http://127.0.0.1:18900");
-    const retention = await client.getRetentionPolicy();
-    expect(retention.audioRetentionDays).toBe(30);
-    expect(retention.autoDeleteEnabled).toBe(false);
-    expect(retention.audioRetentionDaysOverride).toBeNull();
+    await expect(client.getRetentionPolicy()).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("keeps the admin token in the client and sends it as a bearer credential", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(JSON.stringify([]), { status: 200 })
+    );
+    const localStorageSet = vi.fn();
+    vi.stubGlobal("localStorage", { setItem: localStorageSet });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createClient("http://127.0.0.1:18900");
+
+    client.setAdminToken("session-only-secret");
+    await client.getAuditEvents();
+
+    const headers = new Headers(fetchMock.mock.calls[0][1]?.headers);
+    expect(headers.get("Authorization")).toBe("Bearer session-only-secret");
+    expect(localStorageSet).not.toHaveBeenCalled();
+  });
+
+  it("parses the admin user list", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{
+      id: "user_1",
+      orgId: "org_1",
+      email: "admin@example.com",
+      displayName: "Administrator",
+      role: "admin",
+      status: "active",
+      createdAt: "2026-07-17T00:00:00Z"
+    }]), { status: 200 })));
+    const client = createClient("http://127.0.0.1:18900");
+
+    const users = await client.listAdminUsers();
+
+    expect(users[0].role).toBe("admin");
   });
 });
