@@ -7,6 +7,7 @@ struct ChatSidebar: View {
     @Binding var selectedAgent: String
     let agents: [Agent]
     let messageCounts: [String: Int]
+    let statusSnapshot: AgentStatusSnapshot
     var onCollapse: () -> Void = {}
     var onAddAgent: () -> Void = {}
     var onDeleteAgent: (String) -> Void = { _ in }
@@ -14,11 +15,11 @@ struct ChatSidebar: View {
     var body: some View {
         VStack(spacing: 0) {
             // Gilbert identity
-            HStack(spacing: 8) {
+            HStack(spacing: TF.spacingSM) {
                 Image(systemName: "person.crop.circle")
                     .font(.system(size: 17))
                     .foregroundStyle(TF.accent)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(OwnerIdentity.displayName)
                         .font(.system(size: 14, weight: .semibold))
                     Text(L("本地团队", "Local team"))
@@ -51,15 +52,15 @@ struct ChatSidebar: View {
                 .buttonStyle(.plain)
                 .help(L("从 ~/.osborn/ 刷新 Agent", "Refresh agents from ~/.osborn/"))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+            .padding(.horizontal, TF.spacingMD)
+            .padding(.vertical, TF.spacingSM)
+            .background(TF.surfaceRaised.opacity(0.5))
 
             Divider()
 
             // Agent list
             ScrollView {
-                VStack(spacing: 1) {
+                VStack(spacing: 0) {
                     sectionLabel(L("Agents", "Agents"))
                     ForEach(topLevel, id: \.id) { agent in
                         agentRow(agent)
@@ -70,7 +71,7 @@ struct ChatSidebar: View {
                         }
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, TF.spacingXS)
             }
 
             Spacer()
@@ -83,13 +84,12 @@ struct ChatSidebar: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 3)
-                    .transition(.opacity)
+                    .padding(.horizontal, TF.spacingMD)
+                    .padding(.vertical, TF.spacingXS)
             }
 
             // Footer
-            HStack(spacing: 12) {
+            HStack(spacing: TF.spacingMD) {
                 Button {
                     openWindow(id: "settings")
                     NSApp.activate(ignoringOtherApps: true)
@@ -139,23 +139,28 @@ struct ChatSidebar: View {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: "arrow.down.circle")
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(appState.hasUnseenUpdate || !appState.availableUpdates.isEmpty ? Color.accentColor : .secondary)
+                            .foregroundStyle(appState.hasUnseenUpdate || !appState.availableUpdates.isEmpty ? TF.accent : .secondary)
                             .frame(width: 16, height: 16)
                         if appState.hasUnseenUpdate || !appState.availableUpdates.isEmpty {
                             Circle()
-                                .fill(.red)
+                                .fill(TF.warning)
                                 .frame(width: 6, height: 6)
-                                .offset(x: 2, y: -2)
+                                .offset(x: TF.spacingXS / 2, y: -(TF.spacingXS / 2))
                         }
                     }
                 }
                 .buttonStyle(.plain)
                 .help(L("在线更新", "Online update"))
+                .accessibilityLabel(
+                    appState.hasUnseenUpdate || !appState.availableUpdates.isEmpty
+                        ? L("有可用更新", "Update available")
+                        : L("在线更新", "Online update")
+                )
 
                 Spacer()
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.horizontal, TF.spacingMD)
+            .padding(.vertical, TF.spacingSM)
         }
         .frame(
             minWidth: ChatLayoutMetrics.leftSidebarMinWidth,
@@ -178,39 +183,65 @@ struct ChatSidebar: View {
     private func agentRow(_ agent: Agent, indent: Bool = false) -> some View {
         let isSelected = selectedAgent == agent.id
         let count = messageCounts[agent.id] ?? 0
+        let summary = statusSnapshot.agentSummary(for: agent.id)
+        let statusDetail = agentStatusDetail(summary)
 
-        return HStack(spacing: 8) {
-            Text(agent.emoji)
-                .font(.system(size: indent ? 13 : 16))
+        return Button {
+            selectedAgent = agent.id
+        } label: {
+            HStack(spacing: TF.spacingSM) {
+                Capsule()
+                    .fill(summary.status.color)
+                    .frame(width: 2)
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(agent.name)
-                    .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? .white : .primary)
+                Text(agent.emoji)
+                    .font(.system(size: indent ? 13 : 16))
 
-                if count > 0 {
-                    Text(L("\(count) 条消息", "\(count) msgs"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(isSelected ? .white.opacity(0.7) : .secondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(agent.name)
+                        .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+
+                    HStack(spacing: TF.spacingXS) {
+                        Image(systemName: summary.status.symbolName)
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(summary.status.color)
+                            .accessibilityHidden(true)
+                        Text(statusDetail)
+                        if count > 0 {
+                            Text("· \(L("\(count) 条消息", "\(count) msgs"))")
+                        }
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                }
+
+                Spacer()
+
+                if agent.bindingStatus == .bound {
+                    Image(systemName: "link")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(L("已绑定", "Bound"))
                 }
             }
-
-            Spacer()
-
-            if agent.bindingStatus == .bound {
-                Text("🔗")
-                    .font(.system(size: 12))
+            .frame(minHeight: 48)
+            .padding(.horizontal, indent ? TF.spacingXL : TF.spacingMD)
+            .background(
+                RoundedRectangle(cornerRadius: TF.cornerSM)
+                    .fill(isSelected ? TF.surfaceRaised : .clear)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: TF.cornerSM)
+                    .stroke(isSelected ? TF.accent : .clear, lineWidth: 1)
             }
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, indent ? 22 : 10)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isSelected ? Color.accentColor : .clear)
-        )
-        .padding(.horizontal, 4)
-        .contentShape(Rectangle())
-        .onTapGesture { selectedAgent = agent.id }
+        .buttonStyle(.plain)
+        .padding(.horizontal, TF.spacingXS)
+        .accessibilityLabel("\(agent.name), \(statusDetail)")
         .contextMenu {
             if agent.agentType == .userCreated {
                 Button(L("删除 \(agent.name)", "Delete \(agent.name)"), role: .destructive) {
@@ -220,13 +251,32 @@ struct ChatSidebar: View {
         }
     }
 
+    private func agentStatusDetail(_ summary: AgentStatusSnapshot.AgentSummary) -> String {
+        if summary.awaitingApprovalCount > 0 {
+            return L(
+                "\(summary.awaitingApprovalCount) 项等待批准",
+                "\(summary.awaitingApprovalCount) awaiting approval"
+            )
+        }
+        if summary.failedCount > 0 {
+            return L("\(summary.failedCount) 项失败", "\(summary.failedCount) failed")
+        }
+        if let title = summary.runningTaskTitle {
+            return "\(TF.Status.running.label) · \(title)"
+        }
+        if summary.queuedCount > 0 {
+            return L("\(summary.queuedCount) 项排队中", "\(summary.queuedCount) queued")
+        }
+        return TF.Status.idle.label
+    }
+
     private func sectionLabel(_ text: String) -> some View {
         Text(text.uppercased())
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+            .padding(.horizontal, TF.spacingMD)
+            .padding(.top, TF.spacingSM)
+            .padding(.bottom, TF.spacingXS)
     }
 }
