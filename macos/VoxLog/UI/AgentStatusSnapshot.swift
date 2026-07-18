@@ -89,3 +89,37 @@ struct AgentStatusSnapshot: Equatable {
         }
     }
 }
+
+@MainActor
+@Observable
+final class AgentStatusStore {
+    private(set) var snapshot = AgentStatusSnapshot(
+        tasks: [],
+        pendingApprovalIDs: [],
+        engineState: .stopped
+    )
+
+    func update(
+        tasks: [VoxTask],
+        pendingApprovalIDs: Set<String>,
+        engineState: EngineCoordinator.EngineState
+    ) {
+        let next = AgentStatusSnapshot(
+            tasks: tasks,
+            pendingApprovalIDs: pendingApprovalIDs,
+            engineState: engineState
+        )
+        if next != snapshot {
+            snapshot = next
+        }
+    }
+
+    func refresh(taskStore: TaskStore, engine: EngineCoordinator) async {
+        let tasks = await taskStore.allTasks()
+        update(
+            tasks: tasks,
+            pendingApprovalIDs: Set(engine.eventHandler.pendingApprovals.map(\.id)),
+            engineState: engine.state
+        )
+    }
+}

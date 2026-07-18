@@ -6,6 +6,7 @@ final class StatusPresentationSourceTests: XCTestCase {
         let source = try readSource("VoxLog/UI/Chat/AgentStatusStrip.swift")
 
         XCTAssertTrue(source.contains("struct AgentStatusStrip"))
+        XCTAssertTrue(source.contains("struct StatusCountsRow"))
         XCTAssertTrue(source.contains("StatusCountLabel("))
         XCTAssertTrue(source.contains("TF.Status"))
         XCTAssertTrue(source.contains(".monospacedDigit()"))
@@ -18,9 +19,11 @@ final class StatusPresentationSourceTests: XCTestCase {
         let source = try readSource("VoxLog/UI/Chat/ChatWindowView.swift")
 
         XCTAssertTrue(source.contains("@State private var allTasks: [VoxTask] = []"))
-        XCTAssertTrue(source.contains("AgentStatusStrip(snapshot: agentStatusSnapshot)"))
+        XCTAssertTrue(source.contains("@Environment(AgentStatusStore.self)"))
+        XCTAssertTrue(source.contains("AgentStatusStrip(snapshot: agentStatusStore.snapshot)"))
         XCTAssertTrue(source.contains("allTasks = await taskStore.allTasks()"))
-        XCTAssertTrue(source.contains("pendingApprovalIDs:"))
+        XCTAssertTrue(source.contains("let taskStore: TaskStore"))
+        XCTAssertFalse(source.contains("private var agentStatusSnapshot"))
         XCTAssertFalse(source.contains("withAnimation"))
     }
 

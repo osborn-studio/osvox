@@ -82,6 +82,28 @@ final class AgentStatusSnapshotTests: XCTestCase {
         XCTAssertEqual(idle.primaryStatus, .idle)
     }
 
+    @MainActor
+    func testStatusStorePublishesOneSharedSnapshot() {
+        let store = AgentStatusStore()
+        let tasks = [makeTask(id: "run", status: .running, agent: "alpha")]
+
+        store.update(tasks: tasks, pendingApprovalIDs: ["run"], engineState: .running)
+
+        XCTAssertEqual(store.snapshot.runningCount, 1)
+        XCTAssertEqual(store.snapshot.awaitingApprovalCount, 1)
+        XCTAssertEqual(store.snapshot.primaryStatus, .awaitingApproval)
+    }
+
+    func testStatusStoreRefreshDoesNotReloadPersistenceOnEveryPoll() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("VoxLog/UI/AgentStatusSnapshot.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        XCTAssertFalse(source.contains("await taskStore.ensureLoaded()"))
+    }
+
     private func makeTask(
         id: String,
         status: VoxTask.TaskStatus,

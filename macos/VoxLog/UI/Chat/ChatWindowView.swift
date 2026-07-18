@@ -20,11 +20,12 @@ struct ChatWindowView: View {
     @State private var isInspectorCollapsed = false
 
     @Environment(EngineCoordinator.self) private var engine: EngineCoordinator?
+    @Environment(AgentStatusStore.self) private var agentStatusStore
     @Environment(\.openWindow) private var openWindow
 
     private let agentStore = AgentStore()
     private let historyStore = HistoryStore()
-    private let taskStore = TaskStore()
+    let taskStore: TaskStore
 
     var body: some View {
         chatLayout
@@ -100,14 +101,6 @@ struct ChatWindowView: View {
         )
     }
 
-    private var agentStatusSnapshot: AgentStatusSnapshot {
-        AgentStatusSnapshot(
-            tasks: allTasks,
-            pendingApprovalIDs: Set(engine?.eventHandler.pendingApprovals.map(\.id) ?? []),
-            engineState: engine?.state ?? .stopped
-        )
-    }
-
     private func sidebarToggleButton(systemImage: String, isActive: Bool, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
@@ -131,7 +124,7 @@ struct ChatWindowView: View {
             selectedAgent: $selectedAgent,
             agents: agents,
             messageCounts: messageCounts,
-            statusSnapshot: agentStatusSnapshot,
+            statusSnapshot: agentStatusStore.snapshot,
             onCollapse: { isLeftSidebarCollapsed = true },
             onAddAgent: { showAddAgent = true },
             onDeleteAgent: { id in
@@ -190,7 +183,7 @@ struct ChatWindowView: View {
             .padding(.horizontal, 10)
             .background(TF.surface)
 
-            AgentStatusStrip(snapshot: agentStatusSnapshot)
+            AgentStatusStrip(snapshot: agentStatusStore.snapshot)
 
             Divider()
 

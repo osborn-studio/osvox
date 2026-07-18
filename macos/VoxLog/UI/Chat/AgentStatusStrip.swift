@@ -5,6 +5,23 @@ struct AgentStatusStrip: View {
 
     var body: some View {
         HStack(spacing: TF.spacingSM) {
+            StatusCountsRow(snapshot: snapshot)
+
+            Spacer(minLength: TF.spacingXS)
+
+            EngineStatusLabel(status: snapshot.engineStatus)
+        }
+        .frame(height: ChatLayoutMetrics.statusStripHeight)
+        .padding(.horizontal, TF.spacingMD)
+        .background(TF.surface)
+    }
+}
+
+struct StatusCountsRow: View {
+    let snapshot: AgentStatusSnapshot
+
+    var body: some View {
+        HStack(spacing: TF.spacingSM) {
             StatusCountLabel(
                 status: .running,
                 count: snapshot.runningCount,
@@ -25,31 +42,32 @@ struct AgentStatusStrip: View {
                 count: snapshot.failedCount,
                 label: L("失败", "failed")
             )
-
-            Spacer(minLength: TF.spacingXS)
-
-            Label(engineLabel, systemImage: snapshot.engineStatus.symbolName)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .labelStyle(.titleAndIcon)
-                .accessibilityLabel(engineAccessibilityLabel)
         }
-        .frame(height: ChatLayoutMetrics.statusStripHeight)
-        .padding(.horizontal, TF.spacingMD)
-        .background(TF.surface)
+    }
+}
+
+struct EngineStatusLabel: View {
+    let status: TF.Status
+
+    var body: some View {
+        Label(label, systemImage: status.symbolName)
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
+            .accessibilityLabel(accessibilityLabel)
     }
 
-    private var engineLabel: String {
-        switch snapshot.engineStatus {
+    private var label: String {
+        switch status {
         case .running: return L("引擎已连接", "engine connected")
         case .failed: return L("引擎错误", "engine error")
         case .idle: return L("引擎未连接", "engine offline")
-        case .awaitingApproval, .completed: return snapshot.engineStatus.label
+        case .awaitingApproval, .completed: return status.label
         }
     }
 
-    private var engineAccessibilityLabel: String {
-        L("Agent 引擎状态：\(engineLabel)", "Agent engine status: \(engineLabel)")
+    private var accessibilityLabel: String {
+        L("Agent 引擎状态：\(label)", "Agent engine status: \(label)")
     }
 }
 
