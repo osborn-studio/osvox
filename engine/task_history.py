@@ -30,7 +30,6 @@ class TaskHistory:
 
     def __init__(self, store: StoreManager) -> None:
         self.store = store
-        self._ensure_table()
 
     def record(self, task_id: str, from_status: str, to_status: str,
                actor: str = "system", reason: str = "") -> None:
@@ -90,20 +89,3 @@ class TaskHistory:
             (limit,),
         ).fetchall()
         return [StateTransition(**dict(r)) for r in rows]
-
-    def _ensure_table(self) -> None:
-        self.store._ensure_connected()
-        self.store._tasks_db.execute("""
-            CREATE TABLE IF NOT EXISTS task_history (
-                task_id TEXT NOT NULL,
-                from_status TEXT NOT NULL,
-                to_status TEXT NOT NULL,
-                timestamp TEXT NOT NULL,
-                actor TEXT DEFAULT 'system',
-                reason TEXT DEFAULT ''
-            )
-        """)
-        self.store._tasks_db.execute(
-            "CREATE INDEX IF NOT EXISTS idx_history_task ON task_history(task_id, timestamp)"
-        )
-        self.store._tasks_db.commit()

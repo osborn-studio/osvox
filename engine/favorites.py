@@ -18,7 +18,6 @@ class FavoritesManager:
 
     def __init__(self, store: StoreManager) -> None:
         self.store = store
-        self._ensure_column()
 
     def toggle(self, task_id: str) -> bool:
         """Toggle favorite status. Returns new state."""
@@ -62,11 +61,3 @@ class FavoritesManager:
             "SELECT COUNT(*) FROM task WHERE favorite = 1"
         ).fetchone()
         return row[0]
-
-    def _ensure_column(self) -> None:
-        self.store._ensure_connected()
-        try:
-            self.store._tasks_db.execute("SELECT favorite FROM task LIMIT 1")
-        except Exception:
-            self.store._tasks_db.execute("ALTER TABLE task ADD COLUMN favorite INTEGER DEFAULT 0")
-            self.store._tasks_db.commit()

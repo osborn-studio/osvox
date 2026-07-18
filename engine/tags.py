@@ -33,7 +33,6 @@ class TagManager:
 
     def __init__(self, store: StoreManager) -> None:
         self.store = store
-        self._ensure_column()
 
     def add_tag(self, task_id: str, tag: str) -> None:
         """Add a tag to a task."""
@@ -109,12 +108,3 @@ class TagManager:
                 detected.append(tag)
                 self.add_tag(task_id, tag)
         return detected
-
-    def _ensure_column(self) -> None:
-        """Ensure tags column exists in task table."""
-        self.store._ensure_connected()
-        try:
-            self.store._tasks_db.execute("SELECT tags FROM task LIMIT 1")
-        except Exception:
-            self.store._tasks_db.execute("ALTER TABLE task ADD COLUMN tags TEXT DEFAULT ''")
-            self.store._tasks_db.commit()

@@ -45,6 +45,19 @@ def is_transient(error: Exception) -> bool:
     """Check if an error is likely transient and worth retrying."""
     if isinstance(error, TRANSIENT_ERRORS):
         return True
+    # httpx is a runtime dependency, but keep this helper usable in minimal
+    # environments (for example standalone retry unit tests).
+    try:
+        import httpx
+
+        if isinstance(error, httpx.TransportError):
+            return True
+        if isinstance(error, httpx.HTTPStatusError):
+            status = error.response.status_code
+            if status in {408, 425, 429} or status >= 500:
+                return True
+    except ImportError:
+        pass
     msg = str(error).lower()
     return any(pattern in msg for pattern in RATE_LIMIT_PATTERNS)
 

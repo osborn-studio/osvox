@@ -12,6 +12,7 @@ from engine.models import (
     TaskStatus, TaskPriority,
     EngineEvent, EventType,
 )
+from engine.retry import RetryConfig
 
 
 @pytest.fixture
@@ -170,6 +171,93 @@ class TestTaskFailure:
         row = store.get_task(task.id)
         assert row["status"] == "failed"
         assert "LLM API down" in (row["error"] or "")
+        store.close()
+
+    @pytest.mark.asyncio
+    async def test_transient_start_failure_retries_before_first_event(self, tmp_path):
+        bus = EventBus()
+        store = StoreManager(tmp_path)
+        store.connect()
+        attempts = 0
+        delays = []
+
+        class FlakyEngine:
+            async def run(self, agent_id, prompt, **kwargs):
+                nonlocal attempts
+                attempts += 1
+                if attempts < 3:
+                    raise ConnectionError("provider unavailable")
+                yield EngineEvent(type=EventType.TEXT_DELTA, data="recovered")
+                yield EngineEvent(type=EventType.DONE, result={"ok": True})
+
+            async def stop(self, task_id):
+                return None
+
+        async def fake_sleep(delay):
+            delays.append(delay)
+
+        scheduler = TaskScheduler(
+            bus,
+            FlakyEngine(),
+            store,
+            retry_config=RetryConfig(max_retries=3, base_delay=1, backoff_factor=2),
+            retry_sleep=fake_sleep,
+        )
+        task = await scheduler.create_task(
+            agent_id="claude", title="retry", prompt="try", auto_dispatch=False
+        )
+
+        await scheduler._dispatch(task, "claude")
+
+        assert attempts == 3
+        assert delays == [1, 2]
+        assert store.get_task(task.id)["status"] == "completed"
+        assert [m["content"] for m in store.list_task_messages(task.id)] == ["recovered"]
+        retry_actions = store._activity_db.execute(
+            "SELECT details FROM activity_log WHERE target_id = ? AND action = 'task:retry'",
+            (task.id,),
+        ).fetchall()
+        assert len(retry_actions) == 2
+        store.close()
+
+    @pytest.mark.asyncio
+    async def test_failure_after_first_event_is_not_retried(self, tmp_path):
+        bus = EventBus()
+        store = StoreManager(tmp_path)
+        store.connect()
+        attempts = 0
+
+        class PartialEngine:
+            async def run(self, agent_id, prompt, **kwargs):
+                nonlocal attempts
+                attempts += 1
+                yield EngineEvent(type=EventType.TEXT_DELTA, data="already persisted")
+                raise ConnectionError("stream dropped")
+
+            async def stop(self, task_id):
+                return None
+
+        async def fail_if_slept(delay):
+            pytest.fail("a partially consumed stream must not be retried")
+
+        scheduler = TaskScheduler(
+            bus,
+            PartialEngine(),
+            store,
+            retry_config=RetryConfig(max_retries=3),
+            retry_sleep=fail_if_slept,
+        )
+        task = await scheduler.create_task(
+            agent_id="claude", title="no duplicate", prompt="try", auto_dispatch=False
+        )
+
+        await scheduler._dispatch(task, "claude")
+
+        assert attempts == 1
+        assert store.get_task(task.id)["status"] == "failed"
+        assert [m["content"] for m in store.list_task_messages(task.id)] == [
+            "already persisted"
+        ]
         store.close()
 
 

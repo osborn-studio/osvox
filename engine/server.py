@@ -545,21 +545,16 @@ def rebind_store(new_store) -> None:
     `new_store`. Used by tests to guarantee an isolated database across *all*
     endpoints, not just the ones a fixture happens to remember.
 
-    Some managers (tags, comments, dependencies, favorites, task_history,
-    annotations) run a schema migration in their constructor (`_ensure_table` /
-    `_ensure_column`). After swapping the store we re-run those so the new DB
-    has the required columns/tables.
+    StoreManager owns and applies the complete schema before any singleton is
+    rebound, so managers never need private DDL replay here.
     """
     global store
+    new_store._ensure_connected()
     store = new_store
     for name in _STORE_BACKED_SINGLETONS:
         obj = globals().get(name)
         if obj is not None and hasattr(obj, "store"):
             obj.store = new_store
-            for ensure in ("_ensure_table", "_ensure_column", "_ensure_schema"):
-                fn = getattr(obj, ensure, None)
-                if callable(fn):
-                    fn()
     # Nested references that don't expose `.store` directly.
     dashboard_agg.analytics = task_analytics
     agent_router.analytics = task_analytics

@@ -1,10 +1,12 @@
 """Tests for engine.store — three-database storage manager."""
 
+import sqlite3
+
 import pytest
 import tempfile
 from pathlib import Path
 
-from engine.store import StoreManager
+from engine.store import ACTIVITY_SCHEMA_VERSION, TASKS_SCHEMA_VERSION, StoreManager
 from engine.models import Task, TaskStatus, TaskMessage, ActivityEntry
 
 
@@ -126,3 +128,80 @@ class TestDatabaseIsolation:
         assert mode == "wal"
         mode = store._activity_db.execute("PRAGMA journal_mode").fetchone()[0]
         assert mode == "wal"
+
+
+class TestSchemaMigrations:
+    def test_connect_owns_the_complete_tasks_schema(self, tmp_path):
+        store = StoreManager(tmp_path)
+        store.connect()
+
+        tables = {
+            row[0]
+            for row in store._tasks_db.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        columns = {
+            row[1] for row in store._tasks_db.execute("PRAGMA table_info(task)")
+        }
+
+        assert {
+            "task",
+            "task_message",
+            "task_annotation",
+            "task_comment",
+            "task_dependency",
+            "task_history",
+        } <= tables
+        assert {"favorite", "tags"} <= columns
+        assert store._tasks_db.execute("PRAGMA user_version").fetchone()[0] == TASKS_SCHEMA_VERSION
+        assert (
+            store._activity_db.execute("PRAGMA user_version").fetchone()[0]
+            == ACTIVITY_SCHEMA_VERSION
+        )
+        store.close()
+
+    def test_connect_migrates_legacy_tasks_without_losing_rows(self, tmp_path):
+        tmp_path.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(tmp_path / "tasks.db")
+        db.executescript("""
+            CREATE TABLE task (
+                id TEXT PRIMARY KEY,
+                agent_id TEXT NOT NULL,
+                trigger_message_id TEXT,
+                status TEXT NOT NULL DEFAULT 'draft',
+                priority INTEGER DEFAULT 0,
+                title TEXT NOT NULL,
+                description TEXT,
+                prompt TEXT,
+                result TEXT,
+                error TEXT,
+                created_at TEXT NOT NULL,
+                started_at TEXT,
+                completed_at TEXT
+            );
+            INSERT INTO task (id, agent_id, title, created_at)
+            VALUES ('legacy', 'claude', 'keep me', '2026-07-17T00:00:00Z');
+            PRAGMA user_version = 1;
+        """)
+        db.close()
+
+        store = StoreManager(tmp_path)
+        store.connect()
+
+        row = store.get_task("legacy")
+        assert row is not None
+        assert row["title"] == "keep me"
+        assert row["favorite"] == 0
+        assert row["tags"] == ""
+        assert store._tasks_db.execute("PRAGMA user_version").fetchone()[0] == TASKS_SCHEMA_VERSION
+        store.close()
+
+    def test_close_allows_clean_reconnect(self, tmp_path):
+        store = StoreManager(tmp_path)
+        store.connect()
+        store.close()
+
+        store.connect()
+        assert store.list_tasks() == []
+        store.close()

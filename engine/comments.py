@@ -31,7 +31,6 @@ class CommentManager:
 
     def __init__(self, store: StoreManager) -> None:
         self.store = store
-        self._ensure_table()
 
     def add(self, task_id: str, content: str, author_type: str = "user",
             author_id: str = "gilbert") -> Comment:
@@ -74,20 +73,3 @@ class CommentManager:
             "SELECT COUNT(*) FROM task_comment WHERE task_id = ?", (task_id,),
         ).fetchone()
         return row[0]
-
-    def _ensure_table(self) -> None:
-        self.store._ensure_connected()
-        self.store._tasks_db.execute("""
-            CREATE TABLE IF NOT EXISTS task_comment (
-                id TEXT PRIMARY KEY,
-                task_id TEXT NOT NULL,
-                author_type TEXT NOT NULL,
-                author_id TEXT NOT NULL,
-                content TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-        """)
-        self.store._tasks_db.execute(
-            "CREATE INDEX IF NOT EXISTS idx_comment_task ON task_comment(task_id, created_at)"
-        )
-        self.store._tasks_db.commit()

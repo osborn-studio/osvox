@@ -8,9 +8,9 @@ from httpx import AsyncClient, ASGITransport
 def client(tmp_path, monkeypatch):
     """Boot the server with isolated storage.
 
-    `rebind_store` repoints the module-level store AND every store-backed
-    singleton (analytics, search, health, diff, favorites, history, …) at the
-    isolated DB in one call, so no endpoint leaks the real production database.
+    `rebind_store` connects the StoreManager-owned schema, then repoints the
+    module-level store AND every store-backed singleton at the isolated DB, so
+    no endpoint leaks the real production database.
     """
     from engine import server as srv
 

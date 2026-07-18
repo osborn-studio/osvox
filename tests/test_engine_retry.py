@@ -1,5 +1,6 @@
 """Tests for engine.retry — exponential backoff retry logic."""
 
+import httpx
 import pytest
 from engine.retry import with_retry, RetryConfig, is_transient
 
@@ -22,6 +23,21 @@ class TestIsTransient:
 
     def test_non_transient_key_error(self):
         assert not is_transient(KeyError("missing"))
+
+    def test_http_transport_and_retryable_statuses(self):
+        request = httpx.Request("POST", "https://provider.invalid/v1/chat")
+        unavailable = httpx.Response(503, request=request)
+        unauthorized = httpx.Response(401, request=request)
+
+        assert is_transient(httpx.ConnectError("connection failed", request=request))
+        assert is_transient(
+            httpx.HTTPStatusError(
+                "service unavailable", request=request, response=unavailable
+            )
+        )
+        assert not is_transient(
+            httpx.HTTPStatusError("unauthorized", request=request, response=unauthorized)
+        )
 
 
 class TestWithRetry:
