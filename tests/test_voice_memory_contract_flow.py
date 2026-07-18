@@ -31,20 +31,30 @@ from voxagent_mcp.voxagent_server import get_action_items, get_session, search_m
 @pytest.fixture(params=["memory", "sqlite"])
 def client(request, tmp_path):
     """Fresh repos per test, parametrized over both persistence backends."""
+    context = server.app.state.context
     if request.param == "memory":
-        server.voice_memory_repo = VoiceMemoryRepository()
+        context.voice_memory_repo = VoiceMemoryRepository()
     else:
         from engine.voice_memory_sqlite import SqliteVoiceMemoryRepository
-        server.voice_memory_repo = SqliteVoiceMemoryRepository(tmp_path / "voice_memory.db")
-    server.device_simulator_repo = DeviceSimulatorRepository()
-    server.token_ledger = TokenLedger()
-    server.voice_audit_log = VoiceAuditLog()
-    server.model_policy = ModelPolicy()
-    server.retention_policy = RetentionPolicy()
+        context.voice_memory_repo = SqliteVoiceMemoryRepository(tmp_path / "voice_memory.db")
+    context.device_simulator_repo = DeviceSimulatorRepository()
+    context.token_ledger = TokenLedger()
+    context.voice_audit_log = VoiceAuditLog()
+    context.model_policy = ModelPolicy()
+    context.retention_policy = RetentionPolicy()
+    # Voice routes still expose compatibility aliases while they migrate to
+    # request-scoped context dependencies. Keep both references identical.
+    server.voice_memory_repo = context.voice_memory_repo
+    server.device_simulator_repo = context.device_simulator_repo
+    server.token_ledger = context.token_ledger
+    server.voice_audit_log = context.voice_audit_log
+    server.model_policy = context.model_policy
+    server.retention_policy = context.retention_policy
     yield TestClient(server.app)
     if request.param == "sqlite":
-        server.voice_memory_repo.close()
-    server.voice_memory_repo = VoiceMemoryRepository()
+        context.voice_memory_repo.close()
+    context.voice_memory_repo = VoiceMemoryRepository()
+    server.voice_memory_repo = context.voice_memory_repo
 
 
 # ---------------------------------------------------------------------------

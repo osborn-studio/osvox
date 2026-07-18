@@ -11,24 +11,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Uplo
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from .events import EventBus
-from .store import StoreManager
-from .permissions import PermissionManager
-from .hooks import HookChain
-from .skills import SkillLoader
-from .tools import ToolRegistry
-from .tools.file_tools import register_file_tools
-from .tools.shell_tools import register_shell_tools
-from .tools.web_tools import register_web_tools
-from .engine import AgentEngine
-from .scheduler import TaskScheduler
 from .models import TaskPriority
-from .agent_memory import AgentMemory
-from .builtin_hooks import register_builtin_hooks
-from .intent import IntentParser
-from .orchestrator import Orchestrator
 from .obsidian_export import ObsidianTaskExporter
-from .agent_config import AgentConfigScanner
 from .analytics import TaskAnalytics
 from .templates import TemplateManager
 from .batch import BatchOperations, BatchItem
@@ -67,13 +51,11 @@ from .annotations import AnnotationManager
 from .terminal_bridge import TerminalBridge
 from .openclaw_bridge import OpenClawBridge as OpenClawGateway
 from .middleware import RequestLoggingMiddleware
-from .voice_memory import VoiceMemoryRepository, TokenLedger, now_iso
-from .voice_audit import VoiceAuditLog
-from .model_policy import ModelPolicy, available_answerers, available_asr_adapters
-from .retention_policy import RetentionPolicy
-from .device_simulator import DeviceSimulatorRepository
+from .voice_memory import now_iso
 from .asr import get_asr_adapter
 from .agent_answerer import get_answerer
+from .api.admin import router as admin_router
+from .app_context import create_app_context
 
 logger = logging.getLogger(__name__)
 
@@ -81,57 +63,25 @@ logger = logging.getLogger(__name__)
 # Bootstrap
 # ---------------------------------------------------------------------------
 
-event_bus = EventBus()
-store = StoreManager()
-tool_registry = ToolRegistry()
-permission_mgr = PermissionManager()
-hook_chain = HookChain()
-skill_loader = SkillLoader()
-
-# register built-in tools
-register_file_tools(tool_registry)
-register_shell_tools(tool_registry)
-register_web_tools(tool_registry)
-
-agent_memory = AgentMemory()
-agent_engine = AgentEngine(tool_registry, permission_mgr, hook_chain, skill_loader, agent_memory)
-
-# VOXAGENT mobile companion — pure in-memory, no lifespan dependency. Declared
-# here (not near the endpoints) so the routes below can reference them, and so
-# they're instantiated before the legacy `/v1/memory/{agent_id}` route further
-# down claims the `/v1/memory/*` path prefix (Starlette matches route
-# registration order, not specificity — static segments must be registered
-# before the catch-all path param to win).
-def _create_voice_memory_repo():
-    """VOXAGENT_VOICE_MEMORY_DB=<path> selects durable SQLite persistence;
-    unset keeps the in-memory repository (tests, default dev)."""
-    db_path = os.environ.get("VOXAGENT_VOICE_MEMORY_DB")
-    if db_path:
-        from .voice_memory_sqlite import SqliteVoiceMemoryRepository
-        return SqliteVoiceMemoryRepository(db_path)
-    return VoiceMemoryRepository()
-
-
-voice_memory_repo = _create_voice_memory_repo()
-device_simulator_repo = DeviceSimulatorRepository()
-token_ledger = TokenLedger()
-voice_audit_log = VoiceAuditLog()
-model_policy = ModelPolicy()
-retention_policy = RetentionPolicy()
-
-# register built-in hooks (security + archive + memory)
-register_builtin_hooks(hook_chain, store, agent_memory)
-
-scheduler = TaskScheduler(event_bus, agent_engine, store)
-intent_parser = IntentParser()
-agent_scanner = AgentConfigScanner()
-orchestrator = Orchestrator(
-    intent_parser,
-    scheduler,
-    event_bus,
-    store,
-    use_terminal_bridge=True,
-)
+app_context = create_app_context()
+event_bus = app_context.event_bus
+store = app_context.store
+tool_registry = app_context.tool_registry
+permission_mgr = app_context.permission_manager
+hook_chain = app_context.hook_chain
+skill_loader = app_context.skill_loader
+agent_memory = app_context.agent_memory
+agent_engine = app_context.agent_engine
+scheduler = app_context.scheduler
+intent_parser = app_context.intent_parser
+agent_scanner = app_context.agent_scanner
+orchestrator = app_context.orchestrator
+voice_memory_repo = app_context.voice_memory_repo
+device_simulator_repo = app_context.device_simulator_repo
+token_ledger = app_context.token_ledger
+voice_audit_log = app_context.voice_audit_log
+model_policy = app_context.model_policy
+retention_policy = app_context.retention_policy
 
 
 def ensure_connected():
@@ -166,6 +116,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Vox Agents Engine", version="0.1.0", lifespan=lifespan)
+app.state.context = app_context
 app.add_middleware(RequestLoggingMiddleware)
 
 # CORS — let the browser-based web console (and other local UIs) reach the
@@ -194,6 +145,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(admin_router)
 
 
 # ---------------------------------------------------------------------------
@@ -1726,76 +1678,6 @@ async def get_token_balance():
 @app.get("/v1/tokens/ledger")
 async def get_token_ledger():
     return token_ledger.list_ledger()
-
-
-@app.get("/v1/admin/audit-events")
-async def list_audit_events(limit: int = 50):
-    return voice_audit_log.list_events(limit=limit)
-
-
-@app.get("/v1/admin/model-policy")
-async def get_model_policy():
-    return model_policy.effective()
-
-
-@app.patch("/v1/admin/model-policy")
-async def patch_model_policy(payload: dict):
-    """Set/clear runtime overrides for the default answerer and ASR adapter.
-
-    A per-request `answerer`/`asrAdapter` still wins over these. Pass a name to
-    override, or null to clear back to the env default. Unknown names → 400.
-    """
-    if "answerer" in payload:
-        value = payload["answerer"]
-        if value is not None and value not in available_answerers():
-            raise HTTPException(400, f"unknown answerer: {value!r}")
-        model_policy.answerer = value
-    if "asrAdapter" in payload:
-        value = payload["asrAdapter"]
-        if value is not None and value not in available_asr_adapters():
-            raise HTTPException(400, f"unknown asrAdapter: {value!r}")
-        model_policy.asr_adapter = value
-    return model_policy.effective()
-
-
-_RETENTION_DAY_FIELDS = {
-    "audioRetentionDays": "audio_retention_days",
-    "transcriptRetentionDays": "transcript_retention_days",
-    "memoryRetentionDays": "memory_retention_days",
-}
-
-
-@app.get("/v1/admin/retention-policy")
-async def get_retention_policy():
-    return retention_policy.effective()
-
-
-@app.patch("/v1/admin/retention-policy")
-async def patch_retention_policy(payload: dict):
-    """Set/clear runtime overrides for the data-retention windows.
-
-    Each of audioRetentionDays / transcriptRetentionDays / memoryRetentionDays
-    takes a positive integer (days) to override, or null to clear back to the
-    env default. autoDeleteEnabled takes a bool, or null to clear. A non-int /
-    non-positive day value, or a non-bool autoDeleteEnabled → 400.
-    """
-    for key, attr in _RETENTION_DAY_FIELDS.items():
-        if key not in payload:
-            continue
-        value = payload[key]
-        if value is None:
-            setattr(retention_policy, attr, None)
-            continue
-        # bool is a subclass of int — reject it explicitly for day fields.
-        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-            raise HTTPException(400, f"{key} must be a positive integer or null, got {value!r}")
-        setattr(retention_policy, attr, value)
-    if "autoDeleteEnabled" in payload:
-        value = payload["autoDeleteEnabled"]
-        if value is not None and not isinstance(value, bool):
-            raise HTTPException(400, f"autoDeleteEnabled must be a boolean or null, got {value!r}")
-        retention_policy.auto_delete_enabled = value
-    return retention_policy.effective()
 
 
 # ---------------------------------------------------------------------------
