@@ -47,6 +47,49 @@ problem outside the original table; all were fixed before sign-off:
 - Polishing with a cloud provider and no configured key now skips cleanly
   instead of attempting an invalid empty `Bearer` header.
 
+## Remaining work and technical debt
+
+This is the prioritized backlog that remains after the original audit closure.
+Future product milestones are separated from defects so that an accepted roadmap
+is not mistaken for shipped product behavior.
+
+| Priority | Class | Remaining work | Exit evidence |
+| --- | --- | --- | --- |
+| P0 — before merge | Dependency security | `services/api-ts` resolves `fastify@5.8.4`, affected by [GHSA-247c-9743-5963](https://github.com/advisories/GHSA-247c-9743-5963), and transitive `fast-uri@3.1.0`, affected by [GHSA-q3j6-qgpj-74h6](https://github.com/advisories/GHSA-q3j6-qgpj-74h6) and [GHSA-v39h-62p7-jpjc](https://github.com/advisories/GHSA-v39h-62p7-jpjc). `npm audit --omit=dev` reports two high-severity packages with fixes available. | Upgrade the resolved dependencies, review the lockfile, then pass API contracts/tests, Web tests, and a zero-high production audit. Owner: Platform/API. |
+| P0 — platform release | Physical-device qualification | iOS, Android, and Windows evidence remains `PENDING`; simulator, macOS, and build results cannot substitute for target hardware. | Attach the named-device/run/operator artifacts required by the Mobile runbook and Windows ADR, including failure recovery and upgrade/rollback. Owners: Mobile/Desktop/Release. |
+| P1 | Org collaboration mainline | The ADR is accepted, but the production `/v1/org/*` implementation, tenant migrations, pilot, and adversarial isolation tests are not shipped. The existing prototype remains a test harness and trusts requester identity in request bodies. | Move org services into `AppContext`, derive tenant/user identity from the authenticated principal, prove cross-tenant denial and rollback, and satisfy pilot exit criteria. Owner: Platform/Enterprise. |
+| P2 — human decision | Instruction source and inventory drift | Neat reports `instruction.mirror_drift` because `CLAUDE.md` is not the exact import/mirror of canonical `AGENTS.md` (fingerprint `khf_11a6bf8b8cb9cd1f4014b55615a10edb6b3be46b1b073aeedbb6c79878751c7d`). `CLAUDE.md` also contains stale module/test counts and macOS-only framing. | A maintainer must choose the canonical instruction direction, preserve the required global/project rules, and only then refresh inventory. The safe default is to leave both user-owned instruction files unchanged. Owner: Maintainers. |
+| P2 | Rust dependency audit coverage | Rust formatting/tests/builds pass, but `cargo-audit` is not installed or enforced in CI. | Add a pinned Rust advisory audit gate with an explicit exception/expiry process. Owner: Desktop/CI. |
+| P3 | Upstream/tooling warnings | Python emits one third-party Starlette `TestClient` deprecation warning; Node tests emit `tsx` module-registration and Vite CJS deprecation warnings. The globally installed `osstack` 0.9.0 also lacks the local Neat command used for this review. | Upgrade or configure upstream tooling without project warnings, and publish/install one osstack build that exposes Neat consistently. Owner: Developer Experience. |
+
+The following are planned product scope, not technical-debt closure: Phase 3
+real-time translation and learning/paywall, Phase 4 SSO/SCIM/billing/device fleet,
+and Phase 5 hardware protocol, SDK, manufacturing, and room/personal devices.
+Their acceptance and dependency order remains in the execution roadmap.
+
+### Neat audit trace
+
+The repository was checked in worktree mode with the local osstack Neat runtime:
+
+```sh
+node /Volumes/AIMATE_WORK/Developer/CodeX/osstack/packages/cli/dist/bin.js neat check \
+  --repo /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents \
+  --format json --fail-on none
+```
+
+The inventory was complete with no skipped surfaces and no errors. Neat found
+the single high-confidence warning above; its remediation is explicitly
+`human_decision`, so this audit does not silently select an instruction source or
+rewrite user-owned files. Independent read-only checks found no tracked source
+`TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplemented` markers, no open GitHub
+issues, and a green latest `main` CI run at the audited baseline. These negative
+checks narrow the backlog but do not replace the release evidence listed here.
+
+Recommended execution order is: remediate the production dependency advisories,
+land and run CI for this branch, collect physical-device evidence, implement the
+org-collab security boundary, then execute Phase 3–5. The instruction-source
+decision and audit-tooling improvements can proceed independently.
+
 ## Verification matrix
 
 | Gate | Result |
