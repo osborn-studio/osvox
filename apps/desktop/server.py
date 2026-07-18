@@ -448,7 +448,7 @@ async def voice_endpoint(
         raise HTTPException(422, "Audio too short")
 
     # Validate WAV if applicable
-    from core.audio import detect_format, validate_wav
+    from runtime.audio import detect_format, validate_wav
     fmt = detect_format(audio_bytes)
     if fmt == "wav":
         valid, err = validate_wav(audio_bytes, max_seconds=_config.max_audio_seconds)

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from core.obsidian_sync import sync_recent
+from integrations.obsidian import sync_recent
 
 DB_PATH = Path.home() / ".voxlog2" / "history.db"
 

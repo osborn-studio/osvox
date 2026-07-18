@@ -49,7 +49,7 @@ class QwenSTT:
 
     async def transcribe(self, audio: bytes) -> str:
         audio_b64 = base64.b64encode(audio).decode()
-        from core.audio import detect_format
+        from runtime.audio import detect_format
         fmt = detect_format(audio)
         mime = {"wav": "audio/wav", "ogg": "audio/ogg"}.get(fmt, "audio/wav")
 
@@ -79,7 +79,7 @@ class OpenAIWhisperSTT:
         self.model = "whisper-1"
 
     async def transcribe(self, audio: bytes) -> str:
-        from core.audio import detect_format
+        from runtime.audio import detect_format
         fmt = detect_format(audio)
         ext = {"wav": "wav", "ogg": "ogg"}.get(fmt, "webm")
         mime = {"wav": "audio/wav", "ogg": "audio/ogg"}.get(fmt, "audio/webm")
@@ -149,7 +149,7 @@ class SiliconFlowSTT:
         self.model = "FunAudioLLM/SenseVoiceSmall"
 
     async def transcribe(self, audio: bytes) -> str:
-        from core.audio import detect_format
+        from runtime.audio import detect_format
         fmt = detect_format(audio)
         ext = {"wav": "wav", "ogg": "ogg"}.get(fmt, "wav")
         mime = {"wav": "audio/wav"}.get(fmt, "audio/wav")

@@ -1,8 +1,4 @@
-"""Audio format detection and validation.
-
-On macOS, AVAudioEngine records directly as WAV 16kHz mono — no conversion needed.
-Format detection is for future Bot Gateway (OGG/AMR from Feishu/DingTalk).
-"""
+"""Audio format detection, duration estimation, and WAV validation."""
 
 from __future__ import annotations
 
@@ -12,7 +8,6 @@ import structlog
 
 logger = structlog.get_logger()
 
-# Magic bytes for audio format detection
 _RIFF = b"RIFF"
 _OGG = b"OggS"
 _AMR = b"#!AMR"
@@ -31,29 +26,24 @@ def detect_format(data: bytes) -> str:
 
 
 def validate_wav(data: bytes, max_seconds: int = 60) -> tuple[bool, str]:
-    """Validate WAV audio: must be 16kHz, mono, PCM, <= max_seconds."""
+    """Validate PCM WAV input and enforce the configured duration limit."""
     if len(data) < 44:
         return False, "too short to be a valid WAV file"
-
     if data[:4] != _RIFF or data[8:12] != b"WAVE":
         return False, "not a WAV file"
 
-    # Parse WAV header
     audio_format = struct.unpack_from("<H", data, 20)[0]
     channels = struct.unpack_from("<H", data, 22)[0]
     sample_rate = struct.unpack_from("<I", data, 24)[0]
     bits_per_sample = struct.unpack_from("<H", data, 34)[0]
-
-    if audio_format != 1:  # PCM
+    if audio_format != 1:
         return False, f"unsupported audio format: {audio_format} (expected PCM)"
 
-    # Calculate duration
-    data_size = len(data) - 44  # approximate, skip header
+    data_size = len(data) - 44
     bytes_per_second = sample_rate * channels * (bits_per_sample // 8)
     if bytes_per_second == 0:
         return False, "invalid WAV header (zero bytes per second)"
     duration_seconds = data_size / bytes_per_second
-
     if duration_seconds > max_seconds:
         return False, f"audio too long: {duration_seconds:.1f}s (max {max_seconds}s)"
 
@@ -68,7 +58,7 @@ def validate_wav(data: bytes, max_seconds: int = 60) -> tuple[bool, str]:
 
 
 def get_duration_seconds(data: bytes) -> float:
-    """Estimate duration from WAV data."""
+    """Estimate duration from a PCM WAV header and payload."""
     if len(data) < 44 or data[:4] != _RIFF:
         return 0.0
     channels = struct.unpack_from("<H", data, 22)[0]

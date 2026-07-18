@@ -23,20 +23,20 @@ Every claim below was verified by reading source or running the tooling.
 
 `vox-agents` is **VoxLog V3** — a voice-driven AI-agent management platform for
 macOS. It is the superset/successor of the earlier stripped `voxlog-v3` repo.
-It contains three generations of code living side by side:
+It retains two maintained Python layers after the V1 retirement:
 
 | Generation | Dirs | Role | Status |
 |---|---|---|---|
 | **V3 — Agent Engine** | `engine/` (90 files, 13.6k LOC) | Task scheduling, agent execution, tools, permissions, observability, WebSocket server | **Active / canonical** |
 | **V2 — Voice pipeline** | `runtime/`, `memory/`, `integrations/`, `apps/desktop` | Fast/Slow path STT → correct → polish → archive | Active (feeds the engine) |
-| **V1 — Legacy voice-log** | `core/`, `server/`, `apps/gateway`, `server_main.py` | Original single-path ASR+polish server | Legacy, superseded |
+| **V1 — Legacy voice-log** | `core/`, `server/`, `server_main.py` | Original single-path ASR+polish server | **Removed 2026-07-17** |
 | **Native client** | `macos/VoxLog/` (163 Swift files) | SwiftUI app: chat, floating bar, settings, local ASR (sherpa-onnx) | Active |
 | **Sidecar services** | `services/api-ts/` (TypeScript), `crates/` (Rust) | API gateway + native helpers | Active |
 | **Vendored** | `macos/sensevoice-server`, `macos/qwen3-asr-server` | Third-party ASR model servers | Vendored (do not edit) |
 
-**Implication:** the biggest source of confusion for a new contributor is that
-`core/`, `runtime/`, and `engine/` all look like "the core." They are three
-different eras. See §5 for the deprecation recommendation.
+`apps/gateway/` is not V1 dead code: the alpha bundle still freezes and runs it
+as a narrow mobile proxy, so it remains beside the V2 runtime until the desktop
+packaging path is retired.
 
 ---
 
@@ -98,14 +98,14 @@ to keep correct as singletons are added.
 These are deliberately deferred so this PR stays reviewable and fully green.
 They are the real "大规模重构" backlog, ordered by ROI.
 
-### P0 — Collapse the three generations
-- Move V1 (`core/`, `server/`, `apps/gateway`, `server_main.py`) into
-  `legacy-python/` (already excluded from lint) or delete after confirming the
-  SwiftUI app no longer calls the V1 endpoints. Verify via
-  `grep -r "127.0.0.1:7890\|/v1/voice" macos/`.
-- One server entry point. `pyproject` currently ships `voxlog2-server`,
-  `voxlog2-gateway`, `voxlog2`, AND `vox-engine`. The engine is canonical;
-  the rest should be legacy-gated.
+### P0 — Collapse the three generations — **landed 2026-07-17**
+- Active audio helpers moved to `runtime/audio.py`; all live imports and the
+  scheduled Obsidian export now use maintained modules.
+- Frozen V1 `core/`, its V1-only tests, root history CLI, and stale PyInstaller
+  spec were deleted. Git history remains the recovery path.
+- `vox-engine` is the sole installed Python command. The V2 desktop backend and
+  live mobile gateway remain internal module/frozen-binary services for the
+  existing alpha bundle, rather than public console entry points.
 
 ### P0 — Break the singleton god-module — **landed 2026-07-17**
 `engine/server.py` is ~1,400 lines wiring 30 singletons + all routes. Extract:
