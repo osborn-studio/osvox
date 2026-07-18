@@ -3,34 +3,15 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::bridge;
 use crate::contracts::{
-    AppRuleSet,
-    AppSettingsInput,
-    AppSettingsSnapshot,
-    AgentSummary,
-    AIMateMemoryExportInput,
-    AIMateMemoryExportResponse,
-    DigestRebuildInput,
-    FastPathResponse,
-    HotkeyConfig,
-    HealthResponse,
-    HistoryItem,
-    LocalTranscriptPreview,
-    OutputPolicyPreview,
-    ObsidianExportInput,
-    ObsidianExportResponse,
-    ProviderFlags,
-    ProviderConnectivityResponse,
-    ProviderSettingsResponse,
-    RecentDictionaryResponse,
-    RecentDismissResponse,
-    RecentEnvelope,
-    RecentModeResponse,
-    RecentRetryResponse,
-    SessionDigest,
-    UndoOutputResponse,
+    AIMateMemoryExportInput, AIMateMemoryExportResponse, AgentSummary, AppRuleSet,
+    AppSettingsInput, AppSettingsSnapshot, DigestRebuildInput, FastPathResponse, HealthResponse,
+    HistoryItem, HotkeyConfig, LocalTranscriptPreview, ObsidianExportInput, ObsidianExportResponse,
+    OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags, ProviderSettingsResponse,
+    RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
+    RecentRetryResponse, SessionDigest, UndoOutputResponse,
 };
-use crate::state::{save_stored_settings, AppState, StoredSettings};
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
+use crate::state::{save_stored_settings, AppState, StoredSettings};
 use voxlog_input_output::{decide_output_policy, OutputPolicyRequest, OutputStrategy, RiskLevel};
 use voxlog_stt_whispercpp::{AudioPreviewRequest, WhisperCppConfig, WhisperCppEngine};
 
@@ -62,7 +43,10 @@ fn settings_snapshot(
 
     AppSettingsSnapshot {
         backend_base_url: config.backend_base_url.clone(),
-        backend_api_token_present: config.api_token.as_ref().is_some_and(|value| !value.is_empty()),
+        backend_api_token_present: config
+            .api_token
+            .as_ref()
+            .is_some_and(|value| !value.is_empty()),
         active_profile: stored.active_profile.clone(),
         digest_enhancement_enabled: stored.digest_enhancement_enabled,
         digest_enhancement_provider: stored.digest_enhancement_provider.clone(),
@@ -169,7 +153,11 @@ pub async fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettingsS
         config.api_token = keyring_get("backend_api_token");
     }
 
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     let stored = state
         .stored_settings
         .lock()
@@ -182,9 +170,18 @@ pub async fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettingsS
         &stored.digest_enhancement_provider,
     )
     .await;
-    let hotkey = state.hotkey.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let hotkey = state
+        .hotkey
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
 
-    Ok(settings_snapshot(&config, &stored, &hotkey, provider_payload))
+    Ok(settings_snapshot(
+        &config,
+        &stored,
+        &hotkey,
+        provider_payload,
+    ))
 }
 
 #[tauri::command]
@@ -204,7 +201,11 @@ pub async fn save_app_settings(
             .stored_settings
             .lock()
             .map_err(|_| "state lock failed".to_string())?;
-        stored.backend_base_url = input.backend_base_url.trim().trim_end_matches('/').to_string();
+        stored.backend_base_url = input
+            .backend_base_url
+            .trim()
+            .trim_end_matches('/')
+            .to_string();
         stored.active_profile = input.active_profile.trim().to_string();
         stored.digest_enhancement_enabled = input.digest_enhancement_enabled;
         stored.digest_enhancement_provider = input.digest_enhancement_provider.trim().to_string();
@@ -224,7 +225,11 @@ pub async fn save_app_settings(
             .config
             .lock()
             .map_err(|_| "state lock failed".to_string())?;
-        config.backend_base_url = input.backend_base_url.trim().trim_end_matches('/').to_string();
+        config.backend_base_url = input
+            .backend_base_url
+            .trim()
+            .trim_end_matches('/')
+            .to_string();
         config.api_token = keyring_get("backend_api_token");
     }
 
@@ -233,11 +238,20 @@ pub async fn save_app_settings(
             .hotkey
             .lock()
             .map_err(|_| "state lock failed".to_string())?;
-        apply_hotkey_state(&app, &mut hotkey, &input.hotkey_accelerator, input.hotkey_enabled)?;
+        apply_hotkey_state(
+            &app,
+            &mut hotkey,
+            &input.hotkey_accelerator,
+            input.hotkey_enabled,
+        )?;
     }
 
     let provider_payload = {
-        let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+        let config = state
+            .config
+            .lock()
+            .map_err(|_| "state lock failed".to_string())?
+            .clone();
         hydrate_provider_settings(
             &config,
             &input.active_profile,
@@ -247,23 +261,40 @@ pub async fn save_app_settings(
         .await
     };
 
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     let stored = state
         .stored_settings
         .lock()
         .map_err(|_| "state lock failed".to_string())?
         .clone();
 
-    let hotkey = state.hotkey.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let hotkey = state
+        .hotkey
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
 
-    Ok(settings_snapshot(&config, &stored, &hotkey, provider_payload))
+    Ok(settings_snapshot(
+        &config,
+        &stored,
+        &hotkey,
+        provider_payload,
+    ))
 }
 
 #[tauri::command]
 pub async fn test_provider_settings(
     state: State<'_, AppState>,
 ) -> Result<ProviderConnectivityResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::get_json(&config, "/v1/settings/providers/test")
         .await
         .map_err(|err| err.to_string())
@@ -277,7 +308,11 @@ pub async fn preview_local_transcript(
     session_id: String,
     state: State<'_, AppState>,
 ) -> Result<LocalTranscriptPreview, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     let engine = WhisperCppEngine::new(WhisperCppConfig {
         model: config.local_stt_model,
         language_hint: "auto".to_string(),
@@ -331,8 +366,15 @@ pub async fn get_session_digest(
     session_id: String,
     state: State<'_, AppState>,
 ) -> Result<SessionDigest, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
-    let path = format!("/v1/digests/session?session_id={}", urlencoding::encode(&session_id));
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let path = format!(
+        "/v1/digests/session?session_id={}",
+        urlencoding::encode(&session_id)
+    );
     bridge::get_json(&config, &path)
         .await
         .map_err(|err| err.to_string())
@@ -343,7 +385,11 @@ pub async fn get_daily_digest(
     date: String,
     state: State<'_, AppState>,
 ) -> Result<SessionDigest, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     let path = format!("/v1/digests/daily?date={}", urlencoding::encode(&date));
     bridge::get_json(&config, &path)
         .await
@@ -355,8 +401,15 @@ pub async fn get_project_digest(
     project_key: String,
     state: State<'_, AppState>,
 ) -> Result<SessionDigest, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
-    let path = format!("/v1/digests/project?project_key={}", urlencoding::encode(&project_key));
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let path = format!(
+        "/v1/digests/project?project_key={}",
+        urlencoding::encode(&project_key)
+    );
     bridge::get_json(&config, &path)
         .await
         .map_err(|err| err.to_string())
@@ -367,7 +420,11 @@ pub async fn rebuild_digest(
     input: DigestRebuildInput,
     state: State<'_, AppState>,
 ) -> Result<SessionDigest, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::post_json(&config, "/v1/digests/rebuild", &input)
         .await
         .map_err(|err| err.to_string())
@@ -378,7 +435,11 @@ pub async fn export_digest_to_obsidian(
     input: ObsidianExportInput,
     state: State<'_, AppState>,
 ) -> Result<ObsidianExportResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::post_json(&config, "/v1/integrations/obsidian/export", &input)
         .await
         .map_err(|err| err.to_string())
@@ -389,7 +450,11 @@ pub async fn export_digest_to_ai_mate_memory(
     input: AIMateMemoryExportInput,
     state: State<'_, AppState>,
 ) -> Result<AIMateMemoryExportResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::post_json(&config, "/v1/integrations/ai-mate-memory/export", &input)
         .await
         .map_err(|err| err.to_string())
@@ -430,7 +495,11 @@ pub async fn set_backend_base_url(
 
 #[tauri::command]
 pub async fn get_recent_utterance(state: State<'_, AppState>) -> Result<RecentEnvelope, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::get_json(&config, "/v1/recent")
         .await
         .map_err(|err| err.to_string())
@@ -438,7 +507,11 @@ pub async fn get_recent_utterance(state: State<'_, AppState>) -> Result<RecentEn
 
 #[tauri::command]
 pub async fn get_backend_health(state: State<'_, AppState>) -> Result<HealthResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::get_json(&config, "/health")
         .await
         .map_err(|err| err.to_string())
@@ -450,8 +523,16 @@ pub async fn get_history(
     limit: i32,
     state: State<'_, AppState>,
 ) -> Result<Vec<HistoryItem>, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
-    let path = format!("/v1/history?q={}&limit={}", urlencoding::encode(&q), limit.max(1));
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let path = format!(
+        "/v1/history?q={}&limit={}",
+        urlencoding::encode(&q),
+        limit.max(1)
+    );
     bridge::get_json(&config, &path)
         .await
         .map_err(|err| err.to_string())
@@ -463,7 +544,11 @@ pub async fn get_agent_history(
     limit: i32,
     state: State<'_, AppState>,
 ) -> Result<Vec<HistoryItem>, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     let path = format!(
         "/v1/history/agent?agent={}&limit={}",
         urlencoding::encode(&agent),
@@ -476,7 +561,11 @@ pub async fn get_agent_history(
 
 #[tauri::command]
 pub async fn get_agents(state: State<'_, AppState>) -> Result<Vec<AgentSummary>, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::get_json(&config, "/v1/agents")
         .await
         .map_err(|err| err.to_string())
@@ -487,7 +576,11 @@ pub async fn dismiss_recent_utterance(
     utterance_id: String,
     state: State<'_, AppState>,
 ) -> Result<RecentDismissResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::post_form(
         &config,
         "/v1/recent/dismiss",
@@ -502,7 +595,11 @@ pub async fn undo_output(
     output_id: String,
     state: State<'_, AppState>,
 ) -> Result<UndoOutputResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::post_form(&config, "/v1/output/undo", &[("output_id", output_id)])
         .await
         .map_err(|err| err.to_string())
@@ -514,7 +611,11 @@ pub async fn retry_recent_utterance(
     provider: String,
     state: State<'_, AppState>,
 ) -> Result<RecentRetryResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::post_form(
         &config,
         "/v1/recent/retry",
@@ -530,7 +631,11 @@ pub async fn set_recent_mode(
     mode: String,
     state: State<'_, AppState>,
 ) -> Result<RecentModeResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::post_form(
         &config,
         "/v1/recent/mode",
@@ -547,11 +652,19 @@ pub async fn add_recent_dictionary_term(
     right: String,
     state: State<'_, AppState>,
 ) -> Result<RecentDictionaryResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::post_form(
         &config,
         "/v1/recent/dictionary",
-        &[("utterance_id", utterance_id), ("wrong", wrong), ("right", right)],
+        &[
+            ("utterance_id", utterance_id),
+            ("wrong", wrong),
+            ("right", right),
+        ],
     )
     .await
     .map_err(|err| err.to_string())
@@ -567,7 +680,11 @@ pub async fn upload_voice(
     mode: String,
     state: State<'_, AppState>,
 ) -> Result<FastPathResponse, String> {
-    let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
     bridge::post_voice_upload(
         &config,
         &audio_base64,

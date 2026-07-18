@@ -51,7 +51,11 @@ impl Default for StoredSettings {
             hotkey_enabled: false,
             never_archive_apps: vec!["1password".to_string(), "keychain access".to_string()],
             fast_path_only_apps: vec!["cursor".to_string(), "claude".to_string()],
-            disable_direct_typing_apps: vec!["terminal".to_string(), "iterm".to_string(), "warp".to_string()],
+            disable_direct_typing_apps: vec![
+                "terminal".to_string(),
+                "iterm".to_string(),
+                "warp".to_string(),
+            ],
         }
     }
 }
@@ -102,9 +106,11 @@ impl Default for AppState {
 }
 
 pub fn settings_file_path() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
-        .join(".voxlog2")
-        .join("desktop-settings.json")
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    home.join(".voxlog2").join("desktop-settings.json")
 }
 
 pub fn load_stored_settings() -> Result<StoredSettings, String> {

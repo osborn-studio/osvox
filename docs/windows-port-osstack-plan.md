@@ -16,7 +16,11 @@ Ship a Windows desktop version of VoxLog with feature parity to the current macO
 
 ## Recommended Architecture
 
-Use the existing Tauri/React/Rust app under `app/frontend` as the Windows desktop shell, and keep the Python engine as the shared backend runtime.
+Use `apps/desktop-tauri` as the sole Windows-capable desktop shell and keep the
+Python engine/runtime behind its typed Rust bridge. This path already owns the
+alpha build, secure credential migration, global shortcut, history/digest
+contracts, and root workspace entry. The duplicate prototype was retired on
+2026-07-17; Git history is its compatibility archive.
 
 ```text
 Windows Desktop
@@ -41,7 +45,7 @@ Rationale: the current macOS app is SwiftUI and deeply tied to Apple APIs. Porti
 
 | macOS capability | Current source | Windows target |
 |---|---|---|
-| SwiftUI desktop shell | `macos/VoxLog/UI/**` | React/Tauri views in `app/frontend/src/**` |
+| SwiftUI desktop shell | `macos/VoxLog/UI/**` | Tauri UI in `apps/desktop-tauri/src/**` |
 | Keychain credentials | `macos/VoxLog/Services/KeychainService.swift` | Windows Credential Manager via Rust command API |
 | UserDefaults settings | many `tf_*` keys | shared JSON/SQLite settings store, migrated from macOS names |
 | AVAudioEngine capture | `AudioCaptureEngine.swift` | WASAPI/cpal capture in Tauri Rust |
@@ -61,14 +65,14 @@ Rationale: the current macOS app is SwiftUI and deeply tied to Apple APIs. Porti
 Create the Windows port branch, confirm build tooling, and make osstack the tracker for the migration.
 
 Acceptance criteria:
-- `app/frontend` builds on macOS as a baseline.
+- `apps/desktop-tauri` builds on macOS and Windows as the baseline.
 - Windows build prerequisites are documented.
 - osstack cards exist for each phase.
 - A feature parity checklist is checked into the repo.
 
 Verification:
-- `npm run build` from `app/frontend`.
-- `cargo check` from `app/frontend/src-tauri`.
+- `npm run build` from `apps/desktop-tauri` for a platform bundle.
+- `cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked`.
 
 ### Phase 1: Shared Contracts
 
@@ -77,7 +81,7 @@ Define stable contracts between the desktop shell and backend before moving UI.
 Tasks:
 - Document the WebSocket and HTTP API surface used by the macOS app.
 - Add TypeScript types for chat messages, engine events, provider configs, history records, modes, and sync settings.
-- Create a small backend client layer in `app/frontend/src/api`.
+- Extend the typed Rust bridge in `apps/desktop-tauri/src-tauri/src`.
 
 Acceptance criteria:
 - React UI can load engine health/status and send a basic agent message.

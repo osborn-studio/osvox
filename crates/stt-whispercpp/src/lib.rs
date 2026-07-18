@@ -54,9 +54,8 @@ impl WhisperCppEngine {
         let segments = seconds.ceil() as usize;
         let app = request.target_app.trim();
         let app_name = if app.is_empty() { "current app" } else { app };
-        let partial = format!(
-            "Listening in {app_name} for {seconds:.1}s using whisper.cpp local preview"
-        );
+        let partial =
+            format!("Listening in {app_name} for {seconds:.1}s using whisper.cpp local preview");
         let clipped = partial
             .chars()
             .take(self.config.max_partial_chars)

@@ -109,28 +109,20 @@ jobs:
           npm run typecheck
           npm test
 
-  legacy-windows-ui-test:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: app/frontend
+  windows-tauri-test:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: app/frontend/package-lock.json
+          components: rustfmt
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint and build legacy Windows UI
+      - name: Check canonical Tauri shell
         run: |
-          npm run lint
-          npm run build
+          cargo fmt --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --all -- --check
+          cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked
 
   swift-build:
     runs-on: macos-latest

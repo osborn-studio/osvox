@@ -5,9 +5,9 @@ mod secrets;
 mod state;
 
 use contracts::GlobalHotkeyEvent;
+use state::AppState;
 use tauri::Emitter;
 use tauri_plugin_global_shortcut::{Builder as GlobalShortcutBuilder, ShortcutState};
-use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
