@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .agent_config import AgentConfigScanner
 from .agent_memory import AgentMemory
@@ -35,6 +35,9 @@ from .voice_memory import TokenLedger, VoiceMemoryRepository
 
 _FROM_ENV = object()
 
+if TYPE_CHECKING:
+    from .api.services import ApiServices
+
 
 @dataclass(slots=True)
 class AppContext:
@@ -63,6 +66,7 @@ class AppContext:
     policy_store: PolicyStore
     retention_sweeper: RetentionSweeper
     retention_scheduler: RetentionScheduler
+    api: ApiServices = field(init=False)
 
     def close(self) -> None:
         close_voice_repo = getattr(self.voice_memory_repo, "close", None)
@@ -162,7 +166,7 @@ def create_app_context(
         allowed_audio_dirs=[audio_dir],
     )
 
-    return AppContext(
+    context = AppContext(
         event_bus=event_bus,
         store=store,
         tool_registry=tool_registry,
@@ -190,3 +194,7 @@ def create_app_context(
             interval_seconds=_retention_interval_seconds(),
         ),
     )
+    from .api.services import create_api_services
+
+    context.api = create_api_services(context)
+    return context

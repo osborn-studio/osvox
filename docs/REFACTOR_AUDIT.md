@@ -9,6 +9,14 @@
 This document is grounded in the actual code at HEAD `31eb012`, not aspiration.
 Every claim below was verified by reading source or running the tooling.
 
+> **2026-07-17 closure update:** the singleton/schema/retry/security findings
+> below are retained as historical context. The application now uses an
+> isolated `AppContext` + `create_app()` factory, `engine/server.py` is 113
+> lines, all 130 non-admin route method/path pairs live in domain routers,
+> `rebind_store` is deleted, and `StoreManager` owns a versioned schema. The
+> deterministic Python gate passes 1,097 tests with 2 skips; the only remaining
+> items from this document are V1/entry-point convergence and Swift 6 cleanup.
+
 ---
 
 ## 1. What this codebase actually is
@@ -85,7 +93,7 @@ to keep correct as singletons are added.
 
 ---
 
-## 5. Recommended next refactors (NOT yet landed — prioritized)
+## 5. Original recommendations and current status
 
 These are deliberately deferred so this PR stays reviewable and fully green.
 They are the real "大规模重构" backlog, ordered by ROI.
@@ -99,7 +107,7 @@ They are the real "大规模重构" backlog, ordered by ROI.
   `voxlog2-gateway`, `voxlog2`, AND `vox-engine`. The engine is canonical;
   the rest should be legacy-gated.
 
-### P0 — Break the singleton god-module
+### P0 — Break the singleton god-module — **landed 2026-07-17**
 `engine/server.py` is ~1,400 lines wiring 30 singletons + all routes. Extract:
 - an `AppContext`/container dataclass holding store + managers, constructed once
   in `lifespan` and injected via FastAPI `Depends`. This removes the global
@@ -107,7 +115,11 @@ They are the real "大规模重构" backlog, ordered by ROI.
   fresh `AppContext`).
 - routes into `engine/api/` routers (`tasks.py`, `agents.py`, `analytics.py`, …).
 
-### P1 — Schema ownership
+Implemented with router factories in `engine/api/{core,memory,tasks,integrations}.py`
+and HTTP-facing service composition in `engine/api/services.py`. Each app binds
+its routes to its own context; tests no longer mutate module globals.
+
+### P1 — Schema ownership — **landed 2026-07-17**
 Six managers run `_ensure_table`/`_ensure_column` in their constructors. Schema
 creation belongs in `StoreManager.connect()` (one migration path), not scattered
 across managers. This also removes the schema-replay hack inside `rebind_store`.
@@ -118,15 +130,13 @@ across managers. This also removes the schema-replay hack inside `rebind_store`.
 strict concurrency these become errors. Audit `@MainActor` boundaries around the
 quit-sync Timer.
 
-### P2 — Test speed
-Fast suite is 704 tests in ~80s. The `test_engine_retry` real-sleep tests are
-excluded from the fast path; consider injecting a fake clock so backoff logic is
-covered without wall-clock sleeps, then fold them back into the gate.
+### P2 — Test speed — **landed 2026-07-17**
+Retry backoff uses an injected sleep function in tests and is wired into the
+scheduler's pre-first-event window. The full deterministic suite includes it.
 
-### P2 — Secrets to Keychain
-API keys live in `~/.voxlog/.env` plaintext. The Swift `KeychainService.swift`
-(625 LOC) already exists — route Python config through it where possible, or at
-minimum document `chmod 600`.
+### P2 — Secrets to Keychain — **landed 2026-07-17**
+Desktop provider credentials and the backend bearer token now use the platform
+keyring/Keychain, with failure-safe migration and plaintext scrubbing.
 
 ---
 

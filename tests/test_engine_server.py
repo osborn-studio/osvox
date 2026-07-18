@@ -6,21 +6,27 @@ import pytest
 from httpx import AsyncClient, ASGITransport
 
 from engine import server as srv
-
-
-@pytest.fixture(autouse=True)
-def _isolated_store(tmp_path):
-    """Each test gets its own temp databases."""
-    srv.store = type(srv.store)(tmp_path)
-    srv.store.connect()
-    srv.scheduler.store = srv.store
-    yield
-    srv.store.close()
+from engine.app_context import create_app_context
+from engine.models import EngineEvent, EventType
 
 
 @pytest.fixture
-def client():
-    transport = ASGITransport(app=srv.app)
+def context(tmp_path):
+    """Each test gets its own complete application context."""
+    isolated = create_app_context(data_dir=tmp_path, voice_memory_db=None)
+    isolated.store.connect()
+
+    async def instant_done(agent_id, prompt, **kwargs):
+        yield EngineEvent(type=EventType.DONE, result={})
+
+    isolated.scheduler.engine.run = instant_done
+    yield isolated
+    isolated.close()
+
+
+@pytest.fixture
+def client(context):
+    transport = ASGITransport(app=srv.create_app(context))
     return AsyncClient(transport=transport, base_url="http://test")
 
 
@@ -68,13 +74,13 @@ class TestSkillsAPI:
         assert r.json() == []
 
     @pytest.mark.asyncio
-    async def test_list_skills_with_file(self, client, tmp_path):
+    async def test_list_skills_with_file(self, client, context, tmp_path):
         skills_dir = tmp_path / "skills"
         skills_dir.mkdir()
         (skills_dir / "test-skill.md").write_text(
             "---\nname: test-skill\ndescription: A test skill\ntools: [read, grep]\n---\nYou are a test agent."
         )
-        srv.skill_loader.skills_dir = skills_dir
+        context.skill_loader.skills_dir = skills_dir
         r = await client.get("/v1/skills")
         assert r.status_code == 200
         skills = r.json()
