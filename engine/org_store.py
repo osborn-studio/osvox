@@ -25,6 +25,7 @@ class OrgStore:
     def close(self) -> None:
         if self._db:
             self._db.close()
+            self._db = None
 
     def insert_organization(self, org: Organization) -> None:
         self._ensure_connected()
@@ -74,6 +75,31 @@ class OrgStore:
             (org_id, email),
         ).fetchone()
         return dict(row) if row else None
+
+    def list_users(self, org_id: str) -> list[dict]:
+        self._ensure_connected()
+        return [
+            dict(row)
+            for row in self._db.execute(
+                """SELECT id, org_id, email, display_name, role, status, created_at
+                   FROM user WHERE org_id = ?
+                   ORDER BY display_name COLLATE NOCASE, email COLLATE NOCASE""",
+                (org_id,),
+            ).fetchall()
+        ]
+
+    def update_user(self, user_id: str, **changes: str) -> dict | None:
+        self._ensure_connected()
+        allowed = {"display_name", "role", "status"}
+        selected = {key: value for key, value in changes.items() if key in allowed}
+        if selected:
+            assignments = ", ".join(f"{key} = ?" for key in selected)
+            self._db.execute(
+                f"UPDATE user SET {assignments} WHERE id = ?",
+                (*selected.values(), user_id),
+            )
+            self._db.commit()
+        return self.get_user(user_id)
 
     def insert_team(self, team: Team) -> None:
         self._ensure_connected()
@@ -165,9 +191,94 @@ class OrgStore:
         sql += " ORDER BY created_at"
         return [dict(row) for row in self._db.execute(sql, params).fetchall()]
 
+    def upsert_api_credential(
+        self,
+        *,
+        credential_id: str,
+        user_id: str,
+        name: str,
+        salt: str,
+        secret_hash: str,
+        created_at: str,
+    ) -> None:
+        self._ensure_connected()
+        self._db.execute(
+            """INSERT INTO api_credential
+               (id, user_id, name, salt, secret_hash, created_at, revoked_at)
+               VALUES (?, ?, ?, ?, ?, ?, NULL)
+               ON CONFLICT(user_id, name) DO UPDATE SET
+                   salt = excluded.salt,
+                   secret_hash = excluded.secret_hash,
+                   created_at = excluded.created_at,
+                   revoked_at = NULL""",
+            (credential_id, user_id, name, salt, secret_hash, created_at),
+        )
+        self._db.commit()
+
+    def list_active_auth_candidates(self) -> list[dict]:
+        self._ensure_connected()
+        rows = self._db.execute(
+            """SELECT c.id AS credential_id, c.user_id, c.salt, c.secret_hash,
+                      u.org_id, u.role, u.status
+               FROM api_credential AS c
+               JOIN user AS u ON u.id = c.user_id
+               WHERE c.revoked_at IS NULL"""
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def count_active_credentials(self) -> int:
+        self._ensure_connected()
+        row = self._db.execute(
+            "SELECT COUNT(*) AS count FROM api_credential WHERE revoked_at IS NULL"
+        ).fetchone()
+        return int(row["count"])
+
+    def touch_api_credential(self, credential_id: str, last_used_at: str) -> None:
+        self._ensure_connected()
+        self._db.execute(
+            "UPDATE api_credential SET last_used_at = ? WHERE id = ?",
+            (last_used_at, credential_id),
+        )
+        self._db.commit()
+
+    def get_api_credential(self, credential_id: str) -> dict | None:
+        self._ensure_connected()
+        row = self._db.execute(
+            """SELECT c.id, c.user_id, c.name, c.created_at, c.revoked_at, u.org_id
+               FROM api_credential AS c
+               JOIN user AS u ON u.id = c.user_id
+               WHERE c.id = ?""",
+            (credential_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def revoke_api_credential(
+        self,
+        credential_id: str,
+        revoked_at: str,
+        *,
+        org_id: str | None = None,
+    ) -> bool:
+        self._ensure_connected()
+        if org_id is None:
+            cursor = self._db.execute(
+                """UPDATE api_credential SET revoked_at = ?
+                   WHERE id = ? AND revoked_at IS NULL""",
+                (revoked_at, credential_id),
+            )
+        else:
+            cursor = self._db.execute(
+                """UPDATE api_credential SET revoked_at = ?
+                   WHERE id = ? AND revoked_at IS NULL
+                     AND user_id IN (SELECT id FROM user WHERE org_id = ?)""",
+                (revoked_at, credential_id, org_id),
+            )
+        self._db.commit()
+        return cursor.rowcount > 0
+
     @staticmethod
     def _open(path: Path) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(path))
+        conn = sqlite3.connect(str(path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=5000")
@@ -230,5 +341,19 @@ class OrgStore:
             );
             CREATE INDEX IF NOT EXISTS idx_agent_identity_org
                 ON agent_identity(org_id, visibility_scope);
+
+            CREATE TABLE IF NOT EXISTS api_credential (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES user(id),
+                name TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                secret_hash TEXT NOT NULL,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL,
+                revoked_at TEXT,
+                UNIQUE(user_id, name)
+            );
+            CREATE INDEX IF NOT EXISTS idx_api_credential_user_active
+                ON api_credential(user_id, revoked_at);
             """
         )
