@@ -12,6 +12,7 @@ struct ChatWindowView: View {
     @State private var showAddAgent = false
     @State private var newAgentName = ""
     @State private var newAgentEmoji = "🤖"
+    @State private var allTasks: [VoxTask] = []
     @State private var activeTasks: [VoxTask] = []
     @State private var agentMessages: [AgentChatMessage] = []
     @State private var engineMessageTimer: Timer?
@@ -19,11 +20,12 @@ struct ChatWindowView: View {
     @State private var isInspectorCollapsed = false
 
     @Environment(EngineCoordinator.self) private var engine: EngineCoordinator?
+    @Environment(AgentStatusStore.self) private var agentStatusStore
     @Environment(\.openWindow) private var openWindow
 
     private let agentStore = AgentStore()
     private let historyStore = HistoryStore()
-    private let taskStore = TaskStore()
+    let taskStore: TaskStore
 
     var body: some View {
         chatLayout
@@ -109,7 +111,7 @@ struct ChatWindowView: View {
                     height: ChatLayoutMetrics.sidebarToggleButtonSize
                 )
                 .background(
-                    RoundedRectangle(cornerRadius: 7)
+                    RoundedRectangle(cornerRadius: TF.cornerSM)
                         .fill(isActive ? Color.primary.opacity(0.08) : Color.clear)
                 )
         }
@@ -122,7 +124,8 @@ struct ChatWindowView: View {
             selectedAgent: $selectedAgent,
             agents: agents,
             messageCounts: messageCounts,
-            onCollapse: { withAnimation(.easeInOut(duration: 0.16)) { isLeftSidebarCollapsed = true } },
+            statusSnapshot: agentStatusStore.snapshot,
+            onCollapse: { isLeftSidebarCollapsed = true },
             onAddAgent: { showAddAgent = true },
             onDeleteAgent: { id in
                 Task {
@@ -180,6 +183,8 @@ struct ChatWindowView: View {
             .padding(.horizontal, 10)
             .background(TF.surface)
 
+            AgentStatusStrip(snapshot: agentStatusStore.snapshot)
+
             Divider()
 
             if !activeTasks.isEmpty {
@@ -226,18 +231,16 @@ struct ChatWindowView: View {
                 .overlay(alignment: .bottom) {
                     if shouldShowScrollToBottomButton {
                         scrollToBottomButton {
-                            withAnimation(.easeInOut(duration: 0.18)) {
-                                proxy.scrollTo("conversation-bottom", anchor: .bottom)
-                            }
+                            proxy.scrollTo("conversation-bottom", anchor: .bottom)
                         }
                         .padding(.bottom, 12)
                     }
                 }
                 .onChange(of: messages.count) {
-                    withAnimation { proxy.scrollTo("conversation-bottom", anchor: .bottom) }
+                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
                 }
                 .onChange(of: agentMessages.count) {
-                    withAnimation { proxy.scrollTo("conversation-bottom", anchor: .bottom) }
+                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
                 }
                 .onAppear {
                     proxy.scrollTo("conversation-bottom", anchor: .bottom)
@@ -265,9 +268,7 @@ struct ChatWindowView: View {
             isActive: !isLeftSidebarCollapsed,
             help: isLeftSidebarCollapsed ? L("展开左侧栏", "Expand left sidebar") : L("收起左侧栏", "Collapse left sidebar")
         ) {
-            withAnimation(.easeInOut(duration: 0.16)) {
-                isLeftSidebarCollapsed.toggle()
-            }
+            isLeftSidebarCollapsed.toggle()
         }
     }
 
@@ -277,9 +278,7 @@ struct ChatWindowView: View {
             isActive: !isInspectorCollapsed,
             help: isInspectorCollapsed ? L("展开右侧栏", "Expand right sidebar") : L("收起右侧栏", "Collapse right sidebar")
         ) {
-            withAnimation(.easeInOut(duration: 0.16)) {
-                isInspectorCollapsed.toggle()
-            }
+            isInspectorCollapsed.toggle()
         }
     }
 
@@ -305,7 +304,7 @@ struct ChatWindowView: View {
                     width: ChatLayoutMetrics.scrollToBottomButtonSize,
                     height: ChatLayoutMetrics.scrollToBottomButtonSize
                 )
-                .background(Circle().fill(Color.black))
+                .background(Circle().fill(TF.accent))
                 .overlay(Circle().stroke(Color.white.opacity(0.34), lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -422,7 +421,8 @@ struct ChatWindowView: View {
 
     private func loadTasks() async {
         await taskStore.ensureLoaded()
-        activeTasks = await taskStore.tasksForAgent(selectedAgent).filter { $0.isActive }
+        allTasks = await taskStore.allTasks()
+        activeTasks = allTasks.filter { $0.assignedTo == selectedAgent && $0.isActive }
     }
 
     private func loadAgents() async {
@@ -477,8 +477,8 @@ struct ChatWindowView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color(nsColor: .controlBackgroundColor))
+                        RoundedRectangle(cornerRadius: TF.cornerSM)
+                            .fill(TF.surfaceRaised)
                     )
                     .contextMenu {
                         Button(L("标记完成", "Mark done")) {

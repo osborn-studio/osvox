@@ -6,21 +6,24 @@ struct VoxLogApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
-        MenuBarExtra(
-            "Vox Agent",
-            systemImage: appDelegate.appState.barPhase == .hidden ? "mic" : "mic.fill"
-        ) {
+        MenuBarExtra {
             MenuBarContent()
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)
+                .environment(appDelegate.agentStatusStore)
+        } label: {
+            MenuBarStatusLabel()
+                .environment(appDelegate.appState)
+                .environment(appDelegate.agentStatusStore)
         }
 
         // Main chat window — Vox Agent primary UI, opens on launch
         Window(L("Vox Agent", "Vox Agent"), id: "chat") {
-            ChatWindowView()
+            ChatWindowView(taskStore: appDelegate.taskStore)
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)
                 .environment(appDelegate.engineCoordinator)
+                .environment(appDelegate.agentStatusStore)
         }
         .defaultSize(width: ChatLayoutMetrics.windowStableMinWidth, height: 700)
         .defaultPosition(.center)
@@ -70,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let session = RecognitionSession()
     /// Agent Engine coordinator — manages Python engine process + WebSocket
     let engineCoordinator = EngineCoordinator()
+    let taskStore = TaskStore()
+    let agentStatusStore = AgentStatusStore()
+    private var agentStatusRefreshTask: Task<Void, Never>?
     /// Static access for chat window mic button
     static var shared: AppDelegate?
 
@@ -266,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Start Vox Agents Engine (Python process + WebSocket)
         // The engine provides task scheduling, agent execution, and tool management
         startAgentEngine()
+        startAgentStatusRefresh()
 
         // Auto-sync on launch (3 seconds delay to let UI settle)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
@@ -623,6 +630,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        agentStatusRefreshTask?.cancel()
         // Stop Agent Engine process
         engineCoordinator.stop()
         SenseVoiceServerManager.killAllServerProcesses()
@@ -632,7 +640,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startAgentEngine() {
         // Wire event handler to TaskStore
-        let taskStore = TaskStore()
         Task { await taskStore.ensureLoaded() }
         engineCoordinator.eventHandler.taskStore = taskStore
 
@@ -675,6 +682,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 NSLog("[VoxLog] ❌ Engine still not running. Start manually: ./dev.sh")
+            }
+        }
+    }
+
+    private func startAgentStatusRefresh() {
+        agentStatusRefreshTask?.cancel()
+        agentStatusRefreshTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.taskStore.ensureLoaded()
+
+            while !Task.isCancelled {
+                await self.agentStatusStore.refresh(
+                    taskStore: self.taskStore,
+                    engine: self.engineCoordinator
+                )
+                try? await Task.sleep(for: .seconds(1))
             }
         }
     }
@@ -758,23 +781,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MenuBarContent: View {
 
     @Environment(AppState.self) private var appState
+    @Environment(AgentStatusStore.self) private var agentStatusStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openWindow) private var openSettingsWindow
     @AppStorage("tf_language") private var language = AppLanguage.systemDefault
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: TF.spacingSM) {
+            HStack(spacing: TF.spacingXS) {
                 Circle()
                     .fill(statusColor)
-                    .frame(width: 7, height: 7)
+                    .frame(width: TF.spacingSM, height: TF.spacingSM)
+                    .accessibilityHidden(true)
                 Text(statusText)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+
+            StatusCountsRow(snapshot: agentStatusStore.snapshot)
+            EngineStatusLabel(status: agentStatusStore.snapshot.engineStatus)
         }
+        .padding(.horizontal, TF.spacingMD)
+        .padding(.vertical, TF.spacingSM)
 
         Divider()
 
@@ -820,7 +848,7 @@ struct MenuBarContent: View {
 
         Divider()
 
-        Button(L("退出 VoxLog", "Quit VoxLog")) {
+        Button(L("退出 Vox Agent", "Quit Vox Agent")) {
             NSApplication.shared.terminate(nil)
         }
         .keyboardShortcut("q", modifiers: .command)
@@ -848,8 +876,8 @@ struct MenuBarContent: View {
         case .recording: return TF.recording
         case .processing: return TF.amber
         case .done: return TF.success
-        case .error: return TF.settingsAccentRed
-        case .hidden: return .secondary.opacity(0.4)
+        case .error: return TF.danger
+        case .hidden: return agentStatusStore.snapshot.primaryStatus.color
         }
     }
 
@@ -860,7 +888,57 @@ struct MenuBarContent: View {
         case .processing: return appState.currentMode.processingLabel
         case .done: return L("完成", "Done")
         case .error: return L("错误", "Error")
-        case .hidden: return L("就绪", "Ready")
+        case .hidden: return agentStatusStore.snapshot.primaryStatus.label
+        }
+    }
+}
+
+struct MenuBarStatusLabel: View {
+    @Environment(AppState.self) private var appState
+    @Environment(AgentStatusStore.self) private var agentStatusStore
+
+    var body: some View {
+        HStack(spacing: TF.spacingXS) {
+            Image(systemName: systemImage)
+            if let badgeStatus {
+                Circle().fill(badgeStatus.color)
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Vox Agent, \(statusLabel)")
+    }
+
+    private var badgeStatus: TF.Status? {
+        switch appState.barPhase {
+        case .error:
+            return .failed
+        case .hidden:
+            let status = agentStatusStore.snapshot.primaryStatus
+            return status == .awaitingApproval || status == .failed ? status : nil
+        case .preparing, .recording, .processing, .done:
+            return nil
+        }
+    }
+
+    private var systemImage: String {
+        switch appState.barPhase {
+        case .preparing, .recording: return "mic.fill"
+        case .processing: return "waveform"
+        case .done: return TF.Status.completed.symbolName
+        case .error: return TF.Status.failed.symbolName
+        case .hidden: return agentStatusStore.snapshot.primaryStatus.symbolName
+        }
+    }
+
+    private var statusLabel: String {
+        switch appState.barPhase {
+        case .preparing, .recording: return L("录制中", "Recording")
+        case .processing: return appState.currentMode.processingLabel
+        case .done: return TF.Status.completed.label
+        case .error: return TF.Status.failed.label
+        case .hidden: return agentStatusStore.snapshot.primaryStatus.label
         }
     }
 }

@@ -87,3 +87,10 @@ Auto-sync on launch (3s), window close, and quit (async, ≤8s timeout).
 - Snapshots: `~/.voxlog/snapshots/`
 - Data: `~/Library/Application Support/VoxLog/` (history.db, tasks.db, activity.db)
 - Sync repo: `~/Shared/voxlog-sync/` (git clone of gilosbornhello/voxlog-sync)
+
+## Design System
+
+Before reading or editing visual/UI code in `macos/VoxLog`, read [DESIGN.md](DESIGN.md) in full. Treat it as the binding design contract for every UI-related agent session.
+Tokens live in `macos/VoxLog/UI/DesignSystem.swift` (`enum TF`) — extend TF, never hardcode colors/spacing in views.
+Key contracts: amber/recording are voice-exclusive; status is never color-only; no toasts/modals for status; animation only on voice surfaces.
+Do not deviate without explicit owner approval. In review/QA, flag any code that violates DESIGN.md.
