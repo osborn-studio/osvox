@@ -22,6 +22,8 @@ from engine.mock_asr import (
 )
 from engine.voice_memory import TokenLedger, VoiceMemoryRepository
 from engine.model_policy import ModelPolicy
+from engine.policy_store import PolicyStore
+from engine.retention import RetentionSweeper
 from engine.retention_policy import RetentionPolicy
 from engine.device_simulator import DeviceSimulatorRepository
 from engine.voice_audit import VoiceAuditLog
@@ -42,6 +44,15 @@ def client(request, tmp_path):
     context.voice_audit_log = VoiceAuditLog()
     context.model_policy = ModelPolicy()
     context.retention_policy = RetentionPolicy()
+    previous_policy_store = context.policy_store
+    context.policy_store = PolicyStore(tmp_path / "admin_state.db")
+    context.retention_sweeper = RetentionSweeper(
+        repository=context.voice_memory_repo,
+        policy=context.retention_policy,
+        audit_log=context.voice_audit_log,
+        state_store=context.policy_store,
+        allowed_audio_dirs=[tmp_path / "audio"],
+    )
     # Voice routes still expose compatibility aliases while they migrate to
     # request-scoped context dependencies. Keep both references identical.
     server.voice_memory_repo = context.voice_memory_repo
@@ -53,6 +64,8 @@ def client(request, tmp_path):
     yield TestClient(server.app)
     if request.param == "sqlite":
         context.voice_memory_repo.close()
+    context.policy_store.close()
+    context.policy_store = previous_policy_store
     context.voice_memory_repo = VoiceMemoryRepository()
     server.voice_memory_repo = context.voice_memory_repo
 

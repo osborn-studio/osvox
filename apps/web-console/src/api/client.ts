@@ -19,8 +19,11 @@ import {
   issuedCredentialSchema,
   modelPolicySchema,
   modelPolicyPatchSchema,
+  latestRetentionSweepSchema,
   retentionPolicySchema,
   retentionPolicyPatchSchema,
+  retentionSweepRequestSchema,
+  retentionSweepSchema,
   updateAdminUserSchema,
   type CaptureSession,
   type MemoryNode,
@@ -340,6 +343,13 @@ export function createClient(baseUrl: string = DEFAULT_BASE_URL, timeoutMs: numb
       strictJson(base, "/v1/admin/retention-policy", retentionPolicySchema, timeoutMs, adminToken, {
         method: "PATCH",
         body: JSON.stringify(retentionPolicyPatchSchema.parse(payload))
+      }),
+    getLatestRetentionSweep: () =>
+      strictJson(base, "/v1/admin/retention/sweeps/latest", latestRetentionSweepSchema, timeoutMs, adminToken),
+    runRetentionSweep: (dryRun: boolean) =>
+      strictJson(base, "/v1/admin/retention/sweeps", retentionSweepSchema, timeoutMs, adminToken, {
+        method: "POST",
+        body: JSON.stringify(retentionSweepRequestSchema.parse({ dryRun }))
       }),
     listAdminUsers: () =>
       strictJson(base, "/v1/admin/users", adminUserListSchema, timeoutMs, adminToken),

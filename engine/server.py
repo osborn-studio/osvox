@@ -104,11 +104,13 @@ async def lifespan(app: FastAPI):
     started = recurring_scheduler.start_all()
     timeout_mgr.start()
     session_mgr.start()
+    app_context.retention_scheduler.start()
     logger.info(
         "engine ready: %d tools, %d skills, %d plugins, %d schedules",
         len(tool_registry.list_tools()), len(skills), len(plugins), started,
     )
     yield
+    await app_context.retention_scheduler.stop()
     session_mgr.end()
     timeout_mgr.stop()
     recurring_scheduler.stop_all()

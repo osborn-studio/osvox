@@ -117,7 +117,37 @@ def test_policy_change_records_actor_and_survives_restart(tmp_path):
     assert events[0]["action"] == "admin.retention-policy.updated"
     assert events[0]["actorId"] == actor_id
     assert events[0]["metadata"]["changes"] == {"audioRetentionDays": 14}
+    assert restarted.retention_policy.effective()["audioRetentionDays"] == 14
     assert restarted.auth_service.authenticate(ADMIN_TOKEN).user_id == actor_id
+
+
+def test_admin_can_preview_and_execute_retention_sweep(tmp_path):
+    context = _enterprise_context(tmp_path)
+    client = TestClient(_app(context))
+
+    preview = client.post(
+        "/v1/admin/retention/sweeps",
+        headers=_headers(),
+        json={"dryRun": True},
+    )
+    latest = client.get(
+        "/v1/admin/retention/sweeps/latest",
+        headers=_headers(),
+    )
+    executed = client.post(
+        "/v1/admin/retention/sweeps",
+        headers=_headers(),
+        json={"dryRun": False},
+    )
+
+    assert preview.status_code == 200
+    assert preview.json()["dryRun"] is True
+    assert latest.json()["id"] == preview.json()["id"]
+    assert executed.status_code == 200
+    assert executed.json()["dryRun"] is False
+    assert context.voice_audit_log.list_events()[0]["action"] == (
+        "admin.retention-sweep.executed"
+    )
 
 
 def test_admin_can_create_user_update_role_and_issue_then_revoke_credential(tmp_path):

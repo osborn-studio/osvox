@@ -7,8 +7,11 @@ import {
   issuedCredentialSchema,
   modelPolicyPatchSchema,
   modelPolicySchema,
+  latestRetentionSweepSchema,
   retentionPolicyPatchSchema,
   retentionPolicySchema,
+  retentionSweepRequestSchema,
+  retentionSweepSchema,
   updateAdminUserSchema
 } from "@voxlog/contracts";
 import { z } from "zod";
@@ -57,6 +60,24 @@ export async function registerAdminRoutes(
     const body = retentionPolicyPatchSchema.parse(request.body);
     const json = await client.patchJsonToPython("/v1/admin/retention-policy", body, authInit(request));
     return retentionPolicySchema.parse(json);
+  });
+
+  app.get("/v1/admin/retention/sweeps/latest", async (request) => {
+    const json = await client.getJsonFromPython(
+      "/v1/admin/retention/sweeps/latest",
+      authInit(request)
+    );
+    return latestRetentionSweepSchema.parse(json);
+  });
+
+  app.post("/v1/admin/retention/sweeps", async (request) => {
+    const body = retentionSweepRequestSchema.parse(request.body);
+    const json = await client.postJsonToPython(
+      "/v1/admin/retention/sweeps",
+      body,
+      authInit(request)
+    );
+    return retentionSweepSchema.parse(json);
   });
 
   app.get("/v1/admin/users", async (request) => {

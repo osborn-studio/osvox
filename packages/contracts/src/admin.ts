@@ -60,6 +60,36 @@ export const retentionPolicyPatchSchema = z
 
 export type RetentionPolicyPatch = z.infer<typeof retentionPolicyPatchSchema>;
 
+const retentionCountsSchema = z.object({
+  audio: z.number().int().nonnegative(),
+  transcripts: z.number().int().nonnegative(),
+  memory: z.number().int().nonnegative()
+});
+
+export const retentionSweepSchema = z.object({
+  id: z.string().min(1),
+  dryRun: z.boolean(),
+  startedAt: z.string().min(1),
+  completedAt: z.string().min(1),
+  cutoffs: z.object({
+    audio: z.string().min(1),
+    transcripts: z.string().min(1),
+    memory: z.string().min(1)
+  }),
+  candidates: retentionCountsSchema,
+  deleted: retentionCountsSchema,
+  failures: z.array(z.object({
+    code: z.string().min(1),
+    sessionId: z.string().min(1),
+    message: z.string().optional()
+  }))
+});
+
+export const retentionSweepRequestSchema = z.object({ dryRun: z.boolean() }).strict();
+export const latestRetentionSweepSchema = retentionSweepSchema.nullable();
+
+export type RetentionSweep = z.infer<typeof retentionSweepSchema>;
+
 export const adminRoleSchema = z.enum([
   "member",
   "product_manager",

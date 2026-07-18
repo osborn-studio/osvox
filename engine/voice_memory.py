@@ -269,6 +269,51 @@ class VoiceMemoryRepository:
             "results": rank_nodes(self.memory_nodes.values(), query, limit),
         }
 
+    # -- Retention ---------------------------------------------------------
+
+    def retention_candidates(
+        self,
+        *,
+        audio_before: str,
+        transcript_before: str,
+        memory_before: str,
+    ) -> dict:
+        audio = [
+            {"sessionId": session_id, "path": path}
+            for session_id, path in self.audio_paths.items()
+            if self.sessions[session_id]["createdAt"] < audio_before
+        ]
+        transcripts = [
+            session_id
+            for session_id, segments in self.segments.items()
+            if segments and self.sessions[session_id]["createdAt"] < transcript_before
+        ]
+        memory = [
+            node_id
+            for node_id, node in self.memory_nodes.items()
+            if node["createdAt"] < memory_before
+        ]
+        return {"audio": audio, "transcripts": transcripts, "memory": memory}
+
+    def delete_retention_candidates(
+        self,
+        *,
+        audio_session_ids: list[str],
+        transcript_session_ids: list[str],
+        memory_node_ids: list[str],
+    ) -> dict:
+        audio_deleted = sum(self.audio_paths.pop(session_id, None) is not None for session_id in audio_session_ids)
+        transcript_deleted = 0
+        for session_id in transcript_session_ids:
+            transcript_deleted += len(self.segments.get(session_id, []))
+            self.segments[session_id] = []
+        memory_deleted = sum(self.memory_nodes.pop(node_id, None) is not None for node_id in memory_node_ids)
+        return {
+            "audio": audio_deleted,
+            "transcripts": transcript_deleted,
+            "memory": memory_deleted,
+        }
+
 
 # ---------------------------------------------------------------------------
 # Token ledger

@@ -6,6 +6,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
 from ..app_context import AppContext
 from ..auth import Principal, require_admin
@@ -39,6 +40,12 @@ class UpdateUserPayload(BaseModel):
 
 class CreateCredentialPayload(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+
+
+class RetentionSweepPayload(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    dry_run: bool = Field(alias="dryRun")
 
 
 def _context(request: Request) -> AppContext:
@@ -85,7 +92,9 @@ async def patch_model_policy(
         policy.asr_adapter = value
     changes = {key: payload[key] for key in ("answerer", "asrAdapter") if key in payload}
     if changes:
-        _context(request).voice_audit_log.record(
+        context = _context(request)
+        context.policy_store.save_model_policy(policy)
+        context.voice_audit_log.record(
             "admin.model-policy.updated",
             actor_id=principal.user_id,
             workspace_id=principal.org_id,
@@ -132,13 +141,36 @@ async def patch_retention_policy(
         if key in payload
     }
     if changes:
-        _context(request).voice_audit_log.record(
+        context = _context(request)
+        context.policy_store.save_retention_policy(policy)
+        context.voice_audit_log.record(
             "admin.retention-policy.updated",
             actor_id=principal.user_id,
             workspace_id=principal.org_id,
             metadata={"changes": changes},
         )
     return policy.effective()
+
+
+@router.get("/retention/sweeps/latest")
+async def latest_retention_sweep(
+    request: Request,
+    _principal: Principal = Depends(require_admin),
+):
+    return _context(request).policy_store.latest_retention_sweep()
+
+
+@router.post("/retention/sweeps")
+async def run_retention_sweep(
+    request: Request,
+    payload: RetentionSweepPayload,
+    principal: Principal = Depends(require_admin),
+):
+    return await run_in_threadpool(
+        _context(request).retention_sweeper.run,
+        dry_run=payload.dry_run,
+        actor_id=principal.user_id,
+    )
 
 
 @router.get("/users")

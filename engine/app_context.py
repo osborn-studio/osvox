@@ -20,6 +20,8 @@ from .model_policy import ModelPolicy
 from .orchestrator import Orchestrator
 from .org_store import OrgStore
 from .permissions import PermissionManager
+from .policy_store import PolicyStore
+from .retention import RetentionScheduler, RetentionSweeper
 from .retention_policy import RetentionPolicy
 from .scheduler import TaskScheduler
 from .skills import SkillLoader
@@ -58,6 +60,9 @@ class AppContext:
     auth_service: AuthService
     model_policy: ModelPolicy
     retention_policy: RetentionPolicy
+    policy_store: PolicyStore
+    retention_sweeper: RetentionSweeper
+    retention_scheduler: RetentionScheduler
 
     def close(self) -> None:
         close_voice_repo = getattr(self.voice_memory_repo, "close", None)
@@ -65,6 +70,7 @@ class AppContext:
             close_voice_repo()
         self.voice_audit_log.close()
         self.org_store.close()
+        self.policy_store.close()
         self.store.close()
 
 
@@ -75,6 +81,14 @@ def _voice_memory_repository(db_path: str | Path | None | object):
 
         return SqliteVoiceMemoryRepository(resolved)
     return VoiceMemoryRepository()
+
+
+def _retention_interval_seconds() -> float:
+    try:
+        hours = float(os.environ.get("VOXAGENT_RETENTION_SWEEP_HOURS", "24"))
+    except ValueError:
+        hours = 24
+    return max(hours, 1 / 60) * 3600
 
 
 def create_app_context(
@@ -133,6 +147,20 @@ def create_app_context(
         edition=edition or os.environ.get("VOXAGENT_EDITION", "personal"),
         bootstrap_admin_token=resolved_token,
     )
+    voice_memory_repo = _voice_memory_repository(voice_memory_db)
+    policy_store = PolicyStore(store.data_dir / "admin_state.db")
+    model_policy = policy_store.load_model_policy()
+    retention_policy = policy_store.load_retention_policy()
+    audio_dir = Path(
+        os.environ.get("VOXAGENT_AUDIO_DIR", str(Path.home() / ".voxlog" / "audio"))
+    )
+    retention_sweeper = RetentionSweeper(
+        repository=voice_memory_repo,
+        policy=retention_policy,
+        audit_log=voice_audit_log,
+        state_store=policy_store,
+        allowed_audio_dirs=[audio_dir],
+    )
 
     return AppContext(
         event_bus=event_bus,
@@ -147,12 +175,18 @@ def create_app_context(
         intent_parser=intent_parser,
         agent_scanner=agent_scanner,
         orchestrator=orchestrator,
-        voice_memory_repo=_voice_memory_repository(voice_memory_db),
+        voice_memory_repo=voice_memory_repo,
         device_simulator_repo=DeviceSimulatorRepository(),
         token_ledger=TokenLedger(),
         voice_audit_log=voice_audit_log,
         org_store=org_store,
         auth_service=auth_service,
-        model_policy=ModelPolicy(),
-        retention_policy=RetentionPolicy(),
+        model_policy=model_policy,
+        retention_policy=retention_policy,
+        policy_store=policy_store,
+        retention_sweeper=retention_sweeper,
+        retention_scheduler=RetentionScheduler(
+            retention_sweeper,
+            interval_seconds=_retention_interval_seconds(),
+        ),
     )

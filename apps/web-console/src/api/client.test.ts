@@ -240,6 +240,26 @@ describe("web console api client", () => {
     await expect(client.getRetentionPolicy()).rejects.toBeInstanceOf(ApiError);
   });
 
+  it("previews retention deletion with an explicit dry-run request", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
+      id: "sweep_1",
+      dryRun: true,
+      startedAt: "2026-07-17T00:00:00Z",
+      completedAt: "2026-07-17T00:00:01Z",
+      cutoffs: { audio: "a", transcripts: "t", memory: "m" },
+      candidates: { audio: 2, transcripts: 1, memory: 3 },
+      deleted: { audio: 0, transcripts: 0, memory: 0 },
+      failures: []
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createClient("http://127.0.0.1:18900");
+
+    const result = await client.runRetentionSweep(true);
+
+    expect(result.candidates.audio).toBe(2);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ dryRun: true });
+  });
+
   it("keeps the admin token in the client and sends it as a bearer credential", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(JSON.stringify([]), { status: 200 })
