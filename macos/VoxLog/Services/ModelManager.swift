@@ -582,14 +582,13 @@ actor ModelManager {
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws -> (URL, URLResponse) {
         try await withCheckedThrowingContinuation { continuation in
-            var resumed = false
+            let completionGate = ContinuationCompletionGate()
             let delegate = DownloadProgressDelegate(
                 onProgress: { fraction in
                     onProgress(fraction * 0.9)
                 },
                 onComplete: { location, response, error in
-                    guard !resumed else { return }
-                    resumed = true
+                    guard completionGate.claim() else { return }
                     if let error {
                         continuation.resume(throwing: error)
                         return
@@ -614,7 +613,7 @@ actor ModelManager {
             config.waitsForConnectivity = true
             config.httpMaximumConnectionsPerHost = 1
             let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
-            Task { await self.storeSession(session, forKey: key) }
+            Task { self.storeSession(session, forKey: key) }
 
             // Resume from previous partial download if available
             if let data = existingResumeData {
@@ -667,6 +666,20 @@ actor ModelManager {
 }
 
 // MARK: - Download Progress Delegate
+
+/// Thread-safe one-shot gate for URLSession delegate completion callbacks.
+private final class ContinuationCompletionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var completed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !completed else { return false }
+        completed = true
+        return true
+    }
+}
 
 private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     let onProgress: @Sendable (Double) -> Void

@@ -278,8 +278,8 @@ adapter (SenseVoice, via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx))
 is available behind the same `AsrAdapter` seam (`engine/asr_sherpa.py`):
 
 ```bash
-.venv/bin/pip install 'sherpa-onnx>=1.12'   # or: pip install '.[asr]'
-.venv/bin/python scripts/fetch_sherpa_model.py   # ~230 MB, one-time download
+.venv/bin/pip install '.[asr]'
+.venv/bin/python scripts/fetch_sherpa_model.py   # ASR + VAD, ~231 MB, one-time
 ```
 
 Use it for a single request with `--asr sherpa`:
@@ -297,7 +297,12 @@ VOXAGENT_ASR_ADAPTER=sherpa .venv/bin/vox-engine start
 
 `VOXAGENT_SHERPA_MODEL_DIR` overrides where the model bundle is loaded from
 (default `~/.voxlog/models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`).
-Audio should be 16 kHz/16-bit mono WAV; SenseVoice covers zh/en/ja/ko/yue.
+Recordings over 30 seconds are resampled to 16 kHz and split with sherpa's
+Silero VAD before per-segment SenseVoice decoding. `VOXAGENT_SHERPA_VAD_MODEL`
+overrides the VAD model path (default `~/.voxlog/models/silero_vad.onnx`). If
+VAD is unavailable or detects no speech, an energy detector and then lossless
+fixed windows ensure the recording is never silently discarded. Input must be
+16-bit PCM WAV; SenseVoice covers zh/en/ja/ko/yue.
 The mock adapter remains the default (`VOXAGENT_ASR_ADAPTER` unset), so
 tests and demos never require the model to be present.
 

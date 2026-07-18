@@ -11,7 +11,7 @@ API-COMPAT: sherpa-onnx 1.13.x exposes the decoded transcript via
 ``result.lang`` a ``<|xx|>``-wrapped language tag.
 
 Model setup:
-    .venv/bin/pip install sherpa-onnx          # or: pip install '.[asr]'
+    .venv/bin/pip install '.[asr]'
     .venv/bin/python scripts/fetch_sherpa_model.py
 Model dir override: VOXAGENT_SHERPA_MODEL_DIR.
 """
@@ -19,17 +19,29 @@ Model dir override: VOXAGENT_SHERPA_MODEL_DIR.
 from __future__ import annotations
 
 import array
+import logging
 import os
 import wave
 from pathlib import Path
 
+from .vad import (
+    SherpaVadSegmenter,
+    SpeechRange,
+    energy_speech_ranges,
+    fixed_window_ranges,
+    normalize_speech_ranges,
+)
+
 DEFAULT_MODEL_DIR = (
     Path.home() / ".voxlog" / "models" / "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
 )
+DEFAULT_VAD_MODEL = Path.home() / ".voxlog" / "models" / "silero_vad.onnx"
+
+logger = logging.getLogger(__name__)
 
 _INSTALL_HINT = (
-    "sherpa-onnx model not found at {model_dir}. Install the package with "
-    "`.venv/bin/pip install sherpa-onnx` and download the SenseVoice model with "
+    "sherpa-onnx model not found at {model_dir}. Install the runtime with "
+    "`.venv/bin/pip install '.[asr]'` and download the SenseVoice/VAD models with "
     "`.venv/bin/python scripts/fetch_sherpa_model.py` (or set VOXAGENT_SHERPA_MODEL_DIR)."
 )
 
@@ -53,12 +65,23 @@ def _read_wav(audio_path: str) -> tuple[list[float], int, int]:
 
 
 class SherpaOnnxAsrAdapter:
-    """Offline SenseVoice recognition; one transcript segment per file (v1)."""
+    """Offline SenseVoice recognition with safe long-recording segmentation."""
 
     name = "sherpa"
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        vad_segmenter=None,
+        long_audio_seconds: float = 30.0,
+        max_segment_seconds: float = 30.0,
+        padding_seconds: float = 0.2,
+    ) -> None:
         self._recognizer = None
+        self._vad_segmenter = vad_segmenter
+        self._long_audio_seconds = long_audio_seconds
+        self._max_segment_seconds = max_segment_seconds
+        self._padding_seconds = padding_seconds
 
     def _model_dir(self) -> Path:
         return Path(os.environ.get("VOXAGENT_SHERPA_MODEL_DIR", str(DEFAULT_MODEL_DIR)))
@@ -73,9 +96,9 @@ class SherpaOnnxAsrAdapter:
             raise RuntimeError(_INSTALL_HINT.format(model_dir=model_dir))
         try:
             import sherpa_onnx
-        except ImportError as exc:
+        except (ImportError, OSError) as exc:
             raise RuntimeError(
-                "sherpa_onnx package not installed — run `.venv/bin/pip install sherpa-onnx`"
+                "sherpa_onnx runtime unavailable — run `.venv/bin/pip install '.[asr]'`"
             ) from exc
         self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
             model=str(model_file),
@@ -83,6 +106,74 @@ class SherpaOnnxAsrAdapter:
             use_itn=True,
         )
         return self._recognizer
+
+    def _default_vad_segmenter(self) -> SherpaVadSegmenter:
+        path = Path(os.environ.get("VOXAGENT_SHERPA_VAD_MODEL", str(DEFAULT_VAD_MODEL)))
+        return SherpaVadSegmenter(model_path=path)
+
+    @staticmethod
+    def _resample(samples: list[float], source_rate: int, target_rate: int = 16000) -> list[float]:
+        if source_rate == target_rate:
+            return samples
+        if source_rate <= 0 or not samples:
+            return []
+        output_length = max(1, round(len(samples) * target_rate / source_rate))
+        if len(samples) == 1:
+            return [samples[0]] * output_length
+        scale = source_rate / target_rate
+        output: list[float] = []
+        for index in range(output_length):
+            position = min(index * scale, len(samples) - 1)
+            left = int(position)
+            right = min(left + 1, len(samples) - 1)
+            fraction = position - left
+            output.append(samples[left] * (1.0 - fraction) + samples[right] * fraction)
+        return output
+
+    def _long_audio_ranges(self, samples: list[float]) -> list[SpeechRange]:
+        segmenter = self._vad_segmenter or self._default_vad_segmenter()
+        try:
+            raw_ranges = segmenter.segment(samples, 16000)
+        except (RuntimeError, OSError) as exc:
+            logger.warning("sherpa VAD unavailable; using conservative fallback: %s", exc)
+            raw_ranges = []
+        if not raw_ranges:
+            raw_ranges = energy_speech_ranges(samples, sample_rate=16000)
+        ranges = normalize_speech_ranges(
+            raw_ranges,
+            total_samples=len(samples),
+            sample_rate=16000,
+            padding_seconds=self._padding_seconds,
+            max_segment_seconds=self._max_segment_seconds,
+        )
+        if ranges:
+            return ranges
+        # Never let a VAD false negative silently discard a real meeting.
+        return fixed_window_ranges(
+            len(samples),
+            sample_rate=16000,
+            max_segment_seconds=self._max_segment_seconds,
+        )
+
+    @staticmethod
+    def _payload(result, start_ms: int, end_ms: int) -> dict:
+        text = (getattr(result, "text", "") or "").strip()
+        language = (getattr(result, "lang", "") or "").strip("<|>") or None
+        return {
+            "speakerId": "speaker_1",
+            "speakerLabel": None,
+            "startMs": start_ms,
+            "endMs": end_ms,
+            "language": language,
+            "textRaw": text,
+            "textNormalized": text,
+            "textTranslated": None,
+            "translationTargetLanguage": None,
+            "confidence": 1.0,
+            "model": "sherpa-onnx-sense-voice",
+            "isUserMarked": False,
+            "embeddingId": None,
+        }
 
     def transcribe(
         self,
@@ -96,26 +187,21 @@ class SherpaOnnxAsrAdapter:
         if not Path(audio_path).exists():
             raise RuntimeError(f"audio file not found: {audio_path}")
         samples, rate, duration_ms = _read_wav(audio_path)
-        stream = recognizer.create_stream()
-        stream.accept_waveform(rate, samples)
-        recognizer.decode_stream(stream)
-        result = stream.result
-        text = (getattr(result, "text", "") or "").strip()
-        language = (getattr(result, "lang", "") or "").strip("<|>") or None
-        return [
-            {
-                "speakerId": "speaker_1",
-                "speakerLabel": None,
-                "startMs": 0,
-                "endMs": duration_ms,
-                "language": language,
-                "textRaw": text,
-                "textNormalized": text,
-                "textTranslated": None,
-                "translationTargetLanguage": None,
-                "confidence": 1.0,
-                "model": "sherpa-onnx-sense-voice",
-                "isUserMarked": False,
-                "embeddingId": None,
-            }
-        ]
+        if duration_ms <= self._long_audio_seconds * 1000:
+            ranges = [SpeechRange(0, len(samples))]
+            asr_samples = samples
+            asr_rate = rate
+        else:
+            asr_samples = self._resample(samples, rate)
+            asr_rate = 16000
+            ranges = self._long_audio_ranges(asr_samples)
+
+        payloads: list[dict] = []
+        for item in ranges:
+            stream = recognizer.create_stream()
+            stream.accept_waveform(asr_rate, asr_samples[item.start_sample : item.end_sample])
+            recognizer.decode_stream(stream)
+            start_ms = round(item.start_sample / asr_rate * 1000)
+            end_ms = min(duration_ms, round(item.end_sample / asr_rate * 1000))
+            payloads.append(self._payload(stream.result, start_ms, end_ms))
+        return payloads
