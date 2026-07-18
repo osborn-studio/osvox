@@ -71,6 +71,62 @@ enum TF {
         dark:  (0.42, 0.70, 0.42)
     )
 
+    /// Awaiting approval: a human action is required.
+    static let warning = adaptiveColor(
+        light: (0.85, 0.52, 0.04),
+        dark:  (0.91, 0.58, 0.10)
+    )
+
+    /// Failed, disconnected, or destructive.
+    static let danger = adaptiveColor(
+        light: (0.85, 0.25, 0.28),
+        dark:  (0.90, 0.28, 0.30)
+    )
+
+    /// Idle, archived, or disabled.
+    static let idle = adaptiveColor(
+        light: (0.68, 0.68, 0.66),
+        dark:  (0.42, 0.42, 0.44)
+    )
+
+    enum Status: String, CaseIterable, Equatable, Sendable {
+        case running
+        case awaitingApproval
+        case failed
+        case idle
+        case completed
+
+        var color: Color {
+            switch self {
+            case .running: return TF.accent
+            case .awaitingApproval: return TF.warning
+            case .failed: return TF.danger
+            case .idle: return TF.idle
+            case .completed: return TF.success
+            }
+        }
+
+        var symbolName: String {
+            switch self {
+            case .running: return "play.fill"
+            case .awaitingApproval: return "exclamationmark"
+            case .failed: return "xmark"
+            case .idle: return "pause.fill"
+            case .completed: return "checkmark"
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .running: return L("运行中", "Running")
+            case .awaitingApproval: return L("等待批准", "Awaiting approval")
+            case .failed: return L("失败", "Failed")
+            case .idle: return L("空闲", "Idle")
+            case .completed: return L("已完成", "Completed")
+            }
+        }
+    }
+
     // MARK: Settings Palette
 
     static let settingsBg = Color(red: 0.95, green: 0.92, blue: 0.88)
