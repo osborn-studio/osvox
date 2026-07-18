@@ -1,6 +1,7 @@
 mod bridge;
 mod commands;
 mod contracts;
+mod secrets;
 mod state;
 
 use contracts::GlobalHotkeyEvent;

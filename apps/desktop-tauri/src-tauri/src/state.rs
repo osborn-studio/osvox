@@ -81,11 +81,14 @@ pub struct AppState {
 
 impl Default for AppState {
     fn default() -> Self {
+        if let Err(error) = crate::secrets::migrate_default_legacy_env_files() {
+            eprintln!("VoxLog legacy secret migration skipped: {error}");
+        }
         let stored_settings = load_stored_settings().unwrap_or_default();
         Self {
             config: Mutex::new(AppConfig {
                 backend_base_url: stored_settings.backend_base_url.clone(),
-                api_token: None,
+                api_token: crate::secrets::get_secret("backend_api_token"),
                 local_stt_model: "base.en-q5_1".to_string(),
             }),
             hotkey: Mutex::new(HotkeyState {

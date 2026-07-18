@@ -30,33 +30,15 @@ use crate::contracts::{
     UndoOutputResponse,
 };
 use crate::state::{save_stored_settings, AppState, StoredSettings};
+use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
 use voxlog_input_output::{decide_output_policy, OutputPolicyRequest, OutputStrategy, RiskLevel};
 use voxlog_stt_whispercpp::{AudioPreviewRequest, WhisperCppConfig, WhisperCppEngine};
-
-const KEYRING_SERVICE: &str = "com.voxlog2.desktop";
 
 fn parse_risk_level(value: &str) -> RiskLevel {
     match value.trim().to_ascii_lowercase().as_str() {
         "high" => RiskLevel::High,
         "medium" => RiskLevel::Medium,
         _ => RiskLevel::Low,
-    }
-}
-
-fn keyring_get(name: &str) -> Option<String> {
-    keyring::Entry::new(KEYRING_SERVICE, name)
-        .ok()
-        .and_then(|entry| entry.get_password().ok())
-}
-
-fn keyring_set(name: &str, value: Option<String>) -> Result<(), String> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, name).map_err(|err| err.to_string())?;
-    match value {
-        Some(secret) if !secret.trim().is_empty() => entry
-            .set_password(secret.trim())
-            .map_err(|err| err.to_string()),
-        Some(_) => entry.delete_credential().map_err(|err| err.to_string()).or(Ok(())),
-        None => Ok(()),
     }
 }
 
@@ -97,6 +79,26 @@ fn settings_snapshot(
         provider_flags,
         profiles,
     }
+}
+
+async fn hydrate_provider_settings(
+    config: &crate::state::AppConfig,
+    active_profile: &str,
+    digest_enhancement_enabled: bool,
+    digest_enhancement_provider: &str,
+) -> Option<ProviderSettingsResponse> {
+    let body = serde_json::json!({
+        "active_profile": active_profile,
+        "digest_enhancement_enabled": digest_enhancement_enabled,
+        "digest_enhancement_provider": digest_enhancement_provider,
+        "dashscope_key_us": keyring_get("dashscope_key_us"),
+        "dashscope_key_cn": keyring_get("dashscope_key_cn"),
+        "openai_key": keyring_get("openai_key"),
+        "siliconflow_key": keyring_get("siliconflow_key"),
+    });
+    bridge::post_json(config, "/v1/settings/providers", &body)
+        .await
+        .ok()
 }
 
 fn apply_hotkey_state(
@@ -167,19 +169,19 @@ pub async fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettingsS
         config.api_token = keyring_get("backend_api_token");
     }
 
-    let provider_payload = {
-        let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
-        bridge::get_json::<ProviderSettingsResponse>(&config, "/v1/settings/providers")
-            .await
-            .ok()
-    };
-
     let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
     let stored = state
         .stored_settings
         .lock()
         .map_err(|_| "state lock failed".to_string())?
         .clone();
+    let provider_payload = hydrate_provider_settings(
+        &config,
+        &stored.active_profile,
+        stored.digest_enhancement_enabled,
+        &stored.digest_enhancement_provider,
+    )
+    .await;
     let hotkey = state.hotkey.lock().map_err(|_| "state lock failed".to_string())?.clone();
 
     Ok(settings_snapshot(&config, &stored, &hotkey, provider_payload))
@@ -236,18 +238,13 @@ pub async fn save_app_settings(
 
     let provider_payload = {
         let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();
-        let body = serde_json::json!({
-            "active_profile": input.active_profile,
-            "digest_enhancement_enabled": input.digest_enhancement_enabled,
-            "digest_enhancement_provider": input.digest_enhancement_provider,
-            "dashscope_key_us": keyring_get("dashscope_key_us"),
-            "dashscope_key_cn": keyring_get("dashscope_key_cn"),
-            "openai_key": keyring_get("openai_key"),
-            "siliconflow_key": keyring_get("siliconflow_key"),
-        });
-        bridge::post_json::<ProviderSettingsResponse, _>(&config, "/v1/settings/providers", &body)
-            .await
-            .ok()
+        hydrate_provider_settings(
+            &config,
+            &input.active_profile,
+            input.digest_enhancement_enabled,
+            &input.digest_enhancement_provider,
+        )
+        .await
     };
 
     let config = state.config.lock().map_err(|_| "state lock failed".to_string())?.clone();

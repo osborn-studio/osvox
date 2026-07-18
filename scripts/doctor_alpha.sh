@@ -31,6 +31,26 @@ check_http() {
   fi
 }
 
+check_keychain() {
+  if security find-generic-password -w -s com.voxlog2.desktop -a backend_api_token \
+      >/dev/null 2>&1; then
+    echo "[ok] Backend service token: macOS Keychain"
+  else
+    echo "[missing] Backend service token: macOS Keychain"
+  fi
+}
+
+check_plaintext_secrets() {
+  if [ ! -f "$ENV_FILE" ]; then
+    return
+  fi
+  if grep -Eq '^[[:space:]]*(export[[:space:]]+)?(VOXLOG_API_TOKEN|DASHSCOPE_API_KEY(_CN)?|OPENAI_API_KEY|SILICONFLOW_API_KEY)[[:space:]]*=' "$ENV_FILE"; then
+    echo "[warning] Plaintext secrets remain in $ENV_FILE"
+  else
+    echo "[ok] Env file contains no managed plaintext secrets"
+  fi
+}
+
 echo "VoxLog2 alpha doctor"
 check_file "Desktop app" "$APP_TARGET"
 check_file "Env file" "$ENV_FILE"
@@ -42,6 +62,8 @@ check_file "Bundled Node runtime" "$VOXLOG_HOME/runtime-alpha/bin/node"
 check_file "Backend log" "$VOXLOG_HOME/backend.log"
 check_file "API TS log" "$VOXLOG_HOME/api-ts.log"
 check_file "Gateway log" "$VOXLOG_HOME/gateway.log"
+check_keychain
+check_plaintext_secrets
 check_http "Backend health" "$BACKEND_HEALTH_URL"
 check_http "API TS health" "$TS_HEALTH_URL"
 check_http "Gateway health" "$GATEWAY_HEALTH_URL"

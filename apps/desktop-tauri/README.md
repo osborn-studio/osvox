@@ -37,7 +37,24 @@ apps/desktop-tauri/
         ├── commands.rs
         ├── contracts.rs
         ├── bridge.rs
+        ├── secrets.rs
         ├── state.rs
         ├── lib.rs
         └── main.rs
 ```
+
+## Credential storage and migration
+
+Provider keys and the backend bearer token are stored in the operating-system
+credential store through the Rust `keyring` crate. On first launch, the shell
+checks `~/.voxlog2/.env` and `~/.voxlog/.env` for the four legacy provider API keys.
+It copies missing credentials into the system store and atomically removes only
+those secret assignments from the files, preserving non-secret settings and
+comments. If any secure-store write fails, the source file is left unchanged.
+
+Opening Settings rehydrates the running local backend from the credential store;
+the backend does not need to persist those values itself.
+
+The macOS alpha installer also imports or generates the backend service token
+directly in Keychain. Its generated launch scripts retrieve that token at
+process start, so the token no longer needs a plaintext `.env` assignment.
