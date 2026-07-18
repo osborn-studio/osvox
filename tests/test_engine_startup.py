@@ -5,23 +5,20 @@ from httpx import AsyncClient, ASGITransport
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    """Boot the server with isolated storage.
+def client(tmp_path):
+    """Boot a complete app factory instance with isolated storage."""
+    from engine.app_context import create_app_context
+    from engine.server import create_app
 
-    `rebind_store` repoints the module-level store AND every store-backed
-    singleton (analytics, search, health, diff, favorites, history, …) at the
-    isolated DB in one call, so no endpoint leaks the real production database.
-    """
-    from engine import server as srv
-
-    isolated = type(srv.store)(tmp_path / "db")
-    isolated.connect()
-    srv.rebind_store(isolated)
-
-    srv.skill_loader.skills_dir = tmp_path / "skills"
+    context = create_app_context(
+        data_dir=tmp_path / "db",
+        voice_memory_db=None,
+    )
+    context.store.connect()
+    context.skill_loader.skills_dir = tmp_path / "skills"
     (tmp_path / "skills").mkdir()
 
-    transport = ASGITransport(app=srv.app)
+    transport = ASGITransport(app=create_app(context))
     return AsyncClient(transport=transport, base_url="http://test")
 
 

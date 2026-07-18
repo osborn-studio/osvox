@@ -14,37 +14,30 @@ import pytest
 from fastapi.testclient import TestClient
 
 import engine.server as server
+from engine.app_context import create_app_context
 from engine.mock_asr import (
     MOCK_MEMORY_NODES,
     MOCK_MEETING_SESSION,
     MOCK_TRANSCRIPT_SEGMENTS,
     seed_workflow,
 )
-from engine.voice_memory import TokenLedger, VoiceMemoryRepository
-from engine.model_policy import ModelPolicy
-from engine.retention_policy import RetentionPolicy
-from engine.device_simulator import DeviceSimulatorRepository
-from engine.voice_audit import VoiceAuditLog
 from voxagent_mcp.voxagent_server import get_action_items, get_session, search_memory
 
 
 @pytest.fixture(params=["memory", "sqlite"])
 def client(request, tmp_path):
     """Fresh repos per test, parametrized over both persistence backends."""
-    if request.param == "memory":
-        server.voice_memory_repo = VoiceMemoryRepository()
-    else:
-        from engine.voice_memory_sqlite import SqliteVoiceMemoryRepository
-        server.voice_memory_repo = SqliteVoiceMemoryRepository(tmp_path / "voice_memory.db")
-    server.device_simulator_repo = DeviceSimulatorRepository()
-    server.token_ledger = TokenLedger()
-    server.voice_audit_log = VoiceAuditLog()
-    server.model_policy = ModelPolicy()
-    server.retention_policy = RetentionPolicy()
-    yield TestClient(server.app)
-    if request.param == "sqlite":
-        server.voice_memory_repo.close()
-    server.voice_memory_repo = VoiceMemoryRepository()
+    voice_db = None if request.param == "memory" else tmp_path / "voice_memory.db"
+    context = create_app_context(
+        data_dir=tmp_path / "app",
+        voice_memory_db=voice_db,
+    )
+    yield TestClient(server.create_app(context))
+    context.close()
+
+
+def _context(client):
+    return client.app.state.context
 
 
 # ---------------------------------------------------------------------------
@@ -269,19 +262,20 @@ class TestMemoryNodes:
     def test_list_nodes_for_session(self, client):
         session = client.post("/v1/capture/sessions", json=SESSION_PAYLOAD).json()
         other = client.post("/v1/capture/sessions", json=SESSION_PAYLOAD).json()
-        a = server.voice_memory_repo.add_memory_node(
+        repo = _context(client).voice_memory_repo
+        a = repo.add_memory_node(
             {"workspaceId": "ws_test", "sourceSessionId": session["id"],
              "type": "SUMMARY", "title": "s", "body": "b", "tags": [], "confidence": 0.9})
-        server.voice_memory_repo.add_memory_node(
+        repo.add_memory_node(
             {"workspaceId": "ws_test", "sourceSessionId": other["id"],
              "type": "SUMMARY", "title": "s2", "body": "b2", "tags": [], "confidence": 0.9})
-        b = server.voice_memory_repo.add_memory_node(
+        b = repo.add_memory_node(
             {"workspaceId": "ws_test", "sourceSessionId": session["id"],
              "type": "ACTION_ITEM", "title": "a", "body": "b", "tags": [], "confidence": 0.9})
 
-        nodes = server.voice_memory_repo.list_nodes_for_session(session["id"])
+        nodes = repo.list_nodes_for_session(session["id"])
         assert {n["id"] for n in nodes} == {a["id"], b["id"]}
-        summaries = server.voice_memory_repo.list_nodes_for_session(session["id"], node_type="SUMMARY")
+        summaries = repo.list_nodes_for_session(session["id"], node_type="SUMMARY")
         assert [n["id"] for n in summaries] == [a["id"]]
 
 
@@ -384,7 +378,9 @@ class TestDevicePairing:
     def test_pair_expired_code(self, client):
         pairing = client.post("/v1/devices/pairing-codes").json()
         expired_at = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
-        server.device_simulator_repo.pairing_codes[pairing["code"]]["expiresAt"] = expired_at
+        _context(client).device_simulator_repo.pairing_codes[pairing["code"]][
+            "expiresAt"
+        ] = expired_at
 
         r = client.post("/v1/devices/pair", json={
             "code": pairing["code"],
@@ -667,21 +663,21 @@ class TestAudioPathStore:
         }).json()
 
     def test_set_and_get_audio_path(self, client):
-        import engine.server as server
         s = self._session(client)
-        assert server.voice_memory_repo.get_audio_path(s["id"]) is None
-        server.voice_memory_repo.set_audio_path(s["id"], "/tmp/a.wav")
-        assert server.voice_memory_repo.get_audio_path(s["id"]) == "/tmp/a.wav"
+        repo = _context(client).voice_memory_repo
+        assert repo.get_audio_path(s["id"]) is None
+        repo.set_audio_path(s["id"], "/tmp/a.wav")
+        assert repo.get_audio_path(s["id"]) == "/tmp/a.wav"
 
     def test_set_audio_path_unknown_session_raises(self, client):
-        import engine.server as server
         import pytest
         with pytest.raises(KeyError):
-            server.voice_memory_repo.set_audio_path("cap_missing", "/tmp/a.wav")
+            _context(client).voice_memory_repo.set_audio_path(
+                "cap_missing", "/tmp/a.wav"
+            )
 
     def test_get_audio_path_unknown_session_returns_none(self, client):
-        import engine.server as server
-        assert server.voice_memory_repo.get_audio_path("cap_missing") is None
+        assert _context(client).voice_memory_repo.get_audio_path("cap_missing") is None
 
 
 # ---------------------------------------------------------------------------
@@ -710,7 +706,6 @@ class TestAudioUpload:
 
     def test_upload_saves_file_and_records_path(self, client, tmp_path, monkeypatch):
         monkeypatch.setenv("VOXAGENT_AUDIO_DIR", str(tmp_path))
-        import engine.server as server
         s = self._session(client)
         r = client.post(
             f"/v1/capture/sessions/{s['id']}/audio",
@@ -722,7 +717,10 @@ class TestAudioUpload:
         assert body["bytes"] > 0
         from pathlib import Path
         assert Path(body["audioPath"]).exists()
-        assert server.voice_memory_repo.get_audio_path(s["id"]) == body["audioPath"]
+        assert (
+            _context(client).voice_memory_repo.get_audio_path(s["id"])
+            == body["audioPath"]
+        )
 
     def test_upload_unknown_session_404(self, client, tmp_path, monkeypatch):
         monkeypatch.setenv("VOXAGENT_AUDIO_DIR", str(tmp_path))

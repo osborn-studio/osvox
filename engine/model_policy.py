@@ -6,8 +6,8 @@ per-request `answerer`/`asrAdapter` in an endpoint body still wins over the
 policy. `effective()` reports what is actually active plus whether the LLM is
 configured — it never exposes the API key, only a boolean and the model name.
 
-Mirrors the token_ledger / voice_audit_log pattern: a module-global instance
-in engine.server, resettable per-test.
+The application context owns the active instance and persists admin overrides
+through ``PolicyStore`` so restarts preserve intentional routing changes.
 """
 
 from __future__ import annotations

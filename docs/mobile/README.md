@@ -21,9 +21,8 @@ browser via `expo start --web`.
 
 ## Pointing the app at a running engine
 
-The app talks to the Python engine over plain HTTP at
-`http://127.0.0.1:18900` (see `mobile/voxagent-companion/src/api/client.ts`).
-Start the engine first:
+The app uses `EXPO_PUBLIC_VOX_ENGINE_URL` when set and otherwise defaults to
+`http://127.0.0.1:18900`. Start the engine first:
 
 ```bash
 vox-engine start
@@ -36,10 +35,18 @@ any reason), every API function in `src/api/client.ts` catches the failure
 and falls back to typed mock/seed data, so the three tabs still render and
 are fully interactive with no backend running.
 
-If you are running the simulator/device on a physical phone (not a
-simulator on the same machine), `127.0.0.1` will not resolve to your Mac.
-Change `BASE_URL` in `src/api/client.ts` to your machine's LAN IP
-(e.g. `http://192.168.1.23:18900`).
+For a physical phone, bind the engine to the LAN and configure the bundle
+without editing tracked source:
+
+```bash
+uv run vox-engine start --host 0.0.0.0 --port 18900
+EXPO_PUBLIC_VOX_ENGINE_URL=http://192.168.1.23:18900 npm run start -- --clear
+```
+
+`127.0.0.1` on a physical phone refers to the phone, not the Mac. The configured
+URL accepts only an HTTP(S) origin: credentials, paths, query parameters, and
+fragments are rejected. Use a trusted LAN; do not expose the development port
+to the public Internet.
 
 ## What's mocked vs. live
 
@@ -60,15 +67,19 @@ duplicate the camelCase field names from `packages/contracts/src` so the
 Expo app stays dependency-self-contained. If the contracts package changes
 shape, update `src/api/client.ts` by hand.
 
-## Typecheck
+## Automated and real-device verification
 
 ```bash
 npm --prefix mobile/voxagent-companion run typecheck
+npm --prefix mobile/voxagent-companion test
 ```
 
-Runs `tsc --noEmit` against the Expo TypeScript config
-(`expo/tsconfig.base`, `strict: true`). This is the acceptance gate for
-this pass — the app is not required to run on a device or simulator.
+These gates verify types and request behavior, not native hardware. Follow the
+[real-device runbook](REAL_DEVICE_RUNBOOK.md) and attach a completed
+[evidence sheet](REAL_DEVICE_EVIDENCE_TEMPLATE.md) for microphone capture,
+backgrounding, network recovery, pairing, and MCP hardware flows. Device-only
+rows remain release-blocking `PENDING` until a named operator verifies the
+exact device and build.
 
 ## CLI equivalents
 

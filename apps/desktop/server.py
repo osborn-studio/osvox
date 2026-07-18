@@ -448,7 +448,7 @@ async def voice_endpoint(
         raise HTTPException(422, "Audio too short")
 
     # Validate WAV if applicable
-    from core.audio import detect_format, validate_wav
+    from runtime.audio import detect_format, validate_wav
     fmt = detect_format(audio_bytes)
     if fmt == "wav":
         valid, err = validate_wav(audio_bytes, max_seconds=_config.max_audio_seconds)
@@ -821,6 +821,7 @@ async def export_ai_mate_memory_endpoint(request: Request, _auth: None = Depends
         "ok": True,
         "base_path": result.base_path,
         "record_path": result.record_path,
+        "bytes_written": result.bytes_written,
     }
 
 @app.post("/v1/dictionary")

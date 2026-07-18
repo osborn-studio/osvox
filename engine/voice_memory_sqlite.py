@@ -50,7 +50,8 @@ CREATE INDEX IF NOT EXISTS idx_nodes_session ON memory_nodes(source_session_id);
 CREATE INDEX IF NOT EXISTS idx_nodes_type ON memory_nodes(node_type);
 CREATE TABLE IF NOT EXISTS session_audio (
     session_id TEXT PRIMARY KEY,
-    path TEXT NOT NULL
+    path TEXT NOT NULL,
+    created_at TEXT
 );
 """
 
@@ -59,8 +60,10 @@ class SqliteVoiceMemoryRepository:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(_SCHEMA)
+        self._migrate_retention_schema()
         self._db.commit()
 
     def close(self) -> None:
@@ -134,11 +137,13 @@ class SqliteVoiceMemoryRepository:
     # -- Audio path store ---------------------------------------------------
 
     def set_audio_path(self, session_id: str, path: str) -> None:
-        if self.get_session(session_id) is None:
+        session = self.get_session(session_id)
+        if session is None:
             raise KeyError(session_id)
         self._db.execute(
-            "INSERT OR REPLACE INTO session_audio (session_id, path) VALUES (?, ?)",
-            (session_id, path),
+            """INSERT OR REPLACE INTO session_audio (session_id, path, created_at)
+               VALUES (?, ?, ?)""",
+            (session_id, path, session["createdAt"]),
         )
         self._db.commit()
 
@@ -203,3 +208,84 @@ class SqliteVoiceMemoryRepository:
         rows = self._db.execute("SELECT data FROM memory_nodes").fetchall()
         nodes = [json.loads(row[0]) for row in rows]
         return {"query": query, "results": rank_nodes(nodes, query, limit)}
+
+    # -- Retention ---------------------------------------------------------
+
+    def retention_candidates(
+        self,
+        *,
+        audio_before: str,
+        transcript_before: str,
+        memory_before: str,
+    ) -> dict:
+        audio = [
+            {"sessionId": row["session_id"], "path": row["path"]}
+            for row in self._db.execute(
+                """SELECT session_id, path FROM session_audio
+                   WHERE created_at < ? ORDER BY created_at, session_id""",
+                (audio_before,),
+            ).fetchall()
+        ]
+        transcripts = [
+            row["session_id"]
+            for row in self._db.execute(
+                """SELECT DISTINCT t.session_id
+                   FROM transcript_segments AS t
+                   JOIN capture_sessions AS s ON s.id = t.session_id
+                   WHERE s.created_at < ? ORDER BY t.session_id""",
+                (transcript_before,),
+            ).fetchall()
+        ]
+        memory = [
+            row["id"]
+            for row in self._db.execute(
+                "SELECT id FROM memory_nodes WHERE created_at < ? ORDER BY created_at, id",
+                (memory_before,),
+            ).fetchall()
+        ]
+        return {"audio": audio, "transcripts": transcripts, "memory": memory}
+
+    def delete_retention_candidates(
+        self,
+        *,
+        audio_session_ids: list[str],
+        transcript_session_ids: list[str],
+        memory_node_ids: list[str],
+    ) -> dict:
+        with self._db:
+            audio_deleted = self._delete_ids("session_audio", "session_id", audio_session_ids)
+            transcript_deleted = self._delete_ids(
+                "transcript_segments", "session_id", transcript_session_ids
+            )
+            memory_deleted = self._delete_ids("memory_nodes", "id", memory_node_ids)
+        return {
+            "audio": audio_deleted,
+            "transcripts": transcript_deleted,
+            "memory": memory_deleted,
+        }
+
+    def _delete_ids(self, table: str, column: str, values: list[str]) -> int:
+        if not values:
+            return 0
+        placeholders = ",".join("?" for _ in values)
+        cursor = self._db.execute(
+            f"DELETE FROM {table} WHERE {column} IN ({placeholders})",
+            values,
+        )
+        return cursor.rowcount
+
+    def _migrate_retention_schema(self) -> None:
+        columns = {
+            row["name"] for row in self._db.execute("PRAGMA table_info(session_audio)").fetchall()
+        }
+        if "created_at" not in columns:
+            self._db.execute("ALTER TABLE session_audio ADD COLUMN created_at TEXT")
+        self._db.execute(
+            """UPDATE session_audio
+               SET created_at = COALESCE(
+                   created_at,
+                   (SELECT created_at FROM capture_sessions WHERE id = session_audio.session_id),
+                   CURRENT_TIMESTAMP
+               )
+               WHERE created_at IS NULL"""
+        )

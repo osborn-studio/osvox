@@ -3,11 +3,13 @@
 This test requires:
 - claude CLI installed and authenticated
 - Network access for API calls
+- VOXAGENT_RUN_E2E=1 explicitly set
 
-Skip in CI with: pytest -m "not e2e"
+Run intentionally with: VOXAGENT_RUN_E2E=1 pytest -m e2e
 """
 
 import asyncio
+import os
 import shutil
 import pytest
 
@@ -20,7 +22,13 @@ from engine.hooks import HookChain
 from engine.skills import SkillLoader
 from engine.models import EventType
 
-pytestmark = pytest.mark.e2e
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(
+        os.environ.get("VOXAGENT_RUN_E2E") != "1",
+        reason="external Claude CLI tests require VOXAGENT_RUN_E2E=1",
+    ),
+]
 
 
 def has_claude():

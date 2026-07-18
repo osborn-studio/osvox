@@ -6,28 +6,26 @@ import pytest
 from httpx import AsyncClient, ASGITransport
 
 from engine import server as srv
+from engine.app_context import create_app_context
 from engine.models import EngineEvent, EventType
 
 
-@pytest.fixture(autouse=True)
-def _isolated(tmp_path):
-    """Fresh databases and skill directory per test."""
-    srv.store = type(srv.store)(tmp_path)
-    srv.store.connect()
-    srv.scheduler.store = srv.store
-
+@pytest.fixture
+def context(tmp_path):
+    """Fresh application context and skill directory per test."""
+    isolated = create_app_context(data_dir=tmp_path, voice_memory_db=None)
+    isolated.store.connect()
     skills_dir = tmp_path / "skills"
     skills_dir.mkdir()
-    srv.skill_loader.skills_dir = skills_dir
-
-    yield
-    srv.store.close()
+    isolated.skill_loader.skills_dir = skills_dir
+    yield isolated
+    isolated.close()
 
 
 @pytest.fixture
-def client():
+def client(context):
     return AsyncClient(
-        transport=ASGITransport(app=srv.app),
+        transport=ASGITransport(app=srv.create_app(context)),
         base_url="http://test",
     )
 
@@ -36,7 +34,7 @@ class TestFullPipeline:
     """Test the complete flow: create task → engine executes → messages stored → events emitted."""
 
     @pytest.mark.asyncio
-    async def test_task_lifecycle_with_mock_engine(self, client):
+    async def test_task_lifecycle_with_mock_engine(self, client, context):
         """Swap in a mock engine and verify the full lifecycle."""
 
         # Mock engine that simulates a 3-step task
@@ -47,10 +45,10 @@ class TestFullPipeline:
             yield EngineEvent(type=EventType.TEXT_DELTA, data="File looks good. Done.")
             yield EngineEvent(type=EventType.DONE, result={"summary": "all clear"})
 
-        srv.scheduler.engine.run = mock_run
+        context.scheduler.engine.run = mock_run
 
         # Subscribe to WebSocket events
-        ws_queue = srv.event_bus.subscribe_ws()
+        ws_queue = context.event_bus.subscribe_ws()
 
         # Create task via API
         r = await client.post("/v1/tasks", json={
@@ -92,10 +90,10 @@ class TestFullPipeline:
         assert "task:message" in ws_types
         assert "task:completed" in ws_types
 
-        srv.event_bus.unsubscribe_ws(ws_queue)
+        context.event_bus.unsubscribe_ws(ws_queue)
 
     @pytest.mark.asyncio
-    async def test_multiple_concurrent_tasks(self, client):
+    async def test_multiple_concurrent_tasks(self, client, context):
         """Two tasks running concurrently should not interfere."""
 
         call_count = {"a": 0, "b": 0}
@@ -106,7 +104,7 @@ class TestFullPipeline:
             await asyncio.sleep(0.1)
             yield EngineEvent(type=EventType.DONE, result={"agent": agent_id})
 
-        srv.scheduler.engine.run = mock_run
+        context.scheduler.engine.run = mock_run
 
         # Create two tasks simultaneously
         r1 = await client.post("/v1/tasks", json={
@@ -143,14 +141,14 @@ class TestFullPipeline:
         assert any(s["name"] == "analyzer" for s in skills)
 
     @pytest.mark.asyncio
-    async def test_task_with_engine_failure_recovers(self, client):
+    async def test_task_with_engine_failure_recovers(self, client, context):
         """Engine failure should not crash the server."""
 
         async def failing_engine(agent_id, prompt, **kwargs):
             yield EngineEvent(type=EventType.TEXT_DELTA, data="starting...")
             raise ConnectionError("LLM provider unreachable")
 
-        srv.scheduler.engine.run = failing_engine
+        context.scheduler.engine.run = failing_engine
 
         r = await client.post("/v1/tasks", json={
             "agent_id": "claude", "title": "will fail", "prompt": "test",
@@ -175,12 +173,12 @@ class TestFullPipeline:
         assert names == expected
 
     @pytest.mark.asyncio
-    async def test_task_list_filtering(self, client):
+    async def test_task_list_filtering(self, client, context):
         """Task filtering by agent and status should work."""
         async def instant_done(agent_id, prompt, **kwargs):
             yield EngineEvent(type=EventType.DONE, result={})
 
-        srv.scheduler.engine.run = instant_done
+        context.scheduler.engine.run = instant_done
 
         # Create tasks for different agents
         await client.post("/v1/tasks", json={

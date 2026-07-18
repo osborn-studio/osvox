@@ -1,8 +1,8 @@
 use base64::Engine;
-use reqwest::Client;
 use reqwest::multipart::{Form, Part};
-use serde::Serialize;
+use reqwest::Client;
 use serde::de::DeserializeOwned;
+use serde::Serialize;
 use thiserror::Error;
 
 use crate::state::AppConfig;
@@ -19,7 +19,10 @@ fn client() -> Client {
     Client::new()
 }
 
-pub async fn get_json<T: DeserializeOwned>(config: &AppConfig, path: &str) -> Result<T, BridgeError> {
+pub async fn get_json<T: DeserializeOwned>(
+    config: &AppConfig,
+    path: &str,
+) -> Result<T, BridgeError> {
     let mut req = client().get(format!("{}{}", config.backend_base_url, path));
     if let Some(token) = &config.api_token {
         req = req.bearer_auth(token);
@@ -32,7 +35,9 @@ pub async fn post_form<T: DeserializeOwned>(
     path: &str,
     form: &[(&str, String)],
 ) -> Result<T, BridgeError> {
-    let mut req = client().post(format!("{}{}", config.backend_base_url, path)).form(form);
+    let mut req = client()
+        .post(format!("{}{}", config.backend_base_url, path))
+        .form(form);
     if let Some(token) = &config.api_token {
         req = req.bearer_auth(token);
     }
@@ -44,7 +49,9 @@ pub async fn post_json<T: DeserializeOwned, B: Serialize>(
     path: &str,
     body: &B,
 ) -> Result<T, BridgeError> {
-    let mut req = client().post(format!("{}{}", config.backend_base_url, path)).json(body);
+    let mut req = client()
+        .post(format!("{}{}", config.backend_base_url, path))
+        .json(body);
     if let Some(token) = &config.api_token {
         req = req.bearer_auth(token);
     }
@@ -60,9 +67,7 @@ pub async fn post_voice_upload<T: DeserializeOwned>(
     session_id: &str,
     mode: &str,
 ) -> Result<T, BridgeError> {
-    let audio = base64::engine::general_purpose::STANDARD
-        .decode(audio_base64)
-        ?;
+    let audio = base64::engine::general_purpose::STANDARD.decode(audio_base64)?;
 
     let extension = match mime_type {
         "audio/webm" => "webm",

@@ -136,7 +136,7 @@ engine/
 │   └── export.py          Reports (Markdown/CSV/JSON)
 │
 ├── CLI
-│   ├── cli.py             10 commands
+│   ├── engine/cli.py      Canonical `vox-engine` command
 │   └── ws_client.py       Real-time WebSocket event viewer
 │
 └── Tools (8 built-in)
@@ -148,13 +148,11 @@ engine/
 ## Tests
 
 ```bash
-# Unit + integration tests (fast, no external deps)
-.venv/bin/python -m pytest tests/test_engine_*.py \
-    --ignore=tests/test_engine_e2e_claude.py \
-    --ignore=tests/test_engine_retry.py -q
+# Unit + integration tests (external E2E is opt-in)
+.venv/bin/python -m pytest -q
 
 # E2E with real claude CLI (requires auth)
-.venv/bin/python -m pytest -m e2e
+VOXAGENT_RUN_E2E=1 .venv/bin/python -m pytest -m e2e
 ```
 
 ## Skills (13 included)

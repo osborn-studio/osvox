@@ -7,8 +7,9 @@ VOXAGENT_MEMORY_RETENTION_DAYS / VOXAGENT_AUTO_DELETE env defaults. `effective()
 reports the active retention window per data class alongside which values are
 runtime overrides vs. env defaults.
 
-Mirrors the model_policy / token_ledger / voice_audit_log pattern: a
-module-global instance in engine.server, resettable per-test.
+The application context owns the active instance and persists admin overrides
+through ``PolicyStore``. ``RetentionSweeper`` consumes the effective values for
+previewed, manual, and scheduled deletion runs.
 """
 
 from __future__ import annotations

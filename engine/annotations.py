@@ -23,7 +23,6 @@ class AnnotationManager:
 
     def __init__(self, store: StoreManager) -> None:
         self.store = store
-        self._ensure_table()
 
     def set(self, task_id: str, key: str, value: str) -> None:
         """Set an annotation on a task (upsert)."""
@@ -86,15 +85,3 @@ class AnnotationManager:
                 "SELECT task_id FROM task_annotation WHERE key = ?", (key,),
             ).fetchall()
         return [r["task_id"] for r in rows]
-
-    def _ensure_table(self) -> None:
-        self.store._ensure_connected()
-        self.store._tasks_db.execute("""
-            CREATE TABLE IF NOT EXISTS task_annotation (
-                task_id TEXT NOT NULL,
-                key TEXT NOT NULL,
-                value TEXT NOT NULL,
-                PRIMARY KEY (task_id, key)
-            )
-        """)
-        self.store._tasks_db.commit()

@@ -32,7 +32,6 @@ class DependencyManager:
 
     def __init__(self, store: StoreManager) -> None:
         self.store = store
-        self._ensure_table()
 
     def add_dependency(self, task_id: str, depends_on: str) -> None:
         """Add a dependency: task_id depends on depends_on completing first."""
@@ -110,15 +109,3 @@ class DependencyManager:
         self.store._tasks_db.commit()
 
         return self.get_dependents(failed_task_id)
-
-    def _ensure_table(self) -> None:
-        self.store._ensure_connected()
-        self.store._tasks_db.execute("""
-            CREATE TABLE IF NOT EXISTS task_dependency (
-                task_id TEXT NOT NULL,
-                depends_on TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                PRIMARY KEY (task_id, depends_on)
-            )
-        """)
-        self.store._tasks_db.commit()

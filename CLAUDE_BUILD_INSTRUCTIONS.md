@@ -180,7 +180,7 @@ Create:
 Modify:
 
 - `engine/server.py`
-- `engine/cli.py` or root `cli.py`, depending on the current command entrypoint.
+- `engine/cli.py` (the sole installed command is `vox-engine`).
 
 ### MCP
 
@@ -660,4 +660,3 @@ Use tests first.
 Preserve unrelated local changes.
 Report exact commands and results.
 ```
-

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { uploadAudio } from "./client";
+import { resolveBaseUrl, uploadAudio } from "./client";
 
 // React Native's FormData accepts a { uri, name, type } file descriptor;
 // Node/undici's built-in FormData rejects non-Blob values, so we stub a
@@ -16,6 +16,23 @@ class FakeFormData {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe("resolveBaseUrl", () => {
+  it("uses an explicit LAN engine URL without a trailing slash", () => {
+    expect(resolveBaseUrl("http://192.168.1.23:18900/")).toBe(
+      "http://192.168.1.23:18900"
+    );
+  });
+
+  it("rejects credentials and non-http engine URLs", () => {
+    expect(resolveBaseUrl("http://user:secret@192.168.1.23:18900")).toBe(
+      "http://127.0.0.1:18900"
+    );
+    expect(resolveBaseUrl("file:///tmp/engine.sock")).toBe(
+      "http://127.0.0.1:18900"
+    );
+  });
 });
 
 describe("uploadAudio", () => {

@@ -92,6 +92,16 @@ final class AppStateTests: XCTestCase {
     }
 
     func testFinalizeShowsClipboardFallbackMessage() {
+        let defaults = UserDefaults.standard
+        let previousLanguage = defaults.string(forKey: "tf_language")
+        defaults.set(AppLanguage.zh.rawValue, forKey: "tf_language")
+        defer {
+            if let previousLanguage {
+                defaults.set(previousLanguage, forKey: "tf_language")
+            } else {
+                defaults.removeObject(forKey: "tf_language")
+            }
+        }
         let appState = AppState()
 
         appState.finalize(text: "测试文本", outcome: .copiedToClipboard)

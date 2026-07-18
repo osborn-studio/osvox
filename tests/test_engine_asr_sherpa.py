@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from engine.asr_sherpa import SherpaOnnxAsrAdapter, DEFAULT_MODEL_DIR
+from engine.vad import SpeechRange
 
 
 def _write_wav(path: Path, seconds: float = 1.0, rate: int = 16000) -> None:
@@ -46,7 +47,9 @@ class _FakeRecognizer:
         return inst
 
     def create_stream(self):
-        return _FakeStream()
+        stream = _FakeStream()
+        self.streams = getattr(self, "streams", []) + [stream]
+        return stream
 
     def decode_stream(self, stream):
         stream.result = types.SimpleNamespace(text="你好 world", lang="<|zh|>", timestamps=[])
@@ -110,6 +113,54 @@ class TestSherpaAdapter:
         first = adapter._recognizer
         adapter.transcribe(session_id="cap_x", audio_path=str(wav), language_hints=[])
         assert adapter._recognizer is first
+
+    def test_long_recording_is_vad_segmented_with_source_timestamps(
+        self, fake_sherpa, tmp_path
+    ):
+        class FakeVad:
+            def segment(self, samples, sample_rate):
+                assert sample_rate == 16000
+                return [SpeechRange(16000, 32000), SpeechRange(48000, 64000)]
+
+        wav = tmp_path / "meeting.wav"
+        _write_wav(wav, seconds=5.0, rate=8000)
+        adapter = SherpaOnnxAsrAdapter(
+            vad_segmenter=FakeVad(),
+            long_audio_seconds=1.0,
+            padding_seconds=0.0,
+        )
+
+        segments = adapter.transcribe("cap_long", str(wav), ["zh"])
+
+        assert [(item["startMs"], item["endMs"]) for item in segments] == [
+            (1000, 2000),
+            (3000, 4000),
+        ]
+        assert [stream.accepted for stream in adapter._recognizer.streams] == [
+            (16000, 16000),
+            (16000, 16000),
+        ]
+
+    def test_vad_false_negative_falls_back_without_dropping_audio(
+        self, fake_sherpa, tmp_path
+    ):
+        class EmptyVad:
+            def segment(self, samples, sample_rate):
+                return []
+
+        wav = tmp_path / "quiet-meeting.wav"
+        _write_wav(wav, seconds=2.0)
+        adapter = SherpaOnnxAsrAdapter(
+            vad_segmenter=EmptyVad(),
+            long_audio_seconds=0.5,
+            max_segment_seconds=1.0,
+        )
+
+        segments = adapter.transcribe("cap_quiet", str(wav), [])
+
+        assert len(segments) == 2
+        assert segments[0]["startMs"] == 0
+        assert segments[-1]["endMs"] == 2000
 
 
 _REAL_MODEL = Path(os.environ.get("VOXAGENT_SHERPA_MODEL_DIR", str(DEFAULT_MODEL_DIR)))

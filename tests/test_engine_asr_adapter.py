@@ -55,8 +55,10 @@ class TestSherpaRegistration:
         assert "sherpa" in _ADAPTER_FACTORIES
 
     def test_importing_asr_does_not_import_sherpa_module(self):
+        import engine
         import importlib
         import sys
+        saved_package_attribute = engine.asr
         saved = {k: v for k, v in sys.modules.items() if k.startswith("engine.asr")}
         for k in saved:
             del sys.modules[k]
@@ -64,7 +66,11 @@ class TestSherpaRegistration:
             importlib.import_module("engine.asr")
             assert "engine.asr_sherpa" not in sys.modules
         finally:
+            for key in tuple(sys.modules):
+                if key.startswith("engine.asr"):
+                    del sys.modules[key]
             sys.modules.update(saved)
+            engine.asr = saved_package_attribute
 
     def test_get_sherpa_adapter_returns_named_adapter(self):
         from engine.asr import get_asr_adapter

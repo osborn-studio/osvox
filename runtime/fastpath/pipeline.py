@@ -76,7 +76,7 @@ async def fast_path(
     )
 
     # Build full event for slow path
-    from core.audio import get_duration_seconds
+    from runtime.audio import get_duration_seconds
     duration_ms = int(get_duration_seconds(audio) * 1000)
 
     event = VoiceEvent(

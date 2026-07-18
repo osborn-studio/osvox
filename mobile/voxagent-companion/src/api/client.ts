@@ -16,7 +16,34 @@
  * mock/seed data so the shell renders standalone with no engine running.
  */
 
-export const BASE_URL = "http://127.0.0.1:18900";
+const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
+
+/**
+ * Resolve the engine endpoint at bundle time. Expo exposes variables prefixed
+ * with EXPO_PUBLIC_ to application code, which lets a physical phone use the
+ * development machine's LAN address without editing tracked source.
+ *
+ * Credentials, paths, query parameters, and non-HTTP schemes are rejected so
+ * a copied URL cannot accidentally bundle a token into the application.
+ */
+export function resolveBaseUrl(
+  configured: string | undefined = process.env.EXPO_PUBLIC_VOX_ENGINE_URL
+): string {
+  if (!configured?.trim()) return DEFAULT_BASE_URL;
+  try {
+    const url = new URL(configured.trim());
+    const hasUnsafeParts =
+      (url.protocol !== "http:" && url.protocol !== "https:") ||
+      Boolean(url.username || url.password || url.search || url.hash) ||
+      (url.pathname !== "" && url.pathname !== "/");
+    if (hasUnsafeParts) return DEFAULT_BASE_URL;
+    return url.origin;
+  } catch {
+    return DEFAULT_BASE_URL;
+  }
+}
+
+export const BASE_URL = resolveBaseUrl();
 
 // ---------------------------------------------------------------------------
 // Types (mirrors @voxlog/contracts field names, camelCase)

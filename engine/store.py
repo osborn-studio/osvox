@@ -13,6 +13,8 @@ from .models import Task, TaskMessage, ActivityEntry, TaskStatus
 logger = logging.getLogger(__name__)
 
 DEFAULT_DATA_DIR = Path.home() / "Library" / "Application Support" / "VoxLog"
+TASKS_SCHEMA_VERSION = 2
+ACTIVITY_SCHEMA_VERSION = 1
 
 
 class StoreManager:
@@ -30,6 +32,8 @@ class StoreManager:
         self._activity_db: sqlite3.Connection | None = None
 
     def connect(self) -> None:
+        if self._tasks_db is not None or self._activity_db is not None:
+            self.close()
         self._tasks_db = self._open(self.data_dir / "tasks.db")
         self._activity_db = self._open(self.data_dir / "activity.db")
         self._migrate_tasks()
@@ -39,6 +43,8 @@ class StoreManager:
         for db in (self._tasks_db, self._activity_db):
             if db:
                 db.close()
+        self._tasks_db = None
+        self._activity_db = None
 
     # -- tasks.db ------------------------------------------------------------
 
@@ -153,6 +159,21 @@ class StoreManager:
 
     def _migrate_tasks(self) -> None:
         # called from connect(), do not call _ensure_connected here
+        current = self._tasks_db.execute("PRAGMA user_version").fetchone()[0]
+        if current > TASKS_SCHEMA_VERSION:
+            raise RuntimeError(
+                f"tasks.db schema {current} is newer than supported {TASKS_SCHEMA_VERSION}"
+            )
+        migrations = {
+            1: self._migrate_tasks_v1,
+            2: self._migrate_tasks_v2,
+        }
+        for version in range(current + 1, TASKS_SCHEMA_VERSION + 1):
+            migrations[version]()
+            self._tasks_db.execute(f"PRAGMA user_version = {version}")
+            self._tasks_db.commit()
+
+    def _migrate_tasks_v1(self) -> None:
         self._tasks_db.executescript("""
             CREATE TABLE IF NOT EXISTS task (
                 id TEXT PRIMARY KEY,
@@ -189,8 +210,66 @@ class StoreManager:
                 ON task_message(task_id, seq);
         """)
 
+    def _migrate_tasks_v2(self) -> None:
+        columns = {
+            row[1] for row in self._tasks_db.execute("PRAGMA table_info(task)")
+        }
+        if "favorite" not in columns:
+            self._tasks_db.execute(
+                "ALTER TABLE task ADD COLUMN favorite INTEGER DEFAULT 0"
+            )
+        if "tags" not in columns:
+            self._tasks_db.execute(
+                "ALTER TABLE task ADD COLUMN tags TEXT DEFAULT ''"
+            )
+        self._tasks_db.executescript("""
+            CREATE TABLE IF NOT EXISTS task_annotation (
+                task_id TEXT NOT NULL,
+                key TEXT NOT NULL,
+                value TEXT NOT NULL,
+                PRIMARY KEY (task_id, key)
+            );
+
+            CREATE TABLE IF NOT EXISTS task_comment (
+                id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL,
+                author_type TEXT NOT NULL,
+                author_id TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_comment_task
+                ON task_comment(task_id, created_at);
+
+            CREATE TABLE IF NOT EXISTS task_dependency (
+                task_id TEXT NOT NULL,
+                depends_on TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                PRIMARY KEY (task_id, depends_on)
+            );
+
+            CREATE TABLE IF NOT EXISTS task_history (
+                task_id TEXT NOT NULL,
+                from_status TEXT NOT NULL,
+                to_status TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                actor TEXT DEFAULT 'system',
+                reason TEXT DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_history_task
+                ON task_history(task_id, timestamp);
+        """)
+
     def _migrate_activity(self) -> None:
         # called from connect(), do not call _ensure_connected here
+        current = self._activity_db.execute("PRAGMA user_version").fetchone()[0]
+        if current > ACTIVITY_SCHEMA_VERSION:
+            raise RuntimeError(
+                "activity.db schema "
+                f"{current} is newer than supported {ACTIVITY_SCHEMA_VERSION}"
+            )
+        if current == ACTIVITY_SCHEMA_VERSION:
+            return
         self._activity_db.executescript("""
             CREATE TABLE IF NOT EXISTS activity_log (
                 id TEXT PRIMARY KEY,
@@ -207,3 +286,5 @@ class StoreManager:
             CREATE INDEX IF NOT EXISTS idx_activity_target
                 ON activity_log(target_type, target_id);
         """)
+        self._activity_db.execute(f"PRAGMA user_version = {ACTIVITY_SCHEMA_VERSION}")
+        self._activity_db.commit()

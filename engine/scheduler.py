@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -15,6 +16,7 @@ from .events import EventBus
 from .engine import AgentEngine
 from .store import StoreManager
 from .concurrency import ConcurrencyController
+from .retry import RetryConfig, with_retry
 
 logger = logging.getLogger(__name__)
 
@@ -31,11 +33,15 @@ class TaskScheduler:
         engine: AgentEngine,
         store: StoreManager,
         concurrency: ConcurrencyController | None = None,
+        retry_config: RetryConfig | None = None,
+        retry_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.event_bus = event_bus
         self.engine = engine
         self.store = store
         self.concurrency = concurrency or ConcurrencyController(global_max=10)
+        self.retry_config = retry_config or RetryConfig()
+        self.retry_sleep = retry_sleep
         self._msg_seq: dict[str, int] = {}  # task_id → next seq number
 
     async def create_task(
@@ -105,9 +111,19 @@ class TaskScheduler:
                     started_at=datetime.now(timezone.utc).isoformat(),
                 )
 
-                async for event in self.engine.run(
-                    task.agent_id, task.prompt, provider=provider
-                ):
+                events, first_event = await with_retry(
+                    self._start_engine,
+                    task.agent_id,
+                    task.prompt,
+                    provider,
+                    config=self.retry_config,
+                    on_retry=lambda attempt, error, delay: self._record_retry(
+                        task_id, attempt, error, delay
+                    ),
+                    sleep_func=self.retry_sleep,
+                )
+                await self._handle_event(task_id, task.agent_id, first_event)
+                async for event in events:
                     await self._handle_event(task_id, task.agent_id, event)
 
             await self._transition_task(
@@ -124,6 +140,45 @@ class TaskScheduler:
                 error=str(e),
                 completed_at=datetime.now(timezone.utc).isoformat(),
             )
+
+    async def _start_engine(
+        self,
+        agent_id: str,
+        prompt: str,
+        provider: str,
+    ) -> tuple[AsyncIterator[EngineEvent], EngineEvent]:
+        """Open an engine stream and obtain its first event without persisting it.
+
+        Retrying is safe only in this window: after the first event, a provider
+        may already have run tools or the scheduler may have stored messages.
+        """
+        events = self.engine.run(agent_id, prompt, provider=provider)
+        first_event = await anext(events)
+        return events, first_event
+
+    async def _record_retry(
+        self,
+        task_id: str,
+        attempt: int,
+        error: Exception,
+        delay: float,
+    ) -> None:
+        details = {
+            "attempt": attempt,
+            "delay_seconds": delay,
+            "error_type": type(error).__name__,
+        }
+        await self.event_bus.emit(
+            "task:retry", {"task_id": task_id, **details}
+        )
+        self.store.insert_activity(ActivityEntry(
+            actor_type="system",
+            actor_id="scheduler",
+            action="task:retry",
+            target_type="task",
+            target_id=task_id,
+            details=details,
+        ))
 
     async def _handle_event(
         self, task_id: str, agent_id: str, event: EngineEvent

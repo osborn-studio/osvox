@@ -32,6 +32,8 @@ require_command() {
 
 require_command rsync "rsync is required on macOS."
 require_command curl "curl is required on macOS."
+require_command openssl "openssl is required to generate the local service credential."
+require_command security "macOS Keychain access is required for local service credentials."
 
 mkdir -p "$TARGET_HOME" "$BIN_DIR" "$LAUNCH_AGENTS_DIR"
 
@@ -57,6 +59,37 @@ fi
 if [ ! -f "$ENV_FILE" ] && [ -f "$TARGET_RUNTIME/.env.example" ]; then
   cp "$TARGET_RUNTIME/.env.example" "$ENV_FILE"
 fi
+
+KEYCHAIN_SERVICE="com.voxlog2.desktop"
+KEYCHAIN_ACCOUNT="backend_api_token"
+KEYCHAIN_TOKEN="$(security find-generic-password -w -s "$KEYCHAIN_SERVICE" -a "$KEYCHAIN_ACCOUNT" 2>/dev/null || true)"
+if [ -z "$KEYCHAIN_TOKEN" ] && [ -f "$ENV_FILE" ]; then
+  KEYCHAIN_TOKEN="$(awk -F= '
+    /^[[:space:]]*(export[[:space:]]+)?VOXLOG_API_TOKEN[[:space:]]*=/ {
+      value=$0
+      sub(/^[^=]*=/, "", value)
+      gsub(/^[[:space:]\047\"]+|[[:space:]\047\"]+$/, "", value)
+      print value
+      exit
+    }
+  ' "$ENV_FILE")"
+  case "$KEYCHAIN_TOKEN" in
+    ""|change-me|change-me-to-a-random-string) KEYCHAIN_TOKEN="" ;;
+  esac
+fi
+if [ -z "$KEYCHAIN_TOKEN" ]; then
+  KEYCHAIN_TOKEN="$(openssl rand -hex 32)"
+fi
+security add-generic-password -U -s "$KEYCHAIN_SERVICE" -a "$KEYCHAIN_ACCOUNT" -w "$KEYCHAIN_TOKEN" >/dev/null
+
+# Only scrub the legacy plaintext token after Keychain storage succeeds.
+if [ -f "$ENV_FILE" ]; then
+  awk '!/^[[:space:]]*(export[[:space:]]+)?VOXLOG_API_TOKEN[[:space:]]*=/' \
+    "$ENV_FILE" > "$ENV_FILE.migrating"
+  chmod 600 "$ENV_FILE.migrating"
+  mv "$ENV_FILE.migrating" "$ENV_FILE"
+fi
+unset KEYCHAIN_TOKEN
 
 if [ ! -f "$SETTINGS_FILE" ]; then
   cat > "$SETTINGS_FILE" <<JSON
@@ -134,7 +167,9 @@ cd "\$ROOT_DIR"
 export VOXLOG_PORT="\${VOXLOG_PORT:-7902}"
 export VOXLOG_DB_PATH="$DB_FILE"
 export VOXLOG_TERMS_DIR="\$ROOT_DIR/dictionaries"
-export VOXLOG_API_TOKEN="\${VOXLOG_API_TOKEN:-voxlog2-dev-token}"
+KEYCHAIN_TOKEN="\$(security find-generic-password -w -s com.voxlog2.desktop -a backend_api_token 2>/dev/null || true)"
+export VOXLOG_API_TOKEN="\${KEYCHAIN_TOKEN:-\${VOXLOG_API_TOKEN:-}}"
+unset KEYCHAIN_TOKEN
 $BACKEND_COMMAND
 SH
 
@@ -160,11 +195,12 @@ if [ -f "$ENV_FILE" ]; then
   set +a
 fi
 PY_BACKEND_URL="\${VOXLOG_PY_BACKEND_URL:-http://127.0.0.1:7902}"
+KEYCHAIN_TOKEN="\$(security find-generic-password -w -s com.voxlog2.desktop -a backend_api_token 2>/dev/null || true)"
 wait_for_backend "\${PY_BACKEND_URL}/health" 45
 cd "\$ROOT_DIR/services/api-ts"
 VOXLOG_TS_PORT="\${VOXLOG_TS_PORT:-7901}" \
 VOXLOG_PY_BACKEND_URL="\$PY_BACKEND_URL" \
-VOXLOG_PY_BACKEND_API_TOKEN="\${VOXLOG_PY_BACKEND_API_TOKEN:-\${VOXLOG_API_TOKEN:-voxlog2-dev-token}}" \
+VOXLOG_PY_BACKEND_API_TOKEN="\${VOXLOG_PY_BACKEND_API_TOKEN:-\${KEYCHAIN_TOKEN:-\${VOXLOG_API_TOKEN:-}}}" \
 "\$ROOT_DIR/bin/node" "\$ROOT_DIR/$API_TS_ENTRY_REL"
 SH
 

@@ -51,7 +51,11 @@ impl Default for StoredSettings {
             hotkey_enabled: false,
             never_archive_apps: vec!["1password".to_string(), "keychain access".to_string()],
             fast_path_only_apps: vec!["cursor".to_string(), "claude".to_string()],
-            disable_direct_typing_apps: vec!["terminal".to_string(), "iterm".to_string(), "warp".to_string()],
+            disable_direct_typing_apps: vec![
+                "terminal".to_string(),
+                "iterm".to_string(),
+                "warp".to_string(),
+            ],
         }
     }
 }
@@ -81,11 +85,14 @@ pub struct AppState {
 
 impl Default for AppState {
     fn default() -> Self {
+        if let Err(error) = crate::secrets::migrate_default_legacy_env_files() {
+            eprintln!("VoxLog legacy secret migration skipped: {error}");
+        }
         let stored_settings = load_stored_settings().unwrap_or_default();
         Self {
             config: Mutex::new(AppConfig {
                 backend_base_url: stored_settings.backend_base_url.clone(),
-                api_token: None,
+                api_token: crate::secrets::get_secret("backend_api_token"),
                 local_stt_model: "base.en-q5_1".to_string(),
             }),
             hotkey: Mutex::new(HotkeyState {
@@ -99,9 +106,11 @@ impl Default for AppState {
 }
 
 pub fn settings_file_path() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
-        .join(".voxlog2")
-        .join("desktop-settings.json")
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    home.join(".voxlog2").join("desktop-settings.json")
 }
 
 pub fn load_stored_settings() -> Result<StoredSettings, String> {

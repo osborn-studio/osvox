@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let appUpdater = AppUpdater()
     private let startSoundDelay: Duration = .milliseconds(200)
     private var floatingBarController: FloatingBarController?
+    private var terminationReplySent = false
     private let hotkeyManager = HotkeyManager()
     let session = RecognitionSession()
     /// Agent Engine coordinator — manages Python engine process + WebSocket
@@ -572,6 +573,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// macOS calls this BEFORE willTerminate. Returning .terminateLater lets us
     /// finish the sync asynchronously, then call `NSApp.reply(toApplicationShouldTerminate: true)`.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        terminationReplySent = false
         // If already syncing (e.g. auto-sync on launch still running), wait for it
         guard !appState.isSyncing else {
             NSLog("[VoxLog] Quit requested while sync in progress, waiting...")
@@ -587,31 +589,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSLog("[VoxLog] Quit sync: %@", summary)
             await MainActor.run {
                 self.appState.isSyncing = false
-                NSApp.reply(toApplicationShouldTerminate: true)
+                self.replyToTerminationOnce(reason: "final sync completed")
             }
         }
 
         // Safety timeout: if sync takes >8 seconds, force quit anyway
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-            NSLog("[VoxLog] Quit sync timeout, forcing terminate")
-            NSApp.reply(toApplicationShouldTerminate: true)
+            self.replyToTerminationOnce(reason: "final sync timed out")
         }
 
         return .terminateLater
     }
 
     private func waitForSyncThenTerminate() {
-        // Poll until sync finishes, then allow quit
-        Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { timer in
-            if !self.appState.isSyncing {
-                timer.invalidate()
-                NSApp.reply(toApplicationShouldTerminate: true)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            while self.appState.isSyncing {
+                try? await Task.sleep(nanoseconds: 300_000_000)
             }
+            self.replyToTerminationOnce(reason: "in-flight sync completed")
         }
         // Safety timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-            NSApp.reply(toApplicationShouldTerminate: true)
+            self.replyToTerminationOnce(reason: "in-flight sync timed out")
         }
+    }
+
+    private func replyToTerminationOnce(reason: String) {
+        guard !terminationReplySent else { return }
+        terminationReplySent = true
+        NSLog("[VoxLog] Allowing quit: %@", reason)
+        NSApp.reply(toApplicationShouldTerminate: true)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

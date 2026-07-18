@@ -45,6 +45,19 @@ def is_transient(error: Exception) -> bool:
     """Check if an error is likely transient and worth retrying."""
     if isinstance(error, TRANSIENT_ERRORS):
         return True
+    # httpx is a runtime dependency, but keep this helper usable in minimal
+    # environments (for example standalone retry unit tests).
+    try:
+        import httpx
+
+        if isinstance(error, httpx.TransportError):
+            return True
+        if isinstance(error, httpx.HTTPStatusError):
+            status = error.response.status_code
+            if status in {408, 425, 429} or status >= 500:
+                return True
+    except ImportError:
+        pass
     msg = str(error).lower()
     return any(pattern in msg for pattern in RATE_LIMIT_PATTERNS)
 
@@ -54,6 +67,7 @@ async def with_retry(
     *args: Any,
     config: RetryConfig | None = None,
     on_retry: Callable[[int, Exception, float], Awaitable[None]] | None = None,
+    sleep_func: Callable[[float], Awaitable[None]] = asyncio.sleep,
     **kwargs: Any,
 ) -> T:
     """Execute an async function with exponential backoff retry.
@@ -62,6 +76,7 @@ async def with_retry(
         func: Async function to execute
         config: Retry configuration
         on_retry: Callback(attempt, error, delay) called before each retry
+        sleep_func: Awaitable delay function; injectable for deterministic tests
 
     Returns:
         Result of func(*args, **kwargs)
@@ -98,7 +113,7 @@ async def with_retry(
             if on_retry:
                 await on_retry(attempt + 1, e, delay)
 
-            await asyncio.sleep(delay)
+            await sleep_func(delay)
 
     assert last_error is not None
     raise last_error

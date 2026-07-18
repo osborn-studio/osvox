@@ -13,6 +13,12 @@ This folder contains the draft design package for repositioning Vox Agent as an 
 7. [Task Breakdown](06_TASK_BREAKDOWN.md)
 8. [Pilot Runbook](07_PILOT_RUNBOOK.md)
 
+The accepted mainline integration boundary and its authentication/migration
+gates are recorded in
+[ADR: Integrate org-collab into the shared mainline](../decisions/2026-07-17-org-collab-mainline.md).
+The isolated org API remains a pilot/test harness until those exit criteria are
+met; it is not a separately deployable production sidecar.
+
 ## Design Summary
 
 Vox Agent Organization Edition turns voice notes, coding sessions, agent execution, GitHub activity, and task progress into permission-aware team memory. The first release is scoped to a single private team focused on engineering work.

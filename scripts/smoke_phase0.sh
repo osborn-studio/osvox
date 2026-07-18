@@ -15,6 +15,8 @@ if [ -z "${PYTHON_BIN}" ]; then
   exit 1
 fi
 
+SMOKE_API_TOKEN="$($PYTHON_BIN -c 'import secrets; print(secrets.token_urlsafe(32))')"
+
 TS_BASE_URL="${VOXLOG_TS_BASE_URL:-http://127.0.0.1:7901}"
 PY_BASE_URL="${VOXLOG_PY_BASE_URL:-http://127.0.0.1:7902}"
 SMOKE_BOOTSTRAP="${VOXLOG_SMOKE_BOOTSTRAP:-auto}"
@@ -41,7 +43,21 @@ cleanup() {
   rm -rf "$TMP_WAV" "$TMP_JSON" "$PY_LOG" "$TS_LOG" "$SMOKE_HOME" "${OBSIDIAN_VAULT:-}"
 }
 
+report_error() {
+  local status="$?"
+  local line="${BASH_LINENO[0]:-unknown}"
+  echo "phase0 smoke failed at line ${line} (exit ${status})" >&2
+  for log_file in "$PY_LOG" "$TS_LOG"; do
+    if [ -s "$log_file" ]; then
+      echo "last lines from $(basename "$log_file"):" >&2
+      tail -20 "$log_file" | sed -E 's/(Bearer )[A-Za-z0-9._~-]+/\1[REDACTED]/g' >&2
+    fi
+  done
+  return "$status"
+}
+
 trap cleanup EXIT INT TERM
+trap report_error ERR
 
 wait_for_http() {
   local url="$1"
@@ -88,7 +104,7 @@ start_bootstrap_services() {
 
   (
     cd "$ROOT_DIR"
-    HOME="$SMOKE_HOME" VOXLOG_PORT="$BOOTSTRAP_PY_PORT" VOXLOG_API_TOKEN=dev-token "$PYTHON_BIN" -m apps.desktop.server
+    HOME="$SMOKE_HOME" VOXLOG_PORT="$BOOTSTRAP_PY_PORT" VOXLOG_API_TOKEN="$SMOKE_API_TOKEN" "$PYTHON_BIN" -m apps.desktop.server
   ) >"$PY_LOG" 2>&1 &
   PY_PID="$!"
 
@@ -96,7 +112,7 @@ start_bootstrap_services() {
     cd "$ROOT_DIR/services/api-ts"
     VOXLOG_TS_PORT="$BOOTSTRAP_TS_PORT" \
     VOXLOG_PY_BACKEND_URL="http://127.0.0.1:${BOOTSTRAP_PY_PORT}" \
-    VOXLOG_PY_BACKEND_API_TOKEN=dev-token \
+    VOXLOG_PY_BACKEND_API_TOKEN="$SMOKE_API_TOKEN" \
     "$NPM_BIN" run dev
   ) >"$TS_LOG" 2>&1 &
   TS_PID="$!"
@@ -302,7 +318,7 @@ assert payload["project_key"] == "cursor", "rebuilt project key mismatch"
 PY
 
 curl -sf "${PY_BASE_URL}/v1/digests/export?scope=project&project_key=cursor" \
-  -H "Authorization: Bearer dev-token" >"$TMP_JSON"
+  -H "Authorization: Bearer ${SMOKE_API_TOKEN}" >"$TMP_JSON"
 "$PYTHON_BIN" - <<'PY' "$TMP_JSON"
 import sys
 

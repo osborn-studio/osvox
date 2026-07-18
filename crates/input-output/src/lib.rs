@@ -36,7 +36,11 @@ pub struct OutputPolicyDecision {
 
 pub fn decide_output_policy(input: &OutputPolicyRequest) -> OutputPolicyDecision {
     let app = input.target_app.to_ascii_lowercase();
-    let listed = |items: &[String]| items.iter().any(|item| !item.trim().is_empty() && app.contains(&item.trim().to_ascii_lowercase()));
+    let listed = |items: &[String]| {
+        items
+            .iter()
+            .any(|item| !item.trim().is_empty() && app.contains(&item.trim().to_ascii_lowercase()))
+    };
     let is_sensitive = app.contains("terminal")
         || app.contains("iterm")
         || app.contains("warp")
@@ -74,11 +78,12 @@ pub fn decide_output_policy(input: &OutputPolicyRequest) -> OutputPolicyDecision
         };
     }
 
-    let strategy = if input.requested_mode.eq_ignore_ascii_case("direct_typing") && !disable_direct_typing {
-        OutputStrategy::DirectTyping
-    } else {
-        OutputStrategy::Paste
-    };
+    let strategy =
+        if input.requested_mode.eq_ignore_ascii_case("direct_typing") && !disable_direct_typing {
+            OutputStrategy::DirectTyping
+        } else {
+            OutputStrategy::Paste
+        };
 
     OutputPolicyDecision {
         strategy,

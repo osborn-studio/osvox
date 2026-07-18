@@ -1,8 +1,8 @@
-"""Tests for core.audio — format detection and WAV validation."""
+"""Tests for maintained runtime audio detection and WAV validation."""
 
 import struct
 
-from core.audio import detect_format, get_duration_seconds, validate_wav
+from runtime.audio import detect_format, get_duration_seconds, validate_wav
 
 
 def _make_wav(sample_rate=16000, channels=1, bits=16, seconds=1.0) -> bytes:

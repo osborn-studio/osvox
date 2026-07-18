@@ -6,10 +6,15 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PYTHON_BIN="$ROOT_DIR/.venv/bin/python"
 TS_PORT="${VOXLOG_TS_PORT:-7901}"
 PY_PORT="${VOXLOG_PORT:-7902}"
+DEV_API_TOKEN="${VOXLOG_API_TOKEN:-}"
 
 if [ ! -x "$PYTHON_BIN" ]; then
   echo ".venv python not found at $PYTHON_BIN" >&2
   exit 1
+fi
+
+if [ -z "$DEV_API_TOKEN" ]; then
+  DEV_API_TOKEN="$($PYTHON_BIN -c 'import secrets; print(secrets.token_urlsafe(32))')"
 fi
 
 cleanup() {
@@ -45,12 +50,12 @@ free_port "$PY_PORT"
 
 (
   cd "$ROOT_DIR"
-  VOXLOG_PORT="$PY_PORT" VOXLOG_API_TOKEN=dev-token "$PYTHON_BIN" -m apps.desktop.server
+  VOXLOG_PORT="$PY_PORT" VOXLOG_API_TOKEN="$DEV_API_TOKEN" "$PYTHON_BIN" -m apps.desktop.server
 ) &
 
 (
   cd "$ROOT_DIR/services/api-ts"
-  VOXLOG_TS_PORT="$TS_PORT" VOXLOG_PY_BACKEND_URL="http://127.0.0.1:${PY_PORT}" VOXLOG_PY_BACKEND_API_TOKEN=dev-token npm run dev
+  VOXLOG_TS_PORT="$TS_PORT" VOXLOG_PY_BACKEND_URL="http://127.0.0.1:${PY_PORT}" VOXLOG_PY_BACKEND_API_TOKEN="$DEV_API_TOKEN" npm run dev
 ) &
 
 wait_for_http "http://127.0.0.1:${PY_PORT}/health" 30
