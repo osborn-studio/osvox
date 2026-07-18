@@ -46,6 +46,9 @@ problem outside the original table; all were fixed before sign-off:
   are upgraded idempotently, and upserts use deterministic IDs.
 - Polishing with a cloud provider and no configured key now skips cleanly
   instead of attempting an invalid empty `Bearer` header.
+- The merge review upgraded Fastify to 5.10.0, resolved `fast-uri` to 3.1.3,
+  and upgraded Web/Mobile Vitest to 4.1.10. Production audit is clean, no
+  High/Critical JavaScript advisories remain, and CI now enforces that threshold.
 
 ## Remaining work and technical debt
 
@@ -55,12 +58,12 @@ is not mistaken for shipped product behavior.
 
 | Priority | Class | Remaining work | Exit evidence |
 | --- | --- | --- | --- |
-| P0 — before merge | Dependency security | `services/api-ts` resolves `fastify@5.8.4`, affected by [GHSA-247c-9743-5963](https://github.com/advisories/GHSA-247c-9743-5963), and transitive `fast-uri@3.1.0`, affected by [GHSA-q3j6-qgpj-74h6](https://github.com/advisories/GHSA-q3j6-qgpj-74h6) and [GHSA-v39h-62p7-jpjc](https://github.com/advisories/GHSA-v39h-62p7-jpjc). `npm audit --omit=dev` reports two high-severity packages with fixes available. | Upgrade the resolved dependencies, review the lockfile, then pass API contracts/tests, Web tests, and a zero-high production audit. Owner: Platform/API. |
 | P0 — platform release | Physical-device qualification | iOS, Android, and Windows evidence remains `PENDING`; simulator, macOS, and build results cannot substitute for target hardware. | Attach the named-device/run/operator artifacts required by the Mobile runbook and Windows ADR, including failure recovery and upgrade/rollback. Owners: Mobile/Desktop/Release. |
 | P1 | Org collaboration mainline | The ADR is accepted, but the production `/v1/org/*` implementation, tenant migrations, pilot, and adversarial isolation tests are not shipped. The existing prototype remains a test harness and trusts requester identity in request bodies. | Move org services into `AppContext`, derive tenant/user identity from the authenticated principal, prove cross-tenant denial and rollback, and satisfy pilot exit criteria. Owner: Platform/Enterprise. |
 | P2 — human decision | Instruction source and inventory drift | Neat reports `instruction.mirror_drift` because `CLAUDE.md` is not the exact import/mirror of canonical `AGENTS.md` (fingerprint `khf_11a6bf8b8cb9cd1f4014b55615a10edb6b3be46b1b073aeedbb6c79878751c7d`). `CLAUDE.md` also contains stale module/test counts and macOS-only framing. | A maintainer must choose the canonical instruction direction, preserve the required global/project rules, and only then refresh inventory. The safe default is to leave both user-owned instruction files unchanged. Owner: Maintainers. |
 | P2 | Rust dependency audit coverage | Rust formatting/tests/builds pass, but `cargo-audit` is not installed or enforced in CI. | Add a pinned Rust advisory audit gate with an explicit exception/expiry process. Owner: Desktop/CI. |
-| P3 | Upstream/tooling warnings | Python emits one third-party Starlette `TestClient` deprecation warning; Node tests emit `tsx` module-registration and Vite CJS deprecation warnings. The globally installed `osstack` 0.9.0 also lacks the local Neat command used for this review. | Upgrade or configure upstream tooling without project warnings, and publish/install one osstack build that exposes Neat consistently. Owner: Developer Experience. |
+| P3 | JavaScript advisory residuals | The root audit has one Low dev-server advisory; Mobile has ten Moderate Expo-toolchain advisories and no High/Critical findings. npm proposes an invalid cross-generation downgrade from Expo 57 to 46 rather than a compatible fix. | Track upstream patched releases and keep the enforced High threshold; do not force-downgrade the product stack. Owner: Mobile/Developer Experience. |
+| P3 | Upstream/tooling warnings | Python emits one third-party Starlette `TestClient` deprecation warning, and API tests emit the `tsx` `module.register()` deprecation warning. The globally installed `osstack` 0.9.0 also lacks the local Neat command used for this review. | Upgrade or configure upstream tooling without project warnings, and publish/install one osstack build that exposes Neat consistently. Owner: Developer Experience. |
 
 The following are planned product scope, not technical-debt closure: Phase 3
 real-time translation and learning/paywall, Phase 4 SSO/SCIM/billing/device fleet,
@@ -85,10 +88,10 @@ rewrite user-owned files. Independent read-only checks found no tracked source
 issues, and a green latest `main` CI run at the audited baseline. These negative
 checks narrow the backlog but do not replace the release evidence listed here.
 
-Recommended execution order is: remediate the production dependency advisories,
-land and run CI for this branch, collect physical-device evidence, implement the
-org-collab security boundary, then execute Phase 3–5. The instruction-source
-decision and audit-tooling improvements can proceed independently.
+Recommended execution order is: land and run CI for this branch, collect
+physical-device evidence, implement the org-collab security boundary, then
+execute Phase 3–5. The instruction-source decision and audit-tooling
+improvements can proceed independently.
 
 ## Verification matrix
 
@@ -101,6 +104,7 @@ decision and audit-tooling improvements can proceed independently.
 | API TypeScript check/tests | PASS — 52 tests |
 | Web typecheck/tests/build | PASS — 17 tests and production Vite bundle |
 | Mobile typecheck/tests | PASS — 6 tests |
+| JavaScript advisory gates | PASS — production 0; root and Mobile have no High/Critical findings |
 | Canonical Tauri rustfmt/tests | PASS — 4 tests |
 | Canonical Tauri release build | PASS — native binary, `VoxLog2.app`, and arm64 DMG generated |
 | macOS Swift build/tests | PASS — 185 tests |
