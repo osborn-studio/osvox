@@ -1,178 +1,156 @@
 # Vox Agent
 
-OSBORN Agent 的耳朵和记忆面板。用语音指挥 AI Agent 工作。
+OSBORN Agent 的语音控制台、执行时间线与可检索记忆。用自然语言把工作交给
+Agent，并看到它为什么执行、正在执行什么、用了哪些来源、何时需要你的批准。
 
-## What it does
+> Vox Agent 是 VoxLog 的升级产品，不是换名版录音工具。`VoxLog` 只保留在
+> 既有 Swift 模块和兼容数据路径中；面向用户的产品名统一为 **Vox Agent**。
 
-- **Speak to your agents** — say "帮我跑一下测试" and the agent runs pytest
-- **Watch them work** — agent progress streams in real-time as chat bubbles
-- **Everything is saved** — every word you say and every action agents take, permanently archived
-- **Multiple agents** — Claude Code, Codex, OpenClaw, or your own custom agents
-- **Voice-first** — streaming ASR (300ms cycles), auto-polish on pause (1.5s)
-- **Auto-routing** — engine automatically picks the best agent for your task
-- **Resizable command center** — collapsible left/right panes with a flexible chat canvas
-- **Provider-aware LLM selection** — refresh Bailian CN models from the active API key and pick from the returned catalog
+## 从 VoxLog 升级了什么
 
-## Architecture
+- **Agent command surface** — 输入或说出任务，路由到目标 Agent，并通过
+  `/v1/agents/query` 返回 grounded answer 与 citation。
+- **Execution timeline** — 用户指令、Agent 回复、工具调用、步骤状态和耗时在同一
+  时间线呈现，不再使用旧聊天气泡。
+- **Scoped permission audit** — 批准卡片显示 Agent、工具、路径/命令、风险与过期
+  时间；批准/拒绝后原位保留为审计记录，没有盲批。
+- **Operations inspector** — 查看运行中、队列/计划、历史/审计，并可执行真实的
+  pause、cancel、rerun。
+- **Voice-first control** — 输入栏具备 Idle / Listening / Counting / Processing /
+  Finalized 状态；全局 push-to-talk HUD 显示实时波形、转写和目标 Agent。
+- **Versioned streaming speech** — partial/final、多语言、speaker、monotonic time、
+  idempotency、取消与断线游标恢复由 `speech.stream.v1` 契约统一。
+- **Enterprise foundations** — admin 鉴权/RBAC、actor-bearing audit、持久 retention
+  与 sweeper、principal-bound 组织隔离、可恢复迁移。
+- **Cross-platform mainline** — 原生 macOS cockpit + 唯一 Windows-capable Tauri
+  shell + Web Admin + iOS/Android companion，共用版本化契约。
 
-```
-SwiftUI (macOS native)              Python Agent Engine (48 modules)
-├── ChatWindow (collapsible 3-pane) ├── Scheduler (Multica-style)
-├── 4 ASR + 12 LLM providers       ├── Engine (OpenHarness-style)
-├── Agent tree (3 layers)           ├── 8 built-in tools + plugin system
-├── WebSocket client                ├── 3-level permissions + hook chain
-├── Notification toast              ├── Agent router + voice commands
-└── Engine settings tab             └── WebSocket server (55+ endpoints)
-         │                                    │
-         └──── ws://127.0.0.1:{port}/ws ──────┘
-```
+完整 UI 规则见 [DESIGN.md](DESIGN.md)。产品状态和剩余债务见
+[审计完成报告](docs/AUDIT_COMPLETION_2026-07-17.md)。
 
-## macOS app UX
+## 下载并在 MacBook Pro 测试
 
-- The main Vox Agent window uses a three-pane `HSplitView`.
-- The left Agent sidebar and right status inspector collapse completely from the center chat toolbar, leaving no side rails behind.
-- The center chat pane can shrink for narrow windows or expand to full-width when sidebars are collapsed; chat content keeps a 500px reading max while flowing down to compact widths.
-- The conversation uses one scroll container with a compact jump-to-bottom button above the input area.
-- Chat text and input controls use a larger readable type scale.
-- The text input grows to roughly 9 visible lines and resets its render identity after send to avoid stale text artifacts.
-- LLM Settings refresh the currently selected provider only, using the current form credentials; Bailian CN shows all model IDs returned by the API key.
-
-## Quick start
+要求：macOS 14 或更新版本。仓库当前为 private，需先登录有权限的 GitHub 账号。
 
 ```bash
-# Start the Python agent engine
-cd ~/Developer/ClaudeCode/01_active/voxAgent
-python3 -m venv .venv && .venv/bin/pip install -e .
-.venv/bin/python -m engine.cli start
-
-# Or use the dev launcher
-./dev.sh
+gh auth login
+gh release download \
+  --repo gilosbornhello/vox-agents \
+  --pattern 'VoxAgent-v*-cloud.dmg'
+open VoxAgent-v*-cloud.dmg
 ```
 
-## Local macOS app build
+也可以从 [GitHub Releases](https://github.com/gilosbornhello/vox-agents/releases/latest)
+下载最新版 DMG。将 `Vox Agent.app` 拖入 Applications 后首次打开；应用包内已包含
+Python engine，不依赖仓库或本机 Python 环境。
+
+如果 Gatekeeper 拦截 private/ad-hoc 签名的测试构建，请在系统设置的“隐私与安全性”
+中确认该应用来自你刚下载的 release，再选择打开。不要对来源不明的 DMG 绕过安全检查。
+
+## 产品结构
+
+| Surface | Path | Responsibility | Status |
+| --- | --- | --- | --- |
+| Native macOS | `macos/VoxLog/` | Agent timeline, voice HUD/input, permissions, inspector, local ASR | Active; release target |
+| Windows/cross-platform | `apps/desktop-tauri/` | Canonical Tauri shell, typed Rust bridge, secure settings | Active; physical Windows qualification pending |
+| Agent engine | `engine/` | Execution, tools, memory, org policy, retention, speech events | Active; 115-line composition root |
+| Gateway/contracts | `services/api-ts/`, `packages/contracts/` | Split legacy/Agent upstreams and validated wire schemas | Active |
+| Web console | `apps/web-console/` | Sessions, memory, agents, devices, authenticated admin | Active |
+| Mobile companion | `mobile/voxagent-companion/` | Capture, upload, pairing and device flows | Active; physical iOS/Android qualification pending |
+
+The app advertises an exact desktop/backend contract before enabling Agent
+commands. A VoxLog-era recorder backend cannot masquerade as a compatible Vox
+Agent engine.
+
+## Local development
+
+```bash
+git clone https://github.com/gilosbornhello/vox-agents.git
+cd vox-agents
+
+python3 -m venv .venv
+.venv/bin/pip install -e '.[dev,mcp]'
+npm ci
+
+# Start the Python Agent engine
+.venv/bin/python -m engine.cli start --host 127.0.0.1 --port 7878
+
+# In another terminal, start the typed gateway
+VOXAGENT_ENGINE_BASE_URL=http://127.0.0.1:7878 \
+  npm run dev --workspace services/api-ts
+```
+
+Build the native macOS app:
 
 ```bash
 cd macos
-swift build -c release
-
-# The current local app bundle is installed as /Applications/Vox Agent.app.
-# It uses the SwiftPM release binary plus Resources/AppIcon.icns.
+swift build
+swift run VoxLog
 ```
 
-Release and deployment notes live in [docs/RELEASE.md](docs/RELEASE.md).
+`VoxLog` in the last command is the compatibility Swift executable target; the
+running app and menu bar product name are Vox Agent.
 
-## CLI commands
+## CLI
 
 ```bash
-vox-engine start              # Start the engine server
-vox-engine status             # Check engine health
-vox-engine task "run pytest"  # Create a task
-vox-engine tasks              # List all tasks
-vox-engine cancel <id>        # Cancel a task
-vox-engine tools              # List registered tools
-vox-engine skills             # List loaded skills
-vox-engine agents             # List agents
-vox-engine stats              # Show execution statistics
-vox-engine export --days 7    # Export to Obsidian
+vox-engine start
+vox-engine status
+vox-engine task "run pytest"
+vox-engine tasks
+vox-engine cancel <task-id>
+vox-engine tools
+vox-engine agents
+vox-engine stats
 ```
 
-## Engine modules (48 files, 7,500+ lines)
-
-```
-engine/
-├── Core
-│   ├── models.py          Task (8 states), events, messages, activity log
-│   ├── events.py          Event Bus + WebSocket broadcast
-│   ├── store.py           3-database storage (tasks + activity, WAL mode)
-│   ├── engine.py          Dual-mode execution (CLI subprocess + API direct)
-│   └── server.py          FastAPI + WebSocket (55+ endpoints)
-│
-├── Scheduling
-│   ├── scheduler.py       Task lifecycle + auto-dispatch
-│   ├── concurrency.py     Global + per-agent semaphore control
-│   ├── dependencies.py    Task→task execution order constraints
-│   ├── priority_queue.py  Urgent tasks jump the queue
-│   ├── retry.py           Exponential backoff for transient failures
-│   ├── batch.py           Batch create/cancel/status
-│   └── recurring.py       Interval + daily scheduled tasks
-│
-├── Intelligence
-│   ├── intent.py          6-class bilingual intent parser
-│   ├── orchestrator.py    voice → intent → route → execute
-│   ├── voice_commands.py  8 bilingual voice shortcuts
-│   ├── templates.py       6 built-in task templates
-│   ├── context.py         Full execution context assembly
-│   ├── conversation.py    Multi-turn conversation tracking
-│   └── agent_router.py    Automatic agent selection
-│
-├── Agent Management
-│   ├── agent_config.py    ~/.osborn/config/agents/ scanner
-│   ├── agent_memory.py    Per-agent persistent memory
-│   ├── skills.py          Markdown+YAML skill loader (13 skills)
-│   ├── profiles.py        5 built-in behavior profiles
-│   └── plugins.py         Plugin system (tools + skills + hooks)
-│
-├── Security
-│   ├── permissions.py     Default/Auto/Plan three-level access
-│   ├── hooks.py           Pre/PostToolUse interception chain
-│   ├── builtin_hooks.py   Security check + archive + auto-memory
-│   └── rate_limiter.py    Token bucket per-provider API protection
-│
-├── Observability
-│   ├── analytics.py       Engine + per-agent performance stats
-│   ├── health.py          Comprehensive health diagnostics
-│   ├── notifications.py   Auto-notify on task complete/fail
-│   ├── search.py          Full-text + filtered task search
-│   ├── cost_tracker.py    API spend monitoring + budget alerts
-│   └── task_log.py        Structured execution timeline
-│
-├── Integration
-│   ├── obsidian_export.py Task history → Obsidian Markdown
-│   ├── webhooks.py        GitHub/OpenClaw/custom event triggers
-│   ├── heartbeat.py       Agent online/offline monitoring
-│   ├── workspace.py       Isolated task working directories
-│   ├── migrate.py         V2 → Vox Agents data migration
-│   ├── config_validator.py Pre-flight configuration checks
-│   └── export.py          Reports (Markdown/CSV/JSON)
-│
-├── CLI
-│   ├── engine/cli.py      Canonical `vox-engine` command
-│   └── ws_client.py       Real-time WebSocket event viewer
-│
-└── Tools (8 built-in)
-    ├── file_tools.py      read, write, edit, glob, grep
-    ├── shell_tools.py     bash
-    └── web_tools.py       web_search, web_fetch
-```
-
-## Tests
+## Verification
 
 ```bash
-# Unit + integration tests (external E2E is opt-in)
+# Python (current deterministic baseline: 1,122 passed / 4 skipped)
 .venv/bin/python -m pytest -q
+.venv/bin/ruff check .
 
-# E2E with real claude CLI (requires auth)
-VOXAGENT_RUN_E2E=1 .venv/bin/python -m pytest -m e2e
+# Contracts, gateway, Web, Mobile
+npm run check --workspace packages/contracts
+npm run check --workspace services/api-ts
+npm test --workspace services/api-ts
+npm run typecheck --workspace apps/web-console
+npm test --workspace apps/web-console
+(cd mobile/voxagent-companion && npm ci && npm run typecheck && npm test)
+
+# Canonical Rust shell
+cargo fmt --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --all -- --check
+cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked
+
+# Native macOS
+cd macos && swift build && swift test
 ```
 
-## Skills (13 included)
+CI additionally enforces npm High/Critical thresholds and a checksum-pinned
+RustSec audit. External Claude E2E and physical-device runs are explicit gates,
+never silently counted as local passes.
 
-```
-skills/
-├── code-review.md       Code quality review (plan mode)
-├── test-runner.md       Run tests and report coverage (auto mode)
-├── doc-writer.md        Generate documentation (default mode)
-├── git-helper.md        Git operations (auto mode)
-├── search-codebase.md   Code search and navigation (plan mode)
-├── file-organizer.md    File management (default mode)
-├── deploy-staging.md    Deployment with test-first (default mode)
-├── explain-code.md      Code explanation (plan mode)
-├── security-audit.md    OWASP vulnerability scan (plan mode)
-├── project-summary.md   Project stats and overview (plan mode)
-├── pr-review.md         Pull request review (plan mode)
-├── performance-check.md Performance profiling (auto mode)
-└── dependency-audit.md  Package vulnerability audit (plan mode)
-```
+## Privacy and recovery
+
+- Provider credentials and backend tokens use Keychain/keyring-backed storage.
+- Raw audio/transcript contents do not enter security audit logs.
+- Retention changes are authenticated, persisted, auditable, and support dry-run
+  before destructive sweeps.
+- Tauri settings migrate by copy from `.voxlog2` to `.voxagent`; legacy data is
+  preserved for rollback.
+- Organization identity is derived from authenticated credentials, never trusted
+  from body-supplied requester/role/tenant fields.
+
+## Documentation
+
+- [Product requirements](docs/PRD.md)
+- [Technical design](docs/TDD.md)
+- [API reference](docs/API.md)
+- [Desktop/backend contract](docs/desktop-backend-contract.md)
+- [Streaming speech v1](docs/streaming-speech-contract.md)
+- [Release and deployment](docs/RELEASE.md)
+- [Phase 3–5 execution roadmap](docs/product/2026-07-17-phase3-5-execution-roadmap.md)
 
 ## License
 

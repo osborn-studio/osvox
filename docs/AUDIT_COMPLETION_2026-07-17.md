@@ -1,6 +1,7 @@
-# Vox Agents audit backlog completion
+# Vox Agent audit backlog completion
 
 - Date: 2026-07-17
+- Upgrade review: 2026-07-18 (`codex/vox-agent-upgrade`)
 - Audited baseline: `ff21885`
 - Delivery branch: `codex/complete-audit-backlog`
 - Scope authority: `docs/IMPLEMENTATION_PLAN_2026-07-17.md`
@@ -29,7 +30,7 @@ or a simulator/build result into a physical-device pass.
 | Secrets remained in plaintext `.env` despite Keychain code | DONE | macOS Keychain and Tauri stronghold/keyring migration are wired, allowlisted, failure-safe, and tested; doctor/install flow detects/migrates legacy plaintext. Fixed development tokens found during final review were replaced with per-run cryptographic tokens. |
 | CI omitted product surfaces | DONE | CI covers Python/voice/org/security, contracts, API, Web, Mobile, Rust/Windows, and Swift gates, with external Claude E2E explicitly opt-in. |
 | Windows had two Tauri candidates and hard-coded developer data | DONE; HARDWARE PENDING | `apps/desktop-tauri` is canonical; duplicate `app/frontend` was removed; workspaces/docs/builds point to one shell; fixed path/token/config problems are removed; Rust tests and release `.app`/DMG build pass. Physical Windows installer, audio, global input, tray and autostart remain pending under the Windows ADR's hardware evidence gate. |
-| org-collab design package had no mainline decision | DONE | Accepted ADR selects one shared mainline with Personal default, an auth-bound `/v1/org/*` migration, security constraints, compatibility/rollback, and pilot exit criteria. The insecure body-identity prototype stays a test harness until those criteria pass. |
+| org-collab design package had no mainline decision | DONE; PILOT PENDING | Accepted ADR selects one shared mainline with Personal default. AppContext-owned `/v1/org/*`, authenticated-principal tenancy, centralized recoverable migration, and adversarial isolation have landed. The named signed private-team pilot remains an external evidence gate. |
 | Master brief Phase 3–5 was an unowned outcome list | DONE | Execution roadmap orders translation, Enterprise and hardware milestones with accountable owner functions, dependencies, acceptance evidence, migration/security rules and exit criteria. It is planning authority, not a false claim that future hardware/manufacturing work has shipped. |
 
 ## Additional release-review fixes
@@ -49,6 +50,18 @@ problem outside the original table; all were fixed before sign-off:
 - The merge review upgraded Fastify to 5.10.0, resolved `fast-uri` to 3.1.3,
   and upgraded Web/Mobile Vitest to 4.1.10. Production audit is clean, no
   High/Critical JavaScript advisories remain, and CI now enforces that threshold.
+- The Vox Agent upgrade replaced the legacy bubble/floating-bar presentation
+  with an agent timeline, inline scoped permission audit, operations inspector,
+  and a real global voice HUD governed by `DESIGN.md`.
+- Organization APIs now derive tenant/user/role from authenticated principals;
+  recoverable pilot migration and cross-tenant adversarial tests have landed.
+- The accepted instruction-authority ADR preserves `AGENTS.md` as a small
+  bootstrap into detailed `CLAUDE.md` context and the mandatory `DESIGN.md`
+  contract. osstack 0.9.0's opposite-only mirror rule is documented as a tool
+  limitation rather than used to overwrite user-owned instructions.
+- CI now runs checksum-pinned cargo-audit 0.22.2 against a pinned, maximum
+  14-day-old RustSec database. Six discovered vulnerabilities were remediated by
+  lockfile upgrades; the baseline has zero vulnerabilities and zero exceptions.
 
 ## Remaining work and technical debt
 
@@ -59,15 +72,14 @@ is not mistaken for shipped product behavior.
 | Priority | Class | Remaining work | Exit evidence |
 | --- | --- | --- | --- |
 | P0 — platform release | Physical-device qualification | iOS, Android, and Windows evidence remains `PENDING`; simulator, macOS, and build results cannot substitute for target hardware. | Attach the named-device/run/operator artifacts required by the Mobile runbook and Windows ADR, including failure recovery and upgrade/rollback. Owners: Mobile/Desktop/Release. |
-| P1 | Org collaboration mainline | The ADR is accepted, but the production `/v1/org/*` implementation, tenant migrations, pilot, and adversarial isolation tests are not shipped. The existing prototype remains a test harness and trusts requester identity in request bodies. | Move org services into `AppContext`, derive tenant/user identity from the authenticated principal, prove cross-tenant denial and rollback, and satisfy pilot exit criteria. Owner: Platform/Enterprise. |
-| P2 — human decision | Instruction source and inventory drift | Neat reports `instruction.mirror_drift` because `CLAUDE.md` is not the exact import/mirror of canonical `AGENTS.md` (fingerprint `khf_11a6bf8b8cb9cd1f4014b55615a10edb6b3be46b1b073aeedbb6c79878751c7d`). `CLAUDE.md` also contains stale module/test counts and macOS-only framing. | A maintainer must choose the canonical instruction direction, preserve the required global/project rules, and only then refresh inventory. The safe default is to leave both user-owned instruction files unchanged. Owner: Maintainers. |
-| P2 | Rust dependency audit coverage | Rust formatting/tests/builds pass, but `cargo-audit` is not installed or enforced in CI. | Add a pinned Rust advisory audit gate with an explicit exception/expiry process. Owner: Desktop/CI. |
+| P1 — external pilot | Org collaboration qualification | Production identity, migration, and isolation foundations are shipped; no named private-team operator has signed the install/capture/query/retention/rollback runbook. | Complete ORG-4 with a named team, signed build, attached audit/migration/rollback evidence, and Product/Security/Engine sign-off. Owner: Platform/Enterprise plus pilot owner. |
 | P3 | JavaScript advisory residuals | The root audit has one Low dev-server advisory; Mobile has ten Moderate Expo-toolchain advisories and no High/Critical findings. npm proposes an invalid cross-generation downgrade from Expo 57 to 46 rather than a compatible fix. | Track upstream patched releases and keep the enforced High threshold; do not force-downgrade the product stack. Owner: Mobile/Developer Experience. |
 | P3 | Upstream/tooling warnings | Python emits one third-party Starlette `TestClient` deprecation warning, and API tests emit the `tsx` `module.register()` deprecation warning. The globally installed `osstack` 0.9.0 also lacks the local Neat command used for this review. | Upgrade or configure upstream tooling without project warnings, and publish/install one osstack build that exposes Neat consistently. Owner: Developer Experience. |
 
-The following are planned product scope, not technical-debt closure: Phase 3
-real-time translation and learning/paywall, Phase 4 SSO/SCIM/billing/device fleet,
-and Phase 5 hardware protocol, SDK, manufacturing, and room/personal devices.
+The following are planned product scope, not technical-debt closure: Phase 3.1's
+streaming speech event contract is shipped; realtime translation,
+learning/paywall, Phase 4 SSO/SCIM/billing/device fleet, and Phase 5 hardware
+protocol, SDK, manufacturing, and room/personal devices remain roadmap work.
 Their acceptance and dependency order remains in the execution roadmap.
 
 ### Neat audit trace
@@ -80,34 +92,37 @@ node /Volumes/AIMATE_WORK/Developer/CodeX/osstack/packages/cli/dist/bin.js neat 
   --format json --fail-on none
 ```
 
-The inventory was complete with no skipped surfaces and no errors. Neat found
-the single high-confidence warning above; its remediation is explicitly
-`human_decision`, so this audit does not silently select an instruction source or
-rewrite user-owned files. Independent read-only checks found no tracked source
-`TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplemented` markers, no open GitHub
-issues, and a green latest `main` CI run at the audited baseline. These negative
-checks narrow the backlog but do not replace the release evidence listed here.
+The 2026-07-18 worktree inventory was complete with zero skipped surfaces, zero
+errors, and one warning: `instruction.mirror_drift` at fingerprint
+`khf_11a6bf8b8cb9cd1f4014b55615a10edb6b3be46b1b073aeedbb6c79878751c7d`.
+Its remediation class is `human_decision`. The accepted decision is now recorded
+in `docs/decisions/2026-07-18-agent-instruction-authority.md` and protected by
+tests: `AGENTS.md` intentionally bootstraps all agents into the detailed
+`CLAUDE.md`/`DESIGN.md` context. The warning remains visible because this
+osstack validator only models the opposite import direction; no protected file
+was rewritten to manufacture a green result.
 
-Recommended execution order is: land and run CI for this branch, collect
-physical-device evidence, implement the org-collab security boundary, then
-execute Phase 3–5. The instruction-source decision and audit-tooling
-improvements can proceed independently.
+Recommended execution order is: finish the remaining automated upgrade cards,
+run the branch CI/review gate, publish the signed Mac release, and then collect
+the named external pilot/physical-device evidence. Phase 3.2–5 proceeds in the
+dependency order of the product roadmap rather than being mislabeled as debt.
 
 ## Verification matrix
 
 | Gate | Result |
 | --- | --- |
 | Ruff, entire repository | PASS |
-| Python full suite | PASS — 1080 passed, 4 skipped; one third-party Starlette TestClient deprecation warning |
+| Python full suite | PASS — 1,122 passed, 4 skipped; one third-party Starlette TestClient deprecation warning |
 | Phase 0 bootstrapped end-to-end smoke | PASS |
 | TypeScript contracts build | PASS |
-| API TypeScript check/tests | PASS — 52 tests |
+| API TypeScript check/tests | PASS — 59 tests |
 | Web typecheck/tests/build | PASS — 17 tests and production Vite bundle |
 | Mobile typecheck/tests | PASS — 6 tests |
 | JavaScript advisory gates | PASS — production 0; root and Mobile have no High/Critical findings |
-| Canonical Tauri rustfmt/tests | PASS — 4 tests |
-| Canonical Tauri release build | PASS — native binary, `VoxLog2.app`, and arm64 DMG generated |
-| macOS Swift build/tests | PASS — 185 tests |
+| Canonical Tauri rustfmt/tests | PASS — 7 tests |
+| Rust advisory audit | PASS — 0 vulnerabilities, 0 exceptions; 21 upstream informational warnings visible |
+| Canonical Tauri release build | PASS — native binary and self-contained Vox Agent arm64 DMG generated |
+| macOS Swift build/tests | PASS — 214 tests |
 | sherpa isolated install/import | PASS — pinned 1.13.4 with explicit core package and VAD model download path |
 | Wheel entry-point inspection | PASS — only `vox-engine = engine.cli:main` |
 | High-confidence tracked-secret scan | PASS — no token/private-key signatures found |
