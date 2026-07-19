@@ -121,6 +121,7 @@ const elements = {
   namedModeTargetApp: document.querySelector("#named-mode-target-app"),
   namedModeRisk: document.querySelector("#named-mode-risk"),
   namedModeRecording: document.querySelector("#named-mode-recording"),
+  namedModeHotkey: document.querySelector("#named-mode-hotkey"),
   saveNamedMode: document.querySelector("#save-named-mode"),
   refreshNamedModes: document.querySelector("#refresh-named-modes"),
   namedModeCount: document.querySelector("#named-mode-count"),
@@ -272,6 +273,7 @@ let pendingUploadPayload = null;
 let desktopContractReady = false;
 let agentEngineReady = false;
 let currentEngineOperations = { agents: [], tasks: [], pendingApprovals: [] };
+let currentNamedModes = [];
 let engineRefreshTimer = null;
 let nativeCaptureActive = false;
 let captureOutputRequested = false;
@@ -907,6 +909,7 @@ async function deleteDictionaryTerm(wrong) {
 }
 
 function renderNamedModes(modes) {
+  currentNamedModes = modes;
   elements.namedModeList.replaceChildren();
   elements.namedModeEmpty.classList.toggle("hidden", modes.length > 0);
   elements.namedModeList.classList.toggle("hidden", modes.length === 0);
@@ -921,7 +924,12 @@ function renderNamedModes(modes) {
     copy.className = "named-mode-copy";
     copy.append(
       createTextElement("strong", "", mode.name),
-      createHistoryMeta([mode.target_app, mode.target_risk_level, mode.recording_mode]),
+      createHistoryMeta([
+        mode.target_app,
+        mode.target_risk_level,
+        mode.recording_mode,
+        mode.hotkey_accelerator || "No hotkey",
+      ]),
     );
 
     const actions = document.createElement("div");
@@ -952,14 +960,39 @@ async function refreshNamedModes(options = {}) {
     setBadge(elements.namedModeStatus, "Loading", "neutral");
     const modes = await invoke("get_named_modes");
     renderNamedModes(modes);
+    await syncNamedModeHotkeys({ silent: options.silent });
     if (!options.silent) {
       log("Loaded named capture modes.", { count: modes.length });
     }
+    return modes;
   } catch (error) {
     setBadge(elements.namedModeStatus, "Unavailable", "danger");
     if (!options.silent) {
       log("Failed to load named capture modes.", { error: String(error) });
     }
+    return null;
+  }
+}
+
+async function syncNamedModeHotkeys(options = {}) {
+  if (!isTauri) return null;
+  try {
+    const report = await invoke("sync_named_mode_hotkeys");
+    if (report.failures.length) {
+      setBadge(elements.namedModeStatus, `${report.failures.length} Hotkey Failed`, "danger");
+    } else if (report.registered) {
+      setBadge(elements.namedModeStatus, `${report.registered} Hotkey Ready`, "live");
+    }
+    if (!options.silent || report.failures.length) {
+      log("Synchronized named-mode global hotkeys.", report);
+    }
+    return report;
+  } catch (error) {
+    setBadge(elements.namedModeStatus, "Hotkey Sync Failed", "danger");
+    if (!options.silent) {
+      log("Failed to synchronize named-mode hotkeys.", { error: String(error) });
+    }
+    return null;
   }
 }
 
@@ -971,6 +1004,7 @@ async function createNamedMode(event) {
     targetApp: elements.namedModeTargetApp.value.trim(),
     targetRiskLevel: elements.namedModeRisk.value,
     recordingMode: elements.namedModeRecording.value,
+    hotkeyAccelerator: elements.namedModeHotkey.value.trim() || null,
   };
   if (!input.name || !input.targetApp) {
     setBadge(elements.namedModeStatus, "Required Fields Missing", "danger");
@@ -992,6 +1026,12 @@ async function createNamedMode(event) {
   } finally {
     elements.saveNamedMode.disabled = false;
   }
+}
+
+function findNamedModeForHotkey(accelerator) {
+  return currentNamedModes.find(
+    (mode) => mode.hotkey_accelerator && mode.hotkey_accelerator === String(accelerator || ""),
+  );
 }
 
 function applyNamedMode(mode) {
@@ -1937,6 +1977,10 @@ async function bootstrap() {
       }
       return;
     }
+    const namedMode = findNamedModeForHotkey(payload.accelerator);
+    if (namedMode && payload.phase === "pressed") {
+      applyNamedMode(namedMode);
+    }
     const behavior = elements.hotkeyBehavior.value;
     if (behavior === "toggle") {
       if (payload.phase !== "pressed") {
@@ -2482,6 +2526,7 @@ async function saveHotkeyConfig(options = {}) {
   try {
     const response = await invoke("set_hotkey_config", {
       accelerator: elements.hotkeyAccelerator.value.trim(),
+      behavior: elements.hotkeyBehavior.value,
       enabled: elements.hotkeyEnabled.checked,
     });
     elements.hotkeyAccelerator.value = response.accelerator;

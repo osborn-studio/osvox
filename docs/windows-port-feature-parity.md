@@ -18,10 +18,10 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | First-run setup | `macos/VoxLog/UI/Setup` | Tauri onboarding and Windows diagnostics | Implemented; Windows validation pending |
 | Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Implemented with real native RMS/peak levels; Windows validation pending |
 | Agent Cockpit | `macos/VoxLog/UI/Chat` plus Python `engine/**` | Three-pane task timeline, real Agent commands, authenticated engine events and inline approvals | Implemented in Tauri; Windows hardware validation pending |
-| Settings | `macos/VoxLog/UI/Settings` | React settings tabs with matching ASR, LLM, modes, sync, history | In progress |
+| Settings | `macos/VoxLog/UI/Settings` | Vox Agent settings workspace for ASR, LLM policy, modes, diagnostics, sync, and history | Model policy, engine diagnostics, named modes, and Obsidian archive sync implemented; provider qualification (WIN-4) and Notion/Git migration (WIN-5) pending |
 | History | `HistoryStore.swift`, `/v1/history*` | Tauri history UI plus Python archive APIs | Search, session replay, text/ID copy, and Markdown/JSON export implemented; Windows validation pending |
 | Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | Tauri vocabulary workspace plus shared dictionary contract | Corrections and protected-term display implemented in Tauri; Windows validation pending |
-| Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Persistent named target/risk/privacy modes implemented; per-mode hotkeys and Windows validation pending |
+| Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Persistent named target/risk/privacy modes and per-mode global hotkeys implemented; Windows validation pending |
 | Agent command center | Python `engine/**`, React org/team views | WebSocket event stream and task APIs | Implemented in Tauri; Windows hardware validation pending |
 
 ## Windows Platform Capabilities
@@ -29,7 +29,7 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | Capability | Required behavior | Windows implementation target | Status |
 |---|---|---|---|
 | Microphone capture | Record low-latency mono audio for ASR | Rust `cpal` over WASAPI | Implemented with 16 kHz mono WAV normalization; Windows hardware validation pending |
-| Global hotkeys | Hold-to-talk, toggle, ESC abort, per-mode bindings | Tauri global shortcut or native hook | Hold/toggle and capture-scoped ESC implemented; Windows validation pending |
+| Global hotkeys | Hold-to-talk, toggle, ESC abort, per-mode bindings | Tauri global shortcut or native hook | Hold/toggle, capture-scoped ESC, and conflict-safe persistent per-mode bindings implemented; Windows validation pending |
 | Text injection | Insert polished text into active app | SendInput with clipboard fallback | Implemented with UIPI-aware fallback; Windows app-matrix validation pending |
 | Secure secrets | Store ASR, LLM, Notion, sync credentials securely | Windows Credential Manager | Keyring implementation and migration complete; Windows validation pending |
 | Tray | Show app status and quick actions | Tauri tray/menu | Engine start/stop and window actions implemented; Windows validation pending |
@@ -64,7 +64,7 @@ and ESC cancellation; this document does not claim that hardware gate is done.
 
 | Provider family | Current source | Windows target | Status |
 |---|---|---|---|
-| OpenAI-compatible LLM | `macos/VoxLog/LLM`, engine provider adapters | Shared backend contract, React settings | Contract needed |
+| OpenAI-compatible LLM | `macos/VoxLog/LLM`, engine provider adapters | Shared backend contract and Vox Agent settings | Contract needed |
 | Doubao/Volc LLM | Swift clients/tests | Backend or TypeScript-compatible client | Contract needed |
 | Bailian/Qwen LLM | Swift clients/tests, engine provider adapters | Backend or TypeScript-compatible client | Contract needed |
 | OpenAI Whisper ASR | Swift client, maintained runtime adapters | Backend upload path | Partially available |
@@ -77,10 +77,10 @@ and ESC cancellation; this document does not claim that hardware gate is done.
 | Data | Current source | Windows target | Status |
 |---|---|---|---|
 | History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Search plus app-owned Windows-safe Markdown/JSON exports implemented; device validation pending |
-| User settings | `UserDefaults` keys | JSON/SQLite settings contract | Atomic JSON settings and named-mode persistence implemented; broader macOS migration pending |
+| User settings | `UserDefaults` keys | JSON/SQLite settings contract | Atomic JSON settings, main hotkey behavior, and per-mode hotkey persistence implemented; broader macOS migration pending |
 | Secrets | macOS Keychain | Windows Credential Manager | Keyring storage and atomic legacy migration implemented; Windows validation pending |
 | Hotwords/snippets | User files plus `UserDefaults` migration | Shared dictionary API and user data directory | Correction CRUD and protected-term display implemented through shared API; file migration pending |
-| Obsidian sync | Swift/Python sync code | Windows path-safe sync | Not started |
+| Obsidian sync | Swift/Python sync code | Windows path-safe sync | Authenticated, bounded, path-safe archive sync implemented; Windows filesystem validation pending |
 | Notion sync | Swift client/tests | Backend or Tauri command flow | Not started |
 | Git sync | `GitSyncEngine.swift` | Windows process/path-safe implementation | Not started |
 

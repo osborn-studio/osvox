@@ -152,6 +152,7 @@ pub fn run() {
             commands::get_desktop_contract,
             commands::query_agent,
             commands::get_named_modes,
+            commands::sync_named_mode_hotkeys,
             commands::create_named_mode,
             commands::delete_named_mode,
             commands::get_history,
