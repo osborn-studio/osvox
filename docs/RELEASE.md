@@ -1,6 +1,6 @@
 # Vox Agent Release And Deployment
 
-> Status: Active | Date: 2026-06-01
+> Status: Active | Date: 2026-07-18
 
 This document describes the current production deployment path for the SwiftUI Vox Agent macOS app.
 
@@ -8,7 +8,7 @@ This document describes the current production deployment path for the SwiftUI V
 
 - App: `Vox Agent.app`
 - Bundle ID: `com.osborn.voxagent`
-- Version: `3.2.14`
+- Version: `3.3.0`
 - Local install path: `/Applications/Vox Agent.app`
 - Source of truth: `main` on `gilosbornhello/vox-agents`
 
@@ -26,7 +26,8 @@ Expected result:
 
 - `swift test` passes all package tests.
 - `swift build -c release` creates `.build/release/VoxLog`.
-- Existing Swift 6 migration warnings may still appear; they are tracked separately and are not release blockers for the current 3.2 app.
+- The package builds in Swift 5 language mode under the Swift 6.2 toolchain without project-owned compiler warnings.
+- The release bundle contains both the SwiftUI executable and the self-contained Python engine at `Contents/Resources/bin/voxagent-engine`.
 
 ## Local Mac App Deployment
 
@@ -87,7 +88,7 @@ cd macos
 swift test
 swift build -c release
 
-git tag v3.2.14
+git tag v3.3.0
 git push origin main --tags
 ```
 
@@ -99,20 +100,25 @@ The current live source revision for the sidebar-toggle release is:
 Use `git log -1 --oneline` after each verified push.
 ```
 
-## Latest Verified Local Deployment
+## Vox Agent 3.3.0 Upgrade
 
-On 2026-06-02, the local `/Applications/Vox Agent.app` build was refreshed with:
+Version 3.3.0 is the first release governed by the repository's Vox Agent product contract. It is not a VoxLog recorder reskin. The user-visible upgrade includes:
 
-- Global three-column header removed from the main chat window.
-- Left and right sidebar toggles moved into the center chat toolbar.
-- Collapsed sidebars are fully hidden instead of leaving narrow icon rails.
-- Sidebars keep independent minimum widths when visible, and the center chat content uses a Codex-style fluid column: 500px max reading width with compact centered compression.
-- Conversation scrolling uses a single scroll container with a compact jump-to-bottom control and Codex-style edge scrollbar behavior.
-- Chat input async ASR and LLM polish write-backs are guarded by an input generation token so stale tasks cannot restore sent text after the input is cleared.
-- Language switching kept in Settings instead of the chat header.
-- Accessibility permission status refreshes through `PermissionManager` on app activation and polls briefly after opening System Settings so the General settings card reflects newly granted access.
-- The sidebar sync entry now prefers Notion sync when enabled and falls back to Git otherwise; Git sync commits this device's pending metadata before pull/rebase so stale local `manifest.json` changes cannot trigger `Pull failed`.
-- Verification: `swift test` and `swift build -c release` should be re-run for each release; the latest collapsed-sidebar composer fix was verified with focused chat layout tests plus release build before publishing.
+- a turn-based agent timeline for user, agent, tool, approval, result, and failure events;
+- inline, scoped permission cards with explicit approve/deny actions and auditable request identifiers;
+- a composer voice state machine covering idle, listening, countdown, processing, final, cancelled, and error states;
+- a global push-to-talk HUD plus a live operations inspector with pause, resume, cancel, and retry controls;
+- principal-bound organization collaboration endpoints with centralized schema migration and adversarial tenant-isolation tests;
+- a versioned streaming-speech contract with partial/final events, replay, cancellation, language and speaker metadata;
+- a bundled Python engine so the DMG runs without a source checkout or separately installed backend.
+
+The legacy `VoxLog` Swift target and executable name remain internal compatibility details. The app bundle name, display name, bundle identifier, documentation, and release assets use **Vox Agent**.
+
+### Release qualification
+
+Before tagging 3.3.0, run the Python, Swift, TypeScript, web/mobile, Rust, dependency-audit, contract, and packaging gates documented in CI. Mount the generated DMG, launch the app from the mounted volume, and verify the bundled engine's `/health` endpoint from an isolated temporary home.
+
+Physical iOS, Android, and Windows qualification, commercial signing/notarization, and the private organization pilot are separate release gates tracked in osstack. They are not represented as completed by the macOS 3.3.0 release.
 
 ## DMG Release Workflow Status
 
@@ -120,10 +126,10 @@ On 2026-06-02, the local `/Applications/Vox Agent.app` build was refreshed with:
 
 ## Rollback
 
-To roll back the local app, check out the previous known-good commit, rebuild, and repeat the local deployment commands:
+To roll back the local app, reinstall the previous GitHub release (`v3.2.14`) or check out that tag, rebuild, and repeat the local deployment commands:
 
 ```bash
-git checkout <known-good-commit>
+git checkout v3.2.14
 cd macos
 swift build -c release
 ```
