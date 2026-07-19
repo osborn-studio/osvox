@@ -8,6 +8,7 @@ use std::time::Instant;
 
 const TARGET_SAMPLE_RATE: u32 = 16_000;
 const MAX_CAPTURE_SECONDS: usize = 60 * 60;
+const LEVEL_WINDOW_SAMPLES: usize = 2_048;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +25,8 @@ pub struct NativeCaptureStatus {
     pub sample_rate: Option<u32>,
     pub channels: Option<u16>,
     pub elapsed_ms: u64,
+    pub rms_level: f32,
+    pub peak_level: f32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -82,19 +85,30 @@ impl AudioCaptureState {
             .lock()
             .map_err(|_| "audio state lock failed".to_string())?;
         Ok(match active.as_ref() {
-            Some(capture) => NativeCaptureStatus {
-                recording: true,
-                device_name: Some(capture.device_name.clone()),
-                sample_rate: Some(capture.sample_rate),
-                channels: Some(capture.channels),
-                elapsed_ms: capture.started_at.elapsed().as_millis() as u64,
-            },
+            Some(capture) => {
+                let samples = capture
+                    .samples
+                    .lock()
+                    .map_err(|_| "audio sample lock failed".to_string())?;
+                let (rms_level, peak_level) = measured_levels(&samples, LEVEL_WINDOW_SAMPLES);
+                NativeCaptureStatus {
+                    recording: true,
+                    device_name: Some(capture.device_name.clone()),
+                    sample_rate: Some(capture.sample_rate),
+                    channels: Some(capture.channels),
+                    elapsed_ms: capture.started_at.elapsed().as_millis() as u64,
+                    rms_level,
+                    peak_level,
+                }
+            }
             None => NativeCaptureStatus {
                 recording: false,
                 device_name: None,
                 sample_rate: None,
                 channels: None,
                 elapsed_ms: 0,
+                rms_level: 0.0,
+                peak_level: 0.0,
             },
         })
     }
@@ -169,6 +183,8 @@ impl AudioCaptureState {
             sample_rate: Some(sample_rate),
             channels: Some(channels),
             elapsed_ms: 0,
+            rms_level: 0.0,
+            peak_level: 0.0,
         })
     }
 
@@ -224,6 +240,30 @@ impl AudioCaptureState {
             byte_len: wav.len(),
         })
     }
+}
+
+fn measured_levels(samples: &[f32], window_samples: usize) -> (f32, f32) {
+    let window = &samples[samples.len().saturating_sub(window_samples.max(1))..];
+    if window.is_empty() {
+        return (0.0, 0.0);
+    }
+
+    let mut square_sum = 0.0_f64;
+    let mut peak = 0.0_f32;
+    let mut count = 0_u64;
+    for sample in window.iter().copied().filter(|sample| sample.is_finite()) {
+        let amplitude = sample.abs().clamp(0.0, 1.0);
+        square_sum += f64::from(amplitude) * f64::from(amplitude);
+        peak = peak.max(amplitude);
+        count += 1;
+    }
+    if count == 0 {
+        return (0.0, 0.0);
+    }
+    (
+        ((square_sum / count as f64).sqrt() as f32).clamp(0.0, 1.0),
+        peak,
+    )
 }
 
 fn build_input_stream(
@@ -348,7 +388,24 @@ fn encode_pcm16_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{downmix_and_resample, encode_pcm16_wav};
+    use super::{downmix_and_resample, encode_pcm16_wav, measured_levels};
+
+    #[test]
+    fn measures_rms_and_peak_from_only_the_recent_capture_window() {
+        let (rms, peak) = measured_levels(&[1.0, 1.0, 0.5, -0.5], 2);
+
+        assert!((rms - 0.5).abs() < 0.001);
+        assert!((peak - 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn audio_levels_are_bounded_and_ignore_non_finite_samples() {
+        let (rms, peak) = measured_levels(&[f32::NAN, f32::INFINITY, -2.0, 2.0], 8);
+
+        assert!((rms - 1.0).abs() < 0.001);
+        assert!((peak - 1.0).abs() < 0.001);
+        assert_eq!(measured_levels(&[], 8), (0.0, 0.0));
+    }
 
     #[test]
     fn downmixes_stereo_and_resamples_to_sixteen_kilohertz() {
