@@ -11,13 +11,13 @@ use crate::contracts::{
     DictionaryMutationInput, DictionaryPayload, DigestRebuildInput, FastPathResponse,
     HealthResponse, HistoryExportInput, HistoryExportResponse, HistoryItem, HotkeyConfig,
     LocalTranscriptPreview, NamedMode, NamedModeInput, ObsidianExportInput, ObsidianExportResponse,
-    OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags, ProviderSettingsResponse,
-    RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
-    RecentRetryResponse, SessionDigest, UndoOutputResponse,
+    ObsidianSyncInput, ObsidianSyncResponse, OutputPolicyPreview, ProviderConnectivityResponse,
+    ProviderFlags, ProviderSettingsResponse, RecentDictionaryResponse, RecentDismissResponse,
+    RecentEnvelope, RecentModeResponse, RecentRetryResponse, SessionDigest, UndoOutputResponse,
 };
 use crate::engine_operations::{
-    self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse,
-    EngineOperationsSnapshot, EngineStreamStatus,
+    self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse, EngineModelPolicy,
+    EngineModelPolicyPatch, EngineOperationsSnapshot, EngineStreamStatus,
 };
 use crate::engine_supervisor::{EngineProcessStatus, ManagedEngineHealth};
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
@@ -119,6 +119,33 @@ pub async fn get_engine_operations(
         .engine_api_token
         .clone();
     engine_operations::fetch_operations_snapshot(token.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn get_engine_model_policy(
+    state: State<'_, AppState>,
+) -> Result<EngineModelPolicy, String> {
+    let token = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .engine_api_token
+        .clone();
+    engine_operations::fetch_model_policy(token.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn update_engine_model_policy(
+    input: EngineModelPolicyPatch,
+    state: State<'_, AppState>,
+) -> Result<EngineModelPolicy, String> {
+    let token = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .engine_api_token
+        .clone();
+    engine_operations::update_model_policy(&input, token.as_deref()).await
 }
 
 #[tauri::command]
@@ -660,6 +687,35 @@ pub async fn export_digest_to_obsidian(
 }
 
 #[tauri::command]
+pub async fn sync_obsidian_archive(
+    input: ObsidianSyncInput,
+    state: State<'_, AppState>,
+) -> Result<ObsidianSyncResponse, String> {
+    validate_obsidian_sync_input(&input)?;
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    bridge::post_json(&config, "/v1/integrations/obsidian/sync", &input)
+        .await
+        .map_err(|err| err.to_string())
+}
+
+fn validate_obsidian_sync_input(input: &ObsidianSyncInput) -> Result<(), String> {
+    if input.vault_dir.trim().is_empty() {
+        return Err("Obsidian vault path is required".to_string());
+    }
+    if input.vault_dir.chars().count() > 4_096 {
+        return Err("Obsidian vault path exceeds the 4,096 character limit".to_string());
+    }
+    if !(1..=365).contains(&input.days) {
+        return Err("Sync window must be from 1 through 365 days".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn export_digest_to_ai_mate_memory(
     input: AIMateMemoryExportInput,
     state: State<'_, AppState>,
@@ -1090,7 +1146,8 @@ pub async fn upload_voice(
 
 #[cfg(test)]
 mod tests {
-    use super::provided_secret;
+    use super::{provided_secret, validate_obsidian_sync_input};
+    use crate::contracts::ObsidianSyncInput;
 
     #[test]
     fn blank_secure_fields_mean_keep_existing_secret() {
@@ -1100,5 +1157,24 @@ mod tests {
             provided_secret(Some("  replacement-token  ".to_string())),
             Some("replacement-token".to_string())
         );
+    }
+
+    #[test]
+    fn obsidian_sync_requires_a_vault_and_bounded_window() {
+        assert!(validate_obsidian_sync_input(&ObsidianSyncInput {
+            vault_dir: "  ".to_string(),
+            days: 7,
+        })
+        .is_err());
+        assert!(validate_obsidian_sync_input(&ObsidianSyncInput {
+            vault_dir: "C:\\Users\\me\\Vault".to_string(),
+            days: 0,
+        })
+        .is_err());
+        assert!(validate_obsidian_sync_input(&ObsidianSyncInput {
+            vault_dir: "C:\\Users\\me\\Vault".to_string(),
+            days: 365,
+        })
+        .is_ok());
     }
 }

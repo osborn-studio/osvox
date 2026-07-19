@@ -77,6 +77,26 @@ pub struct EngineOperationsSnapshot {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct EngineModelPolicy {
+    pub answerer: String,
+    pub asr_adapter: String,
+    pub answerer_override: Option<String>,
+    pub asr_adapter_override: Option<String>,
+    pub available_answerers: Vec<String>,
+    pub available_asr_adapters: Vec<String>,
+    pub llm_configured: bool,
+    pub llm_model: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineModelPolicyPatch {
+    pub answerer: Option<String>,
+    pub asr_adapter: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EngineCommandInput {
     pub text: String,
     pub agent_id: Option<String>,
@@ -178,6 +198,25 @@ async fn post_json<T: DeserializeOwned, B: Serialize>(
     .map_err(|error| error.to_string())
 }
 
+async fn patch_json<T: DeserializeOwned, B: Serialize>(
+    path: &str,
+    body: &B,
+    token: Option<&str>,
+) -> Result<T, String> {
+    authenticate(
+        engine_client().patch(engine_http_url(path)).json(body),
+        token,
+    )
+    .send()
+    .await
+    .map_err(|error| error.to_string())?
+    .error_for_status()
+    .map_err(|error| error.to_string())?
+    .json::<T>()
+    .await
+    .map_err(|error| error.to_string())
+}
+
 pub async fn fetch_operations_snapshot(
     token: Option<&str>,
 ) -> Result<EngineOperationsSnapshot, String> {
@@ -191,6 +230,22 @@ pub async fn fetch_operations_snapshot(
         tasks,
         pending_approvals,
     })
+}
+
+pub async fn fetch_model_policy(token: Option<&str>) -> Result<EngineModelPolicy, String> {
+    get_json("/v1/admin/model-policy", token).await
+}
+
+pub async fn update_model_policy(
+    patch: &EngineModelPolicyPatch,
+    token: Option<&str>,
+) -> Result<EngineModelPolicy, String> {
+    for value in [&patch.answerer, &patch.asr_adapter].into_iter().flatten() {
+        if value.trim().is_empty() || value.chars().count() > 120 {
+            return Err("model policy values must contain 1 through 120 characters".to_string());
+        }
+    }
+    patch_json("/v1/admin/model-policy", patch, token).await
 }
 
 pub async fn send_command(
@@ -443,5 +498,34 @@ mod tests {
         assert_eq!(snapshot.agents[0].id, "codex");
         assert_eq!(snapshot.tasks[0].status, "running");
         assert_eq!(snapshot.pending_approvals[0].tool, "write");
+    }
+
+    #[test]
+    fn model_policy_decodes_admin_contract() {
+        let policy: EngineModelPolicy = serde_json::from_value(serde_json::json!({
+            "answerer": "openai",
+            "asrAdapter": "whispercpp",
+            "answererOverride": null,
+            "asrAdapterOverride": "whispercpp",
+            "availableAnswerers": ["local", "openai"],
+            "availableAsrAdapters": ["whispercpp", "sherpa"],
+            "llmConfigured": true,
+            "llmModel": "gpt-5"
+        }))
+        .unwrap();
+
+        assert_eq!(policy.answerer, "openai");
+        assert_eq!(policy.asr_adapter_override.as_deref(), Some("whispercpp"));
+        assert!(policy.llm_configured);
+    }
+
+    #[test]
+    fn model_policy_rejects_an_incomplete_engine_contract() {
+        let result = serde_json::from_value::<EngineModelPolicy>(serde_json::json!({
+            "answerer": "openai",
+            "asrAdapter": "whispercpp"
+        }));
+
+        assert!(result.is_err());
     }
 }

@@ -391,7 +391,6 @@
               <div class="stored-secret-row"><span>Stored credentials</span><div id="provider-flags" class="meta-chips"></div></div>
               <div class="actions">
                 <button id="save-settings" class="button" type="button">Save securely</button>
-                <button id="sync-settings" class="button quiet" type="button">Sync providers</button>
                 <button id="test-settings" class="button quiet" type="button">Test connection</button>
               </div>
               <div id="settings-checks" class="settings-checks hidden"></div>
@@ -399,15 +398,67 @@
             </section>
 
             <section class="surface-card settings-section">
-              <div class="card-heading"><h2>Memory, exports &amp; policy</h2></div>
+              <div class="card-heading">
+                <div>
+                  <h2>Agent model policy</h2>
+                  <p class="secondary-copy">Choose persistent engine routing overrides, or inherit the environment defaults.</p>
+                </div>
+                <span id="model-policy-status" class="badge neutral" role="status" aria-live="polite">Not loaded</span>
+              </div>
+              <div class="form-grid two">
+                <label class="field"><span>Answer model</span><select id="model-answerer"><option value="">Environment default</option></select></label>
+                <label class="field"><span>Speech recognition</span><select id="model-asr-adapter"><option value="">Environment default</option></select></label>
+              </div>
+              <p id="model-policy-summary" class="inline-note">Connect the local Agent Engine to inspect effective routing.</p>
+              <div class="actions">
+                <button id="apply-model-policy" class="button" type="button">Apply model policy</button>
+                <button id="refresh-model-policy" class="button quiet" type="button">Refresh</button>
+              </div>
+            </section>
+
+            <section class="surface-card settings-section">
+              <div class="card-heading">
+                <div>
+                  <h2>Engine diagnostics</h2>
+                  <p class="secondary-copy">Live process, service, and compatibility-server state from the local runtime.</p>
+                </div>
+                <span id="engine-diagnostics-status" class="badge neutral" role="status" aria-live="polite">Not checked</span>
+              </div>
+              <dl class="detail-list settings-detail-list">
+                <div><dt>Process</dt><dd id="engine-process-state">Unknown</dd></div>
+                <div><dt>Agent service</dt><dd id="engine-service-state">Unknown</dd></div>
+                <div><dt>Engine version</dt><dd id="engine-version-state">Unknown</dd></div>
+                <div><dt>Voice-memory backend</dt><dd id="backend-service-state">Unknown</dd></div>
+                <div><dt>Engine log</dt><dd id="engine-log-path">Not reported</dd></div>
+              </dl>
+              <div class="actions">
+                <button id="refresh-engine-diagnostics" class="button quiet" type="button">Refresh diagnostics</button>
+                <button id="start-settings-engine" class="button" type="button">Start engine</button>
+                <button id="stop-settings-engine" class="button danger" type="button">Stop engine</button>
+              </div>
+            </section>
+
+            <section class="surface-card settings-section">
+              <div class="card-heading">
+                <div>
+                  <h2>Memory, exports &amp; policy</h2>
+                  <p class="secondary-copy">Keep private-mode captures out of the archive and sync normal-mode history only.</p>
+                </div>
+                <span id="obsidian-sync-status" class="badge neutral" role="status" aria-live="polite">Not synced</span>
+              </div>
               <div class="form-grid two">
                 <label class="check-control settings-check"><input id="digest-enhancement-enabled" type="checkbox" checked /><span>Enhance session digests</span></label>
                 <label class="field"><span>Digest enhancer</span><select id="digest-enhancement-provider"><option value="auto">auto</option><option value="openai">openai</option><option value="qwen">qwen</option><option value="ollama">ollama</option></select></label>
                 <label class="field"><span>Obsidian vault</span><input id="obsidian-vault-dir" type="text" placeholder="Vault path" /></label>
-                <label class="field"><span>AI Mate memory</span><input id="ai-mate-memory-dir" type="text" placeholder="Memory path" /></label>
+                <label class="field"><span>Archive window</span><input id="obsidian-sync-days" type="number" min="1" max="365" step="1" value="7" /></label>
+                <label class="field span-two"><span>AI Mate memory</span><input id="ai-mate-memory-dir" type="text" placeholder="Memory path" /></label>
                 <label class="field"><span>Never archive apps</span><textarea id="never-archive-apps" rows="3" placeholder="one app match per line"></textarea></label>
                 <label class="field"><span>Fast path only apps</span><textarea id="fast-path-only-apps" rows="3" placeholder="one app match per line"></textarea></label>
                 <label class="field span-two"><span>Disable direct typing apps</span><textarea id="disable-direct-typing-apps" rows="3" placeholder="one app match per line"></textarea></label>
+              </div>
+              <p id="obsidian-sync-summary" class="inline-note">Archive output: selected vault / Vox Agent / Voice Logs</p>
+              <div class="actions">
+                <button id="run-obsidian-sync" class="button" type="button">Run archive sync</button>
               </div>
             </section>
           </section>

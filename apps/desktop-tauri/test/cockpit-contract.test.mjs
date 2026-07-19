@@ -165,3 +165,44 @@ test("history renders backend-controlled fields without an HTML injection sink",
   assert.match(html, /id="export-history-json"/);
   assert.match(html, /id="open-history-exports"/);
 });
+
+test("settings exposes real model policy, engine diagnostics, and vault sync", () => {
+  for (const id of [
+    "model-policy-status",
+    "model-answerer",
+    "model-asr-adapter",
+    "apply-model-policy",
+    "engine-diagnostics-status",
+    "engine-process-state",
+    "engine-service-state",
+    "refresh-engine-diagnostics",
+    "start-settings-engine",
+    "stop-settings-engine",
+    "obsidian-sync-days",
+    "obsidian-sync-status",
+    "run-obsidian-sync",
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+
+  for (const command of [
+    "get_engine_model_policy",
+    "update_engine_model_policy",
+    "get_agent_engine_process",
+    "get_agent_engine_health",
+    "get_backend_health",
+    "sync_obsidian_archive",
+  ]) {
+    assert.match(javascript, new RegExp(`invoke\\("${command}"`));
+  }
+
+  assert.doesNotMatch(javascript, /elements\.syncSettings\.addEventListener\([^\n]+saveAppSettings/);
+  assert.match(html, />Run archive sync</);
+});
+
+test("desktop preferences use the Vox Agent namespace with a legacy migration", () => {
+  assert.match(javascript, /backendUrl: "voxagent\.backendUrl"/);
+  assert.match(javascript, /function migrateLegacyPreferences\(\)/);
+  assert.match(javascript, /key\.replace\("voxagent\.", "voxlog2\."\)/);
+  assert.doesNotMatch(html, /VoxLog/i);
+});

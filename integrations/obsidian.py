@@ -8,7 +8,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-VOICE_LOG_DIR = Path.home() / "obsidian-vault" / "06-osborn" / "voice-logs"
+DEFAULT_OBSIDIAN_VAULT = Path.home() / "obsidian-vault"
+
+
+def voice_log_dir(vault_path: Path) -> Path:
+    """Return the product-owned archive directory inside a selected vault."""
+
+    return vault_path.expanduser() / "Vox Agent" / "Voice Logs"
 
 
 @dataclass(frozen=True)
@@ -54,7 +60,7 @@ class ObsidianSink:
         if not identifier:
             raise ValueError(f"{normalized_scope} digest identifier is required")
 
-        note_dir = self._vault_path / "VoxLog" / self._SCOPE_DIRECTORIES[normalized_scope]
+        note_dir = self._vault_path / "Vox Agent" / self._SCOPE_DIRECTORIES[normalized_scope]
         note_dir.mkdir(parents=True, exist_ok=True)
         note_path = note_dir / f"{identifier}.md"
         body = content if content.endswith("\n") else f"{content}\n"
@@ -73,7 +79,7 @@ def _safe_note_component(value: str) -> str:
     return normalized[:120]
 
 
-def sync_day(db_path: Path, date_str: str) -> bool:
+def sync_day(db_path: Path, date_str: str, vault_path: Path = DEFAULT_OBSIDIAN_VAULT) -> bool:
     """Sync one day's voice logs to Obsidian with enhanced metadata."""
     import sqlite3
     db = sqlite3.connect(str(db_path))
@@ -91,8 +97,9 @@ def sync_day(db_path: Path, date_str: str) -> bool:
         db.close()
         return False
 
-    VOICE_LOG_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = VOICE_LOG_DIR / f"{date_str}-voice-log.md"
+    output_dir = voice_log_dir(vault_path)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    out_path = output_dir / f"{date_str}-voice-log.md"
 
     # Check if update needed
     if out_path.exists():
@@ -113,10 +120,10 @@ def sync_day(db_path: Path, date_str: str) -> bool:
         f"date: {date_str}",
         f"recordings: {len(rows)}",
         f"agents: {json.dumps(agent_counts)}",
-        "tags: [voxlog, voice-log]",
+        "tags: [vox-agent, voice-log]",
         "---",
         "",
-        f"# Voice Log: {date_str}",
+        f"# Vox Agent Voice Log: {date_str}",
         "",
         f"> {len(rows)} recordings | Agents: {', '.join(f'{k}({v})' for k,v in sorted(agent_counts.items()))}",
         "",
@@ -159,12 +166,20 @@ def sync_day(db_path: Path, date_str: str) -> bool:
     return True
 
 
-def sync_recent(db_path: Path, days: int = 7) -> list[str]:
+def sync_recent(
+    db_path: Path,
+    vault_path: Path = DEFAULT_OBSIDIAN_VAULT,
+    days: int = 7,
+) -> list[str]:
+    """Sync exactly ``days`` UTC calendar days into the selected vault."""
+
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 365:
+        raise ValueError("days must be an integer from 1 through 365")
     now = datetime.now(timezone.utc)
     exported = []
-    for i in range(days + 1):
+    for i in range(days):
         date_str = (now - timedelta(days=i)).strftime("%Y-%m-%d")
-        if sync_day(db_path, date_str):
+        if sync_day(db_path, date_str, vault_path):
             exported.append(date_str)
     return exported
 
