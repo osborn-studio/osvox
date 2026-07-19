@@ -53,6 +53,7 @@ struct RecognitionTranscript: Sendable, Equatable {
 enum InjectionOutcome: Sendable, Equatable {
     case inserted
     case copiedToClipboard
+    case retainedInComposer
 
     var completionMessage: String {
         switch self {
@@ -60,6 +61,8 @@ enum InjectionOutcome: Sendable, Equatable {
             return L("已完成", "Done")
         case .copiedToClipboard:
             return L("已粘贴到剪贴板", "Copied to clipboard")
+        case .retainedInComposer:
+            return L("可以发送", "Ready to send")
         }
     }
 }
