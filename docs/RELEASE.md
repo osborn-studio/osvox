@@ -8,7 +8,7 @@ This document describes the current production deployment path for the SwiftUI V
 
 - App: `Vox Agent.app`
 - Bundle ID: `com.osborn.voxagent`
-- Version: `3.3.0`
+- Version: `3.3.1`
 - Local install path: `/Applications/Vox Agent.app`
 - Source of truth: `main` on `gilosbornhello/vox-agents`
 
@@ -88,7 +88,7 @@ cd macos
 swift test
 swift build -c release
 
-git tag v3.3.0
+git tag v3.3.1
 git push origin main --tags
 ```
 
@@ -99,6 +99,14 @@ The current live source revision for the sidebar-toggle release is:
 ```text
 Use `git log -1 --oneline` after each verified push.
 ```
+
+## Vox Agent 3.3.1 Startup Hardening
+
+Version 3.3.1 supersedes 3.3.0 as the MacBook Pro test release. The native app
+now waits for the bundled engine's real `/health` response before reporting the
+engine as running or opening its WebSocket. This covers the longer first launch
+of a freshly downloaded PyInstaller bundle. Release and verification workflows
+also use the current Node 24 generations of their official GitHub Actions.
 
 ## Vox Agent 3.3.0 Upgrade
 
