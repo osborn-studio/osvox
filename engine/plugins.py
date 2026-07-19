@@ -23,9 +23,11 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_PLUGINS_DIR = Path.home() / ".voxlog" / "plugins"
+DEFAULT_PLUGINS_DIR = resolve_vox_agent_data_dir() / "plugins"
 
 
 @dataclass
@@ -54,7 +56,7 @@ class PluginLoader:
     """Discover and load plugins from the plugins directory."""
 
     def __init__(self, plugins_dir: Path | None = None) -> None:
-        self.plugins_dir = plugins_dir or DEFAULT_PLUGINS_DIR
+        self.plugins_dir = plugins_dir or (resolve_vox_agent_data_dir() / "plugins")
         self._loaded: dict[str, LoadedPlugin] = {}
 
     def scan(self) -> list[PluginManifest]:

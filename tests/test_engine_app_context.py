@@ -26,6 +26,10 @@ def test_context_factory_isolates_stores_and_runtime_policies(tmp_path):
 
     assert first.store is not second.store
     assert first.store.data_dir != second.store.data_dir
+    assert first.skill_loader.skills_dir == tmp_path / "first" / "skills"
+    assert first.agent_memory.memory_dir == tmp_path / "first" / "memory"
+    assert second.skill_loader.skills_dir == tmp_path / "second" / "skills"
+    assert second.agent_memory.memory_dir == tmp_path / "second" / "memory"
     assert first.scheduler.store is first.store
     assert second.scheduler.store is second.store
     assert first.api.task_analytics.store is first.store

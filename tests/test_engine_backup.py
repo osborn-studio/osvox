@@ -1,6 +1,7 @@
 """Tests for engine.backup — automated data backup."""
 
 import pytest
+import sqlite3
 from engine.backup import BackupManager
 
 
@@ -9,17 +10,42 @@ def mgr(tmp_path):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     # Create fake data files
-    (data_dir / "tasks.db").write_text("fake db")
+    with sqlite3.connect(data_dir / "tasks.db") as connection:
+        connection.execute("CREATE TABLE task (id TEXT PRIMARY KEY)")
+        connection.execute("INSERT INTO task VALUES ('kept')")
     (data_dir / "agents.json").write_text('[]')
 
     return BackupManager(data_dir=data_dir, backup_dir=tmp_path / "backups")
 
 
 class TestBackup:
+    def test_defaults_use_vox_agent_namespace(self, monkeypatch, tmp_path):
+        canonical = tmp_path / "Vox Agent"
+        monkeypatch.setenv("VOXAGENT_DATA_DIR", str(canonical))
+
+        default_manager = BackupManager()
+
+        assert default_manager.data_dir == canonical
+        assert default_manager.backup_dir == canonical / "backups"
+
     def test_create(self, mgr):
         result = mgr.create("test")
         assert result["files"] >= 2
         assert "test" in result["name"]
+
+    def test_create_includes_committed_wal_pages(self, mgr):
+        database = mgr.data_dir / "tasks.db"
+        with sqlite3.connect(database) as connection:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute("INSERT INTO task VALUES ('wal-row')")
+            connection.commit()
+
+            manifest = mgr.create("wal")
+
+        backup = mgr.backup_dir / manifest["name"] / "tasks.db"
+        with sqlite3.connect(backup) as connection:
+            ids = {row[0] for row in connection.execute("SELECT id FROM task")}
+        assert ids == {"kept", "wal-row"}
 
     def test_list(self, mgr):
         mgr.create("first")

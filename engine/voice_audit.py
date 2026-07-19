@@ -10,6 +10,8 @@ from threading import RLock
 from typing import Any
 from uuid import uuid4
 
+from runtime.sqlite_policy import configure_sqlite_connection
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -28,10 +30,9 @@ class VoiceAuditLog:
         if db_path is not None:
             resolved = Path(db_path)
             resolved.parent.mkdir(parents=True, exist_ok=True)
-            self._db = sqlite3.connect(resolved, check_same_thread=False)
+            self._db = sqlite3.connect(resolved, timeout=5, check_same_thread=False)
             self._db.row_factory = sqlite3.Row
-            self._db.execute("PRAGMA journal_mode=WAL")
-            self._db.execute("PRAGMA busy_timeout=5000")
+            configure_sqlite_connection(self._db)
             self._db.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS admin_audit_event (

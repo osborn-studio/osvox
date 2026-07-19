@@ -8,6 +8,8 @@ from dataclasses import asdict
 from pathlib import Path
 from threading import RLock
 
+from runtime.sqlite_policy import configure_sqlite_connection
+
 from .model_policy import ModelPolicy
 from .retention_policy import RetentionPolicy
 
@@ -17,10 +19,9 @@ class PolicyStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
-        self._db = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=5, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
-        self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.execute("PRAGMA busy_timeout=5000")
+        configure_sqlite_connection(self._db)
         self._db.executescript(
             """
             CREATE TABLE IF NOT EXISTS admin_policy (

@@ -3,24 +3,11 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
-
-
-def resolve_vox_agent_data_dir(
-    environ: Mapping[str, str] | None = None,
-    *,
-    home: Path | None = None,
-) -> Path:
-    """Resolve the canonical runtime directory without mutating the filesystem."""
-    values = os.environ if environ is None else environ
-    override = values.get("VOXAGENT_DATA_DIR", "").strip()
-    if override:
-        return Path(override).expanduser()
-    return (home or Path.home()) / ".voxagent"
+from runtime.data_paths import legacy_voxlog_data_dirs, resolve_vox_agent_data_dir
 
 
 def resolve_vox_agent_env(canonical: Path, legacy: Path) -> Path | None:
@@ -33,7 +20,7 @@ def resolve_vox_agent_env(canonical: Path, legacy: Path) -> Path | None:
 
 
 VOX_AGENT_DIR = resolve_vox_agent_data_dir()
-LEGACY_VOXLOG_DIR = Path.home() / ".voxlog2"
+LEGACY_VOXLOG_DIR = legacy_voxlog_data_dirs()[0]
 
 _env_path = resolve_vox_agent_env(VOX_AGENT_DIR / ".env", LEGACY_VOXLOG_DIR / ".env")
 if _env_path is not None:

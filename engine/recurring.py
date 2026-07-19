@@ -16,9 +16,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Awaitable
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_SCHEDULES_PATH = Path.home() / ".voxlog" / "schedules.json"
+DEFAULT_SCHEDULES_PATH = resolve_vox_agent_data_dir() / "schedules.json"
 
 
 @dataclass
@@ -40,7 +42,7 @@ class RecurringScheduler:
     """Manage and execute recurring task schedules."""
 
     def __init__(self, schedules_path: Path | None = None) -> None:
-        self.path = schedules_path or DEFAULT_SCHEDULES_PATH
+        self.path = schedules_path or (resolve_vox_agent_data_dir() / "schedules.json")
         self._schedules: dict[str, RecurringSchedule] = {}
         self._tasks: dict[str, asyncio.Task] = {}
         self._on_trigger: Callable[[RecurringSchedule], Awaitable[None]] | None = None

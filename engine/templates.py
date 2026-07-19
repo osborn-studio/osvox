@@ -1,6 +1,6 @@
 """Task Templates — reusable task definitions for common workflows.
 
-Templates are stored as JSON files in ~/.voxlog/templates/.
+Templates are stored as JSON files in the Vox Agent data directory.
 Users can create tasks from templates via voice:
   "用 code-review 模板检查 auth 模块"
 """
@@ -12,9 +12,11 @@ import logging
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_TEMPLATES_DIR = Path.home() / ".voxlog" / "templates"
+DEFAULT_TEMPLATES_DIR = resolve_vox_agent_data_dir() / "templates"
 
 
 @dataclass
@@ -100,7 +102,7 @@ class TemplateManager:
     """Manage task templates — built-in + user-defined."""
 
     def __init__(self, templates_dir: Path | None = None) -> None:
-        self.templates_dir = templates_dir or DEFAULT_TEMPLATES_DIR
+        self.templates_dir = templates_dir or (resolve_vox_agent_data_dir() / "templates")
         self._templates: dict[str, TaskTemplate] = {}
         self._load()
 

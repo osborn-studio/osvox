@@ -17,6 +17,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from runtime.sqlite_policy import configure_sqlite_connection
+
 from .voice_memory import (
     _SESSION_PATCHABLE_FIELDS,
     build_node,
@@ -59,9 +61,9 @@ class SqliteVoiceMemoryRepository:
     def __init__(self, db_path: Path | str) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=5, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
-        self._db.execute("PRAGMA journal_mode=WAL")
+        configure_sqlite_connection(self._db)
         self._db.executescript(_SCHEMA)
         self._migrate_retention_schema()
         self._db.commit()

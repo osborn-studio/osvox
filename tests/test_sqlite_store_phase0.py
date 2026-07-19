@@ -21,6 +21,20 @@ async def store():
 
 
 @pytest.mark.asyncio
+async def test_history_store_uses_windows_safe_connection_policy(store: SQLiteStore):
+    expected = {
+        "journal_mode": "wal",
+        "busy_timeout": 5000,
+        "synchronous": 1,
+        "foreign_keys": 1,
+    }
+    for pragma, value in expected.items():
+        cursor = await store._db.execute(f"PRAGMA {pragma}")
+        row = await cursor.fetchone()
+        assert row[0] == value
+
+
+@pytest.mark.asyncio
 async def test_save_event_persists_phase0_columns(store: SQLiteStore):
     event = VoiceEvent(
         session_id="session-1",

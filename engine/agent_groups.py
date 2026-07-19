@@ -13,9 +13,11 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_GROUPS_PATH = Path.home() / ".voxlog" / "groups.json"
+DEFAULT_GROUPS_PATH = resolve_vox_agent_data_dir() / "groups.json"
 
 
 @dataclass
@@ -31,7 +33,7 @@ class GroupManager:
     """Manage agent groups."""
 
     def __init__(self, path: Path | None = None) -> None:
-        self.path = path or DEFAULT_GROUPS_PATH
+        self.path = path or (resolve_vox_agent_data_dir() / "groups.json")
         self._groups: dict[str, AgentGroup] = {}
         self._rr_index: dict[str, int] = {}
         self._load()

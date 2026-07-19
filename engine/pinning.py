@@ -10,6 +10,8 @@ import json
 import logging
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
 
@@ -17,9 +19,7 @@ class PinManager:
     """Manage pinned tasks."""
 
     def __init__(self, config_dir: Path | None = None) -> None:
-        self.config_dir = config_dir or (
-            Path.home() / "Library" / "Application Support" / "VoxLog"
-        )
+        self.config_dir = config_dir or resolve_vox_agent_data_dir()
         self._pins: set[str] = set()
         self._load()
 

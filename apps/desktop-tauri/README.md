@@ -94,6 +94,10 @@ idempotently while local settings remain local. Notion sync reads its token
 directly from the operating-system keyring and mirrors only non-ephemeral
 history. Preserved previous-app databases are opened read-only and imported
 without changing the originals.
+Python engine state also resolves through this same product directory. SQLite
+connections use WAL, a five-second busy timeout, foreign keys, and `NORMAL`
+synchronous mode. Run `py scripts/verify_windows_sqlite.py --require-windows`
+on Windows to capture a secret-free two-process file-lock and integrity record.
 On first launch, an existing `~/.voxlog2/desktop-settings.json` is copied to the
 new location while the original is preserved for rollback. Credentials are
 likewise migrated lazily from the legacy keyring service to the Vox Agent service.

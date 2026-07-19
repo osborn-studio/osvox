@@ -33,6 +33,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Header, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
 
+from runtime.data_paths import legacy_voxlog_data_dirs, resolve_vox_agent_data_dir
 from runtime.fastpath.corrector import Corrector
 from runtime.fastpath.pipeline import fast_path
 from runtime.fastpath.recent import RecentUtteranceStore
@@ -150,7 +151,7 @@ def _terms_path() -> Path:
     canonical = _config.data_dir / "terms.json"
     if canonical.exists():
         return canonical
-    legacy = Path.home() / ".voxlog2" / "terms.json"
+    legacy = legacy_voxlog_data_dirs()[0] / "terms.json"
     if legacy.exists():
         canonical.parent.mkdir(parents=True, exist_ok=True)
         canonical.write_bytes(legacy.read_bytes())
@@ -1273,11 +1274,20 @@ from runtime.models.agents import Agent, AgentType, Group, Task, OwnerIdentity
 
 # In-memory store (persisted to JSON)
 import json as _json
-_AGENTS_PATH = Path.home() / ".voxlog2" / "agents.json"
-_GROUPS_PATH = Path.home() / ".voxlog2" / "groups.json"
-_TASKS_PATH = Path.home() / ".voxlog2" / "tasks.json"
+_LEGACY_JSON_DIR = legacy_voxlog_data_dirs()[0]
+
+
+def _json_path(filename: str) -> Path:
+    data_dir = _config.data_dir if _config else resolve_vox_agent_data_dir()
+    return data_dir / filename
+
 
 def _load_json(path: Path) -> list:
+    if not path.exists() and path.parent == resolve_vox_agent_data_dir():
+        legacy = _LEGACY_JSON_DIR / path.name
+        if legacy.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(legacy.read_bytes())
     if path.exists():
         return _json.loads(path.read_text())
     return []
@@ -1294,7 +1304,7 @@ async def identity_endpoint():
 
 @app.get("/v1/agents/all")
 async def all_agents_endpoint(_auth: None = Depends(verify_token)):
-    return _load_json(_AGENTS_PATH) or [
+    return _load_json(_json_path("agents.json")) or [
         {"id": "claude-code", "name": "Claude Code", "emoji": "👨‍💻", "agent_type": "system_default", "parent_id": ""},
         {"id": "osborn", "name": "Osborn", "emoji": "🧠", "agent_type": "system_default", "parent_id": ""},
         {"id": "openclaw", "name": "OpenClaw", "emoji": "🦞", "agent_type": "system_default", "parent_id": ""},
@@ -1305,20 +1315,20 @@ async def all_agents_endpoint(_auth: None = Depends(verify_token)):
 @app.post("/v1/agents/create")
 async def create_agent_endpoint(request: Request, _auth: None = Depends(verify_token)):
     body = await request.json()
-    agents = _load_json(_AGENTS_PATH)
+    agents = _load_json(_json_path("agents.json"))
     agent = Agent(name=body["name"], emoji=body.get("emoji", "🤖"),
                   agent_type=AgentType(body.get("type", "user_created")),
                   parent_id=body.get("parent_id", ""))
     agents.append(agent.model_dump())
-    _save_json(_AGENTS_PATH, agents)
+    _save_json(_json_path("agents.json"), agents)
     return agent.model_dump()
 
 
 @app.delete("/v1/agents/{agent_id}")
 async def delete_agent_endpoint(agent_id: str, _auth: None = Depends(verify_token)):
-    agents = _load_json(_AGENTS_PATH)
+    agents = _load_json(_json_path("agents.json"))
     agents = [a for a in agents if a["id"] != agent_id]
-    _save_json(_AGENTS_PATH, agents)
+    _save_json(_json_path("agents.json"), agents)
     return {"deleted": agent_id}
 
 
@@ -1326,7 +1336,7 @@ async def delete_agent_endpoint(agent_id: str, _auth: None = Depends(verify_toke
 async def bind_agent_endpoint(agent_id: str, request: Request, _auth: None = Depends(verify_token)):
     """Bind an agent to a local 小龙虾 agent."""
     body = await request.json()
-    agents = _load_json(_AGENTS_PATH)
+    agents = _load_json(_json_path("agents.json"))
     for a in agents:
         if a["id"] == agent_id:
             a["external_system"] = body.get("external_system", "xiaolongxia_local")
@@ -1334,7 +1344,7 @@ async def bind_agent_endpoint(agent_id: str, request: Request, _auth: None = Dep
             a["binding_status"] = "bound"
             a["can_accept_tasks"] = body.get("can_accept_tasks", True)
             break
-    _save_json(_AGENTS_PATH, agents)
+    _save_json(_json_path("agents.json"), agents)
     return {"bound": agent_id}
 
 
@@ -1342,25 +1352,25 @@ async def bind_agent_endpoint(agent_id: str, request: Request, _auth: None = Dep
 
 @app.get("/v1/groups")
 async def list_groups_endpoint(_auth: None = Depends(verify_token)):
-    return _load_json(_GROUPS_PATH)
+    return _load_json(_json_path("groups.json"))
 
 
 @app.post("/v1/groups/create")
 async def create_group_endpoint(request: Request, _auth: None = Depends(verify_token)):
     body = await request.json()
-    groups = _load_json(_GROUPS_PATH)
+    groups = _load_json(_json_path("groups.json"))
     group = Group(title=body["title"], emoji=body.get("emoji", "👥"),
                   member_agent_ids=body.get("members", []))
     groups.append(group.model_dump())
-    _save_json(_GROUPS_PATH, groups)
+    _save_json(_json_path("groups.json"), groups)
     return group.model_dump()
 
 
 @app.delete("/v1/groups/{group_id}")
 async def delete_group_endpoint(group_id: str, _auth: None = Depends(verify_token)):
-    groups = _load_json(_GROUPS_PATH)
+    groups = _load_json(_json_path("groups.json"))
     groups = [g for g in groups if g["id"] != group_id]
-    _save_json(_GROUPS_PATH, groups)
+    _save_json(_json_path("groups.json"), groups)
     return {"deleted": group_id}
 
 
@@ -1372,7 +1382,7 @@ async def list_tasks_endpoint(
     status: str = Query(default=""),
     _auth: None = Depends(verify_token),
 ):
-    tasks = _load_json(_TASKS_PATH)
+    tasks = _load_json(_json_path("tasks.json"))
     if agent:
         tasks = [t for t in tasks if t.get("assigned_context_id") == agent]
     if status:
@@ -1383,7 +1393,7 @@ async def list_tasks_endpoint(
 @app.post("/v1/tasks/create")
 async def create_task_endpoint(request: Request, _auth: None = Depends(verify_token)):
     body = await request.json()
-    tasks = _load_json(_TASKS_PATH)
+    tasks = _load_json(_json_path("tasks.json"))
     task = Task(
         title=body["title"],
         description=body.get("description", ""),
@@ -1392,20 +1402,20 @@ async def create_task_endpoint(request: Request, _auth: None = Depends(verify_to
         priority=body.get("priority", "medium"),
     )
     tasks.append(task.model_dump())
-    _save_json(_TASKS_PATH, tasks)
+    _save_json(_json_path("tasks.json"), tasks)
     return task.model_dump()
 
 
 @app.post("/v1/tasks/{task_id}/status")
 async def update_task_status_endpoint(task_id: str, request: Request, _auth: None = Depends(verify_token)):
     body = await request.json()
-    tasks = _load_json(_TASKS_PATH)
+    tasks = _load_json(_json_path("tasks.json"))
     for t in tasks:
         if t["id"] == task_id:
             t["status"] = body["status"]
             t["updated_at"] = datetime.now(timezone.utc).isoformat()
             break
-    _save_json(_TASKS_PATH, tasks)
+    _save_json(_json_path("tasks.json"), tasks)
     return {"updated": task_id, "status": body["status"]}
 
 

@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from .store import DEFAULT_DATA_DIR
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 from .org_schema import migrate_org_schema, open_org_database
 
 
@@ -38,7 +39,7 @@ class AccessAuditStore:
     """Manages audit records for work-context access decisions."""
 
     def __init__(self, data_dir: Path | None = None) -> None:
-        self.data_dir = data_dir or DEFAULT_DATA_DIR
+        self.data_dir = data_dir or resolve_vox_agent_data_dir()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._db: sqlite3.Connection | None = None
 

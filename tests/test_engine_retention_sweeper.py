@@ -202,3 +202,15 @@ async def test_scheduler_stop_tolerates_runtime_cancelling_background_task():
     await scheduler.stop()
 
     assert scheduler._task is None
+def test_policy_and_audit_databases_use_windows_safe_connection_policy(tmp_path):
+    policy = PolicyStore(tmp_path / "admin_state.db")
+    audit = VoiceAuditLog(tmp_path / "audit.db")
+
+    for connection in (policy._db, audit._db):
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert connection.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+        assert connection.execute("PRAGMA synchronous").fetchone()[0] == 1
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+    policy.close()
+    audit.close()

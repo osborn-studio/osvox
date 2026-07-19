@@ -89,5 +89,9 @@ Fresh Windows installs no longer depend on a VoxLog directory, and users have a
 real macOS-to-Windows path when both devices run the cross-platform Tauri app.
 Portable bundles, private Git, Notion history mirroring, and copy-only legacy
 history import now share one data model. Credentialed Notion/Git tests and
-SQLite lock evidence still need to be captured on a physical Windows host; the
-implemented transport is not presented as hardware qualification.
+physical Windows sync-device tests still need release credentials. Engine-owned
+state no longer defaults to VoxLog paths. SQLite uses WAL, bounded lock waits,
+foreign keys, `NORMAL` synchronization, and consistent online backups; a
+secret-free two-process lock probe runs on the Windows CI host. The Notion/Git
+transport is not presented as credentialed hardware qualification until those
+external tests are captured.

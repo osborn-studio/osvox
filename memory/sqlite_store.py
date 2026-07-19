@@ -12,6 +12,7 @@ from pathlib import Path
 import aiosqlite
 import structlog
 
+from runtime.sqlite_policy import WINDOWS_SAFE_SQLITE_PRAGMAS
 from runtime.models.events import (
     ArchiveStatus,
     ExportStatus,
@@ -132,9 +133,9 @@ class SQLiteStore:
 
     async def init(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = await aiosqlite.connect(str(self.db_path))
-        await self._db.execute("PRAGMA journal_mode=WAL")
-        await self._db.execute("PRAGMA busy_timeout=5000")
+        self._db = await aiosqlite.connect(str(self.db_path), timeout=5)
+        for statement in WINDOWS_SAFE_SQLITE_PRAGMAS:
+            await self._db.execute(statement)
         await self._db.executescript(SCHEMA_V2)
         await self._apply_alters()
         await self._db.commit()

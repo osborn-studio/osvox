@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
 # Approximate pricing per 1M tokens (USD)
@@ -56,7 +58,7 @@ class CostTracker:
     """Track and report API costs."""
 
     def __init__(self, data_dir: Path | None = None) -> None:
-        self.data_dir = data_dir or (Path.home() / ".voxlog" / "costs")
+        self.data_dir = data_dir or (resolve_vox_agent_data_dir() / "costs")
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._records: list[UsageRecord] = []
         self._budget_usd: float = 0.0  # 0 = no budget

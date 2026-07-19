@@ -11,9 +11,11 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_WORKSPACES_DIR = Path.home() / ".voxlog" / "workspaces"
+DEFAULT_WORKSPACES_DIR = resolve_vox_agent_data_dir() / "workspaces"
 
 
 @dataclass
@@ -28,7 +30,7 @@ class WorkspaceManager:
     """Create and manage isolated task workspaces."""
 
     def __init__(self, base_dir: Path | None = None) -> None:
-        self.base_dir = base_dir or DEFAULT_WORKSPACES_DIR
+        self.base_dir = base_dir or (resolve_vox_agent_data_dir() / "workspaces")
         self.base_dir.mkdir(parents=True, exist_ok=True)
 
     def create(self, task_id: str, agent_id: str) -> WorkspaceInfo:

@@ -95,13 +95,25 @@ audio or transcript content.
 
 | Data | Current source | Windows target | Status |
 |---|---|---|---|
-| History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Bounded portable export/import plus copy-only `recognition_history`/`voice_log`/`voice_events` import implemented with stable-ID local-wins merge; Windows lock/device validation pending |
+| History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Bounded portable export/import plus copy-only `recognition_history`/`voice_log`/`voice_events` import implemented with stable-ID local-wins merge; spawned-process WAL/file-lock probe runs in Windows CI |
 | User settings | `UserDefaults` keys | JSON/SQLite settings contract | Atomic JSON settings, modes/hotkeys, provider routes, and non-secret sync settings are portable; legacy Swift `UserDefaults` inventory pending |
 | Secrets | macOS Keychain | Windows Credential Manager | Keyring storage and atomic legacy migration implemented; Windows validation pending |
 | Hotwords/snippets | User files plus `UserDefaults` migration | Shared dictionary API and user data directory | Corrections and protected terms import idempotently with local-wins conflict handling; legacy Swift file inventory pending |
 | Obsidian sync | Swift/Python sync code | Windows path-safe sync | Authenticated, bounded, path-safe archive sync implemented; Windows filesystem validation pending |
 | Notion sync | Swift client/tests | Backend or Tauri command flow | Rust transport uses Keychain/Credential Manager token, current Data Source API, schema repair, pagination, bounded uploads, 429 retry, and local-wins import; credentialed Windows validation pending |
 | Git sync | `GitSyncEngine.swift` | Windows process/path-safe implementation | Shell-free dedicated-repo transport publishes stable per-device Vox Agent snapshots and imports peer history/vocabulary without storing credentials; Windows credential-helper validation pending |
+
+### Windows SQLite evidence
+
+All Python engine writers now resolve through `VOXAGENT_DATA_DIR`; the Windows
+default is `%LOCALAPPDATA%\Vox Agent`, while macOS/Linux use `~/.voxagent`.
+Legacy paths are allowlisted read-only migration inputs, not live write targets.
+Connections use WAL, a 5,000 ms busy timeout, foreign keys, and `NORMAL`
+synchronous mode. Backups use SQLite's online backup API so committed WAL pages
+are included. `py scripts/verify_windows_sqlite.py --require-windows` starts two
+spawned writer processes, holds the first write lock, verifies the second waits
+and commits, then records only journal mode, timeout, wait duration, row count,
+and `integrity_check`; it never records paths or row contents.
 
 ## Definition of Full Function
 

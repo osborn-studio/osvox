@@ -13,10 +13,12 @@ import logging
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PROFILES_DIR = Path.home() / ".voxlog" / "profiles"
+DEFAULT_PROFILES_DIR = resolve_vox_agent_data_dir() / "profiles"
 
 
 @dataclass
@@ -85,7 +87,7 @@ class ProfileManager:
     """Manage agent behavior profiles."""
 
     def __init__(self, profiles_dir: Path | None = None) -> None:
-        self.profiles_dir = profiles_dir or DEFAULT_PROFILES_DIR
+        self.profiles_dir = profiles_dir or (resolve_vox_agent_data_dir() / "profiles")
         self._profiles: dict[str, AgentProfile] = {}
         self._load()
 

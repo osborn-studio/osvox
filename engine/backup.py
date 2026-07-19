@@ -12,8 +12,11 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+
+from runtime.data_paths import resolve_vox_agent_data_dir
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +29,9 @@ class BackupManager:
         data_dir: Path | None = None,
         backup_dir: Path | None = None,
     ) -> None:
-        self.data_dir = data_dir or (
-            Path.home() / "Library" / "Application Support" / "VoxLog"
-        )
-        self.backup_dir = backup_dir or (Path.home() / ".voxlog" / "backups")
+        canonical = resolve_vox_agent_data_dir()
+        self.data_dir = data_dir or canonical
+        self.backup_dir = backup_dir or (canonical / "backups")
 
     def create(self, label: str = "") -> dict:
         """Create a full backup. Returns backup info."""
@@ -49,7 +51,7 @@ class BackupManager:
         for db_name in ["tasks.db", "activity.db", "messages.db"]:
             src = self.data_dir / db_name
             if src.exists():
-                shutil.copy2(src, backup_path / db_name)
+                self._snapshot_database(src, backup_path / db_name)
                 files_backed += 1
                 total_bytes += src.stat().st_size
 
@@ -62,14 +64,14 @@ class BackupManager:
                 files_backed += 1
 
         # Backup memory
-        memory_dir = Path.home() / ".voxlog" / "memory"
+        memory_dir = self.data_dir / "memory"
         if memory_dir.exists():
             dest = backup_path / "memory"
             shutil.copytree(memory_dir, dest, dirs_exist_ok=True)
             files_backed += sum(1 for _ in dest.rglob("*") if _.is_file())
 
         # Backup skills
-        skills_dir = Path.home() / ".voxlog" / "skills"
+        skills_dir = self.data_dir / "skills"
         if skills_dir.exists():
             dest = backup_path / "skills"
             shutil.copytree(skills_dir, dest, dirs_exist_ok=True)
@@ -128,12 +130,21 @@ class BackupManager:
         # Restore memory
         memory_src = backup_path / "memory"
         if memory_src.exists():
-            memory_dest = Path.home() / ".voxlog" / "memory"
+            memory_dest = self.data_dir / "memory"
             memory_dest.mkdir(parents=True, exist_ok=True)
             shutil.copytree(memory_src, memory_dest, dirs_exist_ok=True)
 
         logger.info("restored backup: %s", backup_name)
         return True
+
+    @staticmethod
+    def _snapshot_database(source: Path, destination: Path) -> None:
+        """Use SQLite's online backup API so committed WAL pages are included."""
+
+        with sqlite3.connect(source, timeout=5) as source_db:
+            source_db.execute("PRAGMA busy_timeout=5000")
+            with sqlite3.connect(destination, timeout=5) as destination_db:
+                source_db.backup(destination_db)
 
     def delete(self, backup_name: str) -> bool:
         backup_path = self.backup_dir / backup_name
