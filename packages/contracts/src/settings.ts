@@ -12,6 +12,15 @@ export const llmRouteSchema = z.enum([
   "openai-compatible-custom",
   "ollama"
 ]);
+export const sttRouteSchema = z.enum([
+  "qwen-us",
+  "qwen-cn",
+  "openai-whisper",
+  "siliconflow-whisper",
+  "whispercpp-local",
+  "qwen-local",
+  "sherpa-sensevoice"
+]);
 
 const llmModelSchema = z.string().trim().min(1).max(200);
 const secretInputSchema = z
@@ -51,8 +60,8 @@ const optionalLlmBaseUrlSchema = z
 
 export const profileSummarySchema = z.object({
   name: z.string().min(1).max(120),
-  stt_main: z.string().min(1).max(120),
-  stt_fallback: z.string().min(1).max(120),
+  stt_main: sttRouteSchema,
+  stt_fallback: sttRouteSchema,
   llm_main: llmRouteSchema,
   llm_fallback: llmRouteSchema
 });
@@ -116,17 +125,26 @@ export const providerQualificationEntrySchema = z.object({
   ]),
   configured: z.boolean(),
   runtime_available: z.boolean().nullable(),
+  package_available: z.boolean().nullable(),
+  assets_available: z.boolean().nullable(),
   probe_status: z.enum(["not_run", "passed", "failed", "not_applicable"]),
   active_roles: z
     .array(z.enum(["stt_main", "stt_fallback", "llm_main", "llm_fallback"]))
     .max(4),
-  action: z.string().min(1).max(500)
+  action: z.string().min(1).max(500),
+  install_command: z.string().min(1).max(500).nullable(),
+  asset_command: z.string().min(1).max(500).nullable()
 });
 
 export const providerQualificationSchema = z.object({
-  contract_version: z.literal("2026-07-19.1"),
+  contract_version: z.literal("2026-07-19.2"),
   platform: z.enum(["windows", "macos", "linux", "unknown"]),
   active_profile: z.string().min(1).max(120),
+  network_environment: z.object({
+    httpx_trust_env: z.literal(true),
+    proxy_environment_configured: z.boolean(),
+    no_proxy_configured: z.boolean()
+  }),
   summary: z.object({
     qualified_count: z.number().int().nonnegative(),
     configured_count: z.number().int().nonnegative(),
@@ -154,6 +172,8 @@ export const providerSettingsUpdateSchema = z
     ollama_model: llmModelSchema.optional(),
     llm_main: llmRouteSchema.optional(),
     llm_fallback: llmRouteSchema.optional(),
+    stt_main: sttRouteSchema.optional(),
+    stt_fallback: sttRouteSchema.optional(),
     active_profile: z.string().min(1).max(120).optional(),
     digest_enhancement_enabled: z.boolean().optional(),
     digest_enhancement_provider: z.string().min(1).max(120).optional()
@@ -165,6 +185,13 @@ export const providerSettingsUpdateSchema = z
         code: "custom",
         path: ["llm_fallback"],
         message: "LLM main and fallback routes must be different"
+      });
+    }
+    if (value.stt_main && value.stt_fallback && value.stt_main === value.stt_fallback) {
+      context.addIssue({
+        code: "custom",
+        path: ["stt_fallback"],
+        message: "STT main and fallback routes must be different"
       });
     }
   });

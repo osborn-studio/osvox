@@ -7,15 +7,15 @@ use crate::audio::{AudioInputDevice, NativeAudioResult, NativeCaptureStatus};
 use crate::bridge;
 use crate::contracts::{
     AIMateMemoryExportInput, AIMateMemoryExportResponse, AgentAnswer, AgentQueryInput,
-    AgentSummary, AppRuleSet, AppSettingsInput, AppSettingsSnapshot, DesktopContract,
-    DictionaryMutationInput, DictionaryPayload, DigestRebuildInput, FastPathResponse,
-    HealthResponse, HistoryExportInput, HistoryExportResponse, HistoryItem, HotkeyConfig,
-    LlmConfigSnapshot, LocalTranscriptPreview, NamedMode, NamedModeHotkeyFailure,
-    NamedModeHotkeySyncReport, NamedModeInput, ObsidianExportInput, ObsidianExportResponse,
-    ObsidianSyncInput, ObsidianSyncResponse, OutputPolicyPreview, ProviderConnectivityResponse,
-    ProviderFlags, ProviderQualificationResponse, ProviderSettingsResponse,
-    RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
-    RecentRetryResponse, SessionDigest, UndoOutputResponse,
+    AgentSummary, AppRuleSet, AppSettingsInput, AppSettingsSnapshot, CapturePreview,
+    DesktopContract, DictionaryMutationInput, DictionaryPayload, DigestRebuildInput,
+    FastPathResponse, HealthResponse, HistoryExportInput, HistoryExportResponse, HistoryItem,
+    HotkeyConfig, LlmConfigSnapshot, NamedMode, NamedModeHotkeyFailure, NamedModeHotkeySyncReport,
+    NamedModeInput, ObsidianExportInput, ObsidianExportResponse, ObsidianSyncInput,
+    ObsidianSyncResponse, OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags,
+    ProviderQualificationResponse, ProviderSettingsResponse, RecentDictionaryResponse,
+    RecentDismissResponse, RecentEnvelope, RecentModeResponse, RecentRetryResponse, SessionDigest,
+    UndoOutputResponse,
 };
 use crate::engine_operations::{
     self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse, EngineModelPolicy,
@@ -25,14 +25,13 @@ use crate::engine_supervisor::{EngineProcessStatus, ManagedEngineHealth};
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
 use crate::state::{
     normalize_hotkey_behavior, save_stored_settings, vox_agent_data_dir, AppState, StoredLlmRoutes,
-    StoredSettings,
+    StoredSettings, StoredSttRoutes,
 };
 use crate::system_integration::AutostartStatus;
 use crate::text_input::TextInjectionResult;
 use vox_agent_input_output::{
     decide_output_policy, OutputPolicyRequest, OutputStrategy, RiskLevel,
 };
-use vox_agent_stt_whispercpp::{AudioPreviewRequest, WhisperCppConfig, WhisperCppEngine};
 
 fn parse_risk_level(value: &str) -> RiskLevel {
     match value.trim().to_ascii_lowercase().as_str() {
@@ -55,12 +54,15 @@ fn store_provided_secret(name: &str, value: Option<String>) -> Result<(), String
     Ok(())
 }
 
-fn validate_llm_settings(input: &AppSettingsInput) -> Result<(), String> {
+fn validate_provider_settings(input: &AppSettingsInput) -> Result<(), String> {
     if !matches!(input.active_profile.trim(), "home" | "office") {
         return Err("active profile is invalid".to_string());
     }
     if input.llm_main == input.llm_fallback {
         return Err("LLM main and fallback routes must be different".to_string());
+    }
+    if input.stt_main == input.stt_fallback {
+        return Err("STT main and fallback routes must be different".to_string());
     }
     if !matches!(
         input.digest_enhancement_provider.trim(),
@@ -390,6 +392,7 @@ async fn hydrate_provider_settings(
     stored: &StoredSettings,
 ) -> Option<ProviderSettingsResponse> {
     let routes = stored.llm_routes_for(&stored.active_profile);
+    let stt_routes = stored.stt_routes_for(&stored.active_profile);
     let body = serde_json::json!({
         "active_profile": stored.active_profile,
         "digest_enhancement_enabled": stored.digest_enhancement_enabled,
@@ -410,6 +413,8 @@ async fn hydrate_provider_settings(
         "ollama_model": stored.ollama_model,
         "llm_main": routes.main,
         "llm_fallback": routes.fallback,
+        "stt_main": stt_routes.main,
+        "stt_fallback": stt_routes.fallback,
     });
     bridge::post_json(config, "/v1/settings/providers", &body)
         .await
@@ -627,7 +632,7 @@ pub async fn save_app_settings(
     state: State<'_, AppState>,
 ) -> Result<AppSettingsSnapshot, String> {
     let hotkey_behavior = normalize_hotkey_behavior(&input.hotkey_behavior)?;
-    validate_llm_settings(&input)?;
+    validate_provider_settings(&input)?;
     let backend_base_url = input
         .backend_base_url
         .trim()
@@ -686,6 +691,13 @@ pub async fn save_app_settings(
             StoredLlmRoutes {
                 main: input.llm_main.clone(),
                 fallback: input.llm_fallback.clone(),
+            },
+        );
+        next.stt_routes.insert(
+            input.active_profile.trim().to_string(),
+            StoredSttRoutes {
+                main: input.stt_main.clone(),
+                fallback: input.stt_fallback.clone(),
             },
         );
         next.obsidian_vault_dir = input.obsidian_vault_dir.trim().to_string();
@@ -788,36 +800,38 @@ pub async fn get_provider_qualifications(
 }
 
 #[tauri::command]
-pub async fn preview_local_transcript(
+pub async fn preview_capture_status(
     duration_ms: u64,
-    mime_type: String,
     target_app: String,
-    session_id: String,
     state: State<'_, AppState>,
-) -> Result<LocalTranscriptPreview, String> {
-    let config = state
-        .config
+) -> Result<CapturePreview, String> {
+    let settings = state
+        .stored_settings
         .lock()
         .map_err(|_| "state lock failed".to_string())?
         .clone();
-    let engine = WhisperCppEngine::new(WhisperCppConfig {
-        model: config.local_stt_model,
-        language_hint: "auto".to_string(),
-        max_partial_chars: 96,
-    });
-    let preview = engine.preview(&AudioPreviewRequest {
-        mime_type,
-        duration_ms,
-        target_app,
-        session_id,
-    });
-    Ok(LocalTranscriptPreview {
-        provider: preview.provider,
-        model: preview.model,
-        partial_text: preview.partial_text,
-        final_hint: preview.final_hint,
-        confidence_hint: preview.confidence_hint,
-        segment_count: preview.segment_count,
+    let routes = settings.stt_routes_for(&settings.active_profile);
+    let seconds = (duration_ms.clamp(250, 3_600_000) as f64) / 1000.0;
+    let bounded_app = target_app
+        .trim()
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(120)
+        .collect::<String>();
+    let target = if bounded_app.is_empty() {
+        "the active application"
+    } else {
+        &bounded_app
+    };
+    Ok(CapturePreview {
+        provider: routes.main.as_id().to_string(),
+        model: "not invoked during capture".to_string(),
+        status_text: format!("Captured {seconds:.1}s for {target}."),
+        completion_hint: format!(
+            "Transcription starts after capture stops; fallback route is {}.",
+            routes.fallback.as_id()
+        ),
+        capture_window_count: 0,
     })
 }
 
@@ -1532,11 +1546,12 @@ pub async fn upload_voice(
 #[cfg(test)]
 mod tests {
     use super::{
-        mode_shortcut_conflicts, parse_mode_shortcut, provided_secret, validate_llm_settings,
-        validate_obsidian_sync_input,
+        mode_shortcut_conflicts, parse_mode_shortcut, provided_secret,
+        validate_obsidian_sync_input, validate_provider_settings,
     };
     use crate::contracts::{
-        AppSettingsInput, LlmRoute, NamedMode, ObsidianSyncInput, RecordMode, TargetRiskLevel,
+        AppSettingsInput, LlmRoute, NamedMode, ObsidianSyncInput, RecordMode, SttRoute,
+        TargetRiskLevel,
     };
     use crate::state::HotkeyState;
 
@@ -1551,7 +1566,7 @@ mod tests {
     }
 
     #[test]
-    fn llm_settings_require_bounded_distinct_routes_and_safe_custom_urls() {
+    fn provider_settings_require_bounded_distinct_routes_and_safe_custom_urls() {
         let mut input = AppSettingsInput {
             active_profile: "home".to_string(),
             digest_enhancement_provider: "auto".to_string(),
@@ -1562,20 +1577,26 @@ mod tests {
             ollama_model: "qwen2.5:7b".to_string(),
             llm_main: LlmRoute::OpenaiGpt,
             llm_fallback: LlmRoute::QwenTurbo,
+            stt_main: SttRoute::SherpaSensevoice,
+            stt_fallback: SttRoute::OpenaiWhisper,
             ..AppSettingsInput::default()
         };
-        assert!(validate_llm_settings(&input).is_ok());
+        assert!(validate_provider_settings(&input).is_ok());
 
         input.llm_fallback = LlmRoute::OpenaiGpt;
-        assert!(validate_llm_settings(&input).is_err());
+        assert!(validate_provider_settings(&input).is_err());
         input.llm_fallback = LlmRoute::QwenTurbo;
         input.custom_llm_base_url = "https://user:secret@example.test/v1".to_string();
         input.custom_llm_model = "team-model".to_string();
-        assert!(validate_llm_settings(&input).is_err());
+        assert!(validate_provider_settings(&input).is_err());
         input.custom_llm_base_url = "http://llm.example.test/v1".to_string();
-        assert!(validate_llm_settings(&input).is_err());
+        assert!(validate_provider_settings(&input).is_err());
         input.custom_llm_base_url = "http://127.example.test/v1".to_string();
-        assert!(validate_llm_settings(&input).is_err());
+        assert!(validate_provider_settings(&input).is_err());
+        input.custom_llm_base_url = String::new();
+        input.custom_llm_model = String::new();
+        input.stt_fallback = SttRoute::SherpaSensevoice;
+        assert!(validate_provider_settings(&input).is_err());
     }
 
     #[test]

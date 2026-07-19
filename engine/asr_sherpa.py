@@ -20,9 +20,16 @@ from __future__ import annotations
 
 import array
 import logging
-import os
 import wave
 from pathlib import Path
+
+from runtime.local_asr_paths import (
+    SHERPA_BUNDLE,
+    VAD_FILE,
+    resolve_sherpa_model_dir,
+    resolve_sherpa_vad_model,
+    vox_agent_models_root,
+)
 
 from .vad import (
     SherpaVadSegmenter,
@@ -32,12 +39,10 @@ from .vad import (
     normalize_speech_ranges,
 )
 
-DEFAULT_MODEL_DIR = (
-    Path.home() / ".voxlog" / "models" / "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
-)
-DEFAULT_VAD_MODEL = Path.home() / ".voxlog" / "models" / "silero_vad.onnx"
-
 logger = logging.getLogger(__name__)
+
+DEFAULT_MODEL_DIR = vox_agent_models_root() / SHERPA_BUNDLE
+DEFAULT_VAD_MODEL = vox_agent_models_root() / VAD_FILE
 
 _INSTALL_HINT = (
     "sherpa-onnx model not found at {model_dir}. Install the runtime with "
@@ -84,7 +89,7 @@ class SherpaOnnxAsrAdapter:
         self._padding_seconds = padding_seconds
 
     def _model_dir(self) -> Path:
-        return Path(os.environ.get("VOXAGENT_SHERPA_MODEL_DIR", str(DEFAULT_MODEL_DIR)))
+        return resolve_sherpa_model_dir()
 
     def _load(self):
         if self._recognizer is not None:
@@ -108,8 +113,7 @@ class SherpaOnnxAsrAdapter:
         return self._recognizer
 
     def _default_vad_segmenter(self) -> SherpaVadSegmenter:
-        path = Path(os.environ.get("VOXAGENT_SHERPA_VAD_MODEL", str(DEFAULT_VAD_MODEL)))
-        return SherpaVadSegmenter(model_path=path)
+        return SherpaVadSegmenter(model_path=resolve_sherpa_vad_model())
 
     @staticmethod
     def _resample(samples: list[float], source_rate: int, target_rate: int = 16000) -> list[float]:

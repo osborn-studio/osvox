@@ -155,6 +155,8 @@ const elements = {
   customLlmBaseUrl: document.querySelector("#custom-llm-base-url"),
   customLlmModel: document.querySelector("#custom-llm-model"),
   ollamaModel: document.querySelector("#ollama-model"),
+  sttMainRoute: document.querySelector("#stt-main-route"),
+  sttFallbackRoute: document.querySelector("#stt-fallback-route"),
   llmMainRoute: document.querySelector("#llm-main-route"),
   llmFallbackRoute: document.querySelector("#llm-fallback-route"),
   digestEnhancementEnabled: document.querySelector("#digest-enhancement-enabled"),
@@ -283,7 +285,7 @@ let historyPollTimer = null;
 let enginePollTimer = null;
 let historyExportDirectory = "";
 let recordingStartedAt = 0;
-let previewPollTimer = null;
+let captureStatusPollTimer = null;
 let currentOutputPolicy = null;
 let pendingUploadPayload = null;
 let desktopContractReady = false;
@@ -1197,6 +1199,8 @@ function renderProfileSummary(snapshot) {
   elements.profileSummary.append(summary, routeHint);
   elements.llmMainRoute.value = selected.llm_main;
   elements.llmFallbackRoute.value = selected.llm_fallback;
+  elements.sttMainRoute.value = selected.stt_main;
+  elements.sttFallbackRoute.value = selected.stt_fallback;
 }
 
 function renderProviderRecommendation(connectivity) {
@@ -1260,7 +1264,11 @@ function renderProviderQualification(payload) {
   headline.textContent = `${payload.platform} · ${payload.active_profile}`;
   const detail = document.createElement("p");
   detail.textContent = `${payload.summary.qualified_count} qualified · ${payload.summary.configured_count} configured · ${payload.summary.action_required_count} active actions required`;
-  elements.providerQualificationSummary.append(headline, detail);
+  const network = document.createElement("p");
+  network.textContent = payload.network_environment.proxy_environment_configured
+    ? "HTTP proxy environment detected; HTTPX will honor it."
+    : "Direct network path; no HTTP proxy environment detected.";
+  elements.providerQualificationSummary.append(headline, detail, network);
 
   for (const provider of payload.providers) {
     const card = document.createElement("article");
@@ -1277,6 +1285,12 @@ function renderProviderQualification(payload) {
     const meta = document.createElement("div");
     meta.className = "meta-chips";
     const facts = [provider.kind, provider.transport, provider.support, `probe ${provider.probe_status}`];
+    if (provider.package_available !== null) {
+      facts.push(provider.package_available ? "package present" : "package missing");
+    }
+    if (provider.assets_available !== null) {
+      facts.push(provider.assets_available ? "assets present" : "assets missing");
+    }
     for (const role of provider.active_roles) {
       facts.push(`active ${role}`);
     }
@@ -1288,7 +1302,15 @@ function renderProviderQualification(payload) {
 
     const action = document.createElement("p");
     action.textContent = provider.action;
-    card.append(head, meta, action);
+    const commands = document.createElement("div");
+    commands.className = "provider-install-commands";
+    for (const command of [provider.install_command, provider.asset_command]) {
+      if (!command) continue;
+      const code = document.createElement("code");
+      code.textContent = command;
+      commands.append(code);
+    }
+    card.append(head, meta, action, commands);
     elements.providerQualificationList.append(card);
   }
 
@@ -1335,10 +1357,10 @@ async function refreshProviderQualifications(options = {}) {
   }
 }
 
-function renderTranscriptPreview(preview) {
+function renderRecognitionEvidence(preview) {
   if (!preview) {
-    elements.transcriptProvider.textContent = "whispercpp-local";
-    elements.transcriptModel.textContent = "base.en-q5_1";
+    elements.transcriptProvider.textContent = "pending selected route";
+    elements.transcriptModel.textContent = "not invoked";
     elements.transcriptSegments.textContent = "0";
     elements.partialTranscript.textContent = "(waiting)";
     elements.finalTranscript.textContent = "(waiting)";
@@ -1348,10 +1370,10 @@ function renderTranscriptPreview(preview) {
 
   elements.transcriptProvider.textContent = preview.provider;
   elements.transcriptModel.textContent = preview.model;
-  elements.transcriptSegments.textContent = String(preview.segment_count);
-  elements.partialTranscript.textContent = preview.partial_text || "(waiting)";
-  elements.finalTranscript.textContent = preview.final_hint || "(waiting)";
-  setTranscriptState("Previewing", "warn");
+  elements.transcriptSegments.textContent = String(preview.capture_window_count);
+  elements.partialTranscript.textContent = preview.status_text || "(capturing)";
+  elements.finalTranscript.textContent = preview.completion_hint || "(waiting)";
+  setTranscriptState("Capturing", "warn");
 }
 
 function renderOutputPolicy(policy) {
@@ -1652,6 +1674,8 @@ function buildSettingsPayload(options = {}) {
     ollama_model: elements.ollamaModel.value.trim(),
     llm_main: elements.llmMainRoute.value,
     llm_fallback: elements.llmFallbackRoute.value,
+    stt_main: elements.sttMainRoute.value,
+    stt_fallback: elements.sttFallbackRoute.value,
   };
 }
 
@@ -2066,7 +2090,7 @@ async function initializeEngineOperations() {
 async function bootstrap() {
   migrateLegacyPreferences();
   hydratePreferences();
-  renderTranscriptPreview(null);
+  renderRecognitionEvidence(null);
   renderOutputPolicy(null);
   renderSessionDigest(null);
 
@@ -2303,29 +2327,27 @@ async function refreshOutputPolicyPreview() {
   }
 }
 
-async function refreshLocalTranscriptPreview(options = {}) {
+async function refreshCaptureStatus(options = {}) {
   if (!isTauri || !isRecording) {
     return;
   }
   try {
     const durationMs = Math.max(250, Date.now() - recordingStartedAt);
-    const preview = await invoke("preview_local_transcript", {
+    const preview = await invoke("preview_capture_status", {
       durationMs,
-      mimeType: mediaRecorder?.mimeType || "audio/webm",
       targetApp: elements.targetApp.value.trim(),
-      sessionId: ensureSessionId(),
     });
-    renderTranscriptPreview(preview);
+    renderRecognitionEvidence(preview);
     if (!options.silent) {
-      log("Updated local transcript preview.", {
+      log("Updated capture status.", {
         duration_ms: durationMs,
-        segment_count: preview.segment_count,
+        capture_window_count: preview.capture_window_count,
       });
     }
   } catch (error) {
     setTranscriptState("Preview Error", "warn");
     if (!options.silent) {
-      log("Failed to preview local transcript.", { error: String(error) });
+      log("Failed to refresh capture status.", { error: String(error) });
     }
   }
 }
@@ -2839,20 +2861,19 @@ function markRecordingStarted(source, details = {}) {
   isRecording = true;
   recordingStartedAt = Date.now();
   setRecordingState("Recording", "warn");
-  setTranscriptState("Previewing", "warn");
-  renderTranscriptPreview({
-    provider: source === "native" ? "native-audio" : "whispercpp-local",
-    model: source === "native" ? "cpal / system input" : "base.en-q5_1",
-    partial_text: "Listening for your command...",
-    final_hint: "Vox Agent will transcribe and route the final result.",
-    confidence_hint: 0.5,
-    segment_count: 0,
+  setTranscriptState("Capturing", "warn");
+  renderRecognitionEvidence({
+    provider: "pending selected route",
+    model: source === "native" ? "cpal / system input" : "webview audio buffer",
+    status_text: "Listening for your command...",
+    completion_hint: "Vox Agent will transcribe through the selected route after capture stops.",
+    capture_window_count: 0,
   });
-  if (previewPollTimer) {
-    clearInterval(previewPollTimer);
+  if (captureStatusPollTimer) {
+    clearInterval(captureStatusPollTimer);
   }
-  previewPollTimer = window.setInterval(() => {
-    refreshLocalTranscriptPreview({ silent: true });
+  captureStatusPollTimer = window.setInterval(() => {
+    refreshCaptureStatus({ silent: true });
   }, 700);
   void updateVoiceHud({
     phase: "listening",
@@ -2957,8 +2978,8 @@ async function sendVoicePayload(payload) {
   setTranscriptState("Final", "live");
   elements.partialTranscript.textContent = response.raw_text || "(empty)";
   elements.finalTranscript.textContent = response.display_text || "(empty)";
-  elements.transcriptProvider.textContent = response.stt_provider || "whispercpp-local";
-  elements.transcriptModel.textContent = response.stt_model || "base.en-q5_1";
+  elements.transcriptProvider.textContent = response.stt_provider || "unknown";
+  elements.transcriptModel.textContent = response.stt_model || "unknown";
   if (
     payload.injectAfterUpload &&
     response.should_autopaste &&
@@ -3041,9 +3062,9 @@ async function stopRecording() {
     return;
   }
 
-  if (previewPollTimer) {
-    clearInterval(previewPollTimer);
-    previewPollTimer = null;
+  if (captureStatusPollTimer) {
+    clearInterval(captureStatusPollTimer);
+    captureStatusPollTimer = null;
   }
   stopVoiceHudLevelPolling();
   void updateVoiceHud({
@@ -3367,8 +3388,8 @@ window.addEventListener("beforeunload", () => {
   if (isTauri) {
     invoke("stop_engine_event_stream").catch(() => {});
   }
-  if (previewPollTimer) {
-    clearInterval(previewPollTimer);
+  if (captureStatusPollTimer) {
+    clearInterval(captureStatusPollTimer);
   }
 });
 

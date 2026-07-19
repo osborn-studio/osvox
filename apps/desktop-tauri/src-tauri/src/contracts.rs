@@ -447,11 +447,38 @@ pub enum LlmRoute {
     Ollama,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SttRoute {
+    #[default]
+    QwenUs,
+    QwenCn,
+    OpenaiWhisper,
+    SiliconflowWhisper,
+    WhispercppLocal,
+    QwenLocal,
+    SherpaSensevoice,
+}
+
+impl SttRoute {
+    pub fn as_id(&self) -> &'static str {
+        match self {
+            Self::QwenUs => "qwen-us",
+            Self::QwenCn => "qwen-cn",
+            Self::OpenaiWhisper => "openai-whisper",
+            Self::SiliconflowWhisper => "siliconflow-whisper",
+            Self::WhispercppLocal => "whispercpp-local",
+            Self::QwenLocal => "qwen-local",
+            Self::SherpaSensevoice => "sherpa-sensevoice",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderProfile {
     pub name: String,
-    pub stt_main: String,
-    pub stt_fallback: String,
+    pub stt_main: SttRoute,
+    pub stt_fallback: SttRoute,
     pub llm_main: LlmRoute,
     pub llm_fallback: LlmRoute,
 }
@@ -519,6 +546,8 @@ pub struct AppSettingsInput {
     pub ollama_model: String,
     pub llm_main: LlmRoute,
     pub llm_fallback: LlmRoute,
+    pub stt_main: SttRoute,
+    pub stt_fallback: SttRoute,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -555,7 +584,7 @@ pub struct ProviderConnectivityResponse {
     pub checks: Vec<ProviderConnectivityCheck>,
 }
 
-pub const PROVIDER_QUALIFICATION_CONTRACT_VERSION: &str = "2026-07-19.1";
+pub const PROVIDER_QUALIFICATION_CONTRACT_VERSION: &str = "2026-07-19.2";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -629,9 +658,20 @@ pub struct ProviderQualificationEntry {
     pub readiness: ProviderReadiness,
     pub configured: bool,
     pub runtime_available: Option<bool>,
+    pub package_available: Option<bool>,
+    pub assets_available: Option<bool>,
     pub probe_status: ProviderProbeStatus,
     pub active_roles: Vec<ProviderActiveRole>,
     pub action: String,
+    pub install_command: Option<String>,
+    pub asset_command: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProviderNetworkEnvironment {
+    pub httpx_trust_env: bool,
+    pub proxy_environment_configured: bool,
+    pub no_proxy_configured: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -647,6 +687,7 @@ pub struct ProviderQualificationResponse {
     pub contract_version: String,
     pub platform: ProviderPlatform,
     pub active_profile: String,
+    pub network_environment: ProviderNetworkEnvironment,
     pub summary: ProviderQualificationSummary,
     pub providers: Vec<ProviderQualificationEntry>,
 }
@@ -665,6 +706,9 @@ impl ProviderQualificationResponse {
         if self.providers.len() > 100 {
             return Err("provider qualification exceeds the 100 provider limit".to_string());
         }
+        if !self.network_environment.httpx_trust_env {
+            return Err("provider qualification network policy is invalid".to_string());
+        }
 
         let mut ids = std::collections::HashSet::new();
         for provider in &self.providers {
@@ -680,6 +724,14 @@ impl ProviderQualificationResponse {
                 || provider.active_roles.len() > 4
                 || provider.action.is_empty()
                 || provider.action.chars().count() > 500
+                || provider
+                    .install_command
+                    .as_ref()
+                    .is_some_and(|value| value.is_empty() || value.chars().count() > 500)
+                || provider
+                    .asset_command
+                    .as_ref()
+                    .is_some_and(|value| value.is_empty() || value.chars().count() > 500)
                 || !ids.insert(provider.id.as_str())
             {
                 return Err("provider qualification contains invalid provider metadata".to_string());
@@ -697,16 +749,45 @@ impl ProviderQualificationResponse {
                 }
                 _ => {}
             }
+            match provider.transport {
+                ProviderTransport::Local if provider.package_available.is_none() => {
+                    return Err(
+                        "local provider qualification must report package availability".to_string(),
+                    );
+                }
+                ProviderTransport::Cloud
+                    if provider.package_available.is_some()
+                        || provider.assets_available.is_some()
+                        || provider.install_command.is_some()
+                        || provider.asset_command.is_some() =>
+                {
+                    return Err(
+                        "cloud provider qualification cannot expose local installation metadata"
+                            .to_string(),
+                    );
+                }
+                _ => {}
+            }
+            if provider.transport == ProviderTransport::Local {
+                let expected_runtime = provider.package_available == Some(true)
+                    && provider.assets_available != Some(false);
+                if provider.runtime_available != Some(expected_runtime)
+                    || provider.configured != expected_runtime
+                    || (provider.readiness == ProviderReadiness::Ready) != expected_runtime
+                    || provider.install_command.is_none()
+                {
+                    return Err(
+                        "local provider qualification readiness is inconsistent".to_string()
+                    );
+                }
+            }
         }
 
         let configured_count = self.providers.iter().filter(|item| item.configured).count();
         let qualified_count = self
             .providers
             .iter()
-            .filter(|item| {
-                item.readiness == ProviderReadiness::Ready
-                    || item.probe_status == ProviderProbeStatus::Passed
-            })
+            .filter(|item| item.probe_status == ProviderProbeStatus::Passed)
             .count();
         let active: Vec<_> = self
             .providers
@@ -715,7 +796,7 @@ impl ProviderQualificationResponse {
             .collect();
         let action_required_count = active
             .iter()
-            .filter(|item| item.readiness != ProviderReadiness::Ready)
+            .filter(|item| item.probe_status != ProviderProbeStatus::Passed)
             .count();
         let active_routes_configured =
             !active.is_empty() && active.iter().all(|item| item.configured);
@@ -747,13 +828,12 @@ pub struct ProviderConfigured {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LocalTranscriptPreview {
+pub struct CapturePreview {
     pub provider: String,
     pub model: String,
-    pub partial_text: String,
-    pub final_hint: String,
-    pub confidence_hint: f32,
-    pub segment_count: usize,
+    pub status_text: String,
+    pub completion_hint: String,
+    pub capture_window_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1010,13 +1090,18 @@ mod tests {
     #[test]
     fn provider_qualification_requires_the_versioned_secret_free_shape() {
         let response: ProviderQualificationResponse = serde_json::from_value(serde_json::json!({
-            "contract_version": "2026-07-19.1",
+            "contract_version": "2026-07-19.2",
             "platform": "windows",
             "active_profile": "home",
+            "network_environment": {
+                "httpx_trust_env": true,
+                "proxy_environment_configured": false,
+                "no_proxy_configured": true
+            },
             "summary": {
-                "qualified_count": 1,
+                "qualified_count": 0,
                 "configured_count": 1,
-                "action_required_count": 0,
+                "action_required_count": 1,
                 "active_routes_configured": true
             },
             "providers": [{
@@ -1029,9 +1114,13 @@ mod tests {
                 "readiness": "ready",
                 "configured": true,
                 "runtime_available": true,
-                "probe_status": "not_applicable",
+                "package_available": true,
+                "assets_available": null,
+                "probe_status": "not_run",
                 "active_roles": ["stt_main"],
-                "action": "Run a real audio smoke before release."
+                "action": "Run a real audio smoke before release.",
+                "install_command": "py -m pip install \".[local]\"",
+                "asset_command": null
             }]
         }))
         .expect("valid qualification response");
@@ -1044,6 +1133,11 @@ mod tests {
             "contract_version": "legacy",
             "platform": "windows",
             "active_profile": "home",
+            "network_environment": {
+                "httpx_trust_env": true,
+                "proxy_environment_configured": false,
+                "no_proxy_configured": false
+            },
             "summary": {
                 "qualified_count": 0,
                 "configured_count": 0,
@@ -1093,6 +1187,8 @@ mod tests {
 
         assert_eq!(response.profiles[0].llm_main, LlmRoute::Doubao);
         assert_eq!(response.profiles[0].llm_fallback, LlmRoute::Claude);
+        assert_eq!(response.profiles[0].stt_main, SttRoute::QwenUs);
+        assert_eq!(response.profiles[0].stt_fallback, SttRoute::OpenaiWhisper);
         assert!(response.providers.custom_llm.configured);
         assert_eq!(response.llm_config.custom_model, "team-model");
     }

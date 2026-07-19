@@ -101,7 +101,7 @@ test("the vocabulary workspace manages real corrections without an HTML sink", (
 test("desktop invoke calls do not regress to snake_case top-level arguments", () => {
   const formerlyBroken = [
     ["preview_output_policy", "target_app"],
-    ["preview_local_transcript", "duration_ms"],
+    ["preview_capture_status", "duration_ms"],
     ["get_project_digest", "project_key"],
     ["get_session_digest", "session_id"],
     ["set_backend_base_url", "backend_base_url"],
@@ -220,19 +220,32 @@ test("provider qualification distinguishes configured routes from verified evide
   }
   assert.match(javascript, /invoke\("get_provider_qualifications"/);
   assert.match(javascript, /provider\.probe_status/);
+  assert.match(javascript, /provider\.package_available/);
+  assert.match(javascript, /provider\.assets_available/);
+  assert.match(javascript, /provider\.install_command/);
   assert.match(javascript, /provider\.active_roles/);
   assert.match(javascript, /payload\.summary\.active_routes_configured/);
   assert.match(javascript, /No Active Route/);
 
   const start = javascript.indexOf("function renderProviderQualification");
-  const end = javascript.indexOf("function renderTranscriptPreview", start);
+  const end = javascript.indexOf("function renderRecognitionEvidence", start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   assert.doesNotMatch(javascript.slice(start, end), /innerHTML\s*=/);
 });
 
-test("Windows LLM routes share secure provider settings without HTML sinks", () => {
+test("capture status never masquerades as a local ASR transcript", () => {
+  assert.match(javascript, /invoke\("preview_capture_status"/);
+  assert.match(javascript, /not invoked/);
+  assert.doesNotMatch(javascript, /preview_local_transcript/);
+  assert.doesNotMatch(javascript, /using whisper\.cpp local preview/);
+  assert.doesNotMatch(html, />whispercpp-local<\/dd>/);
+});
+
+test("Windows provider routes share secure settings without HTML sinks", () => {
   for (const id of [
+    "stt-main-route",
+    "stt-fallback-route",
     "llm-main-route",
     "llm-fallback-route",
     "doubao-key",
@@ -249,6 +262,8 @@ test("Windows LLM routes share secure provider settings without HTML sinks", () 
     assert.match(html, new RegExp(`id="${id}"`));
   }
   for (const field of [
+    "stt_main",
+    "stt_fallback",
     "doubao_key",
     "anthropic_key",
     "custom_llm_key",

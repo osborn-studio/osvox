@@ -35,16 +35,20 @@ Each provider exposes separate axes:
 - `readiness`: `ready`, `configured_unverified`, `missing_credential`,
   `missing_runtime`, `not_implemented`, or `platform_unavailable`;
 - `probe_status`: `not_run`, `passed`, `failed`, or `not_applicable`;
-- `configured` and `runtime_available`, which never include credential values;
+- `configured`, `runtime_available`, `package_available`, and
+  `assets_available`, which never include credential values;
 - `active_roles`, so main and fallback routes can be audited against the active
   profile;
 - a bounded human action explaining the next safe step.
 
-Contract version `2026-07-19.1` is additive to the existing desktop contract.
+Contract version `2026-07-19.2` is additive to the existing desktop contract.
 Cloud credentials are only `configured_unverified` until an explicit live probe
 records evidence. Static readiness checks never contact a provider or incur
-usage. Local providers qualify only when their runtime and required model assets
-are discoverable.
+usage. Local providers become runtime-ready only when their package and declared
+model assets are discoverable; runtime readiness alone does not increment the
+qualified count. The response also exposes secret-free HTTP proxy-environment
+presence because HTTPX honors those variables by default, but never returns a
+proxy URL or environment value.
 
 The existing connection check remains temporarily compatible but its UI wording
 changes from a live connection claim to configuration readiness.

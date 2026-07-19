@@ -1287,6 +1287,22 @@ textarea::placeholder {
   margin-top: 8px;
 }
 
+.provider-install-commands {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.provider-install-commands code {
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 7px;
+  color: var(--label);
+  background: var(--surface-raised);
+  font-size: 10px;
+}
+
 .settings-check p {
   margin-top: 6px;
   color: var(--secondary-label);

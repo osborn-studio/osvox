@@ -5,14 +5,13 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use crate::contracts::{LlmRoute, NamedMode};
+use crate::contracts::{LlmRoute, NamedMode, SttRoute};
 
 #[derive(Debug, Clone)]
 pub struct AppConfig {
     pub backend_base_url: String,
     pub api_token: Option<String>,
     pub engine_api_token: Option<String>,
-    pub local_stt_model: String,
 }
 
 impl Default for AppConfig {
@@ -21,7 +20,6 @@ impl Default for AppConfig {
             backend_base_url: "http://127.0.0.1:7901".to_string(),
             api_token: None,
             engine_api_token: None,
-            local_stt_model: "base.en-q5_1".to_string(),
         }
     }
 }
@@ -41,6 +39,7 @@ pub struct StoredSettings {
     pub custom_llm_model: String,
     pub ollama_model: String,
     pub llm_routes: BTreeMap<String, StoredLlmRoutes>,
+    pub stt_routes: BTreeMap<String, StoredSttRoutes>,
     pub obsidian_vault_dir: String,
     pub ai_mate_memory_dir: String,
     pub onboarding_completed: bool,
@@ -83,6 +82,22 @@ impl Default for StoredSettings {
                     },
                 ),
             ]),
+            stt_routes: BTreeMap::from([
+                (
+                    "home".to_string(),
+                    StoredSttRoutes {
+                        main: SttRoute::QwenUs,
+                        fallback: SttRoute::OpenaiWhisper,
+                    },
+                ),
+                (
+                    "office".to_string(),
+                    StoredSttRoutes {
+                        main: SttRoute::QwenCn,
+                        fallback: SttRoute::SiliconflowWhisper,
+                    },
+                ),
+            ]),
             obsidian_vault_dir: String::new(),
             ai_mate_memory_dir: String::new(),
             onboarding_completed: false,
@@ -107,6 +122,12 @@ pub struct StoredLlmRoutes {
     pub fallback: LlmRoute,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredSttRoutes {
+    pub main: SttRoute,
+    pub fallback: SttRoute,
+}
+
 impl StoredSettings {
     pub fn llm_routes_for(&self, profile: &str) -> StoredLlmRoutes {
         self.llm_routes
@@ -116,6 +137,17 @@ impl StoredSettings {
             .unwrap_or(StoredLlmRoutes {
                 main: LlmRoute::OpenaiGpt,
                 fallback: LlmRoute::QwenTurbo,
+            })
+    }
+
+    pub fn stt_routes_for(&self, profile: &str) -> StoredSttRoutes {
+        self.stt_routes
+            .get(profile)
+            .cloned()
+            .or_else(|| self.stt_routes.get("home").cloned())
+            .unwrap_or(StoredSttRoutes {
+                main: SttRoute::QwenUs,
+                fallback: SttRoute::OpenaiWhisper,
             })
     }
 }
@@ -166,7 +198,6 @@ impl Default for AppState {
                 backend_base_url: stored_settings.backend_base_url.clone(),
                 api_token: crate::secrets::get_secret("backend_api_token"),
                 engine_api_token: crate::secrets::get_secret("engine_admin_token"),
-                local_stt_model: "base.en-q5_1".to_string(),
             }),
             engine: crate::engine_supervisor::EngineSupervisor::default(),
             engine_events: crate::engine_operations::EngineEventStream::default(),
@@ -336,5 +367,28 @@ mod tests {
         .expect("legacy mode");
 
         assert_eq!(mode.hotkey_accelerator, None);
+    }
+
+    #[test]
+    fn settings_without_stt_routes_keep_existing_values_and_receive_defaults() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let path = root.path().join("desktop-settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "active_profile": "office",
+                "obsidian_vault_dir": "C:\\Users\\me\\Vault",
+                "openai_llm_model": "gpt-5-mini"
+            }"#,
+        )
+        .expect("legacy settings fixture");
+
+        let loaded = load_settings_at(&path).expect("load settings without STT routes");
+
+        assert_eq!(loaded.active_profile, "office");
+        assert_eq!(loaded.obsidian_vault_dir, "C:\\Users\\me\\Vault");
+        let routes = loaded.stt_routes_for("office");
+        assert_eq!(routes.main, SttRoute::QwenCn);
+        assert_eq!(routes.fallback, SttRoute::SiliconflowWhisper);
     }
 }

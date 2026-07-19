@@ -17,6 +17,17 @@ LLM_ROUTES = frozenset(
         "ollama",
     }
 )
+STT_ROUTES = frozenset(
+    {
+        "qwen-us",
+        "qwen-cn",
+        "openai-whisper",
+        "siliconflow-whisper",
+        "whispercpp-local",
+        "qwen-local",
+        "sherpa-sensevoice",
+    }
+)
 DIGEST_PROVIDERS = LLM_ROUTES | {"auto", "openai", "qwen", "custom"}
 
 _SECRET_FIELDS = (
@@ -41,6 +52,8 @@ _ALLOWED_FIELDS = frozenset(_SECRET_FIELDS) | frozenset(_MODEL_FIELDS) | {
     "active_profile",
     "llm_main",
     "llm_fallback",
+    "stt_main",
+    "stt_fallback",
     "digest_enhancement_enabled",
     "digest_enhancement_provider",
 }
@@ -113,6 +126,14 @@ def apply_provider_settings_update(config: VoxLogConfig, body: object) -> None:
             raise ValueError(f"{field_name} is invalid")
         updates[field_name] = value.strip()
 
+    for field_name in ("stt_main", "stt_fallback"):
+        if field_name not in body or body[field_name] is None:
+            continue
+        value = body[field_name]
+        if not isinstance(value, str) or value.strip() not in STT_ROUTES:
+            raise ValueError(f"{field_name} is invalid")
+        updates[field_name] = value.strip()
+
     if "digest_enhancement_enabled" in body and body["digest_enhancement_enabled"] is not None:
         value = body["digest_enhancement_enabled"]
         if not isinstance(value, bool):
@@ -135,11 +156,22 @@ def apply_provider_settings_update(config: VoxLogConfig, body: object) -> None:
     if resulting_main == resulting_fallback:
         raise ValueError("LLM main and fallback routes must be different")
 
+    resulting_stt_main = updates.get("stt_main", config.profiles[profile_name].stt_main)
+    resulting_stt_fallback = updates.get("stt_fallback", config.profiles[profile_name].stt_fallback)
+    if resulting_stt_main == resulting_stt_fallback:
+        raise ValueError("STT main and fallback routes must be different")
+
     llm_main = updates.pop("llm_main", None)
     llm_fallback = updates.pop("llm_fallback", None)
+    stt_main = updates.pop("stt_main", None)
+    stt_fallback = updates.pop("stt_fallback", None)
     for field_name, value in updates.items():
         setattr(config, field_name, value)
     if llm_main is not None:
         config.profiles[profile_name].llm_main = llm_main
     if llm_fallback is not None:
         config.profiles[profile_name].llm_fallback = llm_fallback
+    if stt_main is not None:
+        config.profiles[profile_name].stt_main = stt_main
+    if stt_fallback is not None:
+        config.profiles[profile_name].stt_fallback = stt_fallback

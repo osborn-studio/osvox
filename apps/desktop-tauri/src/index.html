@@ -384,6 +384,10 @@
               </div>
               <div id="profile-summary" class="inline-note">Select a profile to inspect its STT and LLM routing.</div>
               <div class="form-grid two">
+                <label class="field"><span>STT main route</span><select id="stt-main-route"><option value="qwen-us">Qwen ASR US</option><option value="qwen-cn">Qwen ASR CN</option><option value="openai-whisper">OpenAI Whisper</option><option value="siliconflow-whisper">SiliconFlow SenseVoice</option><option value="sherpa-sensevoice">Sherpa SenseVoice Local</option><option value="whispercpp-local">whisper.cpp Local</option><option value="qwen-local">Qwen3 ASR Local</option></select></label>
+                <label class="field"><span>STT fallback route</span><select id="stt-fallback-route"><option value="qwen-us">Qwen ASR US</option><option value="qwen-cn">Qwen ASR CN</option><option value="openai-whisper">OpenAI Whisper</option><option value="siliconflow-whisper">SiliconFlow SenseVoice</option><option value="sherpa-sensevoice">Sherpa SenseVoice Local</option><option value="whispercpp-local">whisper.cpp Local</option><option value="qwen-local">Qwen3 ASR Local</option></select></label>
+              </div>
+              <div class="form-grid two">
                 <label class="field"><span>LLM main route</span><select id="llm-main-route"><option value="openai-gpt">OpenAI GPT</option><option value="qwen-turbo">Qwen Bailian</option><option value="doubao">Doubao ARK</option><option value="claude">Claude</option><option value="openai-compatible-custom">Custom OpenAI-compatible</option><option value="ollama">Ollama Local</option></select></label>
                 <label class="field"><span>LLM fallback route</span><select id="llm-fallback-route"><option value="openai-gpt">OpenAI GPT</option><option value="qwen-turbo">Qwen Bailian</option><option value="doubao">Doubao ARK</option><option value="claude">Claude</option><option value="openai-compatible-custom">Custom OpenAI-compatible</option><option value="ollama">Ollama Local</option></select></label>
               </div>
@@ -547,8 +551,8 @@
           <section class="inspector-section">
             <div class="section-heading"><h3>Recognition evidence</h3><span id="output-policy-strategy" class="mono-label">paste</span></div>
             <dl class="metric-grid">
-              <div><dt>Provider</dt><dd id="transcript-provider">whispercpp-local</dd></div>
-              <div><dt>Model</dt><dd id="transcript-model">base.en-q5_1</dd></div>
+              <div><dt>Provider</dt><dd id="transcript-provider">pending selected route</dd></div>
+              <div><dt>Model</dt><dd id="transcript-model">not invoked</dd></div>
               <div><dt>Segments</dt><dd id="transcript-segments">0</dd></div>
               <div><dt>Policy</dt><dd>verified</dd></div>
             </dl>

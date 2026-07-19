@@ -12,13 +12,13 @@ import os
 import shutil
 import sys
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable, Literal
 
 from runtime.llm_provider import resolve_llm_provider
+from runtime.local_asr_paths import sherpa_assets_available
 from runtime.models.config import VoxLogConfig
 
-CONTRACT_VERSION = "2026-07-19.1"
+CONTRACT_VERSION = "2026-07-19.2"
 
 ProviderKind = Literal["stt", "llm"]
 ProviderTransport = Literal["cloud", "local"]
@@ -40,6 +40,20 @@ class ProviderSpec:
     support: ProviderSupport
     credential: str | None = None
     runtime: str | None = None
+    install_command: str | None = None
+    asset_command: str | None = None
+
+
+@dataclass(frozen=True)
+class LocalRuntimeInspection:
+    """Secret-free result of checking one local provider installation."""
+
+    package_available: bool
+    assets_available: bool | None
+
+    @property
+    def ready(self) -> bool:
+        return self.package_available and self.assets_available is not False
 
 
 PROVIDERS = (
@@ -87,6 +101,10 @@ PROVIDERS = (
         ("batch", "offline"),
         "install_required",
         runtime="whispercpp-local",
+        install_command='py -m pip install ".[local]"',
+        asset_command=(
+            "py scripts/verify_windows_asr.py --provider whispercpp-local --audio SAMPLE.wav"
+        ),
     ),
     ProviderSpec(
         "qwen-local",
@@ -96,6 +114,10 @@ PROVIDERS = (
         ("batch", "offline", "multilingual"),
         "install_required",
         runtime="qwen-local",
+        install_command="py -3.12 -m pip install -U qwen-asr",
+        asset_command=(
+            "py scripts/verify_windows_asr.py --provider qwen-local --audio SAMPLE.wav"
+        ),
     ),
     ProviderSpec(
         "sherpa-sensevoice",
@@ -105,6 +127,8 @@ PROVIDERS = (
         ("batch", "offline", "long_audio"),
         "install_required",
         runtime="sherpa-sensevoice",
+        install_command='py -m pip install ".[asr]"',
+        asset_command="py scripts/fetch_sherpa_model.py",
     ),
     ProviderSpec(
         "additional-cloud-asr",
@@ -167,6 +191,8 @@ PROVIDERS = (
         ("polish", "chat", "offline"),
         "install_required",
         runtime="ollama",
+        install_command="winget install Ollama.Ollama",
+        asset_command="ollama pull qwen2.5:7b",
     ),
 )
 
@@ -189,29 +215,36 @@ def _module_available(name: str) -> bool:
 
 
 def _sherpa_assets_available() -> bool:
-    models_root = Path.home() / ".voxlog" / "models"
-    default_dir = models_root / "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
-    model_dir = Path(os.environ.get("VOXAGENT_SHERPA_MODEL_DIR", str(default_dir)))
-    vad_model = Path(
-        os.environ.get("VOXAGENT_SHERPA_VAD_MODEL", str(models_root / "silero_vad.onnx"))
-    )
-    return (
-        (model_dir / "model.int8.onnx").is_file()
-        and (model_dir / "tokens.txt").is_file()
-        and vad_model.is_file()
-    )
+    return sherpa_assets_available()
 
 
-def _default_runtime_probe(provider_id: str) -> bool:
+def inspect_local_runtime(provider_id: str) -> LocalRuntimeInspection:
     if provider_id == "whispercpp-local":
-        return _module_available("pywhispercpp")
+        return LocalRuntimeInspection(_module_available("pywhispercpp"), None)
     if provider_id == "qwen-local":
-        return _module_available("qwen_asr") and _module_available("torch")
+        return LocalRuntimeInspection(
+            _module_available("qwen_asr") and _module_available("torch"), None
+        )
     if provider_id == "sherpa-sensevoice":
-        return _module_available("sherpa_onnx") and _sherpa_assets_available()
+        return LocalRuntimeInspection(
+            _module_available("sherpa_onnx"), _sherpa_assets_available()
+        )
     if provider_id == "ollama":
-        return shutil.which("ollama") is not None
-    return False
+        return LocalRuntimeInspection(shutil.which("ollama") is not None, None)
+    return LocalRuntimeInspection(False, None)
+
+
+def _proxy_environment() -> dict[str, bool]:
+    """Report only proxy presence; values can contain credentials and stay private."""
+
+    names = {name.upper() for name in os.environ}
+    return {
+        "httpx_trust_env": True,
+        "proxy_environment_configured": bool(
+            names.intersection({"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"})
+        ),
+        "no_proxy_configured": "NO_PROXY" in names,
+    }
 
 
 def _credential_configured(config: VoxLogConfig, credential: str | None) -> bool:
@@ -282,7 +315,9 @@ def _action_for(
     readiness: str,
 ) -> str:
     if readiness == "ready":
-        return "Local runtime is available; run a real audio or prompt smoke before release."
+        if spec.kind == "stt":
+            return "Runtime and declared assets are available; run a real audio smoke before release."
+        return "Local runtime is available; run a real prompt smoke before release."
     if readiness == "configured_unverified":
         if spec.id == "openai-compatible-custom":
             return "Endpoint and model are stored; run an explicit live probe before qualification."
@@ -294,7 +329,12 @@ def _action_for(
             return "Configure a valid provider credential and model in the secure settings workspace."
         return "Store the provider credential in the system keyring."
     if readiness == "missing_runtime":
-        return f"Install the {spec.label} runtime and required model assets."
+        if spec.id == "sherpa-sensevoice":
+            return (
+                "Install the Sherpa runtime and SenseVoice and VAD model assets with the "
+                "displayed commands."
+            )
+        return f"Install the {spec.label} runtime and complete its explicit model smoke."
     if readiness == "platform_unavailable":
         return f"{spec.label} is not available on this platform."
     return "Provider adapter is tracked for a later Windows implementation slice."
@@ -304,7 +344,7 @@ def build_provider_qualification(
     config: VoxLogConfig,
     *,
     platform: str | None = None,
-    runtime_probe: Callable[[str], bool] = _default_runtime_probe,
+    runtime_inspector: Callable[[str], LocalRuntimeInspection] = inspect_local_runtime,
 ) -> dict:
     """Build a secret-free, side-effect-free provider qualification snapshot."""
 
@@ -314,6 +354,8 @@ def build_provider_qualification(
 
     for spec in PROVIDERS:
         runtime_available: bool | None = None
+        package_available: bool | None = None
+        assets_available: bool | None = None
         configured = False
         probe_status = "not_run"
 
@@ -322,10 +364,12 @@ def build_provider_qualification(
         elif spec.support == "deferred":
             readiness = "not_implemented"
         elif spec.transport == "local":
-            runtime_available = runtime_probe(spec.runtime or spec.id)
+            inspection = runtime_inspector(spec.runtime or spec.id)
+            package_available = inspection.package_available
+            assets_available = inspection.assets_available
+            runtime_available = inspection.ready
             configured = runtime_available
             readiness = "ready" if runtime_available else "missing_runtime"
-            probe_status = "not_applicable"
         elif spec.kind == "llm":
             configured = resolve_llm_provider(config, spec.id) is not None
             readiness = "configured_unverified" if configured else "missing_credential"
@@ -344,30 +388,31 @@ def build_provider_qualification(
                 "readiness": readiness,
                 "configured": configured,
                 "runtime_available": runtime_available,
+                "package_available": package_available,
+                "assets_available": assets_available,
                 "probe_status": probe_status,
                 "active_roles": roles.get(spec.id, []),
                 "action": _action_for(spec, readiness),
+                "install_command": spec.install_command,
+                "asset_command": spec.asset_command,
             }
         )
 
     active = [provider for provider in providers if provider["active_roles"]]
     active_configured = bool(active) and all(provider["configured"] for provider in active)
-    qualified_count = sum(
-        1
-        for provider in providers
-        if provider["readiness"] == "ready" or provider["probe_status"] == "passed"
-    )
+    qualified_count = sum(1 for provider in providers if provider["probe_status"] == "passed")
     configured_count = sum(1 for provider in providers if provider["configured"])
     action_required_count = sum(
         1
         for provider in providers
-        if provider["active_roles"] and provider["readiness"] != "ready"
+        if provider["active_roles"] and provider["probe_status"] != "passed"
     )
 
     return {
         "contract_version": CONTRACT_VERSION,
         "platform": resolved_platform,
         "active_profile": config.active_profile,
+        "network_environment": _proxy_environment(),
         "summary": {
             "qualified_count": qualified_count,
             "configured_count": configured_count,
