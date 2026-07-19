@@ -16,28 +16,19 @@ export const translationGlossaryEntrySchema = z
   })
   .strict();
 
-const translationSourceSegmentObjectSchema = z
+export const translationSourceReferenceSchema = z
   .object({
     streamId: z.string().min(1).max(128),
     segmentId: z.string().min(1).max(128),
-    revision: z.number().int().positive(),
-    text: z.string().min(1).max(32_000),
-    languageConfidence: z.number().min(0).max(1),
-    audioStartMs: z.number().int().nonnegative(),
-    audioEndMs: z.number().int().nonnegative()
+    revision: z.number().int().positive()
   })
   .strict();
 
-export const translationSourceSegmentSchema = translationSourceSegmentObjectSchema.refine(
-  (segment) => segment.audioEndMs >= segment.audioStartMs,
-  {
-    message: "audioEndMs must be greater than or equal to audioStartMs",
-    path: ["audioEndMs"]
-  }
-);
-
-export const translationSourceCitationSchema = translationSourceSegmentObjectSchema
-  .omit({ text: true, languageConfidence: true })
+export const translationSourceCitationSchema = translationSourceReferenceSchema
+  .extend({
+    audioStartMs: z.number().int().nonnegative(),
+    audioEndMs: z.number().int().nonnegative()
+  })
   .refine((segment) => segment.audioEndMs >= segment.audioStartMs, {
     message: "audioEndMs must be greater than or equal to audioStartMs",
     path: ["audioEndMs"]
@@ -47,19 +38,12 @@ export const translationRequestSchema = z
   .object({
     sourceLanguage: languageCodeSchema,
     targetLanguage: languageCodeSchema,
-    segments: z.array(translationSourceSegmentSchema).min(1).max(8),
+    segments: z.array(translationSourceReferenceSchema).min(1).max(8),
     glossary: z.array(translationGlossaryEntrySchema).max(128).default([]),
     allowRemote: z.boolean().default(false),
     idempotencyKey: z.string().min(1).max(160)
   })
-  .strict()
-  .refine(
-    (request) => request.segments.reduce((total, segment) => total + segment.text.length, 0) <= 32_000,
-    {
-      message: "combined source text must not exceed 32000 characters",
-      path: ["segments"]
-    }
-  );
+  .strict();
 
 const translationEventBaseSchema = z
   .object({

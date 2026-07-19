@@ -71,11 +71,7 @@ const validRequest = {
     {
       streamId: "speech_123",
       segmentId: "segment-1",
-      revision: 2,
-      text: "明日の会議は十時です",
-      languageConfidence: 0.98,
-      audioStartMs: 1_200,
-      audioEndMs: 2_400
+      revision: 2
     }
   ],
   glossary: [{ sourceText: "会議", targetText: "meeting" }],
@@ -83,12 +79,15 @@ const validRequest = {
   idempotencyKey: "translation-request-1"
 };
 
-test("translation gateway validates, forwards caller identity, and parses citations", async () => {
-  let forwarded: { path: string; authorization: string | null } | undefined;
+test("translation gateway validates, forwards stream auth and caller identity, and parses citations", async () => {
+  let forwarded:
+    | { path: string; authorization: string | null; streamToken: string | null }
+    | undefined;
   const engine = translationEngineMock((path, _body, init) => {
     forwarded = {
       path,
-      authorization: new Headers(init?.headers).get("Authorization")
+      authorization: new Headers(init?.headers).get("Authorization"),
+      streamToken: new Headers(init?.headers).get("X-VoxAgent-Stream-Token")
     };
   });
   const app = await createApp(undefined, engine);
@@ -96,7 +95,10 @@ test("translation gateway validates, forwards caller identity, and parses citati
   const response = await app.inject({
     method: "POST",
     url: "/v1/translations",
-    headers: { authorization: "Bearer caller-credential" },
+    headers: {
+      authorization: "Bearer caller-credential",
+      "x-voxagent-stream-token": "resume-token-with-enough-entropy"
+    },
     payload: validRequest
   });
 
@@ -105,7 +107,8 @@ test("translation gateway validates, forwards caller identity, and parses citati
   assert.equal(response.json().payload.sourceSegments[0].segmentId, "segment-1");
   assert.deepEqual(forwarded, {
     path: "/v1/translations",
-    authorization: "Bearer caller-credential"
+    authorization: "Bearer caller-credential",
+    streamToken: "resume-token-with-enough-entropy"
   });
   await app.close();
 });

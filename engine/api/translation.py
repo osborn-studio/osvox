@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Annotated, Callable
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..app_context import AppContext
 from ..auth import Principal, require_principal
@@ -13,13 +13,18 @@ from ..translation import (
     TranslationError,
     TranslationIdempotencyConflict,
 )
+from ..streaming_speech import (
+    InvalidResumeToken,
+    SourceLanguageMismatch,
+    SourceSegmentNotFound,
+    SpeechStreamError,
+    StreamNotFound,
+)
 
 LanguageCode = Annotated[
     str,
     Field(min_length=2, max_length=35, pattern=r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"),
 ]
-Confidence = Annotated[float, Field(ge=0, le=1, strict=True)]
-NonnegativeInt = Annotated[int, Field(ge=0, strict=True)]
 PositiveInt = Annotated[int, Field(gt=0, strict=True)]
 
 
@@ -36,27 +41,10 @@ class ContractModel(BaseModel):
     )
 
 
-class TranslationSourceSegment(ContractModel):
+class TranslationSourceReference(ContractModel):
     stream_id: Annotated[str, Field(min_length=1, max_length=128)]
     segment_id: Annotated[str, Field(min_length=1, max_length=128)]
     revision: PositiveInt
-    text: Annotated[str, Field(min_length=1, max_length=32_000)]
-    language_confidence: Confidence
-    audio_start_ms: NonnegativeInt
-    audio_end_ms: NonnegativeInt
-
-    @field_validator("language_confidence", mode="before")
-    @classmethod
-    def reject_boolean_confidence(cls, value):
-        if isinstance(value, bool):
-            raise ValueError("languageConfidence cannot be boolean")
-        return value
-
-    @model_validator(mode="after")
-    def validate_audio_range(self):
-        if self.audio_end_ms < self.audio_start_ms:
-            raise ValueError("audioEndMs must be >= audioStartMs")
-        return self
 
 
 class TranslationGlossaryEntry(ContractModel):
@@ -67,7 +55,7 @@ class TranslationGlossaryEntry(ContractModel):
 class TranslationRequest(ContractModel):
     source_language: LanguageCode
     target_language: LanguageCode
-    segments: Annotated[list[TranslationSourceSegment], Field(min_length=1, max_length=8)]
+    segments: Annotated[list[TranslationSourceReference], Field(min_length=1, max_length=8)]
     glossary: Annotated[list[TranslationGlossaryEntry], Field(max_length=128)] = Field(
         default_factory=list
     )
@@ -81,12 +69,6 @@ class TranslationRequest(ContractModel):
             raise ValueError("allowRemote must be a boolean")
         return value
 
-    @model_validator(mode="after")
-    def validate_combined_text(self):
-        if sum(len(segment.text) for segment in self.segments) > 32_000:
-            raise ValueError("combined source text must not exceed 32000 characters")
-        return self
-
 
 def create_router(context: AppContext) -> APIRouter:
     router = APIRouter(prefix="/v1/translations", tags=["translation"])
@@ -95,12 +77,22 @@ def create_router(context: AppContext) -> APIRouter:
     async def translate(
         payload: TranslationRequest,
         principal: Principal = Depends(require_principal),
+        resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
     ):
+        references = [segment.model_dump(by_alias=True) for segment in payload.segments]
+        source_stream_id = references[0]["streamId"]
+        resolved_segments = _resolve_sources(
+            context,
+            source_stream_id,
+            _require_token(resume_token),
+            references,
+            payload.source_language,
+        )
         event = _call(
             lambda: context.translation_pipeline.translate(
                 source_language=payload.source_language,
                 target_language=payload.target_language,
-                segments=[segment.model_dump(by_alias=True) for segment in payload.segments],
+                segments=resolved_segments,
                 glossary=[entry.model_dump(by_alias=True) for entry in payload.glossary],
                 allow_remote=payload.allow_remote,
                 idempotency_key=payload.idempotency_key,
@@ -142,6 +134,36 @@ def create_router(context: AppContext) -> APIRouter:
         return event
 
     return router
+
+
+def _require_token(value: str | None) -> str:
+    if value is None or not value.strip():
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "speech stream token required")
+    return value
+
+
+def _resolve_sources(
+    context: AppContext,
+    stream_id: str,
+    resume_token: str,
+    references: list[dict],
+    source_language: str,
+) -> list[dict]:
+    try:
+        return context.speech_stream_broker.resolve_final_segments(
+            stream_id,
+            resume_token,
+            references=references,
+            source_language=source_language,
+        )
+    except StreamNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except InvalidResumeToken as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
+    except (SourceSegmentNotFound, SourceLanguageMismatch) as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except SpeechStreamError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
 
 def _call(operation: Callable[[], dict]) -> dict:

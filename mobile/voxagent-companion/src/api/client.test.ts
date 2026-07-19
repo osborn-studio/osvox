@@ -156,16 +156,12 @@ describe("translateSegments", () => {
           streamId: "speech_1",
           segmentId: "segment-1",
           revision: 1,
-          text: "明日の会議は十時です",
-          languageConfidence: 0.98,
-          audioStartMs: 0,
-          audioEndMs: 800,
         },
       ],
       glossary: [{ sourceText: "会議", targetText: "meeting" }],
       allowRemote: true,
       idempotencyKey: "mobile-translation-1",
-    });
+    }, "resume-token-with-enough-entropy");
 
     expect(result.ok).toBe(true);
     if (!result.ok || result.data.type !== "translation.final") {
@@ -175,6 +171,10 @@ describe("translateSegments", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:18900/v1/translations");
     expect(JSON.parse(init.body as string).allowRemote).toBe(true);
+    expect(JSON.parse(init.body as string).segments[0].text).toBeUndefined();
+    expect(new Headers(init.headers).get("X-VoxAgent-Stream-Token")).toBe(
+      "resume-token-with-enough-entropy"
+    );
   });
 
   it("returns an explicit failure event when the engine is offline", async () => {
@@ -190,22 +190,18 @@ describe("translateSegments", () => {
           streamId: "speech_1",
           segmentId: "segment-private",
           revision: 1,
-          text: "private source text",
-          languageConfidence: 0.9,
-          audioStartMs: 0,
-          audioEndMs: 400,
         },
       ],
       glossary: [],
       allowRemote: false,
       idempotencyKey: "mobile-translation-offline",
-    });
+    }, "resume-token-with-enough-entropy");
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected an offline result");
     expect(result.offline).toBe(true);
-    expect(result.data.type).toBe("translation.failed");
+    expect(result.data.type).toBe("translation.client.failed");
     expect("text" in result.data.payload).toBe(false);
-    expect(JSON.stringify(result.data)).not.toContain("private source text");
+    expect(JSON.stringify(result.data)).not.toContain("sourceText");
   });
 });

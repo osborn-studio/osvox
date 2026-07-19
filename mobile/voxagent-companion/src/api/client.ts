@@ -153,14 +153,10 @@ export interface TranslationGlossaryEntry {
   targetText: string;
 }
 
-export interface TranslationSourceSegment {
+export interface TranslationSourceReference {
   streamId: string;
   segmentId: string;
   revision: number;
-  text: string;
-  languageConfidence: number;
-  audioStartMs: number;
-  audioEndMs: number;
 }
 
 export interface TranslationSourceCitation {
@@ -174,7 +170,7 @@ export interface TranslationSourceCitation {
 export interface TranslationRequest {
   sourceLanguage: string;
   targetLanguage: string;
-  segments: TranslationSourceSegment[];
+  segments: TranslationSourceReference[];
   glossary: TranslationGlossaryEntry[];
   allowRemote: boolean;
   idempotencyKey: string;
@@ -220,6 +216,20 @@ export interface TranslationFailedEvent extends TranslationEventBase {
 }
 
 export type TranslationEvent = TranslationFinalEvent | TranslationFailedEvent;
+
+export interface TranslationClientFailedEvent {
+  type: "translation.client.failed";
+  payload: {
+    sourceLanguage: string;
+    targetLanguage: string;
+    code: "ENGINE_OFFLINE";
+    message: string;
+    retriable: true;
+    sourceSegments: TranslationSourceReference[];
+  };
+}
+
+export type TranslationClientEvent = TranslationEvent | TranslationClientFailedEvent;
 
 // ---------------------------------------------------------------------------
 // Mock / seed fallback data
@@ -558,34 +568,34 @@ export async function askAgent(query: string): Promise<WriteResult<AgentAnswer>>
 }
 
 export async function translateSegments(
-  request: TranslationRequest
-): Promise<WriteResult<TranslationEvent>> {
-  const fallback = (): TranslationFailedEvent => ({
-    schema: "voxagent.translation.event",
-    schemaVersion: 1,
-    eventId: `translation_event_offline_${Date.now()}`,
-    translationId: `translation_offline_${Date.now()}`,
-    type: "translation.failed",
-    emittedAt: nowIso(),
-    latencyMs: 0,
+  request: TranslationRequest,
+  streamToken: string
+): Promise<WriteResult<TranslationClientEvent>> {
+  const fallback = (): TranslationClientFailedEvent => ({
+    type: "translation.client.failed",
     payload: {
       sourceLanguage: request.sourceLanguage,
       targetLanguage: request.targetLanguage,
-      code: "PROVIDER_UNAVAILABLE",
+      code: "ENGINE_OFFLINE",
       message: "Vox Agent engine is offline.",
       retriable: true,
       sourceSegments: request.segments.map((segment) => ({
         streamId: segment.streamId,
         segmentId: segment.segmentId,
         revision: segment.revision,
-        audioStartMs: segment.audioStartMs,
-        audioEndMs: segment.audioEndMs,
       })),
     },
   });
-  return safeFetchResult<TranslationEvent>(
+  return safeFetchResult<TranslationClientEvent>(
     "/v1/translations",
-    { method: "POST", body: JSON.stringify(request) },
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-VoxAgent-Stream-Token": streamToken,
+      },
+      body: JSON.stringify(request),
+    },
     fallback
   );
 }

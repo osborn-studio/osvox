@@ -97,11 +97,7 @@ test("parses cited realtime translation requests and final events", () => {
       {
         streamId: "speech_123",
         segmentId: "segment-1",
-        revision: 2,
-        text: "明日の会議は十時です",
-        languageConfidence: 0.98,
-        audioStartMs: 1_200,
-        audioEndMs: 2_400
+        revision: 2
       }
     ],
     glossary: [{ sourceText: "会議", targetText: "meeting" }],

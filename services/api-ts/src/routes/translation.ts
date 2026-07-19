@@ -10,7 +10,15 @@ import { pythonBackendClient, type BackendClient } from "../lib/backend-client.j
 function authInit(request: FastifyRequest): RequestInit {
   // An empty header prevents the engine client from replacing a missing caller
   // credential with its service credential and misattributing the audit actor.
-  return { headers: { Authorization: request.headers.authorization || "" } };
+  const streamToken = request.headers["x-voxagent-stream-token"];
+  return {
+    headers: {
+      Authorization: request.headers.authorization || "",
+      "X-VoxAgent-Stream-Token": Array.isArray(streamToken)
+        ? streamToken[0] || ""
+        : streamToken || ""
+    }
+  };
 }
 
 function parseBody<Schema extends z.ZodTypeAny>(

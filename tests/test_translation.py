@@ -265,24 +265,61 @@ def test_translation_http_route_validates_executes_and_audits_without_source_tex
         use_terminal_bridge=False,
         bootstrap_admin_token=None,
     )
-    context.translation_pipeline = TranslationPipeline(FakeTranslator())
+    adapter = FakeTranslator()
+    context.translation_pipeline = TranslationPipeline(adapter)
+    stream = context.speech_stream_broker.create_stream(language_hints=["ja", "en"])
+    context.speech_stream_broker.publish_transcript(
+        stream["streamId"],
+        stream["resumeToken"],
+        event_type="transcript.final",
+        segment_id="segment-1",
+        revision=2,
+        text="明日の会議は十時です",
+        language={"code": "ja", "confidence": 0.98},
+        speaker={"id": "speaker-a", "label": "A"},
+        audio_start_ms=1_200,
+        audio_end_ms=2_400,
+        confidence=0.96,
+        monotonic_ms=2_400,
+        idempotency_key="translation-source-final",
+    )
     request = {
         "sourceLanguage": "ja",
         "targetLanguage": "en",
-        "segments": [source_segment()],
+        "segments": [
+            {
+                "streamId": stream["streamId"],
+                "segmentId": "segment-1",
+                "revision": 2,
+            }
+        ],
         "glossary": [{"sourceText": "会議", "targetText": "meeting"}],
         "allowRemote": False,
         "idempotencyKey": "translation-http-1",
     }
 
     with TestClient(create_app(context)) as client:
-        response = client.post("/v1/translations", json=request)
+        response = client.post(
+            "/v1/translations",
+            headers={"X-VoxAgent-Stream-Token": stream["resumeToken"]},
+            json=request,
+        )
         invalid = client.post(
             "/v1/translations",
+            headers={"X-VoxAgent-Stream-Token": stream["resumeToken"]},
             json={
                 **request,
-                "segments": [{**source_segment(), "languageConfidence": True}],
+                "segments": [{**request["segments"][0], "revision": True}],
                 "idempotencyKey": "translation-http-invalid",
+            },
+        )
+        forged = client.post(
+            "/v1/translations",
+            headers={"X-VoxAgent-Stream-Token": stream["resumeToken"]},
+            json={
+                **request,
+                "segments": [{**request["segments"][0], "segmentId": "forged-segment"}],
+                "idempotencyKey": "translation-http-forged",
             },
         )
         audit_event = next(
@@ -294,6 +331,8 @@ def test_translation_http_route_validates_executes_and_audits_without_source_tex
     assert response.status_code == 200
     assert response.json()["type"] == "translation.final"
     assert invalid.status_code == 422
+    assert forged.status_code == 409
+    assert len(adapter.calls) == 1
     assert audit_event["actorId"] == "local-admin"
     assert audit_event["metadata"]["source_segment_ids"] == ["segment-1"]
     assert "明日の会議" not in repr(audit_event)
