@@ -111,7 +111,8 @@ Move the useful macOS capabilities into the React/Tauri shell while implementing
 
 Tasks:
 - Chat window: sidebar, center chat, inspector/preview, input bar, streaming events.
-- Floating capture bar with waveform/status/progress.
+- Floating capture bar with real native RMS/peak levels, status, target Agent,
+  and progress (implemented; physical Windows qualification pending).
 - Settings: ASR providers, LLM providers, modes, vocabulary, sync, history, model management, engine settings.
 - Setup wizard and permission diagnostics.
 - Login/local team state.

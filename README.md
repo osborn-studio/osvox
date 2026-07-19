@@ -55,7 +55,7 @@ Python engine，不依赖仓库或本机 Python 环境。
 | Surface | Path | Responsibility | Status |
 | --- | --- | --- | --- |
 | Native macOS | `macos/VoxLog/` | Agent timeline, voice HUD/input, permissions, inspector, local ASR | Active; release target |
-| Windows/cross-platform | `apps/desktop-tauri/` | Canonical Tauri shell, typed Rust bridge, secure settings | Active; physical Windows qualification pending |
+| Windows/cross-platform | `apps/desktop-tauri/` | Canonical Tauri shell, typed Rust bridge, global voice HUD with real native levels, secure settings | Active; physical Windows qualification pending |
 | Agent engine | `engine/` | Execution, tools, memory, org policy, retention, speech events | Active; 145-line composition root |
 | Gateway/contracts | `services/api-ts/`, `packages/contracts/` | Split legacy/Agent upstreams and validated wire schemas | Active |
 | Web console | `apps/web-console/` | Sessions, memory, agents, devices, authenticated admin | Active |

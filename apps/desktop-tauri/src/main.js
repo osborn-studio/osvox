@@ -209,6 +209,106 @@ let engineRefreshTimer = null;
 let nativeCaptureActive = false;
 let captureOutputRequested = false;
 let discardRecording = false;
+let voiceHudLevelTimer = null;
+let voiceHudHideTimer = null;
+let voiceHudPollInFlight = false;
+let voiceHudPollGeneration = 0;
+
+function currentVoiceTargetAgent() {
+  const agents = currentEngineOperations.agents || [];
+  const tasks = currentEngineOperations.tasks || [];
+  const runningTask = tasks.find((task) =>
+    ["assigned", "running"].includes(task.status),
+  );
+  const agent = agents.find((item) => item.id === runningTask?.agentId) || agents[0];
+  return agent?.name || agent?.id || "Vox Agent Coordinator";
+}
+
+async function updateVoiceHud(update, options = {}) {
+  if (!isTauri) return;
+  const phase = update.phase || "hidden";
+  try {
+    await invoke("update_voice_hud", {
+      update: {
+        phase,
+        targetAgent: update.targetAgent || currentVoiceTargetAgent(),
+        instruction: update.instruction || "Release to send · Esc to cancel",
+        transcript: update.transcript || "",
+        elapsedMs: Math.max(0, Number(update.elapsedMs || 0)),
+        rmsLevel: Number(update.rmsLevel || 0),
+        peakLevel: Number(update.peakLevel || 0),
+        visible: phase !== "hidden",
+      },
+    });
+  } catch (error) {
+    if (!options.silent) {
+      log("Voice HUD update failed.", { phase, error: String(error) });
+    }
+  }
+}
+
+function stopVoiceHudLevelPolling() {
+  voiceHudPollGeneration += 1;
+  if (voiceHudLevelTimer) {
+    clearInterval(voiceHudLevelTimer);
+    voiceHudLevelTimer = null;
+  }
+  voiceHudPollInFlight = false;
+}
+
+function startVoiceHudLevelPolling() {
+  stopVoiceHudLevelPolling();
+  const generation = voiceHudPollGeneration;
+  voiceHudLevelTimer = window.setInterval(async () => {
+    if (!isRecording || voiceHudPollInFlight) return;
+    voiceHudPollInFlight = true;
+    try {
+      const status = nativeCaptureActive
+        ? await invoke("get_native_capture_status")
+        : { elapsedMs: Date.now() - recordingStartedAt, rmsLevel: 0, peakLevel: 0 };
+      if (!isRecording || generation !== voiceHudPollGeneration) return;
+      await updateVoiceHud(
+        {
+          phase: "listening",
+          elapsedMs: status.elapsedMs,
+          rmsLevel: status.rmsLevel,
+          peakLevel: status.peakLevel,
+        },
+        { silent: true },
+      );
+    } catch (error) {
+      log("Native microphone level unavailable.", { error: String(error) });
+    } finally {
+      if (generation === voiceHudPollGeneration) {
+        voiceHudPollInFlight = false;
+      }
+    }
+  }, 100);
+}
+
+function clearVoiceHudHideTimer() {
+  if (!voiceHudHideTimer) return;
+  clearTimeout(voiceHudHideTimer);
+  voiceHudHideTimer = null;
+}
+
+function scheduleVoiceHudHide(delayMs) {
+  clearVoiceHudHideTimer();
+  voiceHudHideTimer = window.setTimeout(() => {
+    voiceHudHideTimer = null;
+    void updateVoiceHud({ phase: "hidden" }, { silent: true });
+  }, delayMs);
+}
+
+function showVoiceHudError(instruction) {
+  stopVoiceHudLevelPolling();
+  void updateVoiceHud({
+    phase: "error",
+    instruction,
+    elapsedMs: recordingStartedAt ? Date.now() - recordingStartedAt : 0,
+  });
+  scheduleVoiceHudHide(3_200);
+}
 
 function escapeHtml(value) {
   return String(value)
@@ -1956,6 +2056,14 @@ function markRecordingStarted(source, details = {}) {
   previewPollTimer = window.setInterval(() => {
     refreshLocalTranscriptPreview({ silent: true });
   }, 700);
+  void updateVoiceHud({
+    phase: "listening",
+    instruction: "Release to send · Esc to cancel",
+    elapsedMs: 0,
+    rmsLevel: 0,
+    peakLevel: 0,
+  });
+  startVoiceHudLevelPolling();
   log("Recording started.", { source, ...details });
 }
 
@@ -1990,6 +2098,11 @@ async function routeCapturedAudio({ audioBase64, mimeType, source }) {
     setRecordingState("Preview Required", "warn");
     setTranscriptState("Preview Required", "warn");
     showPolicyPreview(elements.finalTranscript.textContent || elements.partialTranscript.textContent);
+    void updateVoiceHud({
+      phase: "processing",
+      instruction: "Approval required in Vox Agent before output",
+    });
+    scheduleVoiceHudHide(2_400);
     log("Preview required before upload.", {
       strategy: effectivePolicy.strategy,
       target_app: targetApp,
@@ -2005,6 +2118,7 @@ async function uploadCurrentRecording() {
   if (!mediaChunks.length) {
     log("No audio captured; skipping upload.");
     setRecordingState("Idle", "neutral");
+    void updateVoiceHud({ phase: "hidden" }, { silent: true });
     return;
   }
 
@@ -2018,7 +2132,13 @@ async function uploadCurrentRecording() {
 }
 
 async function sendVoicePayload(payload) {
+  clearVoiceHudHideTimer();
   setRecordingState("Uploading", "warn");
+  void updateVoiceHud({
+    phase: "processing",
+    instruction: "Transcribing and routing your command…",
+    elapsedMs: Date.now() - recordingStartedAt,
+  });
 
   const response = await invoke("upload_voice", {
     audioBase64: payload.audioBase64,
@@ -2056,8 +2176,18 @@ async function sendVoicePayload(payload) {
       log("Routed transcript to the active app.", injection);
     } catch (error) {
       setRecordingState("Output Failed", "warn");
+      showVoiceHudError("Transcript is ready, but output to the active application failed");
       log("Transcript is ready but text injection failed.", { error: String(error) });
     }
+  }
+  if (elements.recordingStatus.textContent !== "Output Failed") {
+    void updateVoiceHud({
+      phase: "sent",
+      instruction: "Command completed",
+      transcript: response.display_text || response.raw_text || "Voice command sent",
+      elapsedMs: Date.now() - recordingStartedAt,
+    });
+    scheduleVoiceHudHide(1_800);
   }
   hidePolicyPreview();
   await refreshRecent();
@@ -2075,6 +2205,11 @@ async function startRecording(options = {}) {
 
   captureOutputRequested = Boolean(options.injectAfterUpload);
   discardRecording = false;
+  clearVoiceHudHideTimer();
+  await updateVoiceHud({
+    phase: "preparing",
+    instruction: "Preparing microphone · Esc to cancel",
+  });
   try {
     const status = await invoke("start_native_capture", { deviceName: null });
     nativeCaptureActive = true;
@@ -2098,6 +2233,7 @@ async function startRecording(options = {}) {
     captureOutputRequested = false;
     handlePermissionState("denied");
     setRecordingState("Mic Error", "warn");
+    showVoiceHudError("Microphone access failed · check Vox Agent Settings");
     log("Failed to start recording.", { error: String(fallbackError) });
   }
 }
@@ -2111,6 +2247,12 @@ async function stopRecording() {
     clearInterval(previewPollTimer);
     previewPollTimer = null;
   }
+  stopVoiceHudLevelPolling();
+  void updateVoiceHud({
+    phase: "processing",
+    instruction: discardRecording ? "Cancelling voice capture…" : "Transcribing and routing…",
+    elapsedMs: Date.now() - recordingStartedAt,
+  });
   await setCaptureAbortHotkey(false);
 
   if (nativeCaptureActive) {
@@ -2123,6 +2265,7 @@ async function stopRecording() {
         captureOutputRequested = false;
         setRecordingState("Cancelled", "neutral");
         setTranscriptState("Cancelled", "neutral");
+        void updateVoiceHud({ phase: "hidden" }, { silent: true });
         log("Discarded native capture.");
         return;
       }
@@ -2135,6 +2278,7 @@ async function stopRecording() {
       isRecording = false;
       captureOutputRequested = false;
       setRecordingState("Capture Failed", "warn");
+      showVoiceHudError("Vox Agent could not finalize the captured audio");
       log("Failed to finalize native recording.", { error: String(error) });
     }
     return;
@@ -2143,6 +2287,7 @@ async function stopRecording() {
   if (!mediaRecorder) {
     isRecording = false;
     captureOutputRequested = false;
+    void updateVoiceHud({ phase: "hidden" }, { silent: true });
     return;
   }
 
@@ -2159,6 +2304,7 @@ async function stopRecording() {
             mediaChunks = [];
             setRecordingState("Cancelled", "neutral");
             setTranscriptState("Cancelled", "neutral");
+            void updateVoiceHud({ phase: "hidden" }, { silent: true });
             log("Discarded WebView capture.");
             resolve();
             return;
@@ -2167,6 +2313,7 @@ async function stopRecording() {
           resolve();
         } catch (error) {
           setRecordingState("Upload Failed", "warn");
+          showVoiceHudError("Vox Agent could not process the captured audio");
           log("Failed to upload recording.", { error: String(error) });
           reject(error);
         }
@@ -2198,6 +2345,7 @@ async function confirmPolicyPreview() {
   } catch (error) {
     setBadge(elements.policyPreviewStatus, "Failed", "warn");
     setRecordingState("Upload Failed", "warn");
+    showVoiceHudError("Vox Agent could not process the approved voice command");
     log("Failed to send preview payload.", { error: String(error) });
   }
 }
@@ -2205,6 +2353,8 @@ async function confirmPolicyPreview() {
 function cancelPolicyPreview() {
   hidePolicyPreview();
   captureOutputRequested = false;
+  clearVoiceHudHideTimer();
+  void updateVoiceHud({ phase: "hidden" }, { silent: true });
   setRecordingState("Cancelled", "neutral");
   setTranscriptState("Preview Cancelled", "warn");
   log("Cancelled preview-gated output.");
