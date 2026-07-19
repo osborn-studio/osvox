@@ -68,7 +68,7 @@ def test_openapi_presents_the_vox_agent_product_name(tmp_path):
 
     assert response.status_code == 200
     assert response.json()["info"]["title"] == "Vox Agent Engine"
-    assert response.json()["info"]["version"] == "3.3.1"
+    assert response.json()["info"]["version"] == "3.4.0"
 
 
 def test_engine_event_websocket_requires_an_admin_principal(tmp_path):
