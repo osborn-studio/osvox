@@ -139,6 +139,7 @@ pub fn run() {
             commands::get_app_settings,
             commands::save_app_settings,
             commands::test_provider_settings,
+            commands::get_provider_qualifications,
             commands::preview_local_transcript,
             commands::preview_output_policy,
             commands::get_session_digest,

@@ -209,6 +209,28 @@ test("settings exposes real model policy, engine diagnostics, and vault sync", (
   assert.match(html, />Run archive sync</);
 });
 
+test("provider qualification distinguishes configured routes from verified evidence", () => {
+  for (const id of [
+    "provider-qualification-status",
+    "provider-qualification-summary",
+    "provider-qualification-list",
+    "refresh-provider-qualification",
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(javascript, /invoke\("get_provider_qualifications"/);
+  assert.match(javascript, /provider\.probe_status/);
+  assert.match(javascript, /provider\.active_roles/);
+  assert.match(javascript, /payload\.summary\.active_routes_configured/);
+  assert.match(javascript, /No Active Route/);
+
+  const start = javascript.indexOf("function renderProviderQualification");
+  const end = javascript.indexOf("function renderTranscriptPreview", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  assert.doesNotMatch(javascript.slice(start, end), /innerHTML\s*=/);
+});
+
 test("desktop preferences use the Vox Agent namespace with a legacy migration", () => {
   assert.match(javascript, /backendUrl: "voxagent\.backendUrl"/);
   assert.match(javascript, /function migrateLegacyPreferences\(\)/);

@@ -44,12 +44,18 @@ TypeScript, Rust, and UI changes.
 | Realtime translation | `POST /v1/translations` | — (P3.3 UI) | `translationRequestSchema`, `translationEventSchema` |
 | Voice | `POST /v1/voice` | `upload_voice` | `fastPathResponseSchema` / `FastPathResponse` |
 | History | `GET /v1/history*` | `get_history`, `get_agent_history` | `historyItemSchema` / `HistoryItem` |
-| Providers | `GET/POST /v1/settings/providers*` | settings commands | provider schemas / provider structs |
+| Providers | `GET/POST /v1/settings/providers*`, `GET /v1/settings/provider-qualifications` | settings and qualification commands | provider schemas / provider structs |
 | Digests | `GET/POST /v1/digests*` | digest commands | digest schemas / `SessionDigest` |
 
 The TypeScript gateway validates Agent requests before forwarding them. The Rust
 bridge trims queries, rejects empty or over-8,000-character input, bounds context
 results to 1–50, and deserializes the shared camel-case response contract.
+
+Provider qualification uses its own additive contract version `2026-07-19.1`.
+Its support, configuration, runtime, and live-probe fields are independent: a
+stored cloud key is `configured_unverified`, never qualified. Static refreshes do
+not contact third-party providers. See
+`docs/decisions/2026-07-19-provider-qualification-contract.md`.
 
 Set `VOXLOG_PY_BACKEND_URL` for the compatibility runtime and
 `VOXAGENT_ENGINE_BASE_URL` for the new engine. Their credentials are separately

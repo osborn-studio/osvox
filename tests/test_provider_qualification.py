@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+from runtime.models.config import VoxLogConfig
+from runtime.provider_qualification import _sherpa_assets_available, build_provider_qualification
+
+
+def _provider(payload: dict, provider_id: str) -> dict:
+    return next(item for item in payload["providers"] if item["id"] == provider_id)
+
+
+def test_qualification_separates_configuration_from_live_evidence() -> None:
+    config = VoxLogConfig(
+        dashscope_key_us="",
+        dashscope_key_cn="",
+        openai_key="secret-openai-key",
+        siliconflow_key="",
+    )
+
+    payload = build_provider_qualification(
+        config,
+        platform="windows",
+        runtime_probe=lambda _provider_id: False,
+    )
+
+    assert payload["contract_version"] == "2026-07-19.1"
+    assert payload["platform"] == "windows"
+    assert payload["active_profile"] == "home"
+    assert payload["summary"]["qualified_count"] == 0
+    assert payload["summary"]["configured_count"] == 2
+    assert payload["summary"]["active_routes_configured"] is False
+
+    openai_stt = _provider(payload, "openai-whisper")
+    assert openai_stt["configured"] is True
+    assert openai_stt["readiness"] == "configured_unverified"
+    assert openai_stt["probe_status"] == "not_run"
+    assert openai_stt["active_roles"] == ["stt_fallback"]
+
+    openai_llm = _provider(payload, "openai-gpt")
+    assert openai_llm["configured"] is True
+    assert openai_llm["active_roles"] == ["llm_main"]
+
+    qwen = _provider(payload, "qwen-us")
+    assert qwen["readiness"] == "missing_credential"
+    assert qwen["active_roles"] == ["stt_main"]
+
+    whisper = _provider(payload, "whispercpp-local")
+    assert whisper["support"] == "install_required"
+    assert whisper["readiness"] == "missing_runtime"
+
+    doubao = _provider(payload, "doubao")
+    assert doubao["support"] == "deferred"
+    assert doubao["readiness"] == "not_implemented"
+
+    serialized = str(payload)
+    assert "secret-openai-key" not in serialized
+
+
+def test_local_runtime_can_be_qualified_without_a_secret() -> None:
+    config = VoxLogConfig(
+        dashscope_key_us="",
+        dashscope_key_cn="",
+        openai_key="",
+        siliconflow_key="",
+    )
+
+    payload = build_provider_qualification(
+        config,
+        platform="windows",
+        runtime_probe=lambda provider_id: provider_id == "whispercpp-local",
+    )
+
+    whisper = _provider(payload, "whispercpp-local")
+    assert whisper["configured"] is True
+    assert whisper["runtime_available"] is True
+    assert whisper["readiness"] == "ready"
+    assert whisper["probe_status"] == "not_applicable"
+    assert payload["summary"]["qualified_count"] == 1
+
+
+def test_sherpa_qualification_requires_asr_and_vad_assets(tmp_path, monkeypatch) -> None:
+    model_dir = tmp_path / "sensevoice"
+    model_dir.mkdir()
+    (model_dir / "model.int8.onnx").write_bytes(b"model")
+    (model_dir / "tokens.txt").write_text("token", encoding="utf-8")
+    vad_model = tmp_path / "silero_vad.onnx"
+    monkeypatch.setenv("VOXAGENT_SHERPA_MODEL_DIR", str(model_dir))
+    monkeypatch.setenv("VOXAGENT_SHERPA_VAD_MODEL", str(vad_model))
+
+    assert _sherpa_assets_available() is False
+    vad_model.write_bytes(b"vad")
+    assert _sherpa_assets_available() is True

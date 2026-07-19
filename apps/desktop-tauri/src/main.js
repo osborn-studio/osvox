@@ -230,6 +230,10 @@ const elements = {
   activityLog: document.querySelector("#activity-log"),
   providerFlags: document.querySelector("#provider-flags"),
   settingsChecks: document.querySelector("#settings-checks"),
+  providerQualificationStatus: document.querySelector("#provider-qualification-status"),
+  providerQualificationSummary: document.querySelector("#provider-qualification-summary"),
+  providerQualificationList: document.querySelector("#provider-qualification-list"),
+  refreshProviderQualification: document.querySelector("#refresh-provider-qualification"),
   onboardingChecks: document.querySelector("#onboarding-checks"),
   agentAnswerCard: document.querySelector("#agent-answer-card"),
   agentAnswer: document.querySelector("#agent-answer"),
@@ -1178,7 +1182,7 @@ function renderProfileSummary(snapshot) {
 function renderProviderRecommendation(connectivity) {
   if (!connectivity) {
     elements.providerRecommendation.textContent =
-      "Connection test will recommend the best STT route for this profile.";
+      "Readiness check will show the configured STT route for this profile.";
     return;
   }
 
@@ -1200,6 +1204,106 @@ function renderProviderRecommendation(connectivity) {
       <span class="badge neutral">${escapeHtml(connectivity.active_profile)}</span>
     </div>
   `;
+}
+
+function providerQualificationKind(provider) {
+  if (provider.readiness === "ready" || provider.probe_status === "passed") {
+    return "live";
+  }
+  if (provider.readiness === "configured_unverified" || provider.active_roles.length) {
+    return "warn";
+  }
+  if (provider.readiness === "not_implemented") {
+    return "neutral";
+  }
+  return "danger";
+}
+
+function qualificationLabel(value) {
+  return String(value || "unknown").replaceAll("_", " ");
+}
+
+function renderProviderQualification(payload) {
+  elements.providerQualificationList.replaceChildren();
+  elements.providerQualificationSummary.replaceChildren();
+
+  const headline = document.createElement("strong");
+  headline.textContent = `${payload.platform} · ${payload.active_profile}`;
+  const detail = document.createElement("p");
+  detail.textContent = `${payload.summary.qualified_count} qualified · ${payload.summary.configured_count} configured · ${payload.summary.action_required_count} active actions required`;
+  elements.providerQualificationSummary.append(headline, detail);
+
+  for (const provider of payload.providers) {
+    const card = document.createElement("article");
+    card.className = "settings-check provider-qualification-card";
+    const head = document.createElement("div");
+    head.className = "settings-check-head";
+    const label = document.createElement("strong");
+    label.textContent = provider.label;
+    const badge = document.createElement("span");
+    badge.className = `badge ${providerQualificationKind(provider)}`;
+    badge.textContent = qualificationLabel(provider.readiness);
+    head.append(label, badge);
+
+    const meta = document.createElement("div");
+    meta.className = "meta-chips";
+    const facts = [provider.kind, provider.transport, provider.support, `probe ${provider.probe_status}`];
+    for (const role of provider.active_roles) {
+      facts.push(`active ${role}`);
+    }
+    for (const fact of facts) {
+      const chip = document.createElement("span");
+      chip.textContent = qualificationLabel(fact);
+      meta.append(chip);
+    }
+
+    const action = document.createElement("p");
+    action.textContent = provider.action;
+    card.append(head, meta, action);
+    elements.providerQualificationList.append(card);
+  }
+
+  const needsAction = payload.summary.action_required_count > 0;
+  const routesConfigured = payload.summary.active_routes_configured;
+  let statusLabel = "No Active Route";
+  let statusKind = "neutral";
+  if (needsAction) {
+    statusLabel = `${payload.summary.action_required_count} Active Gaps`;
+    statusKind = "warn";
+  } else if (routesConfigured) {
+    statusLabel = "Routes Configured";
+    statusKind = "live";
+  }
+  setBadge(
+    elements.providerQualificationStatus,
+    statusLabel,
+    statusKind,
+  );
+}
+
+async function refreshProviderQualifications(options = {}) {
+  if (!isTauri) return null;
+  try {
+    setBadge(elements.providerQualificationStatus, "Checking", "neutral");
+    const payload = await invoke("get_provider_qualifications");
+    renderProviderQualification(payload);
+    if (!options.silent) {
+      log("Refreshed provider qualification matrix.", {
+        contract_version: payload.contract_version,
+        platform: payload.platform,
+        summary: payload.summary,
+      });
+    }
+    return payload;
+  } catch (error) {
+    elements.providerQualificationList.replaceChildren();
+    elements.providerQualificationSummary.textContent = `Qualification unavailable: ${String(error)}`;
+    setBadge(elements.providerQualificationStatus, "Unavailable", "danger");
+    if (!options.silent) {
+      log("Failed to refresh provider qualification matrix.", { error: String(error) });
+    }
+    return null;
+  }
 }
 
 function renderTranscriptPreview(preview) {
@@ -1352,9 +1456,9 @@ function renderOnboardingChecks(snapshot, connectivity) {
       message: hasProvider ? "At least one provider key is stored securely." : "Add one provider key in Provider Settings.",
     },
     {
-      label: "Connection Test",
+      label: "Runtime Response",
       status: connectionReady ? "ok" : "warn",
-      message: connectionReady ? "Backend bridge test passed." : "Run Test Connection after saving your settings.",
+      message: connectionReady ? "Compatibility runtime responded behind the gateway." : "Check routing after saving your settings.",
     },
     {
       label: "Microphone Permission",
@@ -1744,6 +1848,7 @@ async function refreshSettingsControlPlane() {
   await Promise.all([
     refreshModelPolicy({ silent: true }),
     refreshEngineDiagnostics({ silent: true }),
+    refreshProviderQualifications({ silent: true }),
   ]);
 }
 
@@ -1759,12 +1864,12 @@ async function testProviderSettings(options = {}) {
     renderOnboardingChecks(null, payload);
     renderProviderRecommendation(payload);
     setProviderState(
-      payload.ready ? `${payload.configured_provider_count} Ready` : "Setup Needed",
+      payload.ready ? `${payload.configured_provider_count} Configured` : "Setup Needed",
       payload.ready ? "live" : "warn",
     );
-    setSettingsState(payload.ready ? "Connection Ready" : "Needs Setup", payload.ready ? "live" : "warn");
+    setSettingsState(payload.ready ? "Routing Configured" : "Needs Setup", payload.ready ? "live" : "warn");
     if (!options.silent) {
-      log("Tested provider settings.", payload);
+      log("Checked provider routing configuration.", payload);
     }
     return payload;
   } catch (error) {
@@ -1960,6 +2065,7 @@ async function bootstrap() {
     persistPreferences();
     log("Loaded app settings.", settings);
     const connectivity = await testProviderSettings({ silent: true });
+    await refreshProviderQualifications({ silent: true });
     elements.completeOnboarding.disabled = !canCompleteOnboarding(settings, connectivity);
   } catch (error) {
     setSettingsState("Load Failed", "warn");
@@ -3081,6 +3187,7 @@ window.addEventListener("keyup", (event) => {
 elements.saveBackend.addEventListener("click", saveBackendUrl);
 elements.saveSettings.addEventListener("click", () => saveAppSettings({ completeOnboarding: false }));
 elements.testSettings.addEventListener("click", () => testProviderSettings());
+elements.refreshProviderQualification.addEventListener("click", () => refreshProviderQualifications());
 elements.applyModelPolicy.addEventListener("click", applyModelPolicy);
 elements.refreshModelPolicy.addEventListener("click", () => refreshModelPolicy());
 elements.refreshEngineDiagnostics.addEventListener("click", () => refreshEngineDiagnostics());

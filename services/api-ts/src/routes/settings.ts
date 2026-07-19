@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import {
   providerConnectivitySchema,
+  providerQualificationSchema,
   providerSettingsSchema,
   providerSettingsUpdateSchema
 } from "@voxlog/contracts";
@@ -19,6 +20,11 @@ export async function registerSettingsRoutes(
   app.get("/v1/settings/providers/test", async () => {
     const json = await client.getJsonFromPython("/v1/settings/providers/test");
     return providerConnectivitySchema.parse(json);
+  });
+
+  app.get("/v1/settings/provider-qualifications", async () => {
+    const json = await client.getJsonFromPython("/v1/settings/provider-qualifications");
+    return providerQualificationSchema.parse(json);
   });
 
   app.post("/v1/settings/providers", async (request) => {

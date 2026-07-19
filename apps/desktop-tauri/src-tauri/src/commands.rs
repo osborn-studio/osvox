@@ -13,8 +13,9 @@ use crate::contracts::{
     LocalTranscriptPreview, NamedMode, NamedModeHotkeyFailure, NamedModeHotkeySyncReport,
     NamedModeInput, ObsidianExportInput, ObsidianExportResponse, ObsidianSyncInput,
     ObsidianSyncResponse, OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags,
-    ProviderSettingsResponse, RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope,
-    RecentModeResponse, RecentRetryResponse, SessionDigest, UndoOutputResponse,
+    ProviderQualificationResponse, ProviderSettingsResponse, RecentDictionaryResponse,
+    RecentDismissResponse, RecentEnvelope, RecentModeResponse, RecentRetryResponse, SessionDigest,
+    UndoOutputResponse,
 };
 use crate::engine_operations::{
     self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse, EngineModelPolicy,
@@ -638,6 +639,22 @@ pub async fn test_provider_settings(
     bridge::get_json(&config, "/v1/settings/providers/test")
         .await
         .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn get_provider_qualifications(
+    state: State<'_, AppState>,
+) -> Result<ProviderQualificationResponse, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let response: ProviderQualificationResponse =
+        bridge::get_json(&config, "/v1/settings/provider-qualifications")
+            .await
+            .map_err(|err| err.to_string())?;
+    response.ensure_compatible()
 }
 
 #[tauri::command]
