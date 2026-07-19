@@ -247,6 +247,7 @@ mod tests {
             target_app: "Cursor".to_string(),
             target_risk_level: TargetRiskLevel::Medium,
             recording_mode: RecordMode::Private,
+            hotkey_accelerator: Some("Ctrl+Alt+1".to_string()),
         });
         save_settings_at(&path, &settings).expect("replace settings");
 
@@ -260,5 +261,19 @@ mod tests {
                 0o600
             );
         }
+    }
+
+    #[test]
+    fn legacy_named_modes_without_hotkeys_remain_loadable() {
+        let mode: NamedMode = serde_json::from_value(serde_json::json!({
+            "id": "mode-legacy",
+            "name": "Legacy focus",
+            "target_app": "Cursor",
+            "target_risk_level": "low",
+            "recording_mode": "normal"
+        }))
+        .expect("legacy mode");
+
+        assert_eq!(mode.hotkey_accelerator, None);
     }
 }

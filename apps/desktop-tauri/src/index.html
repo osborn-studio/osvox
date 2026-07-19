@@ -326,6 +326,7 @@
                   <label class="field"><span>Target application</span><input id="named-mode-target-app" type="text" maxlength="200" autocomplete="off" placeholder="Cursor" required /></label>
                   <label class="field"><span>Risk</span><select id="named-mode-risk"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
                   <label class="field"><span>Recording policy</span><select id="named-mode-recording"><option value="normal">normal</option><option value="private">private</option><option value="ephemeral">ephemeral</option></select></label>
+                  <label class="field span-two"><span>Global hotkey (optional)</span><input id="named-mode-hotkey" type="text" maxlength="120" autocomplete="off" placeholder="CommandOrControl+Alt+1" /></label>
                   <div class="actions">
                     <button id="save-named-mode" class="button" type="submit">Save mode</button>
                     <button id="refresh-named-modes" class="button quiet" type="button">Refresh</button>
@@ -337,7 +338,7 @@
                 <div class="card-heading">
                   <div>
                     <h2>Saved modes</h2>
-                    <p class="secondary-copy">Apply restores the target, risk, and recording policy in Command.</p>
+                    <p class="secondary-copy">Apply restores the mode; its hotkey also starts capture using the global hold/toggle behavior.</p>
                   </div>
                   <span id="named-mode-count" class="count-label">0 modes</span>
                 </div>

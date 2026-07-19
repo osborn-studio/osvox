@@ -10,10 +10,11 @@ use crate::contracts::{
     AgentSummary, AppRuleSet, AppSettingsInput, AppSettingsSnapshot, DesktopContract,
     DictionaryMutationInput, DictionaryPayload, DigestRebuildInput, FastPathResponse,
     HealthResponse, HistoryExportInput, HistoryExportResponse, HistoryItem, HotkeyConfig,
-    LocalTranscriptPreview, NamedMode, NamedModeInput, ObsidianExportInput, ObsidianExportResponse,
-    ObsidianSyncInput, ObsidianSyncResponse, OutputPolicyPreview, ProviderConnectivityResponse,
-    ProviderFlags, ProviderSettingsResponse, RecentDictionaryResponse, RecentDismissResponse,
-    RecentEnvelope, RecentModeResponse, RecentRetryResponse, SessionDigest, UndoOutputResponse,
+    LocalTranscriptPreview, NamedMode, NamedModeHotkeyFailure, NamedModeHotkeySyncReport,
+    NamedModeInput, ObsidianExportInput, ObsidianExportResponse, ObsidianSyncInput,
+    ObsidianSyncResponse, OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags,
+    ProviderSettingsResponse, RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope,
+    RecentModeResponse, RecentRetryResponse, SessionDigest, UndoOutputResponse,
 };
 use crate::engine_operations::{
     self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse, EngineModelPolicy,
@@ -312,28 +313,116 @@ fn apply_hotkey_state(
         .parse::<Shortcut>()
         .map_err(|err| format!("invalid accelerator: {err}"))?;
 
-    if hotkey.registered {
-        let current = hotkey
-            .accelerator
-            .parse::<Shortcut>()
-            .map_err(|err| format!("invalid current accelerator: {err}"))?;
-        app.global_shortcut()
+    let previous = hotkey.clone();
+    let previous_shortcut = previous
+        .registered
+        .then(|| {
+            previous
+                .accelerator
+                .parse::<Shortcut>()
+                .map_err(|err| format!("invalid current accelerator: {err}"))
+        })
+        .transpose()?;
+    let shortcuts = app.global_shortcut();
+    let same_registered_shortcut =
+        previous_shortcut == Some(parsed) && shortcuts.is_registered(parsed);
+
+    if enabled && !same_registered_shortcut && shortcuts.is_registered(parsed) {
+        return Err("accelerator is already assigned to another Vox Agent action".to_string());
+    }
+
+    if let Some(current) = previous_shortcut.filter(|shortcut| {
+        shortcuts.is_registered(*shortcut) && (!enabled || !same_registered_shortcut)
+    }) {
+        shortcuts
             .unregister(current)
             .map_err(|err| err.to_string())?;
-        hotkey.registered = false;
+    }
+
+    if enabled && !same_registered_shortcut {
+        if let Err(error) = shortcuts.register(parsed) {
+            if let Some(current) = previous_shortcut {
+                let _ = shortcuts.register(current);
+            }
+            return Err(error.to_string());
+        }
     }
 
     hotkey.accelerator = accelerator.trim().to_string();
     hotkey.enabled = enabled;
-
-    if hotkey.enabled {
-        app.global_shortcut()
-            .register(parsed)
-            .map_err(|err| err.to_string())?;
-        hotkey.registered = true;
-    }
-
+    hotkey.registered = enabled;
     Ok(())
+}
+
+fn parse_mode_shortcut(value: Option<&str>) -> Result<Option<(String, Shortcut)>, String> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    if value.eq_ignore_ascii_case("escape") {
+        return Err("Escape is reserved for cancelling an active capture".to_string());
+    }
+    let shortcut = value
+        .parse::<Shortcut>()
+        .map_err(|error| format!("invalid mode accelerator: {error}"))?;
+    Ok(Some((shortcut.to_string(), shortcut)))
+}
+
+fn shortcut_matches_mode(candidate: Shortcut, mode: &NamedMode) -> bool {
+    parse_mode_shortcut(mode.hotkey_accelerator.as_deref())
+        .ok()
+        .flatten()
+        .is_some_and(|(_, shortcut)| shortcut == candidate)
+}
+
+fn mode_shortcut_conflicts(
+    candidate: Shortcut,
+    main_hotkey: &crate::state::HotkeyState,
+    modes: &[NamedMode],
+    excluded_mode_id: Option<&str>,
+) -> bool {
+    let conflicts_with_main = main_hotkey.enabled
+        && main_hotkey
+            .accelerator
+            .parse::<Shortcut>()
+            .is_ok_and(|shortcut| shortcut == candidate);
+    conflicts_with_main
+        || modes.iter().any(|mode| {
+            excluded_mode_id != Some(mode.id.as_str()) && shortcut_matches_mode(candidate, mode)
+        })
+}
+
+fn ensure_main_hotkey_does_not_conflict_with_modes(
+    accelerator: &str,
+    enabled: bool,
+    modes: &[NamedMode],
+) -> Result<(), String> {
+    if !enabled {
+        return Ok(());
+    }
+    let shortcut = accelerator
+        .parse::<Shortcut>()
+        .map_err(|error| format!("invalid accelerator: {error}"))?;
+    if modes
+        .iter()
+        .any(|mode| shortcut_matches_mode(shortcut, mode))
+    {
+        return Err("accelerator is already assigned to a named mode".to_string());
+    }
+    Ok(())
+}
+
+fn rollback_hotkey_state(
+    app: &AppHandle,
+    hotkey: &mut crate::state::HotkeyState,
+    previous: &crate::state::HotkeyState,
+    persistence_error: String,
+) -> String {
+    match apply_hotkey_state(app, hotkey, &previous.accelerator, previous.enabled) {
+        Ok(()) => persistence_error,
+        Err(rollback_error) => {
+            format!("{persistence_error}; failed to restore previous hotkey: {rollback_error}")
+        }
+    }
 }
 
 #[tauri::command]
@@ -428,6 +517,11 @@ pub async fn save_app_settings(
     state: State<'_, AppState>,
 ) -> Result<AppSettingsSnapshot, String> {
     let hotkey_behavior = normalize_hotkey_behavior(&input.hotkey_behavior)?;
+    let backend_base_url = input
+        .backend_base_url
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
     store_provided_secret("backend_api_token", input.backend_api_token.clone())?;
     store_provided_secret("engine_admin_token", input.engine_api_token.clone())?;
     store_provided_secret("dashscope_key_us", input.dashscope_key_us.clone())?;
@@ -440,24 +534,46 @@ pub async fn save_app_settings(
             .stored_settings
             .lock()
             .map_err(|_| "state lock failed".to_string())?;
-        stored.backend_base_url = input
-            .backend_base_url
-            .trim()
-            .trim_end_matches('/')
-            .to_string();
-        stored.active_profile = input.active_profile.trim().to_string();
-        stored.digest_enhancement_enabled = input.digest_enhancement_enabled;
-        stored.digest_enhancement_provider = input.digest_enhancement_provider.trim().to_string();
-        stored.obsidian_vault_dir = input.obsidian_vault_dir.trim().to_string();
-        stored.ai_mate_memory_dir = input.ai_mate_memory_dir.trim().to_string();
-        stored.onboarding_completed = input.onboarding_completed;
-        stored.hotkey_accelerator = input.hotkey_accelerator.trim().to_string();
-        stored.hotkey_behavior = hotkey_behavior;
-        stored.hotkey_enabled = input.hotkey_enabled;
-        stored.never_archive_apps = input.app_rules.never_archive_apps.clone();
-        stored.fast_path_only_apps = input.app_rules.fast_path_only_apps.clone();
-        stored.disable_direct_typing_apps = input.app_rules.disable_direct_typing_apps.clone();
-        save_stored_settings(&stored)?;
+        ensure_main_hotkey_does_not_conflict_with_modes(
+            &input.hotkey_accelerator,
+            input.hotkey_enabled,
+            &stored.named_modes,
+        )?;
+        let mut hotkey = state
+            .hotkey
+            .lock()
+            .map_err(|_| "state lock failed".to_string())?;
+        let previous_hotkey = hotkey.clone();
+        apply_hotkey_state(
+            &app,
+            &mut hotkey,
+            &input.hotkey_accelerator,
+            input.hotkey_enabled,
+        )?;
+
+        let mut next = stored.clone();
+        next.backend_base_url = backend_base_url.clone();
+        next.active_profile = input.active_profile.trim().to_string();
+        next.digest_enhancement_enabled = input.digest_enhancement_enabled;
+        next.digest_enhancement_provider = input.digest_enhancement_provider.trim().to_string();
+        next.obsidian_vault_dir = input.obsidian_vault_dir.trim().to_string();
+        next.ai_mate_memory_dir = input.ai_mate_memory_dir.trim().to_string();
+        next.onboarding_completed = input.onboarding_completed;
+        next.hotkey_accelerator = hotkey.accelerator.clone();
+        next.hotkey_behavior = hotkey_behavior;
+        next.hotkey_enabled = hotkey.enabled;
+        next.never_archive_apps = input.app_rules.never_archive_apps.clone();
+        next.fast_path_only_apps = input.app_rules.fast_path_only_apps.clone();
+        next.disable_direct_typing_apps = input.app_rules.disable_direct_typing_apps.clone();
+        if let Err(error) = save_stored_settings(&next) {
+            return Err(rollback_hotkey_state(
+                &app,
+                &mut hotkey,
+                &previous_hotkey,
+                error,
+            ));
+        }
+        *stored = next;
     }
 
     {
@@ -465,26 +581,9 @@ pub async fn save_app_settings(
             .config
             .lock()
             .map_err(|_| "state lock failed".to_string())?;
-        config.backend_base_url = input
-            .backend_base_url
-            .trim()
-            .trim_end_matches('/')
-            .to_string();
+        config.backend_base_url = backend_base_url;
         config.api_token = keyring_get("backend_api_token");
         config.engine_api_token = keyring_get("engine_admin_token");
-    }
-
-    {
-        let mut hotkey = state
-            .hotkey
-            .lock()
-            .map_err(|_| "state lock failed".to_string())?;
-        apply_hotkey_state(
-            &app,
-            &mut hotkey,
-            &input.hotkey_accelerator,
-            input.hotkey_enabled,
-        )?;
     }
 
     let provider_payload = {
@@ -733,15 +832,37 @@ pub async fn export_digest_to_ai_mate_memory(
 #[tauri::command]
 pub async fn set_hotkey_config(
     accelerator: String,
+    behavior: String,
     enabled: bool,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<HotkeyConfig, String> {
+    let behavior = normalize_hotkey_behavior(&behavior)?;
+    let mut stored = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?;
+    ensure_main_hotkey_does_not_conflict_with_modes(&accelerator, enabled, &stored.named_modes)?;
     let mut hotkey = state
         .hotkey
         .lock()
         .map_err(|_| "state lock failed".to_string())?;
+    let previous_hotkey = hotkey.clone();
     apply_hotkey_state(&app, &mut hotkey, &accelerator, enabled)?;
+
+    let mut next = stored.clone();
+    next.hotkey_accelerator = hotkey.accelerator.clone();
+    next.hotkey_behavior = behavior;
+    next.hotkey_enabled = hotkey.enabled;
+    if let Err(error) = save_stored_settings(&next) {
+        return Err(rollback_hotkey_state(
+            &app,
+            &mut hotkey,
+            &previous_hotkey,
+            error,
+        ));
+    }
+    *stored = next;
 
     Ok(HotkeyConfig {
         accelerator: hotkey.accelerator.clone(),
@@ -835,11 +956,79 @@ pub async fn get_named_modes(state: State<'_, AppState>) -> Result<Vec<NamedMode
 }
 
 #[tauri::command]
+pub async fn sync_named_mode_hotkeys(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<NamedModeHotkeySyncReport, String> {
+    let modes = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .named_modes
+        .clone();
+    let main_hotkey = state
+        .hotkey
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let shortcuts = app.global_shortcut();
+    let mut configured = 0_usize;
+    let mut registered = 0_usize;
+    let mut claimed: Vec<Shortcut> = Vec::new();
+    let mut failures = Vec::new();
+
+    for mode in &modes {
+        let parsed = match parse_mode_shortcut(mode.hotkey_accelerator.as_deref()) {
+            Ok(Some((_, shortcut))) => shortcut,
+            Ok(None) => continue,
+            Err(message) => {
+                configured += 1;
+                failures.push(NamedModeHotkeyFailure {
+                    mode_id: mode.id.clone(),
+                    message,
+                });
+                continue;
+            }
+        };
+        configured += 1;
+        if mode_shortcut_conflicts(parsed, &main_hotkey, &modes, Some(&mode.id))
+            || claimed.contains(&parsed)
+        {
+            failures.push(NamedModeHotkeyFailure {
+                mode_id: mode.id.clone(),
+                message: "accelerator conflicts with another Vox Agent action".to_string(),
+            });
+            continue;
+        }
+        claimed.push(parsed);
+        if shortcuts.is_registered(parsed) {
+            registered += 1;
+            continue;
+        }
+        match shortcuts.register(parsed) {
+            Ok(()) => registered += 1,
+            Err(error) => failures.push(NamedModeHotkeyFailure {
+                mode_id: mode.id.clone(),
+                message: error.to_string(),
+            }),
+        }
+    }
+
+    Ok(NamedModeHotkeySyncReport {
+        configured,
+        registered,
+        failures,
+    })
+}
+
+#[tauri::command]
 pub async fn create_named_mode(
     input: NamedModeInput,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Vec<NamedMode>, String> {
     let input = input.normalized()?;
+    let parsed_hotkey = parse_mode_shortcut(input.hotkey_accelerator.as_deref())?;
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("system clock is before Unix epoch: {error}"))?
@@ -858,6 +1047,18 @@ pub async fn create_named_mode(
     {
         return Err("a named mode with this name already exists".to_string());
     }
+    let main_hotkey = state
+        .hotkey
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    if let Some((_, shortcut)) = parsed_hotkey.as_ref() {
+        if mode_shortcut_conflicts(*shortcut, &main_hotkey, &stored.named_modes, None)
+            || app.global_shortcut().is_registered(*shortcut)
+        {
+            return Err("mode hotkey is already assigned to another Vox Agent action".to_string());
+        }
+    }
     let mut identifier = format!("mode-{seed:x}");
     let mut suffix = 0_u32;
     while stored.named_modes.iter().any(|mode| mode.id == identifier) {
@@ -865,6 +1066,14 @@ pub async fn create_named_mode(
         identifier = format!("mode-{seed:x}-{suffix}");
     }
 
+    let registered_shortcut = if let Some((_, shortcut)) = parsed_hotkey.as_ref() {
+        app.global_shortcut()
+            .register(*shortcut)
+            .map_err(|error| format!("failed to register mode hotkey: {error}"))?;
+        Some(*shortcut)
+    } else {
+        None
+    };
     let mut next = stored.clone();
     next.named_modes.push(NamedMode {
         id: identifier,
@@ -872,8 +1081,14 @@ pub async fn create_named_mode(
         target_app: input.target_app,
         target_risk_level: input.target_risk_level,
         recording_mode: input.recording_mode,
+        hotkey_accelerator: parsed_hotkey.map(|(canonical, _)| canonical),
     });
-    save_stored_settings(&next)?;
+    if let Err(error) = save_stored_settings(&next) {
+        if let Some(shortcut) = registered_shortcut {
+            let _ = app.global_shortcut().unregister(shortcut);
+        }
+        return Err(error);
+    }
     *stored = next;
     Ok(stored.named_modes.clone())
 }
@@ -881,6 +1096,7 @@ pub async fn create_named_mode(
 #[tauri::command]
 pub async fn delete_named_mode(
     id: String,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Vec<NamedMode>, String> {
     let id = id.trim();
@@ -892,12 +1108,34 @@ pub async fn delete_named_mode(
         .stored_settings
         .lock()
         .map_err(|_| "state lock failed".to_string())?;
-    if !stored.named_modes.iter().any(|mode| mode.id == id) {
-        return Err("named mode was not found".to_string());
-    }
+    let removed = stored
+        .named_modes
+        .iter()
+        .find(|mode| mode.id == id)
+        .cloned()
+        .ok_or_else(|| "named mode was not found".to_string())?;
     let mut next = stored.clone();
     next.named_modes.retain(|mode| mode.id != id);
-    save_stored_settings(&next)?;
+    let shortcut_to_unregister = parse_mode_shortcut(removed.hotkey_accelerator.as_deref())?
+        .map(|(_, shortcut)| shortcut)
+        .filter(|shortcut| {
+            !next
+                .named_modes
+                .iter()
+                .any(|mode| shortcut_matches_mode(*shortcut, mode))
+                && app.global_shortcut().is_registered(*shortcut)
+        });
+    if let Some(shortcut) = shortcut_to_unregister {
+        app.global_shortcut()
+            .unregister(shortcut)
+            .map_err(|error| format!("failed to unregister mode hotkey: {error}"))?;
+    }
+    if let Err(error) = save_stored_settings(&next) {
+        if let Some(shortcut) = shortcut_to_unregister {
+            let _ = app.global_shortcut().register(shortcut);
+        }
+        return Err(error);
+    }
     *stored = next;
     Ok(stored.named_modes.clone())
 }
@@ -1146,8 +1384,11 @@ pub async fn upload_voice(
 
 #[cfg(test)]
 mod tests {
-    use super::{provided_secret, validate_obsidian_sync_input};
-    use crate::contracts::ObsidianSyncInput;
+    use super::{
+        mode_shortcut_conflicts, parse_mode_shortcut, provided_secret, validate_obsidian_sync_input,
+    };
+    use crate::contracts::{NamedMode, ObsidianSyncInput, RecordMode, TargetRiskLevel};
+    use crate::state::HotkeyState;
 
     #[test]
     fn blank_secure_fields_mean_keep_existing_secret() {
@@ -1176,5 +1417,39 @@ mod tests {
             days: 365,
         })
         .is_ok());
+    }
+
+    #[test]
+    fn mode_shortcuts_reject_main_and_peer_conflicts() {
+        let main_hotkey = HotkeyState {
+            accelerator: "Ctrl+Shift+Space".to_string(),
+            enabled: true,
+            registered: true,
+        };
+        let modes = vec![NamedMode {
+            id: "mode-focus".to_string(),
+            name: "Focus".to_string(),
+            target_app: "Cursor".to_string(),
+            target_risk_level: TargetRiskLevel::Medium,
+            recording_mode: RecordMode::Private,
+            hotkey_accelerator: Some("Ctrl+Alt+1".to_string()),
+        }];
+
+        let main = parse_mode_shortcut(Some("Ctrl+Shift+Space"))
+            .unwrap()
+            .unwrap()
+            .1;
+        let peer = parse_mode_shortcut(Some("Ctrl+Alt+1")).unwrap().unwrap().1;
+        let unique = parse_mode_shortcut(Some("Ctrl+Alt+2")).unwrap().unwrap().1;
+
+        assert!(mode_shortcut_conflicts(main, &main_hotkey, &modes, None));
+        assert!(mode_shortcut_conflicts(peer, &main_hotkey, &modes, None));
+        assert!(!mode_shortcut_conflicts(
+            peer,
+            &main_hotkey,
+            &modes,
+            Some("mode-focus")
+        ));
+        assert!(!mode_shortcut_conflicts(unique, &main_hotkey, &modes, None));
     }
 }

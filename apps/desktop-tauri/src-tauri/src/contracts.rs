@@ -306,6 +306,8 @@ pub struct NamedMode {
     pub target_app: String,
     pub target_risk_level: TargetRiskLevel,
     pub recording_mode: RecordMode,
+    #[serde(default)]
+    pub hotkey_accelerator: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -315,12 +317,18 @@ pub struct NamedModeInput {
     pub target_app: String,
     pub target_risk_level: TargetRiskLevel,
     pub recording_mode: RecordMode,
+    #[serde(default)]
+    pub hotkey_accelerator: Option<String>,
 }
 
 impl NamedModeInput {
     pub fn normalized(mut self) -> Result<Self, String> {
         self.name = self.name.trim().to_string();
         self.target_app = self.target_app.trim().to_string();
+        self.hotkey_accelerator = self
+            .hotkey_accelerator
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
 
         if self.name.is_empty() {
             return Err("mode name is required".to_string());
@@ -334,8 +342,37 @@ impl NamedModeInput {
         if self.target_app.chars().count() > 200 {
             return Err("target application exceeds 200 characters".to_string());
         }
+        if self
+            .hotkey_accelerator
+            .as_ref()
+            .is_some_and(|value| value.chars().count() > 120)
+        {
+            return Err("mode hotkey exceeds 120 characters".to_string());
+        }
+        if self
+            .hotkey_accelerator
+            .as_deref()
+            .is_some_and(|value| value.eq_ignore_ascii_case("escape"))
+        {
+            return Err("Escape is reserved for cancelling an active capture".to_string());
+        }
         Ok(self)
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct NamedModeHotkeyFailure {
+    pub mode_id: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct NamedModeHotkeySyncReport {
+    pub configured: usize,
+    pub registered: usize,
+    pub failures: Vec<NamedModeHotkeyFailure>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -695,6 +732,7 @@ mod tests {
             target_app: "  Cursor  ".to_string(),
             target_risk_level: TargetRiskLevel::Medium,
             recording_mode: RecordMode::Private,
+            hotkey_accelerator: Some("  CommandOrControl+Alt+1  ".to_string()),
         }
         .normalized()
         .expect("valid named mode");
@@ -703,6 +741,10 @@ mod tests {
         assert_eq!(input.target_app, "Cursor");
         assert_eq!(input.target_risk_level, TargetRiskLevel::Medium);
         assert_eq!(input.recording_mode, RecordMode::Private);
+        assert_eq!(
+            input.hotkey_accelerator.as_deref(),
+            Some("CommandOrControl+Alt+1")
+        );
 
         let mut invalid = input.clone();
         invalid.name = " ".to_string();
@@ -711,6 +753,15 @@ mod tests {
         let mut oversized = input;
         oversized.target_app = "x".repeat(201);
         assert!(oversized.normalized().is_err());
+
+        let invalid_hotkey = NamedModeInput {
+            name: "Private capture".to_string(),
+            target_app: "Notes".to_string(),
+            target_risk_level: TargetRiskLevel::Low,
+            recording_mode: RecordMode::Private,
+            hotkey_accelerator: Some("x".repeat(121)),
+        };
+        assert!(invalid_hotkey.normalized().is_err());
     }
 
     #[test]

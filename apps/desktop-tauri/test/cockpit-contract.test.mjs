@@ -52,6 +52,7 @@ test("named modes drive real capture and output controls", () => {
     "named-mode-target-app",
     "named-mode-risk",
     "named-mode-recording",
+    "named-mode-hotkey",
     "named-mode-list",
   ]) {
     assert.match(html, new RegExp(`id="${id}"`));
@@ -63,6 +64,14 @@ test("named modes drive real capture and output controls", () => {
   assert.match(javascript, /elements\.recordMode\.value = mode\.recording_mode/);
   assert.match(javascript, /elements\.targetRisk\.value = mode\.target_risk_level/);
   assert.match(javascript, /elements\.targetApp\.value = mode\.target_app/);
+  assert.match(javascript, /hotkeyAccelerator: elements\.namedModeHotkey\.value\.trim\(\)/);
+  assert.match(javascript, /mode\.hotkey_accelerator/);
+  assert.match(javascript, /invoke\("sync_named_mode_hotkeys"/);
+  assert.match(javascript, /findNamedModeForHotkey\(payload\.accelerator\)/);
+  assert.match(
+    javascript,
+    /invoke\("set_hotkey_config",\s*\{[\s\S]*?behavior: elements\.hotkeyBehavior\.value/,
+  );
 });
 
 test("the vocabulary workspace manages real corrections without an HTML sink", () => {
