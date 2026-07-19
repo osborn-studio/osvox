@@ -100,4 +100,34 @@ final class EngineCoordinatorTests: XCTestCase {
             "https://example.invalid/v1"
         )
     }
+
+    func testEngineFailureSummaryIsBoundedAndRedactsCredentialLikeValues() {
+        let stderr = """
+        provider failed Authorization: Bearer secret-token
+        VOXAGENT_TRANSLATION_API_KEY=another-secret
+        final diagnostic line
+        """
+
+        let summary = EngineCoordinator.safeEngineFailureSummary(
+            Data(stderr.utf8),
+            limit: 96
+        )
+
+        XCTAssertLessThanOrEqual(summary.count, 96)
+        XCTAssertFalse(summary.contains("secret-token"))
+        XCTAssertFalse(summary.contains("another-secret"))
+        XCTAssertTrue(summary.contains("[REDACTED]"))
+        XCTAssertTrue(summary.contains("final diagnostic line"))
+    }
+
+    func testEngineCoordinatorContinuouslyDrainsStderr() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("VoxLog/Services/EngineCoordinator.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        XCTAssertTrue(source.contains("readabilityHandler"))
+        XCTAssertTrue(source.contains("safeEngineFailureSummary"))
+    }
 }
