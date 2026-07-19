@@ -10,12 +10,12 @@ use crate::contracts::{
     AgentSummary, AppRuleSet, AppSettingsInput, AppSettingsSnapshot, DesktopContract,
     DictionaryMutationInput, DictionaryPayload, DigestRebuildInput, FastPathResponse,
     HealthResponse, HistoryExportInput, HistoryExportResponse, HistoryItem, HotkeyConfig,
-    LocalTranscriptPreview, NamedMode, NamedModeHotkeyFailure, NamedModeHotkeySyncReport,
-    NamedModeInput, ObsidianExportInput, ObsidianExportResponse, ObsidianSyncInput,
-    ObsidianSyncResponse, OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags,
-    ProviderQualificationResponse, ProviderSettingsResponse, RecentDictionaryResponse,
-    RecentDismissResponse, RecentEnvelope, RecentModeResponse, RecentRetryResponse, SessionDigest,
-    UndoOutputResponse,
+    LlmConfigSnapshot, LocalTranscriptPreview, NamedMode, NamedModeHotkeyFailure,
+    NamedModeHotkeySyncReport, NamedModeInput, ObsidianExportInput, ObsidianExportResponse,
+    ObsidianSyncInput, ObsidianSyncResponse, OutputPolicyPreview, ProviderConnectivityResponse,
+    ProviderFlags, ProviderQualificationResponse, ProviderSettingsResponse,
+    RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
+    RecentRetryResponse, SessionDigest, UndoOutputResponse,
 };
 use crate::engine_operations::{
     self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse, EngineModelPolicy,
@@ -24,7 +24,8 @@ use crate::engine_operations::{
 use crate::engine_supervisor::{EngineProcessStatus, ManagedEngineHealth};
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
 use crate::state::{
-    normalize_hotkey_behavior, save_stored_settings, vox_agent_data_dir, AppState, StoredSettings,
+    normalize_hotkey_behavior, save_stored_settings, vox_agent_data_dir, AppState, StoredLlmRoutes,
+    StoredSettings,
 };
 use crate::system_integration::AutostartStatus;
 use crate::text_input::TextInjectionResult;
@@ -50,6 +51,93 @@ fn provided_secret(value: Option<String>) -> Option<String> {
 fn store_provided_secret(name: &str, value: Option<String>) -> Result<(), String> {
     if let Some(secret) = provided_secret(value) {
         keyring_set(name, Some(secret))?;
+    }
+    Ok(())
+}
+
+fn validate_llm_settings(input: &AppSettingsInput) -> Result<(), String> {
+    if !matches!(input.active_profile.trim(), "home" | "office") {
+        return Err("active profile is invalid".to_string());
+    }
+    if input.llm_main == input.llm_fallback {
+        return Err("LLM main and fallback routes must be different".to_string());
+    }
+    if !matches!(
+        input.digest_enhancement_provider.trim(),
+        "auto"
+            | "openai-gpt"
+            | "qwen-turbo"
+            | "doubao"
+            | "claude"
+            | "openai-compatible-custom"
+            | "ollama"
+    ) {
+        return Err("digest enhancement provider is invalid".to_string());
+    }
+    for (label, value) in [
+        ("OpenAI model", input.openai_llm_model.as_str()),
+        ("Qwen model", input.qwen_llm_model.as_str()),
+        ("Doubao model", input.doubao_model.as_str()),
+        ("Anthropic model", input.anthropic_model.as_str()),
+        ("Ollama model", input.ollama_model.as_str()),
+    ] {
+        let value = value.trim();
+        if value.is_empty()
+            || value.chars().count() > 200
+            || value.chars().any(|character| character.is_control())
+        {
+            return Err(format!("{label} is invalid"));
+        }
+    }
+    let custom_model = input.custom_llm_model.trim();
+    if custom_model.chars().count() > 200
+        || custom_model.chars().any(|character| character.is_control())
+    {
+        return Err("custom LLM model is invalid".to_string());
+    }
+    let custom_url = input.custom_llm_base_url.trim().trim_end_matches('/');
+    if custom_url.is_empty() != custom_model.is_empty() {
+        return Err("custom LLM base URL and model must be configured together".to_string());
+    }
+    if !custom_url.is_empty() {
+        if custom_url.chars().count() > 500 {
+            return Err("custom LLM base URL is too long".to_string());
+        }
+        let parsed = reqwest::Url::parse(custom_url)
+            .map_err(|_| "custom LLM base URL is invalid".to_string())?;
+        let host = parsed.host_str().unwrap_or_default();
+        let loopback = host.eq_ignore_ascii_case("localhost")
+            || host
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|address| address.is_loopback());
+        if !matches!(parsed.scheme(), "http" | "https")
+            || parsed.host_str().is_none()
+            || (parsed.scheme() == "http" && !loopback)
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
+            return Err("custom LLM base URL is unsafe".to_string());
+        }
+    }
+    for value in [
+        &input.dashscope_key_us,
+        &input.dashscope_key_cn,
+        &input.openai_key,
+        &input.siliconflow_key,
+        &input.doubao_key,
+        &input.anthropic_key,
+        &input.custom_llm_key,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if value.chars().count() > 20_000 || value.chars().any(|character| character.is_control()) {
+            return Err("provider credential is invalid".to_string());
+        }
     }
     Ok(())
 }
@@ -240,17 +328,32 @@ fn settings_snapshot(
     hotkey: &crate::state::HotkeyState,
     provider: Option<ProviderSettingsResponse>,
 ) -> AppSettingsSnapshot {
-    let provider_flags = provider
-        .as_ref()
-        .map(|payload| ProviderFlags {
-            dashscope_us: payload.providers.dashscope_us.configured,
-            dashscope_cn: payload.providers.dashscope_cn.configured,
-            openai: payload.providers.openai.configured,
-            siliconflow: payload.providers.siliconflow.configured,
+    let fallback_llm_config = LlmConfigSnapshot {
+        openai_model: stored.openai_llm_model.clone(),
+        qwen_model: stored.qwen_llm_model.clone(),
+        doubao_model: stored.doubao_model.clone(),
+        anthropic_model: stored.anthropic_model.clone(),
+        custom_base_url: stored.custom_llm_base_url.clone(),
+        custom_model: stored.custom_llm_model.clone(),
+        ollama_model: stored.ollama_model.clone(),
+    };
+    let (provider_flags, profiles, llm_config) = provider
+        .map(|payload| {
+            (
+                ProviderFlags {
+                    dashscope_us: payload.providers.dashscope_us.configured,
+                    dashscope_cn: payload.providers.dashscope_cn.configured,
+                    openai: payload.providers.openai.configured,
+                    siliconflow: payload.providers.siliconflow.configured,
+                    doubao: payload.providers.doubao.configured,
+                    anthropic: payload.providers.anthropic.configured,
+                    custom_llm: payload.providers.custom_llm.configured,
+                },
+                payload.profiles,
+                payload.llm_config,
+            )
         })
-        .unwrap_or_default();
-
-    let profiles = provider.map(|payload| payload.profiles).unwrap_or_default();
+        .unwrap_or((ProviderFlags::default(), Vec::new(), fallback_llm_config));
 
     AppSettingsSnapshot {
         backend_base_url: config.backend_base_url.clone(),
@@ -277,24 +380,36 @@ fn settings_snapshot(
             disable_direct_typing_apps: stored.disable_direct_typing_apps.clone(),
         },
         provider_flags,
+        llm_config,
         profiles,
     }
 }
 
 async fn hydrate_provider_settings(
     config: &crate::state::AppConfig,
-    active_profile: &str,
-    digest_enhancement_enabled: bool,
-    digest_enhancement_provider: &str,
+    stored: &StoredSettings,
 ) -> Option<ProviderSettingsResponse> {
+    let routes = stored.llm_routes_for(&stored.active_profile);
     let body = serde_json::json!({
-        "active_profile": active_profile,
-        "digest_enhancement_enabled": digest_enhancement_enabled,
-        "digest_enhancement_provider": digest_enhancement_provider,
+        "active_profile": stored.active_profile,
+        "digest_enhancement_enabled": stored.digest_enhancement_enabled,
+        "digest_enhancement_provider": stored.digest_enhancement_provider,
         "dashscope_key_us": keyring_get("dashscope_key_us"),
         "dashscope_key_cn": keyring_get("dashscope_key_cn"),
         "openai_key": keyring_get("openai_key"),
         "siliconflow_key": keyring_get("siliconflow_key"),
+        "doubao_key": keyring_get("doubao_key"),
+        "anthropic_key": keyring_get("anthropic_key"),
+        "custom_llm_key": keyring_get("custom_llm_key"),
+        "openai_llm_model": stored.openai_llm_model,
+        "qwen_llm_model": stored.qwen_llm_model,
+        "doubao_model": stored.doubao_model,
+        "anthropic_model": stored.anthropic_model,
+        "custom_llm_base_url": stored.custom_llm_base_url,
+        "custom_llm_model": stored.custom_llm_model,
+        "ollama_model": stored.ollama_model,
+        "llm_main": routes.main,
+        "llm_fallback": routes.fallback,
     });
     bridge::post_json(config, "/v1/settings/providers", &body)
         .await
@@ -490,13 +605,7 @@ pub async fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettingsS
         .lock()
         .map_err(|_| "state lock failed".to_string())?
         .clone();
-    let provider_payload = hydrate_provider_settings(
-        &config,
-        &stored.active_profile,
-        stored.digest_enhancement_enabled,
-        &stored.digest_enhancement_provider,
-    )
-    .await;
+    let provider_payload = hydrate_provider_settings(&config, &stored).await;
     let hotkey = state
         .hotkey
         .lock()
@@ -518,6 +627,7 @@ pub async fn save_app_settings(
     state: State<'_, AppState>,
 ) -> Result<AppSettingsSnapshot, String> {
     let hotkey_behavior = normalize_hotkey_behavior(&input.hotkey_behavior)?;
+    validate_llm_settings(&input)?;
     let backend_base_url = input
         .backend_base_url
         .trim()
@@ -529,6 +639,9 @@ pub async fn save_app_settings(
     store_provided_secret("dashscope_key_cn", input.dashscope_key_cn.clone())?;
     store_provided_secret("openai_key", input.openai_key.clone())?;
     store_provided_secret("siliconflow_key", input.siliconflow_key.clone())?;
+    store_provided_secret("doubao_key", input.doubao_key.clone())?;
+    store_provided_secret("anthropic_key", input.anthropic_key.clone())?;
+    store_provided_secret("custom_llm_key", input.custom_llm_key.clone())?;
 
     {
         let mut stored = state
@@ -557,6 +670,24 @@ pub async fn save_app_settings(
         next.active_profile = input.active_profile.trim().to_string();
         next.digest_enhancement_enabled = input.digest_enhancement_enabled;
         next.digest_enhancement_provider = input.digest_enhancement_provider.trim().to_string();
+        next.openai_llm_model = input.openai_llm_model.trim().to_string();
+        next.qwen_llm_model = input.qwen_llm_model.trim().to_string();
+        next.doubao_model = input.doubao_model.trim().to_string();
+        next.anthropic_model = input.anthropic_model.trim().to_string();
+        next.custom_llm_base_url = input
+            .custom_llm_base_url
+            .trim()
+            .trim_end_matches('/')
+            .to_string();
+        next.custom_llm_model = input.custom_llm_model.trim().to_string();
+        next.ollama_model = input.ollama_model.trim().to_string();
+        next.llm_routes.insert(
+            input.active_profile.trim().to_string(),
+            StoredLlmRoutes {
+                main: input.llm_main.clone(),
+                fallback: input.llm_fallback.clone(),
+            },
+        );
         next.obsidian_vault_dir = input.obsidian_vault_dir.trim().to_string();
         next.ai_mate_memory_dir = input.ai_mate_memory_dir.trim().to_string();
         next.onboarding_completed = input.onboarding_completed;
@@ -593,13 +724,12 @@ pub async fn save_app_settings(
             .lock()
             .map_err(|_| "state lock failed".to_string())?
             .clone();
-        hydrate_provider_settings(
-            &config,
-            &input.active_profile,
-            input.digest_enhancement_enabled,
-            &input.digest_enhancement_provider,
-        )
-        .await
+        let stored = state
+            .stored_settings
+            .lock()
+            .map_err(|_| "state lock failed".to_string())?
+            .clone();
+        hydrate_provider_settings(&config, &stored).await
     };
 
     let config = state
@@ -1402,9 +1532,12 @@ pub async fn upload_voice(
 #[cfg(test)]
 mod tests {
     use super::{
-        mode_shortcut_conflicts, parse_mode_shortcut, provided_secret, validate_obsidian_sync_input,
+        mode_shortcut_conflicts, parse_mode_shortcut, provided_secret, validate_llm_settings,
+        validate_obsidian_sync_input,
     };
-    use crate::contracts::{NamedMode, ObsidianSyncInput, RecordMode, TargetRiskLevel};
+    use crate::contracts::{
+        AppSettingsInput, LlmRoute, NamedMode, ObsidianSyncInput, RecordMode, TargetRiskLevel,
+    };
     use crate::state::HotkeyState;
 
     #[test]
@@ -1415,6 +1548,34 @@ mod tests {
             provided_secret(Some("  replacement-token  ".to_string())),
             Some("replacement-token".to_string())
         );
+    }
+
+    #[test]
+    fn llm_settings_require_bounded_distinct_routes_and_safe_custom_urls() {
+        let mut input = AppSettingsInput {
+            active_profile: "home".to_string(),
+            digest_enhancement_provider: "auto".to_string(),
+            openai_llm_model: "gpt-5-mini".to_string(),
+            qwen_llm_model: "qwen3.7-plus".to_string(),
+            doubao_model: "doubao-model".to_string(),
+            anthropic_model: "claude-sonnet-5".to_string(),
+            ollama_model: "qwen2.5:7b".to_string(),
+            llm_main: LlmRoute::OpenaiGpt,
+            llm_fallback: LlmRoute::QwenTurbo,
+            ..AppSettingsInput::default()
+        };
+        assert!(validate_llm_settings(&input).is_ok());
+
+        input.llm_fallback = LlmRoute::OpenaiGpt;
+        assert!(validate_llm_settings(&input).is_err());
+        input.llm_fallback = LlmRoute::QwenTurbo;
+        input.custom_llm_base_url = "https://user:secret@example.test/v1".to_string();
+        input.custom_llm_model = "team-model".to_string();
+        assert!(validate_llm_settings(&input).is_err());
+        input.custom_llm_base_url = "http://llm.example.test/v1".to_string();
+        assert!(validate_llm_settings(&input).is_err());
+        input.custom_llm_base_url = "http://127.example.test/v1".to_string();
+        assert!(validate_llm_settings(&input).is_err());
     }
 
     #[test]

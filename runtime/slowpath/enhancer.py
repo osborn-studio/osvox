@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 
-import httpx
 import structlog
 
+from runtime.llm_provider import LlmClient, LlmProvider, resolve_llm_provider
 from runtime.models.config import VoxLogConfig
 
 logger = structlog.get_logger()
@@ -23,6 +23,9 @@ Keep the output faithful to the source text. Do not invent facts."""
 
 
 class DigestEnhancer:
+    def __init__(self, *, client: LlmClient | None = None) -> None:
+        self._client = client or LlmClient(timeout_seconds=20.0)
+
     async def enhance(self, digest: dict, source_text: str, config: VoxLogConfig) -> dict:
         payload = dict(digest)
         if not config.digest_enhancement_enabled:
@@ -36,100 +39,58 @@ class DigestEnhancer:
             return payload
 
         try:
-            if provider == "openai":
-                result = await self._call_openai(source_text, config.openai_key)
-            elif provider == "qwen":
-                result = await self._call_qwen(source_text, config.dashscope_key_cn or config.dashscope_key_us)
-            else:
-                result = await self._call_ollama(source_text)
+            completion = await self._client.complete(
+                provider,
+                system_prompt=ENHANCE_PROMPT,
+                user_text=source_text,
+                max_tokens=400,
+            )
+            result = _parse_enhancement(completion)
 
             payload["summary"] = result.get("summary") or payload["summary"]
             payload["intent"] = result.get("intent") or payload["intent"]
             payload["suggested_tags"] = result.get("suggested_tags") or payload["suggested_tags"]
             payload["mentioned_entities"] = result.get("mentioned_entities") or payload["mentioned_entities"]
             payload["enhanced"] = True
-            payload["enhancer_provider"] = provider
+            payload["enhancer_provider"] = provider.id
             return payload
         except Exception as exc:
-            logger.warning("digest.enhancer_fail", provider=provider, error=str(exc)[:160])
+            logger.warning("digest.enhancer_fail", provider=provider.id, error=str(exc)[:160])
             payload["enhanced"] = False
             payload["enhancer_provider"] = "heuristic"
             return payload
 
-    def _resolve_provider(self, config: VoxLogConfig) -> str:
+    def _resolve_provider(self, config: VoxLogConfig) -> LlmProvider | None:
         preferred = (config.digest_enhancement_provider or "auto").lower()
-        if preferred not in {"", "auto"}:
-            if preferred == "openai" and config.openai_key:
-                return "openai"
-            if preferred == "qwen" and (config.dashscope_key_cn or config.dashscope_key_us):
-                return "qwen"
-            if preferred == "ollama":
-                return "ollama"
-            return ""
-        llm_name = config.profile.llm_main.lower()
-        if "openai" in llm_name and config.openai_key:
-            return "openai"
-        if "qwen" in llm_name and (config.dashscope_key_cn or config.dashscope_key_us):
-            return "qwen"
-        if "ollama" in llm_name:
-            return "ollama"
-        return ""
+        route = config.profile.llm_main if preferred in {"", "auto"} else preferred
+        aliases = {"openai": "openai-gpt", "qwen": "qwen-turbo", "custom": "openai-compatible-custom"}
+        return resolve_llm_provider(config, aliases.get(route, route))
 
-    async def _call_openai(self, text: str, key: str) -> dict:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
-                json={
-                    "model": "gpt-4o-mini",
-                    "response_format": {"type": "json_object"},
-                    "messages": [
-                        {"role": "system", "content": ENHANCE_PROMPT},
-                        {"role": "user", "content": text},
-                    ],
-                    "temperature": 0.1,
-                    "max_tokens": 400,
-                },
-            )
-            response.raise_for_status()
-            content = response.json()["choices"][0]["message"]["content"]
-            return json.loads(content)
 
-    async def _call_qwen(self, text: str, key: str) -> dict:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.post(
-                "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
-                json={
-                    "model": "qwen-turbo",
-                    "messages": [
-                        {"role": "system", "content": ENHANCE_PROMPT},
-                        {"role": "user", "content": text},
-                    ],
-                    "temperature": 0.1,
-                    "max_tokens": 400,
-                    "response_format": {"type": "json_object"},
-                },
-            )
-            response.raise_for_status()
-            content = response.json()["choices"][0]["message"]["content"]
-            return json.loads(content)
+def _parse_enhancement(value: str) -> dict:
+    payload = json.loads(value)
+    if not isinstance(payload, dict) or set(payload) != {
+        "summary",
+        "intent",
+        "suggested_tags",
+        "mentioned_entities",
+    }:
+        raise ValueError("digest enhancement response has an invalid shape")
+    if (
+        not isinstance(payload["summary"], str)
+        or not payload["summary"].strip()
+        or len(payload["summary"]) > 220
+        or payload["intent"] not in {"coding", "planning", "debugging", "review", "general"}
+        or not _short_string_list(payload["suggested_tags"])
+        or not _short_string_list(payload["mentioned_entities"])
+    ):
+        raise ValueError("digest enhancement response exceeds its contract")
+    return payload
 
-    async def _call_ollama(self, text: str) -> dict:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(
-                "http://localhost:11434/api/chat",
-                json={
-                    "model": "qwen2.5:7b",
-                    "messages": [
-                        {"role": "system", "content": ENHANCE_PROMPT},
-                        {"role": "user", "content": text},
-                    ],
-                    "stream": False,
-                    "format": "json",
-                    "options": {"temperature": 0.1},
-                },
-            )
-            response.raise_for_status()
-            content = response.json()["message"]["content"]
-            return json.loads(content)
+
+def _short_string_list(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) <= 20
+        and all(isinstance(item, str) and 0 < len(item.strip()) <= 100 for item in value)
+    )

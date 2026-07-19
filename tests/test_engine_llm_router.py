@@ -16,7 +16,7 @@ class TestLLMRouter:
 
     def test_complex_task(self, router):
         route = router.route("architect a new microservice for payment processing with security audit")
-        assert route.model == "claude-opus-4-6"
+        assert route.model == "claude-opus-4-8"
 
     def test_code_task(self, router):
         route = router.route("fix the bug in auth.py login function")
@@ -28,12 +28,12 @@ class TestLLMRouter:
 
     def test_long_prompt(self, router):
         route = router.route("x " * 3000)  # very long
-        assert route.model == "claude-opus-4-6"
+        assert route.model == "claude-opus-4-8"
 
     def test_agent_override(self, router):
         router.set_override("claude-code", "powerful")
         route = router.route("simple task", agent_id="claude-code")
-        assert route.model == "claude-opus-4-6"
+        assert route.model == "claude-opus-4-8"
 
     def test_no_override(self, router):
         route = router.route("list files", agent_id="unknown")
@@ -54,4 +54,4 @@ class TestLLMRouter:
     def test_default_balanced(self, router):
         route = router.route("do something interesting with this data")
         # Should be balanced for ambiguous tasks
-        assert route.model in ("claude-sonnet-4-6", "gpt-4o-mini", "deepseek-chat")
+        assert route.model in ("claude-sonnet-5", "gpt-4o-mini", "deepseek-chat")

@@ -4,11 +4,15 @@ use std::path::{Path, PathBuf};
 
 const KEYRING_SERVICE: &str = "com.osborn.voxagent.desktop";
 const LEGACY_KEYRING_SERVICE: &str = "com.voxlog2.desktop";
-const LEGACY_SECRET_KEYS: [(&str, &str); 4] = [
+const LEGACY_SECRET_KEYS: [(&str, &str); 8] = [
     ("DASHSCOPE_API_KEY", "dashscope_key_us"),
     ("DASHSCOPE_API_KEY_CN", "dashscope_key_cn"),
     ("OPENAI_API_KEY", "openai_key"),
     ("SILICONFLOW_API_KEY", "siliconflow_key"),
+    ("DOUBAO_API_KEY", "doubao_key"),
+    ("ARK_API_KEY", "doubao_key"),
+    ("ANTHROPIC_API_KEY", "anthropic_key"),
+    ("VOXAGENT_LLM_API_KEY", "custom_llm_key"),
 ];
 
 pub trait SecretStore {
@@ -225,7 +229,7 @@ mod tests {
         let path = temp.path().join(".env");
         fs::write(
             &path,
-            "# VoxLog\nDASHSCOPE_API_KEY=\"dash-secret\"\nOPENAI_API_KEY=openai-secret\nVOXLOG_ENV=home\n",
+            "# VoxLog\nDASHSCOPE_API_KEY=\"dash-secret\"\nOPENAI_API_KEY=openai-secret\nDOUBAO_API_KEY=doubao-secret\nANTHROPIC_API_KEY=anthropic-secret\nVOXLOG_ENV=home\n",
         )
         .unwrap();
         let store = MemoryStore::default();
@@ -234,7 +238,7 @@ mod tests {
         let scrubbed = fs::read_to_string(path).unwrap();
 
         assert_eq!(report.files_scrubbed, 1);
-        assert_eq!(report.secrets_migrated, 2);
+        assert_eq!(report.secrets_migrated, 4);
         assert_eq!(
             store.get("dashscope_key_us").unwrap().as_deref(),
             Some("dash-secret")
@@ -242,6 +246,14 @@ mod tests {
         assert_eq!(
             store.get("openai_key").unwrap().as_deref(),
             Some("openai-secret")
+        );
+        assert_eq!(
+            store.get("doubao_key").unwrap().as_deref(),
+            Some("doubao-secret")
+        );
+        assert_eq!(
+            store.get("anthropic_key").unwrap().as_deref(),
+            Some("anthropic-secret")
         );
         assert!(scrubbed.contains("VOXLOG_ENV=home"));
         assert!(!scrubbed.contains("API_KEY"));

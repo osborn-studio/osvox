@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import httpx
 import structlog
 
+from runtime.llm_provider import LlmClient, resolve_llm_provider
 from runtime.models.config import VoxLogConfig
 
 logger = structlog.get_logger()
@@ -22,60 +22,27 @@ POLISH_PROMPT = """你是一个语音转文字的后处理助手。清理 ASR �
 
 
 class Polisher:
+    def __init__(self, *, client: LlmClient | None = None) -> None:
+        self._client = client or LlmClient(timeout_seconds=15.0)
+
     async def polish(self, text: str, config: VoxLogConfig) -> str | None:
         if not text or not text.strip():
             return None
 
-        profile = config.profile
-        llm_name = profile.llm_main
+        llm_name = config.profile.llm_main
+        provider = resolve_llm_provider(config, llm_name)
+        if not provider:
+            logger.debug("polisher.skip", provider=llm_name, reason="provider_not_configured")
+            return None
 
         try:
-            if "openai" in llm_name:
-                if not config.openai_key:
-                    logger.debug("polisher.skip", provider=llm_name, reason="missing_key")
-                    return None
-                return await self._call_openai(text, config.openai_key)
-            elif "qwen" in llm_name:
-                key = config.dashscope_key_cn or config.dashscope_key_us
-                if not key:
-                    logger.debug("polisher.skip", provider=llm_name, reason="missing_key")
-                    return None
-                return await self._call_qwen(text, key)
-            elif "ollama" in llm_name:
-                return await self._call_ollama(text)
+            return await self._client.complete(
+                provider,
+                system_prompt=POLISH_PROMPT,
+                user_text=text,
+                max_tokens=2_000,
+            )
         except Exception as e:
-            logger.warning("polisher.fail", provider=llm_name, error=str(e)[:100])
+            logger.warning("polisher.fail", provider=provider.id, error=str(e)[:100])
 
         return None
-
-    async def _call_openai(self, text: str, key: str) -> str:
-        async with httpx.AsyncClient(timeout=15.0) as c:
-            r = await c.post("https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
-                json={"model": "gpt-4o-mini", "messages": [
-                    {"role": "system", "content": POLISH_PROMPT},
-                    {"role": "user", "content": text},
-                ], "temperature": 0.1, "max_tokens": 2000})
-            r.raise_for_status()
-            return r.json()["choices"][0]["message"]["content"].strip()
-
-    async def _call_qwen(self, text: str, key: str) -> str:
-        async with httpx.AsyncClient(timeout=15.0) as c:
-            r = await c.post("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
-                json={"model": "qwen-turbo", "messages": [
-                    {"role": "system", "content": POLISH_PROMPT},
-                    {"role": "user", "content": text},
-                ], "temperature": 0.1, "max_tokens": 2000})
-            r.raise_for_status()
-            return r.json()["choices"][0]["message"]["content"].strip()
-
-    async def _call_ollama(self, text: str) -> str:
-        async with httpx.AsyncClient(timeout=30.0) as c:
-            r = await c.post("http://localhost:11434/api/chat",
-                json={"model": "qwen2.5:7b", "messages": [
-                    {"role": "system", "content": POLISH_PROMPT},
-                    {"role": "user", "content": text},
-                ], "stream": False, "options": {"temperature": 0.1}})
-            r.raise_for_status()
-            return r.json()["message"]["content"].strip()

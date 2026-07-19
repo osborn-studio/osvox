@@ -430,6 +430,21 @@ pub struct ProviderFlags {
     pub dashscope_cn: bool,
     pub openai: bool,
     pub siliconflow: bool,
+    pub doubao: bool,
+    pub anthropic: bool,
+    pub custom_llm: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LlmRoute {
+    #[default]
+    OpenaiGpt,
+    QwenTurbo,
+    Doubao,
+    Claude,
+    OpenaiCompatibleCustom,
+    Ollama,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -437,8 +452,19 @@ pub struct ProviderProfile {
     pub name: String,
     pub stt_main: String,
     pub stt_fallback: String,
-    pub llm_main: String,
-    pub llm_fallback: String,
+    pub llm_main: LlmRoute,
+    pub llm_fallback: LlmRoute,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LlmConfigSnapshot {
+    pub openai_model: String,
+    pub qwen_model: String,
+    pub doubao_model: String,
+    pub anthropic_model: String,
+    pub custom_base_url: String,
+    pub custom_model: String,
+    pub ollama_model: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -457,6 +483,7 @@ pub struct AppSettingsSnapshot {
     pub hotkey_enabled: bool,
     pub app_rules: AppRuleSet,
     pub provider_flags: ProviderFlags,
+    pub llm_config: LlmConfigSnapshot,
     pub profiles: Vec<ProviderProfile>,
 }
 
@@ -480,6 +507,18 @@ pub struct AppSettingsInput {
     pub dashscope_key_cn: Option<String>,
     pub openai_key: Option<String>,
     pub siliconflow_key: Option<String>,
+    pub doubao_key: Option<String>,
+    pub anthropic_key: Option<String>,
+    pub custom_llm_key: Option<String>,
+    pub openai_llm_model: String,
+    pub qwen_llm_model: String,
+    pub doubao_model: String,
+    pub anthropic_model: String,
+    pub custom_llm_base_url: String,
+    pub custom_llm_model: String,
+    pub ollama_model: String,
+    pub llm_main: LlmRoute,
+    pub llm_fallback: LlmRoute,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -493,6 +532,7 @@ pub struct AppRuleSet {
 pub struct ProviderSettingsResponse {
     pub providers: ProviderSettingsProviders,
     pub active_profile: String,
+    pub llm_config: LlmConfigSnapshot,
     pub profiles: Vec<ProviderProfile>,
     pub backend_auth_required: bool,
 }
@@ -696,6 +736,9 @@ pub struct ProviderSettingsProviders {
     pub dashscope_cn: ProviderConfigured,
     pub openai: ProviderConfigured,
     pub siliconflow: ProviderConfigured,
+    pub doubao: ProviderConfigured,
+    pub anthropic: ProviderConfigured,
+    pub custom_llm: ProviderConfigured,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1011,5 +1054,46 @@ mod tests {
         }))
         .expect("shape still deserializes");
         assert!(mismatch.ensure_compatible().is_err());
+    }
+
+    #[test]
+    fn provider_settings_decode_shared_windows_llm_routes() {
+        let response: ProviderSettingsResponse = serde_json::from_value(serde_json::json!({
+            "providers": {
+                "dashscope_us": {"configured": true},
+                "dashscope_cn": {"configured": false},
+                "openai": {"configured": true},
+                "siliconflow": {"configured": false},
+                "doubao": {"configured": true},
+                "anthropic": {"configured": true},
+                "custom_llm": {"configured": true}
+            },
+            "active_profile": "home",
+            "digest_enhancement_enabled": true,
+            "digest_enhancement_provider": "auto",
+            "llm_config": {
+                "openai_model": "gpt-5-mini",
+                "qwen_model": "qwen3.7-plus",
+                "doubao_model": "doubao-model",
+                "anthropic_model": "claude-sonnet-5",
+                "custom_base_url": "https://llm.example.test/v1",
+                "custom_model": "team-model",
+                "ollama_model": "qwen2.5:7b"
+            },
+            "profiles": [{
+                "name": "home",
+                "stt_main": "qwen-us",
+                "stt_fallback": "openai-whisper",
+                "llm_main": "doubao",
+                "llm_fallback": "claude"
+            }],
+            "backend_auth_required": false
+        }))
+        .expect("valid provider settings");
+
+        assert_eq!(response.profiles[0].llm_main, LlmRoute::Doubao);
+        assert_eq!(response.profiles[0].llm_fallback, LlmRoute::Claude);
+        assert!(response.providers.custom_llm.configured);
+        assert_eq!(response.llm_config.custom_model, "team-model");
     }
 }

@@ -145,6 +145,18 @@ const elements = {
   dashscopeKeyCn: document.querySelector("#dashscope-key-cn"),
   openaiKey: document.querySelector("#openai-key"),
   siliconflowKey: document.querySelector("#siliconflow-key"),
+  doubaoKey: document.querySelector("#doubao-key"),
+  anthropicKey: document.querySelector("#anthropic-key"),
+  customLlmKey: document.querySelector("#custom-llm-key"),
+  openaiLlmModel: document.querySelector("#openai-llm-model"),
+  qwenLlmModel: document.querySelector("#qwen-llm-model"),
+  doubaoModel: document.querySelector("#doubao-model"),
+  anthropicModel: document.querySelector("#anthropic-model"),
+  customLlmBaseUrl: document.querySelector("#custom-llm-base-url"),
+  customLlmModel: document.querySelector("#custom-llm-model"),
+  ollamaModel: document.querySelector("#ollama-model"),
+  llmMainRoute: document.querySelector("#llm-main-route"),
+  llmFallbackRoute: document.querySelector("#llm-fallback-route"),
   digestEnhancementEnabled: document.querySelector("#digest-enhancement-enabled"),
   digestEnhancementProvider: document.querySelector("#digest-enhancement-provider"),
   obsidianVaultDir: document.querySelector("#obsidian-vault-dir"),
@@ -1106,16 +1118,19 @@ function setOnboardingState(label, kind = "neutral") {
 }
 
 function renderProviderFlags(flags) {
-  elements.providerFlags.innerHTML = "";
+  elements.providerFlags.replaceChildren();
   const items = [
     ["dashscope-us", flags.dashscope_us],
     ["dashscope-cn", flags.dashscope_cn],
     ["openai", flags.openai],
     ["siliconflow", flags.siliconflow],
+    ["doubao", flags.doubao],
+    ["anthropic", flags.anthropic],
+    ["custom-llm", flags.custom_llm],
   ];
   for (const [label, configured] of items) {
     const pill = document.createElement("span");
-    pill.textContent = configured ? `${label}: stored` : `${label}: missing`;
+    pill.textContent = configured ? `${label}: configured` : `${label}: missing`;
     elements.providerFlags.append(pill);
   }
 }
@@ -1124,12 +1139,15 @@ function renderProfileOptions(snapshot) {
   const profiles = snapshot?.profiles || [];
   const currentValue = snapshot?.active_profile || elements.activeProfile.value || "home";
   if (!profiles.length) {
-    elements.activeProfile.innerHTML = '<option value="home">home</option>';
+    const option = document.createElement("option");
+    option.value = "home";
+    option.textContent = "home";
+    elements.activeProfile.replaceChildren(option);
     elements.activeProfile.value = currentValue;
     return;
   }
 
-  elements.activeProfile.innerHTML = "";
+  elements.activeProfile.replaceChildren();
   for (const profile of profiles) {
     const option = document.createElement("option");
     option.value = profile.name;
@@ -1144,39 +1162,41 @@ function renderProfileOptions(snapshot) {
 function renderProfileSummary(snapshot) {
   const profiles = snapshot?.profiles || [];
   const selected = profiles.find((profile) => profile.name === elements.activeProfile.value);
+  elements.profileSummary.replaceChildren();
   if (!selected) {
-    elements.profileSummary.innerHTML = "Select a profile to inspect its STT and LLM routing.";
+    elements.profileSummary.textContent = "Select a profile to inspect its STT and LLM routing.";
     return;
   }
 
-  elements.profileSummary.innerHTML = `
-    <div class="summary-grid">
-      <div>
-        <span class="label">Profile</span>
-        <strong>${escapeHtml(selected.name)}</strong>
-      </div>
-      <div>
-        <span class="label">STT Main</span>
-        <strong>${escapeHtml(selected.stt_main)}</strong>
-      </div>
-      <div>
-        <span class="label">STT Fallback</span>
-        <strong>${escapeHtml(selected.stt_fallback)}</strong>
-      </div>
-      <div>
-        <span class="label">LLM Main</span>
-        <strong>${escapeHtml(selected.llm_main)}</strong>
-      </div>
-      <div>
-        <span class="label">LLM Fallback</span>
-        <strong>${escapeHtml(selected.llm_fallback)}</strong>
-      </div>
-    </div>
-    <div class="route-hint">
-      <span class="badge neutral">STT ${escapeHtml(selected.stt_main)}</span>
-      <span class="badge neutral">Fallback ${escapeHtml(selected.stt_fallback)}</span>
-    </div>
-  `;
+  const summary = document.createElement("div");
+  summary.className = "summary-grid";
+  for (const [labelText, value] of [
+    ["Profile", selected.name],
+    ["STT Main", selected.stt_main],
+    ["STT Fallback", selected.stt_fallback],
+    ["LLM Main", selected.llm_main],
+    ["LLM Fallback", selected.llm_fallback],
+  ]) {
+    const item = document.createElement("div");
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = labelText;
+    const valueLabel = document.createElement("strong");
+    valueLabel.textContent = value;
+    item.append(label, valueLabel);
+    summary.append(item);
+  }
+  const routeHint = document.createElement("div");
+  routeHint.className = "route-hint";
+  for (const value of [`STT ${selected.stt_main}`, `Fallback ${selected.stt_fallback}`]) {
+    const badge = document.createElement("span");
+    badge.className = "badge neutral";
+    badge.textContent = value;
+    routeHint.append(badge);
+  }
+  elements.profileSummary.append(summary, routeHint);
+  elements.llmMainRoute.value = selected.llm_main;
+  elements.llmFallbackRoute.value = selected.llm_fallback;
 }
 
 function renderProviderRecommendation(connectivity) {
@@ -1188,22 +1208,31 @@ function renderProviderRecommendation(connectivity) {
 
   const kind = connectivity.ready ? "live" : "warn";
   const count = connectivity.configured_provider_count;
-  elements.providerRecommendation.innerHTML = `
-    <div class="summary-grid">
-      <div>
-        <span class="label">Recommended STT</span>
-        <strong>${escapeHtml(connectivity.recommended_stt_provider)}</strong>
-      </div>
-      <div>
-        <span class="label">Configured Keys</span>
-        <strong>${count}</strong>
-      </div>
-    </div>
-    <div class="route-hint">
-      <span class="badge ${kind}">${connectivity.ready ? "Ready" : "Fallback Likely"}</span>
-      <span class="badge neutral">${escapeHtml(connectivity.active_profile)}</span>
-    </div>
-  `;
+  const summary = document.createElement("div");
+  summary.className = "summary-grid";
+  for (const [labelText, value] of [
+    ["Recommended STT", connectivity.recommended_stt_provider],
+    ["Configured Routes", String(count)],
+  ]) {
+    const item = document.createElement("div");
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = labelText;
+    const valueLabel = document.createElement("strong");
+    valueLabel.textContent = value;
+    item.append(label, valueLabel);
+    summary.append(item);
+  }
+  const routeHint = document.createElement("div");
+  routeHint.className = "route-hint";
+  const readiness = document.createElement("span");
+  readiness.className = `badge ${kind}`;
+  readiness.textContent = connectivity.ready ? "Configured" : "Fallback Missing";
+  const profile = document.createElement("span");
+  profile.className = "badge neutral";
+  profile.textContent = connectivity.active_profile;
+  routeHint.append(readiness, profile);
+  elements.providerRecommendation.replaceChildren(summary, routeHint);
 }
 
 function providerQualificationKind(provider) {
@@ -1611,6 +1640,18 @@ function buildSettingsPayload(options = {}) {
     dashscope_key_cn: elements.dashscopeKeyCn.value.trim() || undefined,
     openai_key: elements.openaiKey.value.trim() || undefined,
     siliconflow_key: elements.siliconflowKey.value.trim() || undefined,
+    doubao_key: elements.doubaoKey.value.trim() || undefined,
+    anthropic_key: elements.anthropicKey.value.trim() || undefined,
+    custom_llm_key: elements.customLlmKey.value.trim() || undefined,
+    openai_llm_model: elements.openaiLlmModel.value.trim(),
+    qwen_llm_model: elements.qwenLlmModel.value.trim(),
+    doubao_model: elements.doubaoModel.value.trim(),
+    anthropic_model: elements.anthropicModel.value.trim(),
+    custom_llm_base_url: elements.customLlmBaseUrl.value.trim(),
+    custom_llm_model: elements.customLlmModel.value.trim(),
+    ollama_model: elements.ollamaModel.value.trim(),
+    llm_main: elements.llmMainRoute.value,
+    llm_fallback: elements.llmFallbackRoute.value,
   };
 }
 
@@ -1624,6 +1665,13 @@ function renderAppSettings(snapshot) {
   elements.hotkeyEnabled.checked = snapshot.hotkey_enabled;
   elements.digestEnhancementEnabled.checked = Boolean(snapshot.digest_enhancement_enabled);
   elements.digestEnhancementProvider.value = snapshot.digest_enhancement_provider || "auto";
+  elements.openaiLlmModel.value = snapshot.llm_config?.openai_model || "gpt-5-mini";
+  elements.qwenLlmModel.value = snapshot.llm_config?.qwen_model || "qwen3.7-plus";
+  elements.doubaoModel.value = snapshot.llm_config?.doubao_model || "doubao-seed-2-0-lite-260215";
+  elements.anthropicModel.value = snapshot.llm_config?.anthropic_model || "claude-sonnet-5";
+  elements.customLlmBaseUrl.value = snapshot.llm_config?.custom_base_url || "";
+  elements.customLlmModel.value = snapshot.llm_config?.custom_model || "";
+  elements.ollamaModel.value = snapshot.llm_config?.ollama_model || "qwen2.5:7b";
   elements.obsidianVaultDir.value = snapshot.obsidian_vault_dir || "";
   elements.aiMateMemoryDir.value = snapshot.ai_mate_memory_dir || "";
   elements.neverArchiveApps.value = joinRuleList(snapshot.app_rules?.never_archive_apps);
@@ -1634,7 +1682,7 @@ function renderAppSettings(snapshot) {
   renderProviderRecommendation(currentConnectivity);
 
   const configuredCount = Object.values(snapshot.provider_flags).filter(Boolean).length;
-  setProviderState(`${configuredCount} Ready`, configuredCount > 0 ? "live" : "warn");
+  setProviderState(`${configuredCount} Configured`, configuredCount > 0 ? "live" : "warn");
   const storedControlTokens = [snapshot.backend_api_token_present, snapshot.engine_api_token_present].filter(Boolean).length;
   setSettingsState(storedControlTokens ? `${storedControlTokens} Control Token${storedControlTokens === 1 ? "" : "s"}` : "Local Only", "neutral");
 
@@ -1652,6 +1700,9 @@ function renderAppSettings(snapshot) {
   elements.dashscopeKeyCn.value = "";
   elements.openaiKey.value = "";
   elements.siliconflowKey.value = "";
+  elements.doubaoKey.value = "";
+  elements.anthropicKey.value = "";
+  elements.customLlmKey.value = "";
   elements.completeOnboarding.disabled = false;
   renderOnboardingChecks(snapshot, null);
 }

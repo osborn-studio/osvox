@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Literal
 
+from runtime.llm_provider import resolve_llm_provider
 from runtime.models.config import VoxLogConfig
 
 CONTRACT_VERSION = "2026-07-19.1"
@@ -137,7 +138,8 @@ PROVIDERS = (
         "llm",
         "cloud",
         ("polish", "chat"),
-        "deferred",
+        "supported",
+        credential="doubao",
     ),
     ProviderSpec(
         "claude",
@@ -145,7 +147,8 @@ PROVIDERS = (
         "llm",
         "cloud",
         ("polish", "chat"),
-        "deferred",
+        "supported",
+        credential="anthropic",
     ),
     ProviderSpec(
         "openai-compatible-custom",
@@ -153,7 +156,8 @@ PROVIDERS = (
         "llm",
         "cloud",
         ("polish", "chat"),
-        "deferred",
+        "supported",
+        credential="custom_llm",
     ),
     ProviderSpec(
         "ollama",
@@ -217,6 +221,9 @@ def _credential_configured(config: VoxLogConfig, credential: str | None) -> bool
         "dashscope_any": bool(config.dashscope_key_cn or config.dashscope_key_us),
         "openai": bool(config.openai_key),
         "siliconflow": bool(config.siliconflow_key),
+        "doubao": bool(config.doubao_key),
+        "anthropic": bool(config.anthropic_key),
+        "custom_llm": bool(config.custom_llm_base_url and config.custom_llm_model),
     }
     return values.get(credential or "", False)
 
@@ -239,6 +246,8 @@ def _profile_provider_id(route: str, kind: ProviderKind) -> str | None:
         if "local" in normalized or "whisper" in normalized:
             return "whispercpp-local"
         return None
+    if "custom" in normalized or "openai-compatible" in normalized:
+        return "openai-compatible-custom"
     if "openai" in normalized:
         return "openai-gpt"
     if "qwen" in normalized or "bailian" in normalized:
@@ -275,8 +284,14 @@ def _action_for(
     if readiness == "ready":
         return "Local runtime is available; run a real audio or prompt smoke before release."
     if readiness == "configured_unverified":
+        if spec.id == "openai-compatible-custom":
+            return "Endpoint and model are stored; run an explicit live probe before qualification."
         return "Credential is stored; run an explicit live probe before release qualification."
     if readiness == "missing_credential":
+        if spec.id == "openai-compatible-custom":
+            return "Configure a safe HTTP(S) base URL and model; store a key only if required."
+        if spec.kind == "llm":
+            return "Configure a valid provider credential and model in the secure settings workspace."
         return "Store the provider credential in the system keyring."
     if readiness == "missing_runtime":
         return f"Install the {spec.label} runtime and required model assets."
@@ -311,6 +326,9 @@ def build_provider_qualification(
             configured = runtime_available
             readiness = "ready" if runtime_available else "missing_runtime"
             probe_status = "not_applicable"
+        elif spec.kind == "llm":
+            configured = resolve_llm_provider(config, spec.id) is not None
+            readiness = "configured_unverified" if configured else "missing_credential"
         else:
             configured = _credential_configured(config, spec.credential)
             readiness = "configured_unverified" if configured else "missing_credential"

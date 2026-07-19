@@ -42,8 +42,10 @@ from integrations.obsidian import (
     sync_recent,
     voice_log_dir,
 )
+from runtime.llm_provider import resolve_llm_provider
 from runtime.models.config import VoxLogConfig, get_config
 from runtime.provider_qualification import build_provider_qualification
+from runtime.provider_settings import apply_provider_settings_update
 from runtime.models.events import (
     ArchiveStatus,
     ExportStatus,
@@ -159,10 +161,24 @@ def _settings_payload() -> dict:
             "dashscope_cn": {"configured": bool(_config.dashscope_key_cn)},
             "openai": {"configured": bool(_config.openai_key)},
             "siliconflow": {"configured": bool(_config.siliconflow_key)},
+            "doubao": {"configured": resolve_llm_provider(_config, "doubao") is not None},
+            "anthropic": {"configured": resolve_llm_provider(_config, "claude") is not None},
+            "custom_llm": {
+                "configured": resolve_llm_provider(_config, "openai-compatible-custom") is not None
+            },
         },
         "active_profile": _config.active_profile,
         "digest_enhancement_enabled": bool(_config.digest_enhancement_enabled),
         "digest_enhancement_provider": _config.digest_enhancement_provider,
+        "llm_config": {
+            "openai_model": _config.openai_llm_model,
+            "qwen_model": _config.qwen_llm_model,
+            "doubao_model": _config.doubao_model,
+            "anthropic_model": _config.anthropic_model,
+            "custom_base_url": _config.custom_llm_base_url,
+            "custom_model": _config.custom_llm_model,
+            "ollama_model": _config.ollama_model,
+        },
         "profiles": [
             {
                 "name": profile.name,
@@ -213,6 +229,9 @@ def _provider_connectivity_payload() -> dict:
         "dashscope_cn": bool(_config.dashscope_key_cn),
         "openai": bool(_config.openai_key),
         "siliconflow": bool(_config.siliconflow_key),
+        "doubao": resolve_llm_provider(_config, "doubao") is not None,
+        "anthropic": resolve_llm_provider(_config, "claude") is not None,
+        "custom_llm": resolve_llm_provider(_config, "openai-compatible-custom") is not None,
     }
     configured_count = sum(1 for value in configured.values() if value)
 
@@ -229,18 +248,18 @@ def _provider_connectivity_payload() -> dict:
         checks.append(
             {
                 "key": "providers",
-                "label": "Provider Keys",
+                "label": "Provider Routes",
                 "status": "ok",
-                "message": f"{configured_count} provider key(s) configured.",
+                "message": f"{configured_count} provider route(s) configured.",
             }
         )
     else:
         checks.append(
             {
                 "key": "providers",
-                "label": "Provider Keys",
+                "label": "Provider Routes",
                 "status": "fail",
-                "message": "Add at least one provider key to enable cloud fallback.",
+                "message": "Configure at least one provider route to enable fallback.",
             }
         )
 
@@ -728,24 +747,11 @@ async def get_provider_qualifications(_auth: None = Depends(verify_token)):
 @app.post("/v1/settings/providers")
 async def update_provider_settings(request: Request, _auth: None = Depends(verify_token)):
     assert _config
-    body = await request.json()
-
-    if "dashscope_key_us" in body and body["dashscope_key_us"] is not None:
-        _config.dashscope_key_us = str(body["dashscope_key_us"]).strip()
-    if "dashscope_key_cn" in body and body["dashscope_key_cn"] is not None:
-        _config.dashscope_key_cn = str(body["dashscope_key_cn"]).strip()
-    if "openai_key" in body and body["openai_key"] is not None:
-        _config.openai_key = str(body["openai_key"]).strip()
-    if "siliconflow_key" in body and body["siliconflow_key"] is not None:
-        _config.siliconflow_key = str(body["siliconflow_key"]).strip()
-
-    active_profile = str(body.get("active_profile", "")).strip()
-    if active_profile:
-        _config.switch_profile(active_profile)
-    if "digest_enhancement_enabled" in body and body["digest_enhancement_enabled"] is not None:
-        _config.digest_enhancement_enabled = bool(body["digest_enhancement_enabled"])
-    if "digest_enhancement_provider" in body and body["digest_enhancement_provider"] is not None:
-        _config.digest_enhancement_provider = str(body["digest_enhancement_provider"]).strip() or "auto"
+    try:
+        body = await request.json()
+        apply_provider_settings_update(_config, body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
     return _settings_payload()
 

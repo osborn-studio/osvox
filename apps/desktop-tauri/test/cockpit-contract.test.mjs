@@ -231,6 +231,42 @@ test("provider qualification distinguishes configured routes from verified evide
   assert.doesNotMatch(javascript.slice(start, end), /innerHTML\s*=/);
 });
 
+test("Windows LLM routes share secure provider settings without HTML sinks", () => {
+  for (const id of [
+    "llm-main-route",
+    "llm-fallback-route",
+    "doubao-key",
+    "anthropic-key",
+    "custom-llm-key",
+    "openai-llm-model",
+    "qwen-llm-model",
+    "doubao-model",
+    "anthropic-model",
+    "custom-llm-base-url",
+    "custom-llm-model",
+    "ollama-model",
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  for (const field of [
+    "doubao_key",
+    "anthropic_key",
+    "custom_llm_key",
+    "openai_llm_model",
+    "custom_llm_base_url",
+    "llm_main",
+    "llm_fallback",
+  ]) {
+    assert.match(javascript, new RegExp(`${field}:`));
+  }
+
+  const start = javascript.indexOf("function renderProviderFlags");
+  const end = javascript.indexOf("function providerQualificationKind", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  assert.doesNotMatch(javascript.slice(start, end), /innerHTML\s*=/);
+});
+
 test("desktop preferences use the Vox Agent namespace with a legacy migration", () => {
   assert.match(javascript, /backendUrl: "voxagent\.backendUrl"/);
   assert.match(javascript, /function migrateLegacyPreferences\(\)/);

@@ -1,5 +1,6 @@
 """Tests for session digest generation in the slow path."""
 
+import json
 import tempfile
 from pathlib import Path
 
@@ -129,21 +130,75 @@ async def test_digest_enhancer_falls_back_without_provider_keys():
 
 
 @pytest.mark.asyncio
-async def test_polisher_skips_cloud_provider_without_a_key(monkeypatch):
-    polisher = Polisher()
-    config = VoxLogConfig(openai_key="")
-    config.profiles["home"].llm_main = "openai-gpt"
+async def test_polisher_skips_cloud_provider_without_a_key():
     called = False
 
-    async def unexpected_call(*_args):
-        nonlocal called
-        called = True
-        return "unexpected"
+    class UnexpectedClient:
+        async def complete(self, *_args, **_kwargs):
+            nonlocal called
+            called = True
+            return "unexpected"
 
-    monkeypatch.setattr(polisher, "_call_openai", unexpected_call)
+    polisher = Polisher(client=UnexpectedClient())
+    config = VoxLogConfig(openai_key="")
+    config.profiles["home"].llm_main = "openai-gpt"
 
     assert await polisher.polish("keep this raw", config) is None
     assert called is False
+
+
+@pytest.mark.asyncio
+async def test_polisher_uses_shared_custom_provider_client():
+    calls = []
+
+    class StubClient:
+        async def complete(self, provider, **payload):
+            calls.append((provider, payload))
+            return "cleaned text"
+
+    config = VoxLogConfig(
+        custom_llm_base_url="https://llm.example.test/v1",
+        custom_llm_model="team-model",
+    )
+    config.profiles["home"].llm_main = "openai-compatible-custom"
+    polisher = Polisher(client=StubClient())
+
+    assert await polisher.polish("raw text", config) == "cleaned text"
+    assert calls[0][0].id == "openai-compatible-custom"
+    assert calls[0][1]["user_text"] == "raw text"
+
+
+@pytest.mark.asyncio
+async def test_digest_enhancer_uses_shared_anthropic_provider_client():
+    class StubClient:
+        async def complete(self, provider, **_payload):
+            assert provider.id == "claude"
+            return json.dumps(
+                {
+                    "summary": "enhanced summary",
+                    "intent": "planning",
+                    "suggested_tags": ["provider:claude"],
+                    "mentioned_entities": ["Vox Agent"],
+                }
+            )
+
+    config = VoxLogConfig(anthropic_key="anthropic-test")
+    config.profiles["home"].llm_main = "claude"
+    enhancer = DigestEnhancer(client=StubClient())
+    digest = await enhancer.enhance(
+        {
+            "summary": "heuristic summary",
+            "intent": "general",
+            "suggested_tags": [],
+            "mentioned_entities": [],
+        },
+        "plan the provider rollout",
+        config,
+    )
+
+    assert digest["enhanced"] is True
+    assert digest["enhancer_provider"] == "claude"
+    assert digest["summary"] == "enhanced summary"
 
 
 @pytest.mark.asyncio

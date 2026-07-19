@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 
 # Approximate pricing per 1M tokens (USD)
 PRICING = {
+    "claude-opus-4-8": {"input": 5.0, "output": 25.0, "cache_write": 6.25, "cache_read": 0.50},
+    "claude-sonnet-5": {"input": 3.0, "output": 15.0, "cache_write": 3.75, "cache_read": 0.30},
     "claude-opus-4-6": {"input": 15.0, "output": 75.0, "cache_write": 3.75, "cache_read": 1.50},
     "claude-sonnet-4-6": {"input": 3.0, "output": 15.0, "cache_write": 3.75, "cache_read": 0.30},
     "claude-haiku-4-5": {"input": 0.80, "output": 4.0, "cache_write": 1.0, "cache_read": 0.08},

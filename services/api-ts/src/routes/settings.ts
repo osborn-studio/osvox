@@ -27,8 +27,16 @@ export async function registerSettingsRoutes(
     return providerQualificationSchema.parse(json);
   });
 
-  app.post("/v1/settings/providers", async (request) => {
-    const body = providerSettingsUpdateSchema.parse(request.body);
+  app.post("/v1/settings/providers", async (request, reply) => {
+    const parsed = providerSettingsUpdateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      reply.code(400);
+      return {
+        error: "INVALID_PROVIDER_SETTINGS",
+        message: "Provider settings did not match the bounded contract."
+      };
+    }
+    const body = parsed.data;
     const json = await client.postJsonToPython("/v1/settings/providers", body);
     return providerSettingsSchema.parse(json);
   });

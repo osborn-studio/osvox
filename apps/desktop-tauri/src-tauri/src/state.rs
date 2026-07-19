@@ -1,10 +1,11 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use crate::contracts::NamedMode;
+use crate::contracts::{LlmRoute, NamedMode};
 
 #[derive(Debug, Clone)]
 pub struct AppConfig {
@@ -32,6 +33,14 @@ pub struct StoredSettings {
     pub active_profile: String,
     pub digest_enhancement_enabled: bool,
     pub digest_enhancement_provider: String,
+    pub openai_llm_model: String,
+    pub qwen_llm_model: String,
+    pub doubao_model: String,
+    pub anthropic_model: String,
+    pub custom_llm_base_url: String,
+    pub custom_llm_model: String,
+    pub ollama_model: String,
+    pub llm_routes: BTreeMap<String, StoredLlmRoutes>,
     pub obsidian_vault_dir: String,
     pub ai_mate_memory_dir: String,
     pub onboarding_completed: bool,
@@ -51,6 +60,29 @@ impl Default for StoredSettings {
             active_profile: "home".to_string(),
             digest_enhancement_enabled: true,
             digest_enhancement_provider: "auto".to_string(),
+            openai_llm_model: "gpt-5-mini".to_string(),
+            qwen_llm_model: "qwen3.7-plus".to_string(),
+            doubao_model: "doubao-seed-2-0-lite-260215".to_string(),
+            anthropic_model: "claude-sonnet-5".to_string(),
+            custom_llm_base_url: String::new(),
+            custom_llm_model: String::new(),
+            ollama_model: "qwen2.5:7b".to_string(),
+            llm_routes: BTreeMap::from([
+                (
+                    "home".to_string(),
+                    StoredLlmRoutes {
+                        main: LlmRoute::OpenaiGpt,
+                        fallback: LlmRoute::QwenTurbo,
+                    },
+                ),
+                (
+                    "office".to_string(),
+                    StoredLlmRoutes {
+                        main: LlmRoute::QwenTurbo,
+                        fallback: LlmRoute::Ollama,
+                    },
+                ),
+            ]),
             obsidian_vault_dir: String::new(),
             ai_mate_memory_dir: String::new(),
             onboarding_completed: false,
@@ -66,6 +98,25 @@ impl Default for StoredSettings {
             ],
             named_modes: Vec::new(),
         }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredLlmRoutes {
+    pub main: LlmRoute,
+    pub fallback: LlmRoute,
+}
+
+impl StoredSettings {
+    pub fn llm_routes_for(&self, profile: &str) -> StoredLlmRoutes {
+        self.llm_routes
+            .get(profile)
+            .cloned()
+            .or_else(|| self.llm_routes.get("home").cloned())
+            .unwrap_or(StoredLlmRoutes {
+                main: LlmRoute::OpenaiGpt,
+                fallback: LlmRoute::QwenTurbo,
+            })
     }
 }
 
@@ -174,7 +225,15 @@ pub fn save_stored_settings(settings: &StoredSettings) -> Result<(), String> {
 
 fn load_settings_at(path: &std::path::Path) -> Result<StoredSettings, String> {
     let text = fs::read_to_string(path).map_err(|err| err.to_string())?;
-    serde_json::from_str(&text).map_err(|err| err.to_string())
+    let mut settings: StoredSettings =
+        serde_json::from_str(&text).map_err(|err| err.to_string())?;
+    settings.digest_enhancement_provider = match settings.digest_enhancement_provider.as_str() {
+        "openai" => "openai-gpt".to_string(),
+        "qwen" => "qwen-turbo".to_string(),
+        "custom" => "openai-compatible-custom".to_string(),
+        _ => settings.digest_enhancement_provider,
+    };
+    Ok(settings)
 }
 
 fn save_settings_at(path: &std::path::Path, settings: &StoredSettings) -> Result<(), String> {
@@ -214,6 +273,7 @@ mod tests {
         let current = root.path().join(".voxagent/desktop-settings.json");
         let settings = StoredSettings {
             active_profile: "office".to_string(),
+            digest_enhancement_provider: "openai".to_string(),
             ..StoredSettings::default()
         };
         save_settings_at(&legacy, &settings).expect("legacy settings");
@@ -221,6 +281,7 @@ mod tests {
         let migrated = load_stored_settings_from(&current, &legacy).expect("migrate settings");
 
         assert_eq!(migrated.active_profile, "office");
+        assert_eq!(migrated.digest_enhancement_provider, "openai-gpt");
         assert!(legacy.exists(), "migration must remain recoverable");
         assert!(current.exists());
     }
