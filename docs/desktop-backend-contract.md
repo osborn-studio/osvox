@@ -51,10 +51,12 @@ The TypeScript gateway validates Agent requests before forwarding them. The Rust
 bridge trims queries, rejects empty or over-8,000-character input, bounds context
 results to 1–50, and deserializes the shared camel-case response contract.
 
-Provider qualification uses its own additive contract version `2026-07-19.1`.
-Its support, configuration, runtime, and live-probe fields are independent: a
-stored cloud key is `configured_unverified`, never qualified. Static refreshes do
-not contact third-party providers. See
+Provider qualification uses its own additive contract version `2026-07-19.2`.
+Its support, configuration, package, model-asset, proxy-environment, and
+live-probe fields are independent: a stored cloud key is
+`configured_unverified`, never qualified. A discovered local runtime is
+`ready` but does not increment `qualified_count` until a real smoke has evidence.
+Static refreshes do not contact third-party providers. See
 `docs/decisions/2026-07-19-provider-qualification-contract.md`.
 
 Provider settings also carry allowlisted per-profile LLM main/fallback routes

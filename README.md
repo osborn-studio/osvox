@@ -27,6 +27,8 @@ Agent，并看到它为什么执行、正在执行什么、用了哪些来源、
   与 sweeper、principal-bound 组织隔离、可恢复迁移。
 - **Cross-platform mainline** — 原生 macOS cockpit + 唯一 Windows-capable Tauri
   shell + Web Admin + iOS/Android companion，共用版本化契约。
+- **Honest provider qualification** — ASR/LLM 的“已配置、运行时可用、模型资源齐全、
+  真机实测通过”分开记录；录音预览不再伪装成本地转写，失败时不会生成占位文本。
 
 完整 UI 规则见 [DESIGN.md](DESIGN.md)。产品状态和剩余债务见
 [审计完成报告](docs/AUDIT_COMPLETION_2026-07-17.md)。
@@ -83,6 +85,18 @@ VOXAGENT_ENGINE_BASE_URL=http://127.0.0.1:7878 \
   npm run dev --workspace services/api-ts
 ```
 
+Windows 本地 ASR 推荐 Sherpa/SenseVoice：
+
+```powershell
+py -m pip install -e ".[dev,asr]"
+py scripts/fetch_sherpa_model.py
+py scripts/verify_windows_asr.py --require-windows --require-ready
+py scripts/verify_windows_asr.py --provider sherpa-sensevoice --audio SAMPLE.wav --require-windows --require-ready
+```
+
+验证 JSON 不保存音频或转写正文；只记录字节数、字符数和 SHA-256。云端 ASR 的
+真实凭证 smoke 是独立发布门禁，不会在设置页刷新时自动发起或产生费用。
+
 Build the native macOS app:
 
 ```bash
@@ -110,7 +124,7 @@ vox-engine stats
 ## Verification
 
 ```bash
-# Python (current deterministic baseline: 1,159 passed / 4 skipped)
+# Python (current deterministic baseline: 1,208 passed / 4 skipped)
 .venv/bin/python -m pytest -q
 .venv/bin/ruff check .
 

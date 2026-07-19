@@ -188,11 +188,16 @@ function createMockClient(): BackendClient {
       }
       if (path === "/v1/settings/provider-qualifications") {
         return {
-          contract_version: "2026-07-19.1",
+          contract_version: "2026-07-19.2",
           platform: "windows",
           active_profile: "home",
+          network_environment: {
+            httpx_trust_env: true,
+            proxy_environment_configured: false,
+            no_proxy_configured: true
+          },
           summary: {
-            qualified_count: 1,
+            qualified_count: 0,
             configured_count: 1,
             action_required_count: 0,
             active_routes_configured: false
@@ -208,9 +213,13 @@ function createMockClient(): BackendClient {
               readiness: "ready",
               configured: true,
               runtime_available: true,
-              probe_status: "not_applicable",
+              package_available: true,
+              assets_available: null,
+              probe_status: "not_run",
               active_roles: [],
-              action: "Local runtime is available."
+              action: "Local runtime is available.",
+              install_command: 'py -m pip install ".[local]"',
+              asset_command: null
             }
           ]
         } as T;
@@ -365,6 +374,8 @@ function createMockClient(): BackendClient {
           custom_llm_key?: string;
           llm_main?: string;
           llm_fallback?: string;
+          stt_main?: string;
+          stt_fallback?: string;
         };
         return {
           providers: {
@@ -391,8 +402,8 @@ function createMockClient(): BackendClient {
           profiles: [
             {
               name: payload.active_profile || "home",
-              stt_main: "qwen-us",
-              stt_fallback: "openai-whisper",
+              stt_main: payload.stt_main || "qwen-us",
+              stt_fallback: payload.stt_fallback || "openai-whisper",
               llm_main: payload.llm_main || "openai-gpt",
               llm_fallback: payload.llm_fallback || "qwen-turbo"
             }
@@ -826,7 +837,9 @@ test("POST /v1/settings/providers updates provider settings", async () => {
       custom_llm_base_url: "https://llm.example.test/v1",
       custom_llm_model: "team-model",
       llm_main: "doubao",
-      llm_fallback: "claude"
+      llm_fallback: "claude",
+      stt_main: "sherpa-sensevoice",
+      stt_fallback: "openai-whisper"
     })
   });
 
@@ -837,6 +850,8 @@ test("POST /v1/settings/providers updates provider settings", async () => {
   assert.equal(response.json().providers.anthropic.configured, true);
   assert.equal(response.json().profiles[0].llm_main, "doubao");
   assert.equal(response.json().profiles[0].llm_fallback, "claude");
+  assert.equal(response.json().profiles[0].stt_main, "sherpa-sensevoice");
+  assert.equal(response.json().profiles[0].stt_fallback, "openai-whisper");
 
   await app.close();
 });
@@ -880,10 +895,22 @@ test("POST /v1/settings/providers rejects unsafe or ambiguous LLM routing", asyn
       custom_llm_model: "team-model"
     })
   });
+  const ambiguousStt = await app.inject({
+    method: "POST",
+    url: "/v1/settings/providers",
+    headers: {
+      "content-type": "application/json"
+    },
+    payload: JSON.stringify({
+      stt_main: "openai-whisper",
+      stt_fallback: "openai-whisper"
+    })
+  });
 
   assert.equal(response.statusCode, 400);
   assert.equal(ambiguous.statusCode, 400);
   assert.equal(loopbackSpoof.statusCode, 400);
+  assert.equal(ambiguousStt.statusCode, 400);
 
   await app.close();
 });
@@ -911,7 +938,7 @@ test("GET /v1/settings/provider-qualifications returns a validated readiness mat
   });
 
   assert.equal(response.statusCode, 200);
-  assert.equal(response.json().contract_version, "2026-07-19.1");
+  assert.equal(response.json().contract_version, "2026-07-19.2");
   assert.equal(response.json().platform, "windows");
   assert.equal(response.json().providers[0].id, "whispercpp-local");
   assert.equal(response.json().providers[0].runtime_available, true);

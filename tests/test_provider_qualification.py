@@ -1,7 +1,12 @@
 from __future__ import annotations
 
 from runtime.models.config import VoxLogConfig
-from runtime.provider_qualification import _sherpa_assets_available, build_provider_qualification
+from runtime.provider_qualification import (
+    LocalRuntimeInspection,
+    _proxy_environment,
+    _sherpa_assets_available,
+    build_provider_qualification,
+)
 
 
 def _provider(payload: dict, provider_id: str) -> dict:
@@ -19,10 +24,10 @@ def test_qualification_separates_configuration_from_live_evidence() -> None:
     payload = build_provider_qualification(
         config,
         platform="windows",
-        runtime_probe=lambda _provider_id: False,
+        runtime_inspector=lambda _provider_id: LocalRuntimeInspection(False, None),
     )
 
-    assert payload["contract_version"] == "2026-07-19.1"
+    assert payload["contract_version"] == "2026-07-19.2"
     assert payload["platform"] == "windows"
     assert payload["active_profile"] == "home"
     assert payload["summary"]["qualified_count"] == 0
@@ -46,6 +51,9 @@ def test_qualification_separates_configuration_from_live_evidence() -> None:
     whisper = _provider(payload, "whispercpp-local")
     assert whisper["support"] == "install_required"
     assert whisper["readiness"] == "missing_runtime"
+    assert whisper["package_available"] is False
+    assert whisper["assets_available"] is None
+    assert whisper["install_command"] == 'py -m pip install ".[local]"'
 
     doubao = _provider(payload, "doubao")
     assert doubao["support"] == "supported"
@@ -66,15 +74,18 @@ def test_local_runtime_can_be_qualified_without_a_secret() -> None:
     payload = build_provider_qualification(
         config,
         platform="windows",
-        runtime_probe=lambda provider_id: provider_id == "whispercpp-local",
+        runtime_inspector=lambda provider_id: LocalRuntimeInspection(
+            provider_id == "whispercpp-local", None
+        ),
     )
 
     whisper = _provider(payload, "whispercpp-local")
     assert whisper["configured"] is True
     assert whisper["runtime_available"] is True
     assert whisper["readiness"] == "ready"
-    assert whisper["probe_status"] == "not_applicable"
-    assert payload["summary"]["qualified_count"] == 1
+    assert whisper["probe_status"] == "not_run"
+    assert payload["summary"]["qualified_count"] == 0
+    assert "real audio smoke" in whisper["action"]
 
 
 def test_sherpa_qualification_requires_asr_and_vad_assets(tmp_path, monkeypatch) -> None:
@@ -91,6 +102,42 @@ def test_sherpa_qualification_requires_asr_and_vad_assets(tmp_path, monkeypatch)
     assert _sherpa_assets_available() is True
 
 
+def test_sherpa_reports_package_and_assets_separately() -> None:
+    config = VoxLogConfig()
+
+    payload = build_provider_qualification(
+        config,
+        platform="windows",
+        runtime_inspector=lambda provider_id: (
+            LocalRuntimeInspection(True, False)
+            if provider_id == "sherpa-sensevoice"
+            else LocalRuntimeInspection(False, None)
+        ),
+    )
+
+    sherpa = _provider(payload, "sherpa-sensevoice")
+    assert sherpa["package_available"] is True
+    assert sherpa["assets_available"] is False
+    assert sherpa["runtime_available"] is False
+    assert sherpa["readiness"] == "missing_runtime"
+    assert sherpa["asset_command"] == "py scripts/fetch_sherpa_model.py"
+    assert "SenseVoice and VAD model assets" in sherpa["action"]
+
+
+def test_proxy_environment_is_secret_free(monkeypatch) -> None:
+    monkeypatch.setenv("HTTPS_PROXY", "http://user:secret@proxy.example.test:8443")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
+
+    payload = _proxy_environment()
+
+    assert payload == {
+        "httpx_trust_env": True,
+        "proxy_environment_configured": True,
+        "no_proxy_configured": True,
+    }
+    assert "secret" not in str(payload)
+
+
 def test_windows_llm_adapters_report_configuration_separately_from_live_evidence() -> None:
     config = VoxLogConfig(
         doubao_key="doubao-test",
@@ -104,7 +151,7 @@ def test_windows_llm_adapters_report_configuration_separately_from_live_evidence
     payload = build_provider_qualification(
         config,
         platform="windows",
-        runtime_probe=lambda _provider_id: False,
+        runtime_inspector=lambda _provider_id: LocalRuntimeInspection(False, None),
     )
 
     doubao = _provider(payload, "doubao")

@@ -45,7 +45,7 @@ from integrations.obsidian import (
 from runtime.llm_provider import resolve_llm_provider
 from runtime.models.config import VoxLogConfig, get_config
 from runtime.provider_qualification import build_provider_qualification
-from runtime.provider_settings import apply_provider_settings_update
+from runtime.provider_settings import STT_ROUTES, apply_provider_settings_update
 from runtime.models.events import (
     ArchiveStatus,
     ExportStatus,
@@ -224,16 +224,9 @@ def _fastpath_response_payload(result: FastPathResult, event: VoiceEvent, *, age
 def _provider_connectivity_payload() -> dict:
     assert _config
     profile = _config.profiles[_config.active_profile]
-    configured = {
-        "dashscope_us": bool(_config.dashscope_key_us),
-        "dashscope_cn": bool(_config.dashscope_key_cn),
-        "openai": bool(_config.openai_key),
-        "siliconflow": bool(_config.siliconflow_key),
-        "doubao": resolve_llm_provider(_config, "doubao") is not None,
-        "anthropic": resolve_llm_provider(_config, "claude") is not None,
-        "custom_llm": resolve_llm_provider(_config, "openai-compatible-custom") is not None,
-    }
-    configured_count = sum(1 for value in configured.values() if value)
+    qualification = build_provider_qualification(_config)
+    providers = qualification["providers"]
+    configured_count = sum(1 for provider in providers if provider["configured"])
 
     checks: list[dict[str, str]] = [
         {
@@ -264,18 +257,11 @@ def _provider_connectivity_payload() -> dict:
         )
 
     preferred_provider = profile.stt_main
-    preferred_ready = False
-    provider_map = {
-        "qwen-us": configured["dashscope_us"],
-        "qwen-cn": configured["dashscope_cn"],
-        "openai-whisper": configured["openai"],
-        "siliconflow-whisper": configured["siliconflow"],
-        "whispercpp-local": True,
-    }
-    for key, value in provider_map.items():
-        if preferred_provider.startswith(key):
-            preferred_ready = value
-            break
+    preferred_entry = next(
+        (provider for provider in providers if "stt_main" in provider["active_roles"]),
+        None,
+    )
+    preferred_ready = bool(preferred_entry and preferred_entry["configured"])
 
     checks.append(
         {
@@ -283,15 +269,15 @@ def _provider_connectivity_payload() -> dict:
             "label": "Active STT Profile",
             "status": "ok" if preferred_ready else "warn",
             "message": (
-                f"Active profile '{_config.active_profile}' can use {preferred_provider}."
+                f"Active profile '{_config.active_profile}' has {preferred_provider} configured; run a live smoke for evidence."
                 if preferred_ready
-                else f"Active profile '{_config.active_profile}' prefers {preferred_provider}; local fallback may be used."
+                else f"Active profile '{_config.active_profile}' prefers {preferred_provider}, but its credential, runtime, or assets are missing."
             ),
         }
     )
 
     return {
-        "ready": configured_count > 0,
+        "ready": qualification["summary"]["active_routes_configured"],
         "active_profile": _config.active_profile,
         "recommended_stt_provider": preferred_provider,
         "backend_url_reachable": True,
@@ -693,6 +679,7 @@ async def stats_endpoint(_auth: None = Depends(verify_token)):
 @app.post("/v1/asr/switch")
 async def switch_asr(model: str = Form(...), _auth: None = Depends(verify_token)):
     global _stt_override
+    model = model.strip().lower()
     if model == "auto":
         _stt_override = None
         from runtime.routing.profiles import detect_profile, invalidate_cache
@@ -700,6 +687,8 @@ async def switch_asr(model: str = Form(...), _auth: None = Depends(verify_token)
         assert _config
         await detect_profile(_config)
     else:
+        if model not in STT_ROUTES:
+            raise HTTPException(400, "Unknown STT route")
         _stt_override = model
     return {"model": _stt_override or "auto", "profile": _config.active_profile if _config else ""}
 
@@ -935,6 +924,9 @@ async def retry_recent_endpoint(
     _auth: None = Depends(verify_token),
 ):
     assert _recent and _config and _corrector
+    provider = provider.strip().lower()
+    if provider and provider not in STT_ROUTES:
+        raise HTTPException(400, "Unknown STT route")
     item = _recent.get(utterance_id)
     if not item:
         raise HTTPException(404, "Recent utterance not found or expired")

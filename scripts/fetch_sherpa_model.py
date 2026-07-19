@@ -20,7 +20,7 @@ VAD_URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dest", default=str(Path.home() / ".voxlog" / "models"))
+    parser.add_argument("--dest", default=str(Path.home() / ".voxagent" / "models"))
     args = parser.parse_args()
 
     dest = Path(args.dest).expanduser()

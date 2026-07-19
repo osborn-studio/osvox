@@ -18,7 +18,7 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | First-run setup | `macos/VoxLog/UI/Setup` | Tauri onboarding and Windows diagnostics | Implemented; Windows validation pending |
 | Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Implemented with real native RMS/peak levels; Windows validation pending |
 | Agent Cockpit | `macos/VoxLog/UI/Chat` plus Python `engine/**` | Three-pane task timeline, real Agent commands, authenticated engine events and inline approvals | Implemented in Tauri; Windows hardware validation pending |
-| Settings | `macos/VoxLog/UI/Settings` | Vox Agent settings workspace for ASR, LLM policy, modes, diagnostics, sync, and history | Model policy, engine diagnostics, named modes, Obsidian archive sync, versioned provider qualification, and shared LLM routes implemented; ASR qualification (WIN-4C) and Notion/Git migration (WIN-5) pending |
+| Settings | `macos/VoxLog/UI/Settings` | Vox Agent settings workspace for ASR, LLM policy, modes, diagnostics, sync, and history | Model policy, engine diagnostics, named modes, Obsidian archive sync, versioned provider qualification, and shared ASR/LLM routes implemented; Windows audio evidence and Notion/Git migration remain |
 | History | `HistoryStore.swift`, `/v1/history*` | Tauri history UI plus Python archive APIs | Search, session replay, text/ID copy, and Markdown/JSON export implemented; Windows validation pending |
 | Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | Tauri vocabulary workspace plus shared dictionary contract | Corrections and protected-term display implemented in Tauri; Windows validation pending |
 | Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Persistent named target/risk/privacy modes and per-mode global hotkeys implemented; Windows validation pending |
@@ -71,7 +71,9 @@ and ESC cancellation; this document does not claim that hardware gate is done.
 | Ollama local LLM | Swift compatible client | Loopback OpenAI-compatible route | Runtime discovery, model setting, and main/fallback routing implemented; Windows model smoke not yet run |
 | OpenAI Whisper ASR | Swift client, maintained runtime adapters | Backend upload path | Implemented and reported configured/unverified until a live probe passes |
 | Qwen cloud ASR | Swift clients, maintained runtime adapters | Backend upload path | US/CN adapters implemented and separately qualified; live probe not yet run |
-| Local Qwen/SenseVoice | macOS local servers, engine sherpa adapter | Windows installable runtime | Runtime and model discovery reported explicitly; Windows packaging and audio smoke tracked by WIN-4C |
+| Local Sherpa/SenseVoice | Real engine adapter with VAD and fixed-window fallback | Recommended Windows local runtime | Install/model commands, package-vs-asset discovery, Windows-safe temp files, and secret-free evidence CLI implemented; physical Windows audio smoke pending WIN-4D |
+| whisper.cpp local | Python `pywhispercpp` adapter | Optional Windows local runtime | Real adapter fails closed on missing runtime/empty output; former Tauri placeholder transcription removed; Windows audio smoke pending |
+| Qwen3 ASR local | Python `qwen-asr` adapter | Experimental high-quality local route | Explicit Python 3.12 install flow and fail-closed adapter implemented; model download and Windows audio smoke pending |
 | Deepgram/Soniox/AssemblyAI/Baidu/Volc | Swift clients/tests | Prefer backend provider consolidation | Grouped as deferred instead of being falsely advertised; WIN-4C decision pending |
 
 ### Provider qualification evidence
@@ -82,7 +84,12 @@ credential presence, local runtime discovery, active main/fallback roles, and
 live-probe status as separate fields. It never returns credential values and a
 static refresh never contacts a provider. Cloud routes remain
 `configured_unverified` until explicit credentialed evidence is captured on the
-release platform.
+release platform. Local package/runtime readiness also remains separate from a
+passed audio smoke. Run `py scripts/verify_windows_asr.py --require-windows`
+for side-effect-free evidence, then add `--provider sherpa-sensevoice --audio
+SAMPLE.wav --require-ready` for an explicit local smoke. The JSON stores only
+audio byte count, transcript character count, and transcript SHA-256—not the
+audio or transcript content.
 
 ## Data and Migration
 

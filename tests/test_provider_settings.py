@@ -27,6 +27,8 @@ def test_provider_settings_update_applies_validated_llm_routes_and_metadata() ->
             "ollama_model": "qwen3:8b",
             "llm_main": "doubao",
             "llm_fallback": "claude",
+            "stt_main": "sherpa-sensevoice",
+            "stt_fallback": "openai-whisper",
         },
     )
 
@@ -37,6 +39,8 @@ def test_provider_settings_update_applies_validated_llm_routes_and_metadata() ->
     assert config.custom_llm_model == "team-model"
     assert config.profiles["home"].llm_main == "doubao"
     assert config.profiles["home"].llm_fallback == "claude"
+    assert config.profiles["home"].stt_main == "sherpa-sensevoice"
+    assert config.profiles["home"].stt_fallback == "openai-whisper"
 
 
 @pytest.mark.parametrize(
@@ -66,3 +70,21 @@ def test_provider_settings_update_rejects_invalid_values_atomically(field: str, 
         apply_provider_settings_update(config, patch)
 
     assert config.doubao_key == "original"
+
+
+def test_provider_settings_rejects_ambiguous_or_unknown_stt_routes_atomically() -> None:
+    config = VoxLogConfig(doubao_key="original")
+
+    with pytest.raises(ValueError, match="STT main and fallback"):
+        apply_provider_settings_update(
+            config,
+            {
+                "doubao_key": "replacement",
+                "stt_main": "openai-whisper",
+                "stt_fallback": "openai-whisper",
+            },
+        )
+    assert config.doubao_key == "original"
+
+    with pytest.raises(ValueError, match="stt_main"):
+        apply_provider_settings_update(config, {"stt_main": "legacy-magic-preview"})

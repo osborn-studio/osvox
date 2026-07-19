@@ -5157,20 +5157,12 @@ dependencies = [
  "tokio-tungstenite",
  "urlencoding",
  "vox-agent-input-output",
- "vox-agent-stt-whispercpp",
  "windows-core",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "vox-agent-input-output"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "vox-agent-stt-whispercpp"
 version = "0.1.0"
 dependencies = [
  "serde",

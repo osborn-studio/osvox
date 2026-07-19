@@ -296,10 +296,13 @@ VOXAGENT_ASR_ADAPTER=sherpa .venv/bin/vox-engine start
 ```
 
 `VOXAGENT_SHERPA_MODEL_DIR` overrides where the model bundle is loaded from
-(default `~/.voxlog/models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`).
+(default `~/.voxagent/models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`).
+An existing complete bundle under the legacy `~/.voxlog/models` path remains a
+read-only compatibility fallback, so upgrades do not force a second download.
 Recordings over 30 seconds are resampled to 16 kHz and split with sherpa's
 Silero VAD before per-segment SenseVoice decoding. `VOXAGENT_SHERPA_VAD_MODEL`
-overrides the VAD model path (default `~/.voxlog/models/silero_vad.onnx`). If
+overrides the VAD model path (default `~/.voxagent/models/silero_vad.onnx`, with
+the same legacy fallback). If
 VAD is unavailable or detects no speech, an energy detector and then lossless
 fixed windows ensure the recording is never silently discarded. Input must be
 16-bit PCM WAV; SenseVoice covers zh/en/ja/ko/yue.

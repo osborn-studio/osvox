@@ -140,7 +140,7 @@ pub fn run() {
             commands::save_app_settings,
             commands::test_provider_settings,
             commands::get_provider_qualifications,
-            commands::preview_local_transcript,
+            commands::preview_capture_status,
             commands::preview_output_policy,
             commands::get_session_digest,
             commands::get_daily_digest,

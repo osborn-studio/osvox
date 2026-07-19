@@ -25,7 +25,6 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = ["c
 urlencoding = "2"
 keyring = "3"
 tempfile = "3"
-vox-agent-stt-whispercpp = { path = "../../../crates/stt-whispercpp" }
 vox-agent-input-output = { path = "../../../crates/input-output" }
 
 [target.'cfg(windows)'.dependencies]
