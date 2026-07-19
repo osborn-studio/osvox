@@ -149,6 +149,8 @@ pub fn run() {
             commands::get_history,
             commands::get_agent_history,
             commands::get_agents,
+            commands::get_dictionary,
+            commands::mutate_dictionary,
             commands::get_recent_utterance,
             commands::dismiss_recent_utterance,
             commands::retry_recent_utterance,

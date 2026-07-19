@@ -40,6 +40,11 @@
             Settings
             <kbd>⌘4</kbd>
           </button>
+          <button class="nav-item" data-view-target="vocabulary">
+            <span class="nav-glyph" aria-hidden="true">Aa</span>
+            Vocabulary
+            <kbd>⌘5</kbd>
+          </button>
         </nav>
 
         <section class="agent-roster" aria-labelledby="agents-label">
@@ -244,6 +249,48 @@
               <div id="history-empty" class="empty-state">No history results yet.</div>
               <div id="history-list" class="history-list hidden"></div>
             </section>
+          </section>
+
+          <section class="workspace-view" data-view="vocabulary" aria-label="Recognition vocabulary" hidden>
+            <div class="view-intro">
+              <p class="eyebrow">Recognition control</p>
+              <h2>Teach Vox Agent the words that matter.</h2>
+              <p>Corrections are applied before polishing. Preferred terms are preserved so provider output stays faithful to names, products, and domain language.</p>
+            </div>
+
+            <div class="vocabulary-layout">
+              <section class="surface-card vocabulary-card">
+                <div class="card-heading">
+                  <div>
+                    <h2>Correction rules</h2>
+                    <p class="secondary-copy">Map recurring recognition output to the exact text you want.</p>
+                  </div>
+                  <span id="dictionary-status" class="badge neutral" role="status" aria-live="polite">Idle</span>
+                </div>
+                <form id="dictionary-form" class="dictionary-form">
+                  <label class="field"><span>Recognized text</span><input id="dictionary-wrong-input" type="text" maxlength="200" autocomplete="off" placeholder="vox log" required /></label>
+                  <label class="field"><span>Preferred text</span><input id="dictionary-right-input" type="text" maxlength="500" autocomplete="off" placeholder="Vox Agent" required /></label>
+                  <div class="actions">
+                    <button id="save-dictionary-term" class="button" type="submit">Add correction</button>
+                    <button id="refresh-dictionary" class="button quiet" type="button">Refresh</button>
+                  </div>
+                </form>
+                <p id="dictionary-empty" class="empty-state">No custom corrections yet.</p>
+                <div id="dictionary-corrections" class="vocabulary-list hidden" role="list" aria-live="polite"></div>
+              </section>
+
+              <section class="surface-card vocabulary-card">
+                <div class="card-heading">
+                  <div>
+                    <h2>Protected vocabulary</h2>
+                    <p class="secondary-copy">Preferred correction values retained by the recognition pipeline.</p>
+                  </div>
+                  <span id="dictionary-preserve-count" class="badge neutral">0 terms</span>
+                </div>
+                <p id="dictionary-preserve-empty" class="empty-state">No protected terms yet.</p>
+                <div id="dictionary-preserve" class="term-chip-list hidden" role="list" aria-live="polite"></div>
+              </section>
+            </div>
           </section>
 
           <section class="workspace-view" data-view="settings" aria-label="Vox Agent settings" hidden>

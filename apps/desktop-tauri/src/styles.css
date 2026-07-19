@@ -1075,6 +1075,92 @@ textarea::placeholder {
   line-height: 1.5;
 }
 
+.vocabulary-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr);
+  gap: 16px;
+}
+
+.vocabulary-card .secondary-copy {
+  margin-top: 4px;
+}
+
+.dictionary-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin: 16px 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dictionary-form .actions {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.vocabulary-list {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.vocabulary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  padding: 8px 10px;
+  background: var(--surface);
+}
+
+.vocabulary-row + .vocabulary-row {
+  border-top: 1px solid var(--line);
+}
+
+.vocabulary-mapping {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vocabulary-source,
+.vocabulary-target {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vocabulary-source {
+  color: var(--secondary-label);
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+}
+
+.vocabulary-arrow {
+  color: var(--tertiary-label);
+}
+
+.term-chip-list {
+  display: flex;
+  align-content: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.term-chip {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--app-background);
+  overflow-wrap: anywhere;
+}
+
 .settings-section + .settings-section {
   margin-top: 14px;
 }
@@ -1457,6 +1543,10 @@ details p {
 
   .workspace-view {
     padding-inline: 20px;
+  }
+
+  .vocabulary-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

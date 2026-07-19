@@ -80,6 +80,17 @@ const elements = {
   retryRecent: document.querySelector("#retry-recent"),
   applyRecentMode: document.querySelector("#apply-recent-mode"),
   addDictionary: document.querySelector("#add-dictionary"),
+  dictionaryForm: document.querySelector("#dictionary-form"),
+  dictionaryStatus: document.querySelector("#dictionary-status"),
+  dictionaryWrongInput: document.querySelector("#dictionary-wrong-input"),
+  dictionaryRightInput: document.querySelector("#dictionary-right-input"),
+  saveDictionaryTerm: document.querySelector("#save-dictionary-term"),
+  refreshDictionary: document.querySelector("#refresh-dictionary"),
+  dictionaryEmpty: document.querySelector("#dictionary-empty"),
+  dictionaryCorrections: document.querySelector("#dictionary-corrections"),
+  dictionaryPreserveEmpty: document.querySelector("#dictionary-preserve-empty"),
+  dictionaryPreserve: document.querySelector("#dictionary-preserve"),
+  dictionaryPreserveCount: document.querySelector("#dictionary-preserve-count"),
   refreshPermissions: document.querySelector("#refresh-permissions"),
   startRecording: document.querySelector("#start-recording"),
   stopRecording: document.querySelector("#stop-recording"),
@@ -346,6 +357,7 @@ const WORKSPACE_TITLES = {
   sessions: "Sessions & Memory",
   history: "History",
   settings: "Settings",
+  vocabulary: "Vocabulary",
 };
 
 function showWorkspaceView(viewName, options = {}) {
@@ -683,6 +695,120 @@ function renderHistory(items) {
       }
     });
     elements.historyList.append(card);
+  }
+}
+
+function renderDictionary(dictionary) {
+  const corrections = Object.entries(dictionary?.corrections || {}).sort(([left], [right]) =>
+    left.localeCompare(right),
+  );
+  const preservedTerms = [...new Set(dictionary?.preserve || [])].sort((left, right) =>
+    left.localeCompare(right),
+  );
+
+  elements.dictionaryCorrections.replaceChildren();
+  elements.dictionaryEmpty.classList.toggle("hidden", corrections.length > 0);
+  elements.dictionaryCorrections.classList.toggle("hidden", corrections.length === 0);
+
+  for (const [wrong, right] of corrections) {
+    const row = document.createElement("div");
+    row.className = "vocabulary-row";
+    row.setAttribute("role", "listitem");
+
+    const mapping = document.createElement("div");
+    mapping.className = "vocabulary-mapping";
+    const recognized = createTextElement("span", "vocabulary-source", wrong);
+    const arrow = createTextElement("span", "vocabulary-arrow", "→");
+    arrow.setAttribute("aria-hidden", "true");
+    const preferred = createTextElement("strong", "vocabulary-target", right);
+    mapping.append(recognized, arrow, preferred);
+
+    const remove = createTextElement("button", "button mini danger", "Delete");
+    remove.type = "button";
+    remove.setAttribute("aria-label", ["Delete correction from", wrong, "to", right].join(" "));
+    remove.addEventListener("click", () => deleteDictionaryTerm(wrong));
+    row.append(mapping, remove);
+    elements.dictionaryCorrections.append(row);
+  }
+
+  elements.dictionaryPreserve.replaceChildren();
+  elements.dictionaryPreserveEmpty.classList.toggle("hidden", preservedTerms.length > 0);
+  elements.dictionaryPreserve.classList.toggle("hidden", preservedTerms.length === 0);
+  elements.dictionaryPreserveCount.textContent = `${preservedTerms.length} ${preservedTerms.length === 1 ? "term" : "terms"}`;
+  for (const term of preservedTerms) {
+    const chip = createTextElement("span", "term-chip", term);
+    chip.setAttribute("role", "listitem");
+    elements.dictionaryPreserve.append(chip);
+  }
+
+  setBadge(
+    elements.dictionaryStatus,
+    `${corrections.length} ${corrections.length === 1 ? "Rule" : "Rules"}`,
+    "neutral",
+  );
+}
+
+async function refreshDictionary(options = {}) {
+  if (!isTauri) return;
+  try {
+    setBadge(elements.dictionaryStatus, "Loading", "neutral");
+    const dictionary = await invoke("get_dictionary");
+    renderDictionary(dictionary);
+    if (!options.silent) {
+      log("Loaded recognition vocabulary.", {
+        corrections: Object.keys(dictionary.corrections || {}).length,
+        preserved_terms: (dictionary.preserve || []).length,
+      });
+    }
+  } catch (error) {
+    setBadge(elements.dictionaryStatus, "Unavailable", "danger");
+    if (!options.silent) {
+      log("Failed to load recognition vocabulary.", { error: String(error) });
+    }
+  }
+}
+
+async function saveDictionaryTerm(event) {
+  event?.preventDefault();
+  if (!isTauri) return;
+
+  const wrong = elements.dictionaryWrongInput.value.trim();
+  const right = elements.dictionaryRightInput.value.trim();
+  if (!wrong || !right) {
+    setBadge(elements.dictionaryStatus, "Both Fields Required", "danger");
+    return;
+  }
+
+  try {
+    elements.saveDictionaryTerm.disabled = true;
+    setBadge(elements.dictionaryStatus, "Saving", "neutral");
+    const dictionary = await invoke("mutate_dictionary", {
+      input: { action: "add", wrong, right },
+    });
+    renderDictionary(dictionary);
+    elements.dictionaryForm.reset();
+    elements.dictionaryWrongInput.focus();
+    log("Added recognition correction.", { wrong, right });
+  } catch (error) {
+    setBadge(elements.dictionaryStatus, "Save Failed", "danger");
+    log("Failed to add recognition correction.", { error: String(error) });
+  } finally {
+    elements.saveDictionaryTerm.disabled = false;
+  }
+}
+
+async function deleteDictionaryTerm(wrong) {
+  if (!isTauri) return;
+  try {
+    setBadge(elements.dictionaryStatus, "Deleting", "neutral");
+    const dictionary = await invoke("mutate_dictionary", {
+      input: { action: "delete", wrong },
+    });
+    renderDictionary(dictionary);
+    log("Deleted recognition correction.", { wrong });
+  } catch (error) {
+    setBadge(elements.dictionaryStatus, "Delete Failed", "danger");
+    log("Failed to delete recognition correction.", { error: String(error) });
   }
 }
 
@@ -1446,6 +1572,7 @@ async function bootstrap() {
   await refreshSessionDigest({ silent: true });
   await refreshAgents();
   await refreshHistory({ silent: true });
+  await refreshDictionary({ silent: true });
   startPolling();
 }
 
@@ -2010,6 +2137,7 @@ async function addRecentDictionary() {
       wrong: response.wrong,
       right: response.right,
     });
+    await refreshDictionary({ silent: true });
   } catch (error) {
     log("Failed to add recent dictionary mapping.", { error: String(error) });
   }
@@ -2396,7 +2524,13 @@ function resetSession() {
 }
 
 for (const item of elements.workspaceNav) {
-  item.addEventListener("click", () => showWorkspaceView(item.dataset.viewTarget));
+  item.addEventListener("click", () => {
+    const viewName = item.dataset.viewTarget;
+    showWorkspaceView(viewName);
+    if (viewName === "vocabulary") {
+      refreshDictionary({ silent: true });
+    }
+  });
 }
 
 window.addEventListener("keydown", (event) => {
@@ -2408,6 +2542,7 @@ window.addEventListener("keydown", (event) => {
     Digit2: "sessions",
     Digit3: "history",
     Digit4: "settings",
+    Digit5: "vocabulary",
   }[event.code];
   if (!viewName) {
     return;
@@ -2456,6 +2591,8 @@ elements.undoOutput.addEventListener("click", undoOutput);
 elements.retryRecent.addEventListener("click", retryRecent);
 elements.applyRecentMode.addEventListener("click", applyRecentMode);
 elements.addDictionary.addEventListener("click", addRecentDictionary);
+elements.dictionaryForm.addEventListener("submit", saveDictionaryTerm);
+elements.refreshDictionary.addEventListener("click", () => refreshDictionary());
 elements.startRecording.addEventListener("click", startRecording);
 elements.stopRecording.addEventListener("click", stopRecording);
 elements.newSession.addEventListener("click", resetSession);
