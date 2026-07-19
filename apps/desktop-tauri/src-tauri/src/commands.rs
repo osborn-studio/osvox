@@ -12,6 +12,7 @@ use crate::contracts::{
     RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
     RecentRetryResponse, SessionDigest, UndoOutputResponse,
 };
+use crate::engine_supervisor::{EngineProcessStatus, ManagedEngineHealth};
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
 use crate::state::{save_stored_settings, AppState, StoredSettings};
 use crate::text_input::TextInjectionResult;
@@ -56,6 +57,30 @@ pub async fn stop_native_capture(state: State<'_, AppState>) -> Result<NativeAud
 #[tauri::command]
 pub async fn inject_text(text: String, method: String) -> Result<TextInjectionResult, String> {
     crate::text_input::inject_text(&text, &method)
+}
+
+#[tauri::command]
+pub async fn start_agent_engine(state: State<'_, AppState>) -> Result<EngineProcessStatus, String> {
+    state.engine.start()
+}
+
+#[tauri::command]
+pub async fn get_agent_engine_process(
+    state: State<'_, AppState>,
+) -> Result<EngineProcessStatus, String> {
+    state.engine.status()
+}
+
+#[tauri::command]
+pub async fn get_agent_engine_health(
+    state: State<'_, AppState>,
+) -> Result<ManagedEngineHealth, String> {
+    state.engine.health().await
+}
+
+#[tauri::command]
+pub async fn stop_agent_engine(state: State<'_, AppState>) -> Result<EngineProcessStatus, String> {
+    state.engine.stop()
 }
 
 fn settings_snapshot(

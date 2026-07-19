@@ -80,6 +80,7 @@ impl Default for HotkeyState {
 pub struct AppState {
     pub audio: crate::audio::AudioCaptureState,
     pub config: Mutex<AppConfig>,
+    pub engine: crate::engine_supervisor::EngineSupervisor,
     pub hotkey: Mutex<HotkeyState>,
     pub stored_settings: Mutex<StoredSettings>,
 }
@@ -97,6 +98,7 @@ impl Default for AppState {
                 api_token: crate::secrets::get_secret("backend_api_token"),
                 local_stt_model: "base.en-q5_1".to_string(),
             }),
+            engine: crate::engine_supervisor::EngineSupervisor::default(),
             hotkey: Mutex::new(HotkeyState {
                 accelerator: stored_settings.hotkey_accelerator.clone(),
                 enabled: stored_settings.hotkey_enabled,

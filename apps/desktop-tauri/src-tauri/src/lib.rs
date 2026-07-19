@@ -2,6 +2,7 @@ mod audio;
 mod bridge;
 mod commands;
 mod contracts;
+mod engine_supervisor;
 mod secrets;
 mod state;
 mod text_input;
@@ -38,6 +39,10 @@ pub fn run() {
             commands::start_native_capture,
             commands::stop_native_capture,
             commands::inject_text,
+            commands::start_agent_engine,
+            commands::get_agent_engine_process,
+            commands::get_agent_engine_health,
+            commands::stop_agent_engine,
             commands::get_backend_base_url,
             commands::set_backend_base_url,
             commands::get_hotkey_config,
