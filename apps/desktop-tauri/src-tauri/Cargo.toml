@@ -28,6 +28,10 @@ vox-agent-input-output = { path = "../../../crates/input-output" }
 
 [target.'cfg(windows)'.dependencies]
 arboard = { version = "3.6.1", default-features = false }
+# cpal 0.18 accepts windows-core 0.61 through 0.62 but its `windows` crate
+# must resolve to the matching ABI generation. Tauri currently uses 0.61;
+# pinning the shared core prevents Cargo from selecting 0.62 for cpal alone.
+windows-core = "=0.61.2"
 windows-sys = { version = "0.61.2", features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
 [lib]
