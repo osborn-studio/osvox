@@ -138,6 +138,8 @@
               </div>
             </article>
 
+            <div id="engine-task-timeline" class="engine-task-timeline" aria-live="polite"></div>
+
             <article id="agent-answer-card" class="timeline-turn agent-answer hidden" aria-live="polite">
               <div class="turn-identity">
                 <span class="agent-avatar" aria-hidden="true">V</span>
@@ -148,6 +150,8 @@
                 <p id="agent-context" class="secondary-copy"></p>
               </div>
             </article>
+
+            <div id="engine-permission-list" class="engine-permission-list" aria-live="assertive"></div>
 
             <article id="policy-preview-card" class="inline-card permission-card hidden" aria-live="polite">
               <span class="card-edge awaiting" aria-hidden="true"></span>
@@ -168,7 +172,7 @@
               </div>
             </article>
 
-            <div class="timeline-empty">
+            <div id="engine-timeline-empty" class="timeline-empty">
               <span class="empty-symbol" aria-hidden="true">⌁</span>
               <p>Your next command becomes a traceable agent turn here.</p>
               <small>Hold the global shortcut to speak, or type below.</small>
@@ -273,6 +277,7 @@
               <div id="provider-recommendation" class="inline-note">Connection test will recommend the best STT route for this profile.</div>
               <div class="form-grid two">
                 <label class="field"><span>Backend API token</span><input id="backend-api-token" type="password" autocomplete="off" placeholder="optional bearer token" /></label>
+                <label class="field"><span>Agent Engine admin token</span><input id="engine-api-token" type="password" autocomplete="off" placeholder="personal mode needs no token" /></label>
                 <label class="field"><span>Active profile</span><select id="active-profile"><option value="home">home</option><option value="office">office</option></select></label>
               </div>
               <div id="profile-summary" class="inline-note">Select a profile to inspect its STT and LLM routing.</div>
@@ -339,7 +344,7 @@
       <aside class="inspector" aria-label="Operations inspector">
         <header class="inspector-header">
           <div><p class="eyebrow">Inspector</p><h2>Operations</h2></div>
-          <span class="badge neutral">Local</span>
+          <span id="engine-stream-status" class="badge neutral">Connecting</span>
         </header>
 
         <div class="inspector-scroll">

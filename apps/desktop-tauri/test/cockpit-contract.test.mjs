@@ -40,6 +40,9 @@ test("the Vox Agent cockpit exposes the four canonical workspace views", () => {
   assert.match(html, /class="cockpit"/);
   assert.match(html, /class="voice-stage"/);
   assert.match(html, /class="inline-card permission-card hidden"/);
+  assert.match(html, /id="engine-task-timeline"/);
+  assert.match(html, /id="engine-permission-list"/);
+  assert.match(html, /id="engine-stream-status"/);
 });
 
 test("desktop invoke calls do not regress to snake_case top-level arguments", () => {
@@ -70,4 +73,20 @@ test("the cross-platform design contract stays explicit", () => {
   assert.equal(matches(styles, /@keyframes\s+([\w-]+)/g).length, 1, "only voice surfaces may animate");
   assert.match(html, /id="approval-count"[^>]*>0<\/b> awaiting approval/);
   assert.match(html, /id="policy-preview-send"[^>]*>Approve &amp; send<\/button>/);
+});
+
+test("Agent commands and approvals use the authenticated engine bridge", () => {
+  for (const command of [
+    "get_agent_engine_health",
+    "get_engine_operations",
+    "run_engine_command",
+    "resolve_engine_permission",
+    "start_engine_event_stream",
+  ]) {
+    assert.match(javascript, new RegExp(`invoke\\("${command}"`));
+  }
+  assert.match(javascript, /listen\("vox-agent:\/\/engine-event"/);
+  assert.match(javascript, /listen\("vox-agent:\/\/engine-stream"/);
+  assert.doesNotMatch(javascript, /storage\.(?:set|get)\([^\n]*engine[_-](?:admin[_-])?token/i);
+  assert.match(html, /id="engine-api-token"[^>]*type="password"/);
 });

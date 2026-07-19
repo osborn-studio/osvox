@@ -2,6 +2,7 @@ mod audio;
 mod bridge;
 mod commands;
 mod contracts;
+mod engine_operations;
 mod engine_supervisor;
 mod secrets;
 mod state;
@@ -116,6 +117,11 @@ pub fn run() {
             commands::start_agent_engine,
             commands::get_agent_engine_process,
             commands::get_agent_engine_health,
+            commands::get_engine_operations,
+            commands::run_engine_command,
+            commands::resolve_engine_permission,
+            commands::start_engine_event_stream,
+            commands::stop_engine_event_stream,
             commands::stop_agent_engine,
             commands::get_autostart_status,
             commands::set_autostart_enabled,

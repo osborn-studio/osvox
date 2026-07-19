@@ -220,6 +220,13 @@ class PermissionManager:
             return True
         return False
 
+    def list_pending_requests(self) -> list[PermissionRequest]:
+        """Return an immutable reconciliation snapshot ordered oldest first."""
+        return sorted(
+            self._pending_requests.values(),
+            key=lambda request: (request.requested_at, request.approval_id),
+        )
+
     def _matches_file_scope_rule(self, tool_call: ToolCall) -> bool:
         for scope_key in ("file_path", "path"):
             scope_value = tool_call.input.get(scope_key)

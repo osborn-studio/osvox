@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
@@ -144,6 +145,12 @@ def create_router(context: AppContext) -> APIRouter:
             "active_tasks": len(context.agent_engine._processes),
         }
 
+    @router.get("/v1/permissions/pending")
+    async def list_pending_permissions(
+        _principal: Principal = Depends(require_admin),
+    ):
+        return context.permission_manager.list_pending_requests()
+
     @router.post("/v1/permissions/approve")
     async def approve_permission(
         req: ApproveRequest,
@@ -200,14 +207,23 @@ def create_router(context: AppContext) -> APIRouter:
     async def websocket_endpoint(ws: WebSocket):
         await ws.accept()
         queue = context.event_bus.subscribe_ws()
+
+        async def send_events() -> None:
+            while True:
+                await ws.send_json(await queue.get())
+
+        sender_task = asyncio.create_task(send_events())
         logger.info("ws client connected")
         try:
             while True:
-                event = await queue.get()
-                await ws.send_json(event)
+                message = await ws.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
         except WebSocketDisconnect:
             logger.info("ws client disconnected")
         finally:
+            sender_task.cancel()
+            await asyncio.gather(sender_task, return_exceptions=True)
             context.event_bus.unsubscribe_ws(queue)
 
     return router

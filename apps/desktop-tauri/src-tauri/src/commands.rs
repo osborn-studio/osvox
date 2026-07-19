@@ -12,6 +12,10 @@ use crate::contracts::{
     RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
     RecentRetryResponse, SessionDigest, UndoOutputResponse,
 };
+use crate::engine_operations::{
+    self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse,
+    EngineOperationsSnapshot, EngineStreamStatus,
+};
 use crate::engine_supervisor::{EngineProcessStatus, ManagedEngineHealth};
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
 use crate::state::{normalize_hotkey_behavior, save_stored_settings, AppState, StoredSettings};
@@ -28,6 +32,19 @@ fn parse_risk_level(value: &str) -> RiskLevel {
         "medium" => RiskLevel::Medium,
         _ => RiskLevel::Low,
     }
+}
+
+fn provided_secret(value: Option<String>) -> Option<String> {
+    value
+        .map(|secret| secret.trim().to_string())
+        .filter(|secret| !secret.is_empty())
+}
+
+fn store_provided_secret(name: &str, value: Option<String>) -> Result<(), String> {
+    if let Some(secret) = provided_secret(value) {
+        keyring_set(name, Some(secret))?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -79,6 +96,71 @@ pub async fn get_agent_engine_health(
     state: State<'_, AppState>,
 ) -> Result<ManagedEngineHealth, String> {
     state.engine.health().await
+}
+
+#[tauri::command]
+pub async fn get_engine_operations(
+    state: State<'_, AppState>,
+) -> Result<EngineOperationsSnapshot, String> {
+    let token = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .engine_api_token
+        .clone();
+    engine_operations::fetch_operations_snapshot(token.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn run_engine_command(
+    input: EngineCommandInput,
+    state: State<'_, AppState>,
+) -> Result<EngineCommandResponse, String> {
+    let token = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .engine_api_token
+        .clone();
+    engine_operations::send_command(&input, token.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn resolve_engine_permission(
+    approval_id: String,
+    approved: bool,
+    remember_scope: bool,
+    state: State<'_, AppState>,
+) -> Result<EngineApprovalResponse, String> {
+    let token = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .engine_api_token
+        .clone();
+    engine_operations::resolve_permission(&approval_id, approved, remember_scope, token.as_deref())
+        .await
+}
+
+#[tauri::command]
+pub async fn start_engine_event_stream(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<EngineStreamStatus, String> {
+    let token = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .engine_api_token
+        .clone();
+    state.engine_events.start(app, token)
+}
+
+#[tauri::command]
+pub async fn stop_engine_event_stream(
+    state: State<'_, AppState>,
+) -> Result<EngineStreamStatus, String> {
+    state.engine_events.stop()
 }
 
 #[tauri::command]
@@ -135,6 +217,10 @@ fn settings_snapshot(
         backend_base_url: config.backend_base_url.clone(),
         backend_api_token_present: config
             .api_token
+            .as_ref()
+            .is_some_and(|value| !value.is_empty()),
+        engine_api_token_present: config
+            .engine_api_token
             .as_ref()
             .is_some_and(|value| !value.is_empty()),
         active_profile: stored.active_profile.clone(),
@@ -264,6 +350,7 @@ pub async fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettingsS
             .lock()
             .map_err(|_| "state lock failed".to_string())?;
         config.api_token = keyring_get("backend_api_token");
+        config.engine_api_token = keyring_get("engine_admin_token");
     }
 
     let config = state
@@ -304,11 +391,12 @@ pub async fn save_app_settings(
     state: State<'_, AppState>,
 ) -> Result<AppSettingsSnapshot, String> {
     let hotkey_behavior = normalize_hotkey_behavior(&input.hotkey_behavior)?;
-    keyring_set("backend_api_token", input.backend_api_token.clone())?;
-    keyring_set("dashscope_key_us", input.dashscope_key_us.clone())?;
-    keyring_set("dashscope_key_cn", input.dashscope_key_cn.clone())?;
-    keyring_set("openai_key", input.openai_key.clone())?;
-    keyring_set("siliconflow_key", input.siliconflow_key.clone())?;
+    store_provided_secret("backend_api_token", input.backend_api_token.clone())?;
+    store_provided_secret("engine_admin_token", input.engine_api_token.clone())?;
+    store_provided_secret("dashscope_key_us", input.dashscope_key_us.clone())?;
+    store_provided_secret("dashscope_key_cn", input.dashscope_key_cn.clone())?;
+    store_provided_secret("openai_key", input.openai_key.clone())?;
+    store_provided_secret("siliconflow_key", input.siliconflow_key.clone())?;
 
     {
         let mut stored = state
@@ -346,6 +434,7 @@ pub async fn save_app_settings(
             .trim_end_matches('/')
             .to_string();
         config.api_token = keyring_get("backend_api_token");
+        config.engine_api_token = keyring_get("engine_admin_token");
     }
 
     {
@@ -849,4 +938,19 @@ pub async fn upload_voice(
     )
     .await
     .map_err(|err| err.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::provided_secret;
+
+    #[test]
+    fn blank_secure_fields_mean_keep_existing_secret() {
+        assert_eq!(provided_secret(None), None);
+        assert_eq!(provided_secret(Some("   ".to_string())), None);
+        assert_eq!(
+            provided_secret(Some("  replacement-token  ".to_string())),
+            Some("replacement-token".to_string())
+        );
+    }
 }

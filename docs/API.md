@@ -137,6 +137,7 @@ WebSocket: `ws://127.0.0.1:{port}/ws`
 | GET | `/v1/workspaces/usage` | Disk usage |
 | POST | `/v1/workspaces/cleanup` | Clean old workspaces |
 | GET | `/v1/conversations` | Active conversations |
+| GET | `/v1/permissions/pending` | Reconcile pending tool approvals (admin only) |
 | POST | `/v1/permissions/approve` | Approve tool execution |
 
 ## WebSocket
@@ -148,6 +149,7 @@ Event types:
 task:created, task:dispatched, task:progress, task:message
 task:completed, task:failed, task:cancelled
 agent:status
+permission:request
 notification
 message:created, voice:transcribed
 system:error, system:health

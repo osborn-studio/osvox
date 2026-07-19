@@ -7,6 +7,7 @@ use std::sync::Mutex;
 pub struct AppConfig {
     pub backend_base_url: String,
     pub api_token: Option<String>,
+    pub engine_api_token: Option<String>,
     pub local_stt_model: String,
 }
 
@@ -15,6 +16,7 @@ impl Default for AppConfig {
         Self {
             backend_base_url: "http://127.0.0.1:7901".to_string(),
             api_token: None,
+            engine_api_token: None,
             local_stt_model: "base.en-q5_1".to_string(),
         }
     }
@@ -91,6 +93,7 @@ pub struct AppState {
     pub audio: crate::audio::AudioCaptureState,
     pub config: Mutex<AppConfig>,
     pub engine: crate::engine_supervisor::EngineSupervisor,
+    pub engine_events: crate::engine_operations::EngineEventStream,
     pub hotkey: Mutex<HotkeyState>,
     pub stored_settings: Mutex<StoredSettings>,
 }
@@ -106,9 +109,11 @@ impl Default for AppState {
             config: Mutex::new(AppConfig {
                 backend_base_url: stored_settings.backend_base_url.clone(),
                 api_token: crate::secrets::get_secret("backend_api_token"),
+                engine_api_token: crate::secrets::get_secret("engine_admin_token"),
                 local_stt_model: "base.en-q5_1".to_string(),
             }),
             engine: crate::engine_supervisor::EngineSupervisor::default(),
+            engine_events: crate::engine_operations::EngineEventStream::default(),
             hotkey: Mutex::new(HotkeyState {
                 accelerator: stored_settings.hotkey_accelerator.clone(),
                 enabled: stored_settings.hotkey_enabled,
