@@ -241,7 +241,9 @@ struct ChatInputBar: View {
         let generation = inputGeneration
         voiceState.start()
 
-        appState.startRecording()
+        // The expanded composer is already the visible voice surface; the global
+        // HUD is reserved for capture while another app owns focus.
+        appState.startRecording(showHUD: false)
         startVoiceSampler()
         voiceSessionTask?.cancel()
         voiceSessionTask = Task { @MainActor in

@@ -102,8 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSLog("[VoxLog] V2 migration: %d records imported", count)
             }
         }
-        // VoxLog: disable floating bar — recording status is shown in ChatInputBar
-        // floatingBarController = FloatingBarController(state: appState)
+        // Global capture remains visible even when the Vox Agent window is not frontmost.
+        floatingBarController = FloatingBarController(state: appState)
 
         // Bridge ASR events → AppState for floating bar display
         let session = self.session
@@ -338,7 +338,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.appState.currentMode = effectiveMode
                         self.appState.startRecording()
                     }
-                    Task { await self.session.startRecording(mode: effectiveMode) }
+                    let targetAgentID = MainActor.assumeIsolated {
+                        self.appState.voiceTargetAgentID
+                    }
+                    Task {
+                        await self.session.setAgent(targetAgentID)
+                        await self.session.startRecording(mode: effectiveMode)
+                    }
                 },
                 onStop: { [weak self] in
                     guard let self else { return }
@@ -371,19 +377,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // ESC abort: skip injection but let recognition/clipboard/history proceed.
+        hotkeyManager.onTargetCycle = { [weak self] in
+            guard let self else { return }
+            Task { @MainActor in
+                await self.cycleVoiceTarget()
+            }
+        }
+
+        // ESC is a real cancel while capturing. Once processing has begun, it only
+        // suppresses system input because the durable history event may already exist.
         hotkeyManager.onESCAbort = { [weak self] in
             guard let self else { return }
             let phase = appState.barPhase
             guard phase == .recording || phase == .processing || phase == .preparing else {
                 return  // Not in an active session, ignore ESC
             }
-            NSLog("[VoxLog] >>> HOTKEY: ESC abort injection (phase=%@)", String(describing: phase))
-            DebugFileLogger.log("hotkey ESC abort injection phase=\(phase)")
-            MainActor.assumeIsolated { self.appState.stopRecording() }
-            Task {
-                await self.session.abortInjection()
-                await self.session.stopRecording()
+            if phase == .preparing || phase == .recording {
+                NSLog("[VoxLog] >>> HOTKEY: ESC cancel capture (phase=%@)", String(describing: phase))
+                DebugFileLogger.log("hotkey ESC cancel capture phase=\(phase)")
+                MainActor.assumeIsolated {
+                    self.hotkeyManager.resetActiveState()
+                    self.appState.cancel()
+                }
+                Task { await self.session.cancelRecording() }
+            } else {
+                NSLog("[VoxLog] >>> HOTKEY: ESC skip system input")
+                DebugFileLogger.log("hotkey ESC skip system input")
+                Task { await self.session.abortInjection() }
             }
         }
 
@@ -398,6 +418,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.syncESCAbortSetting()
             }
         }
+    }
+
+    private func cycleVoiceTarget() async {
+        let scanned = await WorkspaceScanner.shared.scanAgents()
+        let candidates = (scanned.isEmpty ? Agent.defaults : scanned)
+            .filter { !$0.isArchived && $0.parentId == nil }
+        guard !candidates.isEmpty else { return }
+
+        let currentID = appState.voiceTargetAgentID
+        let currentIndex = candidates.firstIndex(where: { $0.id == currentID }) ?? -1
+        let nextAgent = candidates[(currentIndex + 1) % candidates.count]
+        appState.setVoiceTarget(id: nextAgent.id, name: nextAgent.name)
+        await session.setAgent(nextAgent.id)
+        SoundFeedback.playStart()
     }
 
     private func syncESCAbortSetting() {

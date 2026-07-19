@@ -16,6 +16,7 @@ final class DemoState {
     var feedbackMessage: String = L("已完成", "Done")
     var processingFinishTime: Date?
     var recordingStartDate: Date?
+    var voiceTargetAgentName: String = "General"
 
     var transcriptionText: String {
         segments.map(\.text).joined()
@@ -25,6 +26,7 @@ final class DemoState {
 
     private var demoTask: Task<Void, Never>?
     private var audioTimer: Timer?
+    private var audioStep = 0
 
     // MARK: Demo Control
 
@@ -103,7 +105,8 @@ final class DemoState {
         audioTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.audioLevel.current = Float.random(in: 0.15...0.5)
+                self.audioStep += 1
+                self.audioLevel.current = Float(0.28 + sin(Double(self.audioStep) * 0.42) * 0.18)
             }
         }
     }
@@ -111,6 +114,7 @@ final class DemoState {
     private func stopAudioSimulation() {
         audioTimer?.invalidate()
         audioTimer = nil
+        audioStep = 0
         audioLevel.current = 0
     }
 

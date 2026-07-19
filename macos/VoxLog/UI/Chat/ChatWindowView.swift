@@ -56,6 +56,7 @@ struct ChatWindowView: View {
         .background(TF.appBackground)
         .task {
             await loadData()
+            syncVoiceTarget()
             startEngineMessagePolling()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
@@ -64,6 +65,7 @@ struct ChatWindowView: View {
             appState.performSync()
         }
         .onChange(of: selectedAgent) {
+            syncVoiceTarget()
             Task {
                 await loadMessages()
                 await loadTasks()
@@ -431,6 +433,17 @@ struct ChatWindowView: View {
         await loadMessages()
         await loadCounts()
         await loadTasks()
+    }
+
+    private func syncVoiceTarget() {
+        let agent = currentAgent
+        appState.setVoiceTarget(
+            id: selectedAgent,
+            name: agent?.name ?? selectedAgent
+        )
+        Task {
+            await AppDelegate.shared?.session.setAgent(selectedAgent)
+        }
     }
 
     private func loadTasks() async {
