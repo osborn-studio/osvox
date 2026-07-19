@@ -14,7 +14,7 @@ use crate::contracts::{
 };
 use crate::engine_supervisor::{EngineProcessStatus, ManagedEngineHealth};
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
-use crate::state::{save_stored_settings, AppState, StoredSettings};
+use crate::state::{normalize_hotkey_behavior, save_stored_settings, AppState, StoredSettings};
 use crate::system_integration::AutostartStatus;
 use crate::text_input::TextInjectionResult;
 use voxlog_input_output::{decide_output_policy, OutputPolicyRequest, OutputStrategy, RiskLevel};
@@ -142,6 +142,7 @@ fn settings_snapshot(
         ai_mate_memory_dir: stored.ai_mate_memory_dir.clone(),
         onboarding_completed: stored.onboarding_completed,
         hotkey_accelerator: hotkey.accelerator.clone(),
+        hotkey_behavior: stored.hotkey_behavior.clone(),
         hotkey_enabled: hotkey.enabled,
         app_rules: AppRuleSet {
             never_archive_apps: stored.never_archive_apps.clone(),
@@ -179,6 +180,9 @@ fn apply_hotkey_state(
     accelerator: &str,
     enabled: bool,
 ) -> Result<(), String> {
+    if accelerator.trim().eq_ignore_ascii_case("escape") {
+        return Err("Escape is reserved for cancelling an active capture".to_string());
+    }
     let parsed = accelerator
         .parse::<Shortcut>()
         .map_err(|err| format!("invalid accelerator: {err}"))?;
@@ -205,6 +209,25 @@ fn apply_hotkey_state(
     }
 
     Ok(())
+}
+
+#[tauri::command]
+pub async fn set_capture_abort_hotkey(enabled: bool, app: AppHandle) -> Result<bool, String> {
+    let shortcut = "Escape"
+        .parse::<Shortcut>()
+        .map_err(|error| format!("failed to parse the capture cancel shortcut: {error}"))?;
+    let shortcuts = app.global_shortcut();
+    let registered = shortcuts.is_registered(shortcut);
+    if enabled && !registered {
+        shortcuts
+            .register(shortcut)
+            .map_err(|error| format!("failed to register the capture cancel shortcut: {error}"))?;
+    } else if !enabled && registered {
+        shortcuts.unregister(shortcut).map_err(|error| {
+            format!("failed to unregister the capture cancel shortcut: {error}")
+        })?;
+    }
+    Ok(shortcuts.is_registered(shortcut))
 }
 
 #[tauri::command]
@@ -278,6 +301,7 @@ pub async fn save_app_settings(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<AppSettingsSnapshot, String> {
+    let hotkey_behavior = normalize_hotkey_behavior(&input.hotkey_behavior)?;
     keyring_set("backend_api_token", input.backend_api_token.clone())?;
     keyring_set("dashscope_key_us", input.dashscope_key_us.clone())?;
     keyring_set("dashscope_key_cn", input.dashscope_key_cn.clone())?;
@@ -301,6 +325,7 @@ pub async fn save_app_settings(
         stored.ai_mate_memory_dir = input.ai_mate_memory_dir.trim().to_string();
         stored.onboarding_completed = input.onboarding_completed;
         stored.hotkey_accelerator = input.hotkey_accelerator.trim().to_string();
+        stored.hotkey_behavior = hotkey_behavior;
         stored.hotkey_enabled = input.hotkey_enabled;
         stored.never_archive_apps = input.app_rules.never_archive_apps.clone();
         stored.fast_path_only_apps = input.app_rules.fast_path_only_apps.clone();

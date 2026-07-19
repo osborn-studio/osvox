@@ -42,6 +42,7 @@ const storage = {
 const STORAGE_KEYS = {
   backendUrl: "voxlog2.backendUrl",
   hotkeyAccelerator: "voxlog2.hotkeyAccelerator",
+  hotkeyBehavior: "voxagent.hotkeyBehavior",
   hotkeyEnabled: "voxlog2.hotkeyEnabled",
   targetApp: "voxlog2.targetApp",
   targetRisk: "voxlog2.targetRisk",
@@ -65,6 +66,7 @@ const elements = {
   exportAiMateMemory: document.querySelector("#export-ai-mate-memory"),
   completeOnboarding: document.querySelector("#complete-onboarding"),
   hotkeyAccelerator: document.querySelector("#hotkey-accelerator"),
+  hotkeyBehavior: document.querySelector("#hotkey-behavior"),
   hotkeyEnabled: document.querySelector("#hotkey-enabled"),
   saveHotkey: document.querySelector("#save-hotkey"),
   refreshRecent: document.querySelector("#refresh-recent"),
@@ -184,6 +186,9 @@ let previewPollTimer = null;
 let currentOutputPolicy = null;
 let pendingUploadPayload = null;
 let desktopContractReady = false;
+let nativeCaptureActive = false;
+let captureOutputRequested = false;
+let discardRecording = false;
 
 function escapeHtml(value) {
   return String(value)
@@ -633,6 +638,7 @@ function hydratePreferences() {
     STORAGE_KEYS.hotkeyAccelerator,
     elements.hotkeyAccelerator.value || "CommandOrControl+Shift+Space",
   );
+  elements.hotkeyBehavior.value = storage.get(STORAGE_KEYS.hotkeyBehavior, "hold");
   elements.hotkeyEnabled.checked = storage.getBool(STORAGE_KEYS.hotkeyEnabled, false);
   elements.targetApp.value = storage.get(STORAGE_KEYS.targetApp, elements.targetApp.value || "Cursor");
   elements.targetRisk.value = storage.get(STORAGE_KEYS.targetRisk, elements.targetRisk.value || "low");
@@ -655,6 +661,7 @@ function hydratePreferences() {
 function persistPreferences() {
   storage.set(STORAGE_KEYS.backendUrl, elements.backendUrl.value.trim());
   storage.set(STORAGE_KEYS.hotkeyAccelerator, elements.hotkeyAccelerator.value.trim());
+  storage.set(STORAGE_KEYS.hotkeyBehavior, elements.hotkeyBehavior.value);
   storage.set(STORAGE_KEYS.hotkeyEnabled, String(elements.hotkeyEnabled.checked));
   storage.set(STORAGE_KEYS.targetApp, elements.targetApp.value.trim());
   storage.set(STORAGE_KEYS.targetRisk, elements.targetRisk.value);
@@ -701,7 +708,7 @@ function applyHistoryItem(item) {
 
 function createSessionId() {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  return `voxlog2-${stamp}`;
+  return `voxagent-${stamp}`;
 }
 
 function ensureSessionId() {
@@ -742,6 +749,7 @@ function buildSettingsPayload(options = {}) {
     ai_mate_memory_dir: elements.aiMateMemoryDir.value.trim(),
     onboarding_completed: options.completeOnboarding ?? false,
     hotkey_accelerator: elements.hotkeyAccelerator.value.trim(),
+    hotkey_behavior: elements.hotkeyBehavior.value,
     hotkey_enabled: elements.hotkeyEnabled.checked,
     app_rules: {
       never_archive_apps: parseRuleList(elements.neverArchiveApps.value),
@@ -761,6 +769,7 @@ function renderAppSettings(snapshot) {
   renderProfileOptions(snapshot);
   elements.activeProfile.value = snapshot.active_profile || "home";
   elements.hotkeyAccelerator.value = snapshot.hotkey_accelerator || elements.hotkeyAccelerator.value;
+  elements.hotkeyBehavior.value = snapshot.hotkey_behavior || "hold";
   elements.hotkeyEnabled.checked = snapshot.hotkey_enabled;
   elements.digestEnhancementEnabled.checked = Boolean(snapshot.digest_enhancement_enabled);
   elements.digestEnhancementProvider.value = snapshot.digest_enhancement_provider || "auto";
@@ -930,9 +939,29 @@ async function bootstrap() {
   globalHotkeyUnlisten = await listen("vox-agent://global-hotkey", async (event) => {
     const payload = event.payload || {};
     log("Global hotkey event.", payload);
+    if (["escape", "esc"].includes(String(payload.accelerator || "").toLowerCase())) {
+      if (payload.phase === "pressed") {
+        await cancelRecording();
+      }
+      return;
+    }
+    const behavior = elements.hotkeyBehavior.value;
+    if (behavior === "toggle") {
+      if (payload.phase !== "pressed") {
+        return;
+      }
+      if (isRecording) {
+        setHotkeyState("Hotkey Ready", "live");
+        await stopRecording();
+      } else {
+        setHotkeyState("Hotkey Pressed", "warn");
+        await startRecording({ injectAfterUpload: true });
+      }
+      return;
+    }
     if (payload.phase === "pressed") {
       setHotkeyState("Hotkey Pressed", "warn");
-      await startRecording();
+      await startRecording({ injectAfterUpload: true });
       return;
     }
     if (payload.phase === "released") {
@@ -1039,10 +1068,10 @@ async function refreshOutputPolicyPreview() {
   }
   try {
     const policy = await invoke("preview_output_policy", {
-      target_app: elements.targetApp.value.trim(),
-      risk_level: elements.targetRisk.value,
-      requested_mode: "paste",
-      app_rules: {
+      targetApp: elements.targetApp.value.trim(),
+      riskLevel: elements.targetRisk.value,
+      requestedMode: "paste",
+      appRules: {
         never_archive_apps: parseRuleList(elements.neverArchiveApps.value),
         fast_path_only_apps: parseRuleList(elements.fastPathOnlyApps.value),
         disable_direct_typing_apps: parseRuleList(elements.disableDirectTypingApps.value),
@@ -1064,10 +1093,10 @@ async function refreshLocalTranscriptPreview(options = {}) {
   try {
     const durationMs = Math.max(250, Date.now() - recordingStartedAt);
     const preview = await invoke("preview_local_transcript", {
-      duration_ms: durationMs,
-      mime_type: mediaRecorder?.mimeType || "audio/webm",
-      target_app: elements.targetApp.value.trim(),
-      session_id: ensureSessionId(),
+      durationMs,
+      mimeType: mediaRecorder?.mimeType || "audio/webm",
+      targetApp: elements.targetApp.value.trim(),
+      sessionId: ensureSessionId(),
     });
     renderTranscriptPreview(preview);
     if (!options.silent) {
@@ -1110,8 +1139,8 @@ async function refreshSessionDigest(options = {}) {
       digestType === "daily"
         ? await invoke("get_daily_digest", { date: digestDate })
         : digestType === "project"
-          ? await invoke("get_project_digest", { project_key: projectKey })
-        : await invoke("get_session_digest", { session_id: sessionId });
+          ? await invoke("get_project_digest", { projectKey })
+        : await invoke("get_session_digest", { sessionId });
     renderSessionDigest(digest);
     if (!options.silent) {
       log("Fetched digest.", {
@@ -1321,7 +1350,7 @@ async function saveBackendUrl() {
 
   try {
     const url = await invoke("set_backend_base_url", {
-      backend_base_url: elements.backendUrl.value,
+      backendBaseUrl: elements.backendUrl.value,
     });
     elements.backendUrl.value = url;
     persistPreferences();
@@ -1408,7 +1437,7 @@ async function dismissRecent() {
 
   try {
     await invoke("dismiss_recent_utterance", {
-      utterance_id: currentRecent.utterance_id,
+      utteranceId: currentRecent.utterance_id,
     });
     log("Dismissed recent utterance.", { utterance_id: currentRecent.utterance_id });
     renderRecent(null);
@@ -1422,7 +1451,7 @@ async function undoOutput() {
 
   try {
     const response = await invoke("undo_output", {
-      output_id: currentRecent.output_id,
+      outputId: currentRecent.output_id,
     });
     log("Undo output requested.", response);
     if (response.ui_undo_required) {
@@ -1438,7 +1467,7 @@ async function retryRecent() {
 
   try {
     const response = await invoke("retry_recent_utterance", {
-      utterance_id: currentRecent.utterance_id,
+      utteranceId: currentRecent.utterance_id,
       provider: elements.retryProvider.value.trim(),
     });
     log("Retried recent utterance.", {
@@ -1457,7 +1486,7 @@ async function applyRecentMode() {
 
   try {
     const response = await invoke("set_recent_mode", {
-      utterance_id: currentRecent.utterance_id,
+      utteranceId: currentRecent.utterance_id,
       mode: elements.recentModeSelect.value,
     });
     log("Updated recent mode.", response);
@@ -1479,7 +1508,7 @@ async function addRecentDictionary() {
 
   try {
     const response = await invoke("add_recent_dictionary_term", {
-      utterance_id: currentRecent.utterance_id,
+      utteranceId: currentRecent.utterance_id,
       wrong,
       right,
     });
@@ -1515,25 +1544,7 @@ async function ensureMediaRecorder() {
 
   mediaRecorder.addEventListener("start", () => {
     mediaChunks = [];
-    isRecording = true;
-    recordingStartedAt = Date.now();
-    setRecordingState("Recording", "warn");
-    setTranscriptState("Previewing", "warn");
-    renderTranscriptPreview({
-      provider: "whispercpp-local",
-      model: "base.en-q5_1",
-      partial_text: "Starting local whisper.cpp preview...",
-      final_hint: "Finalize locally when capture stops.",
-      confidence_hint: 0.5,
-      segment_count: 0,
-    });
-    if (previewPollTimer) {
-      clearInterval(previewPollTimer);
-    }
-    previewPollTimer = window.setInterval(() => {
-      refreshLocalTranscriptPreview({ silent: true });
-    }, 700);
-    log("Recording started.");
+    markRecordingStarted("webview-fallback");
   });
 
   return mediaRecorder;
@@ -1556,30 +1567,56 @@ function blobToBase64(blob) {
   });
 }
 
-async function uploadCurrentRecording() {
-  if (!mediaChunks.length) {
-    log("No audio captured; skipping upload.");
-    setRecordingState("Idle", "neutral");
-    return;
+function markRecordingStarted(source, details = {}) {
+  isRecording = true;
+  recordingStartedAt = Date.now();
+  setRecordingState("Recording", "warn");
+  setTranscriptState("Previewing", "warn");
+  renderTranscriptPreview({
+    provider: source === "native" ? "native-audio" : "whispercpp-local",
+    model: source === "native" ? "cpal / system input" : "base.en-q5_1",
+    partial_text: "Listening for your command...",
+    final_hint: "Vox Agent will transcribe and route the final result.",
+    confidence_hint: 0.5,
+    segment_count: 0,
+  });
+  if (previewPollTimer) {
+    clearInterval(previewPollTimer);
   }
+  previewPollTimer = window.setInterval(() => {
+    refreshLocalTranscriptPreview({ silent: true });
+  }, 700);
+  log("Recording started.", { source, ...details });
+}
 
-  const blob = new Blob(mediaChunks, { type: mediaRecorder.mimeType || "audio/webm" });
-  const audioBase64 = await blobToBase64(blob);
+async function setCaptureAbortHotkey(enabled) {
+  try {
+    await invoke("set_capture_abort_hotkey", { enabled });
+  } catch (error) {
+    log("Capture cancel shortcut unavailable.", { enabled, error: String(error) });
+  }
+}
+
+async function routeCapturedAudio({ audioBase64, mimeType, source }) {
   const sessionId = ensureSessionId();
   const targetApp = elements.targetApp.value.trim();
   const mode = elements.recordMode.value;
+  const injectAfterUpload = captureOutputRequested;
+  captureOutputRequested = false;
   persistPreferences();
 
+  const payload = {
+    audioBase64,
+    mimeType,
+    source,
+    targetApp,
+    sessionId,
+    mode,
+    injectAfterUpload,
+  };
   const effectivePolicy = currentOutputPolicy;
   if (effectivePolicy?.should_confirm) {
-    pendingUploadPayload = {
-      audioBase64,
-      mimeType: blob.type || "audio/webm",
-      source: "desktop-tauri",
-      targetApp,
-      sessionId,
-      mode,
-    };
+    pendingUploadPayload = payload;
     setRecordingState("Preview Required", "warn");
     setTranscriptState("Preview Required", "warn");
     showPolicyPreview(elements.finalTranscript.textContent || elements.partialTranscript.textContent);
@@ -1591,13 +1628,22 @@ async function uploadCurrentRecording() {
     return;
   }
 
-  await sendVoicePayload({
+  await sendVoicePayload(payload);
+}
+
+async function uploadCurrentRecording() {
+  if (!mediaChunks.length) {
+    log("No audio captured; skipping upload.");
+    setRecordingState("Idle", "neutral");
+    return;
+  }
+
+  const blob = new Blob(mediaChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+  const audioBase64 = await blobToBase64(blob);
+  await routeCapturedAudio({
     audioBase64,
     mimeType: blob.type || "audio/webm",
-    source: "desktop-tauri",
-    targetApp,
-    sessionId,
-    mode,
+    source: "desktop-tauri-webview-fallback",
   });
 }
 
@@ -1605,11 +1651,11 @@ async function sendVoicePayload(payload) {
   setRecordingState("Uploading", "warn");
 
   const response = await invoke("upload_voice", {
-    audio_base64: payload.audioBase64,
-    mime_type: payload.mimeType,
+    audioBase64: payload.audioBase64,
+    mimeType: payload.mimeType,
     source: payload.source,
-    target_app: payload.targetApp,
-    session_id: payload.sessionId,
+    targetApp: payload.targetApp,
+    sessionId: payload.sessionId,
     mode: payload.mode,
   });
 
@@ -1625,12 +1671,30 @@ async function sendVoicePayload(payload) {
   elements.finalTranscript.textContent = response.display_text || "(empty)";
   elements.transcriptProvider.textContent = response.stt_provider || "whispercpp-local";
   elements.transcriptModel.textContent = response.stt_model || "base.en-q5_1";
+  if (
+    payload.injectAfterUpload &&
+    response.should_autopaste &&
+    response.display_text &&
+    ["paste", "direct_typing"].includes(response.output_mode)
+  ) {
+    try {
+      const injection = await invoke("inject_text", {
+        text: response.display_text,
+        method: response.output_mode,
+      });
+      setRecordingState(injection.method === "paste" ? "Pasted" : "Typed", "live");
+      log("Routed transcript to the active app.", injection);
+    } catch (error) {
+      setRecordingState("Output Failed", "warn");
+      log("Transcript is ready but text injection failed.", { error: String(error) });
+    }
+  }
   hidePolicyPreview();
   await refreshRecent();
   await refreshSessionDigest({ silent: true });
 }
 
-async function startRecording() {
+async function startRecording(options = {}) {
   if (!isTauri) {
     log("Recording unavailable outside Tauri runtime.");
     return;
@@ -1639,24 +1703,77 @@ async function startRecording() {
     return;
   }
 
+  captureOutputRequested = Boolean(options.injectAfterUpload);
+  discardRecording = false;
+  try {
+    const status = await invoke("start_native_capture", { deviceName: null });
+    nativeCaptureActive = true;
+    handlePermissionState("granted");
+    markRecordingStarted("native", {
+      device: status.deviceName,
+      sampleRate: status.sampleRate,
+      channels: status.channels,
+    });
+    await setCaptureAbortHotkey(true);
+    return;
+  } catch (nativeError) {
+    log("Native microphone unavailable; trying WebView fallback.", { error: String(nativeError) });
+  }
+
   try {
     const recorder = await ensureMediaRecorder();
     recorder.start();
-  } catch (error) {
+    await setCaptureAbortHotkey(true);
+  } catch (fallbackError) {
+    captureOutputRequested = false;
     handlePermissionState("denied");
     setRecordingState("Mic Error", "warn");
-    log("Failed to start recording.", { error: String(error) });
+    log("Failed to start recording.", { error: String(fallbackError) });
   }
 }
 
 async function stopRecording() {
-  if (!mediaRecorder || !isRecording) {
+  if (!isRecording) {
     return;
   }
 
   if (previewPollTimer) {
     clearInterval(previewPollTimer);
     previewPollTimer = null;
+  }
+  await setCaptureAbortHotkey(false);
+
+  if (nativeCaptureActive) {
+    nativeCaptureActive = false;
+    try {
+      const capture = await invoke("stop_native_capture");
+      isRecording = false;
+      if (discardRecording) {
+        discardRecording = false;
+        captureOutputRequested = false;
+        setRecordingState("Cancelled", "neutral");
+        setTranscriptState("Cancelled", "neutral");
+        log("Discarded native capture.");
+        return;
+      }
+      await routeCapturedAudio({
+        audioBase64: capture.audioBase64,
+        mimeType: capture.mimeType,
+        source: "desktop-tauri-native",
+      });
+    } catch (error) {
+      isRecording = false;
+      captureOutputRequested = false;
+      setRecordingState("Capture Failed", "warn");
+      log("Failed to finalize native recording.", { error: String(error) });
+    }
+    return;
+  }
+
+  if (!mediaRecorder) {
+    isRecording = false;
+    captureOutputRequested = false;
+    return;
   }
 
   const recorder = mediaRecorder;
@@ -1666,6 +1783,16 @@ async function stopRecording() {
       async () => {
         try {
           isRecording = false;
+          if (discardRecording) {
+            discardRecording = false;
+            captureOutputRequested = false;
+            mediaChunks = [];
+            setRecordingState("Cancelled", "neutral");
+            setTranscriptState("Cancelled", "neutral");
+            log("Discarded WebView capture.");
+            resolve();
+            return;
+          }
           await uploadCurrentRecording();
           resolve();
         } catch (error) {
@@ -1680,6 +1807,14 @@ async function stopRecording() {
 
   recorder.stop();
   return finished;
+}
+
+async function cancelRecording() {
+  if (!isRecording) {
+    return;
+  }
+  discardRecording = true;
+  await stopRecording();
 }
 
 async function confirmPolicyPreview() {
@@ -1699,6 +1834,7 @@ async function confirmPolicyPreview() {
 
 function cancelPolicyPreview() {
   hidePolicyPreview();
+  captureOutputRequested = false;
   setRecordingState("Cancelled", "neutral");
   setTranscriptState("Preview Cancelled", "warn");
   log("Cancelled preview-gated output.");
@@ -1717,6 +1853,11 @@ function resetSession() {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (event.code === "Escape" && isRecording) {
+    event.preventDefault();
+    cancelRecording();
+    return;
+  }
   if (event.code !== "Space" || event.repeat || shouldIgnoreSpaceHotkey(event)) {
     return;
   }
@@ -1759,6 +1900,7 @@ elements.activeProfile.addEventListener("change", () => {
 });
 elements.backendUrl.addEventListener("change", persistPreferences);
 elements.hotkeyAccelerator.addEventListener("change", persistPreferences);
+elements.hotkeyBehavior.addEventListener("change", persistPreferences);
 elements.hotkeyEnabled.addEventListener("change", persistPreferences);
 elements.targetApp.addEventListener("change", persistPreferences);
 elements.targetApp.addEventListener("change", () => {

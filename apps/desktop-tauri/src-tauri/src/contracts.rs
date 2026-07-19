@@ -291,6 +291,7 @@ pub struct AppSettingsSnapshot {
     pub ai_mate_memory_dir: String,
     pub onboarding_completed: bool,
     pub hotkey_accelerator: String,
+    pub hotkey_behavior: String,
     pub hotkey_enabled: bool,
     pub app_rules: AppRuleSet,
     pub provider_flags: ProviderFlags,
@@ -298,6 +299,7 @@ pub struct AppSettingsSnapshot {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct AppSettingsInput {
     pub backend_base_url: String,
     pub backend_api_token: Option<String>,
@@ -308,6 +310,7 @@ pub struct AppSettingsInput {
     pub ai_mate_memory_dir: String,
     pub onboarding_completed: bool,
     pub hotkey_accelerator: String,
+    pub hotkey_behavior: String,
     pub hotkey_enabled: bool,
     pub app_rules: AppRuleSet,
     pub dashscope_key_us: Option<String>,

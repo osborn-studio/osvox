@@ -31,6 +31,7 @@ pub struct StoredSettings {
     pub ai_mate_memory_dir: String,
     pub onboarding_completed: bool,
     pub hotkey_accelerator: String,
+    pub hotkey_behavior: String,
     pub hotkey_enabled: bool,
     pub never_archive_apps: Vec<String>,
     pub fast_path_only_apps: Vec<String>,
@@ -48,6 +49,7 @@ impl Default for StoredSettings {
             ai_mate_memory_dir: String::new(),
             onboarding_completed: false,
             hotkey_accelerator: "CommandOrControl+Shift+Space".to_string(),
+            hotkey_behavior: "hold".to_string(),
             hotkey_enabled: false,
             never_archive_apps: vec!["1password".to_string(), "keychain access".to_string()],
             fast_path_only_apps: vec!["cursor".to_string(), "claude".to_string()],
@@ -57,6 +59,14 @@ impl Default for StoredSettings {
                 "warp".to_string(),
             ],
         }
+    }
+}
+
+pub fn normalize_hotkey_behavior(value: &str) -> Result<String, String> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "" | "hold" => Ok("hold".to_string()),
+        "toggle" => Ok("toggle".to_string()),
+        _ => Err("hotkey behavior must be hold or toggle".to_string()),
     }
 }
 
@@ -181,5 +191,13 @@ mod tests {
         assert_eq!(migrated.active_profile, "office");
         assert!(legacy.exists(), "migration must remain recoverable");
         assert!(current.exists());
+    }
+
+    #[test]
+    fn hotkey_behavior_accepts_only_hold_or_toggle() {
+        assert_eq!(normalize_hotkey_behavior(" HOLD ").unwrap(), "hold");
+        assert_eq!(normalize_hotkey_behavior("").unwrap(), "hold");
+        assert_eq!(normalize_hotkey_behavior("toggle").unwrap(), "toggle");
+        assert!(normalize_hotkey_behavior("repeat").is_err());
     }
 }

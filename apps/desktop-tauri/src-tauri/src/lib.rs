@@ -111,6 +111,7 @@ pub fn run() {
             commands::get_native_capture_status,
             commands::start_native_capture,
             commands::stop_native_capture,
+            commands::set_capture_abort_hotkey,
             commands::inject_text,
             commands::start_agent_engine,
             commands::get_agent_engine_process,
