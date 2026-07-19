@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 
+from engine.app_context import create_app_context
+from engine.server import create_app
 from engine.translation import (
     TranslationIdempotencyConflict,
     TranslationPipeline,
@@ -253,3 +256,44 @@ def test_openai_compatible_adapter_fails_closed_when_configuration_is_missing(mo
 
     assert exc.value.code == "PROVIDER_UNAVAILABLE"
     assert exc.value.retriable is False
+
+
+def test_translation_http_route_validates_executes_and_audits_without_source_text(tmp_path):
+    context = create_app_context(
+        data_dir=tmp_path,
+        voice_memory_db=None,
+        use_terminal_bridge=False,
+        bootstrap_admin_token=None,
+    )
+    context.translation_pipeline = TranslationPipeline(FakeTranslator())
+    request = {
+        "sourceLanguage": "ja",
+        "targetLanguage": "en",
+        "segments": [source_segment()],
+        "glossary": [{"sourceText": "会議", "targetText": "meeting"}],
+        "allowRemote": False,
+        "idempotencyKey": "translation-http-1",
+    }
+
+    with TestClient(create_app(context)) as client:
+        response = client.post("/v1/translations", json=request)
+        invalid = client.post(
+            "/v1/translations",
+            json={
+                **request,
+                "segments": [{**source_segment(), "languageConfidence": True}],
+                "idempotencyKey": "translation-http-invalid",
+            },
+        )
+        audit_event = next(
+            event
+            for event in context.voice_audit_log.list_events()
+            if event["action"] == "translation.completed"
+        )
+
+    assert response.status_code == 200
+    assert response.json()["type"] == "translation.final"
+    assert invalid.status_code == 422
+    assert audit_event["actorId"] == "local-admin"
+    assert audit_event["metadata"]["source_segment_ids"] == ["segment-1"]
+    assert "明日の会議" not in repr(audit_event)

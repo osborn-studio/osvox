@@ -17,6 +17,7 @@ from .api.memory import create_router as create_memory_router
 from .api.org import create_router as create_org_router
 from .api.speech import create_router as create_speech_router
 from .api.tasks import create_router as create_tasks_router
+from .api.translation import create_router as create_translation_router
 from .app_context import AppContext, create_app_context
 from .auth import require_admin, require_principal
 from .middleware import RequestLoggingMiddleware
@@ -117,6 +118,10 @@ def create_app(context: AppContext | None = None) -> FastAPI:
     application.include_router(create_org_router(app_context))
     application.include_router(
         create_speech_router(app_context),
+        dependencies=[Depends(require_principal)],
+    )
+    application.include_router(
+        create_translation_router(app_context),
         dependencies=[Depends(require_principal)],
     )
     application.include_router(admin_router)
