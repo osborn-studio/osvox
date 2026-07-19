@@ -167,6 +167,15 @@ const elements = {
   agentAnswer: document.querySelector("#agent-answer"),
   agentAnswerer: document.querySelector("#agent-answerer"),
   agentContext: document.querySelector("#agent-context"),
+  workspaceTitle: document.querySelector("#workspace-title"),
+  workspaceViews: [...document.querySelectorAll("[data-view]")],
+  workspaceNav: [...document.querySelectorAll("[data-view-target]")],
+  agentRoster: document.querySelector("#agent-roster"),
+  agentCount: document.querySelector("#agent-count"),
+  runningCount: document.querySelector("#running-count"),
+  queuedCount: document.querySelector("#queued-count"),
+  approvalCount: document.querySelector("#approval-count"),
+  failedCount: document.querySelector("#failed-count"),
 };
 
 let currentRecent = null;
@@ -219,6 +228,70 @@ function log(message, data) {
 function setBadge(node, label, kind = "neutral") {
   node.textContent = label;
   node.className = `badge ${kind}`;
+}
+
+const WORKSPACE_TITLES = {
+  command: "Command",
+  sessions: "Sessions & Memory",
+  history: "History",
+  settings: "Settings",
+};
+
+function showWorkspaceView(viewName, options = {}) {
+  if (!WORKSPACE_TITLES[viewName]) {
+    return;
+  }
+  for (const view of elements.workspaceViews) {
+    view.hidden = view.dataset.view !== viewName;
+  }
+  for (const item of elements.workspaceNav) {
+    const selected = item.dataset.viewTarget === viewName;
+    item.classList.toggle("active", selected);
+    if (selected) {
+      item.setAttribute("aria-current", "page");
+    } else {
+      item.removeAttribute("aria-current");
+    }
+  }
+  elements.workspaceTitle.textContent = WORKSPACE_TITLES[viewName];
+  if (options.focusHeading) {
+    elements.workspaceTitle.focus?.();
+  }
+}
+
+function renderAgentRoster(agents) {
+  elements.agentRoster.innerHTML = "";
+  elements.agentCount.textContent = String(agents.length);
+  if (!agents.length) {
+    const empty = document.createElement("p");
+    empty.className = "inspector-empty";
+    empty.textContent = "No specialist activity yet.";
+    elements.agentRoster.append(empty);
+    return;
+  }
+
+  for (const [index, item] of agents.entries()) {
+    const row = document.createElement("div");
+    row.className = `agent-row${index === 0 ? " selected" : ""}`;
+
+    const status = document.createElement("span");
+    status.className = "status-form idle";
+    status.setAttribute("aria-hidden", "true");
+
+    const copy = document.createElement("span");
+    copy.className = "agent-copy";
+    const name = document.createElement("strong");
+    name.textContent = item.agent || "Unnamed agent";
+    const lastActive = document.createElement("small");
+    lastActive.textContent = item.last_active || "No recent activity";
+    copy.append(name, lastActive);
+
+    const count = document.createElement("span");
+    count.className = "agent-state";
+    count.textContent = `${item.count} turn${item.count === 1 ? "" : "s"}`;
+    row.append(status, copy, count);
+    elements.agentRoster.append(row);
+  }
 }
 
 function renderRecent(recent) {
@@ -527,14 +600,17 @@ function renderSessionDigest(digest) {
 }
 
 function showPolicyPreview(text) {
+  showWorkspaceView("command");
   elements.policyPreviewText.textContent = text || "(empty)";
   elements.policyPreviewCard.classList.remove("hidden");
+  elements.approvalCount.textContent = "1";
   setBadge(elements.policyPreviewStatus, "Pending", "warn");
 }
 
 function hidePolicyPreview() {
   elements.policyPreviewCard.classList.add("hidden");
   elements.policyPreviewText.textContent = "";
+  elements.approvalCount.textContent = "0";
   pendingUploadPayload = null;
 }
 
@@ -1000,6 +1076,8 @@ async function askAgent() {
 
   elements.askAgent.disabled = true;
   elements.askAgent.textContent = "Running…";
+  elements.runningCount.textContent = "1";
+  elements.failedCount.textContent = "0";
   setBadge(elements.contractStatus, "Agent Running", "warn");
   try {
     const answer = await invoke("query_agent", {
@@ -1017,6 +1095,7 @@ async function askAgent() {
       context_nodes: answer.contextNodeIds?.length || 0,
     });
   } catch (error) {
+    elements.failedCount.textContent = "1";
     setBadge(elements.contractStatus, "Agent Failed", "warn");
     elements.agentAnswer.textContent = String(error);
     elements.agentAnswerer.textContent = "Action failed";
@@ -1024,8 +1103,9 @@ async function askAgent() {
     elements.agentAnswerCard.classList.remove("hidden");
     log("Agent command failed.", { error: String(error) });
   } finally {
+    elements.runningCount.textContent = "0";
     elements.askAgent.disabled = !desktopContractReady;
-    elements.askAgent.textContent = "Run Agent";
+    elements.askAgent.textContent = "↵";
   }
 }
 
@@ -1298,6 +1378,7 @@ async function refreshAgents() {
 
   try {
     const agents = await invoke("get_agents");
+    renderAgentRoster(agents);
     const persistedValue = elements.historyAgent.dataset.persistedValue || "";
     const currentValue = elements.historyAgent.value || persistedValue;
     elements.historyAgent.innerHTML = '<option value="">all agents</option>';
@@ -1851,6 +1932,27 @@ function resetSession() {
   persistPreferences();
   log("Created new session.", { session_id: nextSessionId });
 }
+
+for (const item of elements.workspaceNav) {
+  item.addEventListener("click", () => showWorkspaceView(item.dataset.viewTarget));
+}
+
+window.addEventListener("keydown", (event) => {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) {
+    return;
+  }
+  const viewName = {
+    Digit1: "command",
+    Digit2: "sessions",
+    Digit3: "history",
+    Digit4: "settings",
+  }[event.code];
+  if (!viewName) {
+    return;
+  }
+  event.preventDefault();
+  showWorkspaceView(viewName);
+});
 
 window.addEventListener("keydown", (event) => {
   if (event.code === "Escape" && isRecording) {

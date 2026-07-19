@@ -8,478 +8,398 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <main class="shell">
-      <section class="hero">
-        <p class="eyebrow">Vox Agent · Windows</p>
-        <h1>Your agents, one command away.</h1>
-        <p class="lede">
-          Ask across grounded memory, capture voice, inspect work, and keep every
-          action auditable from the cross-platform Vox Agent workspace.
-        </p>
-      </section>
+    <main class="cockpit">
+      <aside class="sidebar" aria-label="Vox Agent navigation">
+        <header class="brand">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>
+            <strong>Vox Agent</strong>
+            <small>Local command center</small>
+          </span>
+        </header>
 
-      <section id="onboarding-panel" class="panel onboarding-panel hidden">
-        <div class="panel-header">
-          <h2>First Launch</h2>
-          <span id="onboarding-status" class="badge warn">Setup Needed</span>
-        </div>
-        <p class="subtle-copy">
-          Configure backend access, choose a profile, add at least one provider key, then complete setup.
-        </p>
-        <div id="onboarding-checks" class="settings-checks"></div>
-        <div class="actions">
-          <button id="complete-onboarding" class="button">Complete Setup</button>
-        </div>
-      </section>
+        <nav class="primary-nav" aria-label="Workspace views">
+          <p class="section-label">Workspace</p>
+          <button class="nav-item active" data-view-target="command" aria-current="page">
+            <span class="nav-glyph" aria-hidden="true">⌁</span>
+            Command
+            <kbd>⌘1</kbd>
+          </button>
+          <button class="nav-item" data-view-target="sessions">
+            <span class="nav-glyph" aria-hidden="true">◫</span>
+            Sessions
+            <kbd>⌘2</kbd>
+          </button>
+          <button class="nav-item" data-view-target="history">
+            <span class="nav-glyph" aria-hidden="true">↺</span>
+            History
+            <kbd>⌘3</kbd>
+          </button>
+          <button class="nav-item" data-view-target="settings">
+            <span class="nav-glyph" aria-hidden="true">⚙︎</span>
+            Settings
+            <kbd>⌘4</kbd>
+          </button>
+        </nav>
 
-      <section class="panel agent-command">
-        <div class="panel-header">
+        <section class="agent-roster" aria-labelledby="agents-label">
+          <div class="section-heading">
+            <p id="agents-label" class="section-label">Agents</p>
+            <span id="agent-count" class="count-label">0</span>
+          </div>
+          <div id="agent-roster" class="roster-list">
+            <div class="agent-row selected">
+              <span class="status-form idle" aria-hidden="true"></span>
+              <span class="agent-copy">
+                <strong>Vox Agent</strong>
+                <small>Waiting for engine</small>
+              </span>
+              <span class="agent-state">offline</span>
+            </div>
+          </div>
+        </section>
+
+        <footer class="sidebar-footer">
+          <div class="connection-row">
+            <span class="status-form idle" aria-hidden="true"></span>
+            <span>Engine</span>
+            <span id="bridge-status" class="badge neutral">Connecting</span>
+          </div>
+          <div class="connection-row">
+            <span class="status-form idle" aria-hidden="true"></span>
+            <span>Providers</span>
+            <span id="provider-status" class="badge neutral">Unknown</span>
+          </div>
+          <div class="connection-row">
+            <span class="status-form idle" aria-hidden="true"></span>
+            <span>Global voice</span>
+            <span id="hotkey-status" class="badge neutral">Idle</span>
+          </div>
+        </footer>
+      </aside>
+
+      <section class="workspace">
+        <header class="toolbar">
           <div>
-            <p class="eyebrow">Agent command</p>
-            <h2>What should Vox Agent do?</h2>
+            <p class="eyebrow">Private workspace</p>
+            <h1 id="workspace-title">Command</h1>
           </div>
-          <span id="contract-status" class="badge neutral">Checking Contract</span>
-        </div>
-        <label class="field">
-          <span>Grounded request</span>
-          <textarea
-            id="agent-query"
-            rows="4"
-            placeholder="Summarize the active project, identify blockers, and propose the next action."
-          ></textarea>
-        </label>
-        <div class="actions">
-          <button id="ask-agent" class="button" disabled>Run Agent</button>
-          <span class="shortcut-hint">Ctrl/⌘ + Enter</span>
-        </div>
-        <article id="agent-answer-card" class="agent-answer hidden" aria-live="polite">
-          <div class="panel-header">
-            <span class="label">Grounded answer</span>
-            <span id="agent-answerer" class="badge neutral">Vox Agent</span>
+          <div class="toolbar-actions">
+            <span id="contract-status" class="badge neutral">Checking Contract</span>
+            <button id="refresh-recent" class="icon-button" title="Refresh recent activity" aria-label="Refresh recent activity">↻</button>
+            <button id="refresh-health" class="icon-button" title="Refresh engine health" aria-label="Refresh engine health">⌁</button>
           </div>
-          <p id="agent-answer"></p>
-          <p id="agent-context" class="subtle-copy"></p>
-        </article>
-      </section>
+        </header>
 
-      <section class="panel settings">
-        <div class="panel-header">
-          <h2>Backend Bridge</h2>
-          <div class="status-cluster">
-            <span id="provider-status" class="badge neutral">Providers Unknown</span>
-            <span id="hotkey-status" class="badge neutral">Hotkey Idle</span>
-            <span id="bridge-status" class="badge neutral">Idle</span>
-          </div>
+        <div class="status-strip" aria-label="Agent operations status">
+          <span><i class="status-form running" aria-hidden="true"></i><b id="running-count">0</b> running</span>
+          <span><i class="status-form idle" aria-hidden="true"></i><b id="queued-count">0</b> queued</span>
+          <span><i class="status-form awaiting" aria-hidden="true"></i><b id="approval-count">0</b> awaiting approval</span>
+          <span><i class="status-form failed" aria-hidden="true"></i><b id="failed-count">0</b> failed</span>
+          <span class="status-strip-tail">local · auditable · private</span>
         </div>
-        <label class="field">
-          <span>Backend Base URL</span>
-          <div class="row">
-            <input id="backend-url" type="text" placeholder="http://127.0.0.1:7901" />
-            <button id="save-backend" class="button secondary" aria-label="Save backend URL">Save</button>
-          </div>
-        </label>
-        <div class="form-grid hotkey-grid">
-          <label class="field">
-            <span>Global Hotkey</span>
-            <input id="hotkey-accelerator" type="text" placeholder="CommandOrControl+Shift+Space" />
-          </label>
-          <label class="field">
-            <span>Hotkey Behavior</span>
-            <select id="hotkey-behavior">
-              <option value="hold">Hold to talk</option>
-              <option value="toggle">Press to start / stop</option>
-            </select>
-          </label>
-          <label class="field toggle-field">
-            <span>Enable Global Hotkey</span>
-            <div class="toggle-row">
-              <input id="hotkey-enabled" type="checkbox" />
-              <button id="save-hotkey" class="button secondary" aria-label="Apply global hotkey">Apply</button>
+
+        <div class="workspace-scroll">
+          <section class="workspace-view" data-view="command" aria-label="Agent command timeline">
+            <section id="onboarding-panel" class="inline-card onboarding-card hidden">
+              <span class="card-edge awaiting" aria-hidden="true"></span>
+              <div class="card-content">
+                <div class="card-heading">
+                  <div>
+                    <p class="eyebrow">First launch</p>
+                    <h2>Finish the local workspace setup</h2>
+                  </div>
+                  <span id="onboarding-status" class="badge warn">Setup Needed</span>
+                </div>
+                <p class="secondary-copy">Connect the local engine, choose a profile, and store at least one provider credential.</p>
+                <div id="onboarding-checks" class="settings-checks"></div>
+                <button id="complete-onboarding" class="button">Complete setup</button>
+              </div>
+            </section>
+
+            <div class="timeline-heading">
+              <div>
+                <p class="eyebrow">Now</p>
+                <h2>Agent timeline</h2>
+              </div>
+              <span class="timeline-scope">current session</span>
             </div>
-          </label>
-        </div>
-        <div class="row">
-          <button id="refresh-recent" class="button">Refresh Recent</button>
-          <button id="refresh-health" class="button secondary">Refresh Health</button>
-        </div>
-      </section>
 
-      <section class="panel provider-settings">
-        <div class="panel-header">
-          <h2>Provider Settings</h2>
-          <span id="settings-status" class="badge neutral">Not Saved</span>
-        </div>
-        <div id="provider-recommendation" class="empty compact-empty">
-          Connection test will recommend the best STT route for this profile.
-        </div>
-        <div class="form-grid compact">
-          <label class="field">
-            <span>Backend API Token</span>
-            <input id="backend-api-token" type="password" placeholder="optional bearer token" />
-          </label>
-          <label class="field">
-            <span>Active Profile</span>
-            <select id="active-profile">
-              <option value="home">home</option>
-              <option value="office">office</option>
-            </select>
-          </label>
-        </div>
-        <div id="profile-summary" class="empty compact-empty">
-          Select a profile to inspect its STT and LLM routing.
-        </div>
-        <div class="form-grid">
-          <label class="field">
-            <span>DashScope US Key</span>
-            <input id="dashscope-key-us" type="password" placeholder="stored securely if provided" />
-          </label>
-          <label class="field">
-            <span>DashScope CN Key</span>
-            <input id="dashscope-key-cn" type="password" placeholder="stored securely if provided" />
-          </label>
-          <label class="field">
-            <span>OpenAI Key</span>
-            <input id="openai-key" type="password" placeholder="stored securely if provided" />
-          </label>
-        </div>
-        <div class="form-grid compact">
-          <label class="field">
-            <span>SiliconFlow Key</span>
-            <input id="siliconflow-key" type="password" placeholder="stored securely if provided" />
-          </label>
-          <label class="field settings-flags">
-            <span>Stored Secrets</span>
-            <div id="provider-flags" class="history-item-meta"></div>
-          </label>
-        </div>
-        <div class="actions">
-          <button id="save-settings" class="button">Save Settings</button>
-          <button id="sync-settings" class="button secondary">Sync Providers</button>
-          <button id="test-settings" class="button secondary">Test Connection</button>
-        </div>
-        <div class="form-grid compact">
-          <label class="field toggle-field">
-            <span>Digest Enhancement</span>
-            <div class="toggle-row">
-              <input id="digest-enhancement-enabled" type="checkbox" checked />
+            <article class="timeline-turn system-turn">
+              <div class="turn-identity">
+                <span class="agent-avatar" aria-hidden="true">V</span>
+                <span><strong>Vox Agent</strong><small>Coordinator</small></span>
+              </div>
+              <div class="turn-body">
+                <p>I coordinate grounded memory, voice capture, tools, and specialist agents from one auditable timeline.</p>
+                <div class="capability-row" aria-label="Available capabilities">
+                  <span>Grounded answers</span><span>Voice commands</span><span>Scoped actions</span><span>Cited translation</span>
+                </div>
+              </div>
+            </article>
+
+            <article id="agent-answer-card" class="timeline-turn agent-answer hidden" aria-live="polite">
+              <div class="turn-identity">
+                <span class="agent-avatar" aria-hidden="true">V</span>
+                <span><strong id="agent-answerer">Vox Agent</strong><small>Grounded answer</small></span>
+              </div>
+              <div class="turn-body">
+                <p id="agent-answer"></p>
+                <p id="agent-context" class="secondary-copy"></p>
+              </div>
+            </article>
+
+            <article id="policy-preview-card" class="inline-card permission-card hidden" aria-live="polite">
+              <span class="card-edge awaiting" aria-hidden="true"></span>
+              <div class="card-content">
+                <div class="card-heading">
+                  <div>
+                    <p class="eyebrow">Scoped action</p>
+                    <h2>Vox Agent requests output permission</h2>
+                  </div>
+                  <span id="policy-preview-status" class="badge warn">Pending</span>
+                </div>
+                <p class="scope-line"><code>active application</code><code>paste transcript</code><code>one time</code></p>
+                <p id="policy-preview-text" class="permission-preview"></p>
+                <div class="actions">
+                  <button id="policy-preview-send" class="button success">Approve &amp; send</button>
+                  <button id="policy-preview-cancel" class="button quiet">Deny</button>
+                </div>
+              </div>
+            </article>
+
+            <div class="timeline-empty">
+              <span class="empty-symbol" aria-hidden="true">⌁</span>
+              <p>Your next command becomes a traceable agent turn here.</p>
+              <small>Hold the global shortcut to speak, or type below.</small>
             </div>
-          </label>
-          <label class="field">
-            <span>Digest Enhancer</span>
-            <select id="digest-enhancement-provider">
-              <option value="auto">auto</option>
-              <option value="openai">openai</option>
-              <option value="qwen">qwen</option>
-              <option value="ollama">ollama</option>
-            </select>
-          </label>
-        </div>
-        <label class="field">
-          <span>Obsidian Vault Path</span>
-          <input id="obsidian-vault-dir" type="text" placeholder="Choose your Obsidian vault path" />
-        </label>
-        <label class="field">
-          <span>AI Mate Memory Path</span>
-          <input id="ai-mate-memory-dir" type="text" placeholder="Choose your AI Mate Memory path" />
-        </label>
-        <div class="form-grid compact">
-          <label class="field">
-            <span>Never Archive Apps</span>
-            <textarea id="never-archive-apps" rows="4" placeholder="one app match per line"></textarea>
-          </label>
-          <label class="field">
-            <span>Fast Path Only Apps</span>
-            <textarea id="fast-path-only-apps" rows="4" placeholder="one app match per line"></textarea>
-          </label>
-        </div>
-        <label class="field">
-          <span>Disable Direct Typing Apps</span>
-          <textarea id="disable-direct-typing-apps" rows="4" placeholder="one app match per line"></textarea>
-        </label>
-        <div id="settings-checks" class="settings-checks hidden"></div>
-      </section>
+          </section>
 
-      <section class="panel recorder">
-        <div class="panel-header">
-          <h2>Push To Talk</h2>
-          <div class="status-cluster">
+          <section class="workspace-view" data-view="sessions" aria-label="Session memory" hidden>
+            <div class="view-intro">
+              <p class="eyebrow">Session intelligence</p>
+              <h2>Turn activity into durable memory.</h2>
+              <p>Inspect intent, entities, tags, and the exact export destinations for the active session.</p>
+            </div>
+
+            <section class="surface-card digest-card">
+              <div class="card-heading">
+                <h2>Session digest</h2>
+                <span id="digest-status" class="badge neutral">Idle</span>
+              </div>
+              <div class="compact-controls">
+                <label class="field"><span>Scope</span><select id="digest-type"><option value="session">session</option><option value="daily">daily</option><option value="project">project</option></select></label>
+                <label class="field"><span>Date</span><input id="digest-date" type="date" /></label>
+                <label class="field grow"><span>Project key</span><input id="digest-project-key" type="text" placeholder="active-project" /></label>
+                <button id="refresh-digest" class="button quiet">Refresh</button>
+                <button id="rebuild-digest" class="button">Rebuild</button>
+              </div>
+              <div class="digest-layout">
+                <div class="digest-primary">
+                  <p class="field-label">Summary</p>
+                  <p id="digest-summary" class="digest-summary">(waiting)</p>
+                  <dl class="detail-list">
+                    <div><dt>Intent</dt><dd id="digest-intent">(waiting)</dd></div>
+                    <div><dt>Suggested tags</dt><dd id="digest-tags">(waiting)</dd></div>
+                    <div><dt>Entities</dt><dd id="digest-entities">(waiting)</dd></div>
+                  </dl>
+                </div>
+                <aside class="digest-meta">
+                  <dl class="detail-list compact">
+                    <div><dt>Enhancer</dt><dd id="digest-enhancer">(waiting)</dd></div>
+                    <div><dt>Last rebuilt</dt><dd id="digest-rebuilt-at">(waiting)</dd></div>
+                    <div><dt>Obsidian export</dt><dd id="digest-export-status">(waiting)</dd></div>
+                    <div><dt>AI Mate export</dt><dd id="ai-mate-export-status">(waiting)</dd></div>
+                  </dl>
+                  <button id="export-obsidian" class="button quiet full">Export to Obsidian</button>
+                  <button id="export-ai-mate-memory" class="button quiet full">Export to AI Mate Memory</button>
+                </aside>
+              </div>
+            </section>
+          </section>
+
+          <section class="workspace-view" data-view="history" aria-label="Agent history" hidden>
+            <div class="view-intro">
+              <p class="eyebrow">Audit trail</p>
+              <h2>Search every voice and agent turn.</h2>
+              <p>Filter by specialist or session, then replay the context that produced the result.</p>
+            </div>
+            <section class="surface-card history-panel">
+              <div class="card-heading">
+                <h2>History</h2>
+                <span id="history-status" class="badge neutral">Idle</span>
+              </div>
+              <div class="compact-controls">
+                <label class="field grow"><span>Search</span><input id="history-query" type="search" placeholder="Search transcript or agent output" /></label>
+                <label class="field"><span>Agent</span><select id="history-agent"><option value="">all agents</option></select></label>
+                <label class="field grow"><span>Session</span><input id="history-session" type="text" placeholder="session id" /></label>
+                <button id="use-current-session" class="button quiet">Use current</button>
+                <label class="check-control"><input id="history-current-only" type="checkbox" /><span>Current only</span></label>
+                <button id="refresh-history" class="button">Search</button>
+              </div>
+              <div id="history-empty" class="empty-state">No history results yet.</div>
+              <div id="history-list" class="history-list hidden"></div>
+            </section>
+          </section>
+
+          <section class="workspace-view" data-view="settings" aria-label="Vox Agent settings" hidden>
+            <div class="view-intro">
+              <p class="eyebrow">Local control plane</p>
+              <h2>Configure providers without exposing secrets.</h2>
+              <p>Credentials are written through the operating-system secure store; the workspace keeps presence flags only.</p>
+            </div>
+
+            <section class="surface-card settings-section">
+              <div class="card-heading">
+                <h2>Runtime &amp; global voice</h2>
+                <span id="settings-status" class="badge neutral">Not Saved</span>
+              </div>
+              <div class="form-grid three">
+                <label class="field span-two"><span>Backend URL</span><input id="backend-url" type="url" placeholder="http://127.0.0.1:7901" /></label>
+                <div class="field button-field"><span>&nbsp;</span><button id="save-backend" class="button quiet full">Save backend</button></div>
+                <label class="field"><span>Global hotkey</span><input id="hotkey-accelerator" type="text" placeholder="CommandOrControl+Shift+Space" /></label>
+                <label class="field"><span>Behavior</span><select id="hotkey-behavior"><option value="hold">Hold to talk</option><option value="toggle">Press to start / stop</option></select></label>
+                <label class="check-control settings-check"><input id="hotkey-enabled" type="checkbox" /><span>Enable global hotkey</span></label>
+              </div>
+              <button id="save-hotkey" class="button quiet">Apply hotkey</button>
+            </section>
+
+            <section class="surface-card settings-section">
+              <div class="card-heading">
+                <h2>Provider routing</h2>
+                <span id="active-profile-label" class="badge neutral">Profile</span>
+              </div>
+              <form id="provider-settings-form">
+              <div id="provider-recommendation" class="inline-note">Connection test will recommend the best STT route for this profile.</div>
+              <div class="form-grid two">
+                <label class="field"><span>Backend API token</span><input id="backend-api-token" type="password" autocomplete="off" placeholder="optional bearer token" /></label>
+                <label class="field"><span>Active profile</span><select id="active-profile"><option value="home">home</option><option value="office">office</option></select></label>
+              </div>
+              <div id="profile-summary" class="inline-note">Select a profile to inspect its STT and LLM routing.</div>
+              <div class="form-grid two">
+                <label class="field"><span>DashScope US key</span><input id="dashscope-key-us" type="password" autocomplete="off" placeholder="stored securely" /></label>
+                <label class="field"><span>DashScope CN key</span><input id="dashscope-key-cn" type="password" autocomplete="off" placeholder="stored securely" /></label>
+                <label class="field"><span>OpenAI key</span><input id="openai-key" type="password" autocomplete="off" placeholder="stored securely" /></label>
+                <label class="field"><span>SiliconFlow key</span><input id="siliconflow-key" type="password" autocomplete="off" placeholder="stored securely" /></label>
+              </div>
+              <div class="stored-secret-row"><span>Stored credentials</span><div id="provider-flags" class="meta-chips"></div></div>
+              <div class="actions">
+                <button id="save-settings" class="button" type="button">Save securely</button>
+                <button id="sync-settings" class="button quiet" type="button">Sync providers</button>
+                <button id="test-settings" class="button quiet" type="button">Test connection</button>
+              </div>
+              <div id="settings-checks" class="settings-checks hidden"></div>
+              </form>
+            </section>
+
+            <section class="surface-card settings-section">
+              <div class="card-heading"><h2>Memory, exports &amp; policy</h2></div>
+              <div class="form-grid two">
+                <label class="check-control settings-check"><input id="digest-enhancement-enabled" type="checkbox" checked /><span>Enhance session digests</span></label>
+                <label class="field"><span>Digest enhancer</span><select id="digest-enhancement-provider"><option value="auto">auto</option><option value="openai">openai</option><option value="qwen">qwen</option><option value="ollama">ollama</option></select></label>
+                <label class="field"><span>Obsidian vault</span><input id="obsidian-vault-dir" type="text" placeholder="Vault path" /></label>
+                <label class="field"><span>AI Mate memory</span><input id="ai-mate-memory-dir" type="text" placeholder="Memory path" /></label>
+                <label class="field"><span>Never archive apps</span><textarea id="never-archive-apps" rows="3" placeholder="one app match per line"></textarea></label>
+                <label class="field"><span>Fast path only apps</span><textarea id="fast-path-only-apps" rows="3" placeholder="one app match per line"></textarea></label>
+                <label class="field span-two"><span>Disable direct typing apps</span><textarea id="disable-direct-typing-apps" rows="3" placeholder="one app match per line"></textarea></label>
+              </div>
+            </section>
+          </section>
+        </div>
+
+        <footer class="voice-stage" aria-label="Voice and text command input">
+          <div class="voice-status-row">
             <span id="permission-status" class="badge neutral">Mic Unknown</span>
-            <span id="recording-status" class="badge neutral">Idle</span>
+            <span id="recording-status" class="voice-state">Idle · ready to listen</span>
+            <span id="transcript-status" class="badge neutral">Transcript Idle</span>
           </div>
-        </div>
-        <p class="subtle-copy">
-          Hold <kbd>Space</kbd> while this window is focused, or use the buttons below.
-          The global shortcut works while Vox Agent is in the background; this focused-window shortcut is retained as a fallback.
-        </p>
-        <div class="form-grid">
-          <label class="field">
-            <span>Target App</span>
-            <input id="target-app" type="text" value="Cursor" />
-          </label>
-          <label class="field">
-            <span>Target Risk</span>
-            <select id="target-risk">
-              <option value="low">low</option>
-              <option value="medium">medium</option>
-              <option value="high">high</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Session ID</span>
-            <div class="row">
-              <input id="session-id" type="text" placeholder="optional-session-id" />
-              <button id="new-session" class="button secondary">New Session</button>
-            </div>
-          </label>
-          <label class="field">
-            <span>Record Mode</span>
-            <select id="record-mode">
-              <option value="normal">normal</option>
-              <option value="private">private</option>
-              <option value="ephemeral">ephemeral</option>
-            </select>
-          </label>
-        </div>
-        <div class="actions">
-          <button id="refresh-permissions" class="button secondary">Refresh Mic</button>
-          <button id="start-recording" class="button">Start Recording</button>
-          <button id="stop-recording" class="button secondary">Stop & Upload</button>
-        </div>
-      </section>
-
-      <section class="panel transcript-panel">
-        <div class="panel-header">
-          <h2>Local Transcript</h2>
-          <span id="transcript-status" class="badge neutral">Idle</span>
-        </div>
-        <div class="meta-grid">
-          <div>
-            <span class="label">Provider</span>
-            <strong id="transcript-provider">whispercpp-local</strong>
-          </div>
-          <div>
-            <span class="label">Model</span>
-            <strong id="transcript-model">base.en-q5_1</strong>
-          </div>
-          <div>
-            <span class="label">Segments</span>
-            <strong id="transcript-segments">0</strong>
-          </div>
-          <div>
-            <span class="label">Output Policy</span>
-            <strong id="output-policy-strategy">paste</strong>
-          </div>
-        </div>
-        <div class="text-block">
-          <span class="label">Partial Transcript</span>
-          <p id="partial-transcript">(waiting)</p>
-        </div>
-        <div class="text-block subtle">
-          <span class="label">Final Transcript Hint</span>
-          <p id="final-transcript">(waiting)</p>
-        </div>
-        <div class="text-block subtle">
-          <span class="label">Output Policy</span>
-          <p id="output-policy-reason">Low-risk targets will prefer fast paste.</p>
-        </div>
-        <div id="policy-preview-card" class="empty hidden">
-          <div class="panel-header">
-            <h2>Preview Required</h2>
-            <span id="policy-preview-status" class="badge warn">Pending</span>
-          </div>
-          <p id="policy-preview-text" class="subtle-copy"></p>
-          <div class="actions">
-            <button id="policy-preview-send" class="button">Send Anyway</button>
-            <button id="policy-preview-cancel" class="button secondary">Cancel</button>
-          </div>
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-header">
-          <h2>Session Digest</h2>
-          <span id="digest-status" class="badge neutral">Idle</span>
-        </div>
-        <div class="actions">
-          <label class="field inline-field">
-            <span>Digest Scope</span>
-            <select id="digest-type">
-              <option value="session">session</option>
-              <option value="daily">daily</option>
-              <option value="project">project</option>
-            </select>
-          </label>
-          <label class="field inline-field">
-            <span>Digest Date</span>
-            <input id="digest-date" type="date" />
-          </label>
-          <label class="field inline-field">
-            <span>Project Key</span>
-            <input id="digest-project-key" type="text" placeholder="cursor" />
-          </label>
-          <button id="rebuild-digest" class="button secondary">Rebuild Digest</button>
-          <button id="export-obsidian" class="button secondary">Export To Obsidian</button>
-          <button id="export-ai-mate-memory" class="button secondary">Export To AI Mate Memory</button>
-          <button id="refresh-digest" class="button secondary">Refresh Digest</button>
-        </div>
-        <div class="text-block">
-          <span class="label">Summary</span>
-          <p id="digest-summary">(waiting)</p>
-        </div>
-        <div class="text-block subtle">
-          <span class="label">Intent</span>
-          <p id="digest-intent">(waiting)</p>
-        </div>
-        <div class="text-block subtle">
-          <span class="label">Suggested Tags</span>
-          <p id="digest-tags">(waiting)</p>
-        </div>
-        <div class="text-block subtle">
-          <span class="label">Mentioned Entities</span>
-          <p id="digest-entities">(waiting)</p>
-        </div>
-        <div class="text-block subtle">
-          <span class="label">Enhancer</span>
-          <p id="digest-enhancer">(waiting)</p>
-        </div>
-        <div class="text-block subtle">
-          <span class="label">Last Rebuilt</span>
-          <p id="digest-rebuilt-at">(waiting)</p>
-        </div>
-        <div class="text-block subtle">
-          <span class="label">Last Export</span>
-          <p id="digest-export-status">(waiting)</p>
-        </div>
-        <div class="text-block subtle">
-          <span class="label">AI Mate Export</span>
-          <p id="ai-mate-export-status">(waiting)</p>
-        </div>
-      </section>
-
-      <section class="panel recent">
-        <div class="panel-header">
-          <h2>Recent Utterance</h2>
-          <span id="recent-status" class="badge neutral">Waiting</span>
-        </div>
-        <div id="recent-empty" class="empty">
-          No recent utterance yet. Trigger the current Python backend and refresh here.
-        </div>
-        <div id="recent-card" class="recent-card hidden">
-          <div class="meta-grid">
-            <div>
-              <span class="label">App</span>
-              <strong id="recent-app">-</strong>
-            </div>
-            <div>
-              <span class="label">Risk</span>
-              <strong id="recent-risk">-</strong>
-            </div>
-            <div>
-              <span class="label">Provider</span>
-              <strong id="recent-provider">-</strong>
-            </div>
-            <div>
-              <span class="label">Confidence</span>
-              <strong id="recent-confidence">-</strong>
-            </div>
-          </div>
-
-          <div class="text-block">
-            <span class="label">Display Text</span>
-            <p id="recent-display"></p>
-          </div>
-
-          <div class="text-block subtle">
-            <span class="label">Raw Text</span>
-            <p id="recent-raw"></p>
-          </div>
-
-          <div class="text-block subtle">
-            <span class="label">Utterance / Output</span>
-            <p id="recent-ids"></p>
-          </div>
-
-          <div class="form-grid compact">
-            <label class="field">
-              <span>Retry Provider</span>
-              <input id="retry-provider" type="text" placeholder="leave blank for default" />
+          <div class="voice-compose">
+            <button id="start-recording" class="mic-button" aria-label="Start voice capture" title="Start voice capture">
+              <span aria-hidden="true">●</span>
+            </button>
+            <label class="command-field">
+              <span class="visually-hidden">Agent command</span>
+              <textarea id="agent-query" rows="2" placeholder="Tell your agents what outcome you want…"></textarea>
+              <span id="partial-transcript" class="live-transcript">Hold the global shortcut to speak.</span>
+              <span id="final-transcript" class="final-transcript">Voice keeps raw audio, transcript, and correction evidence.</span>
             </label>
-            <label class="field">
-              <span>Change Mode</span>
-              <select id="recent-mode-select">
-                <option value="normal">normal</option>
-                <option value="private">private</option>
-                <option value="ephemeral">ephemeral</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="form-grid compact">
-            <label class="field">
-              <span>Dictionary Wrong</span>
-              <input id="dictionary-wrong" type="text" placeholder="recognized text" />
-            </label>
-            <label class="field">
-              <span>Dictionary Right</span>
-              <input id="dictionary-right" type="text" placeholder="preferred text" />
-            </label>
-          </div>
-
-          <div class="actions">
-            <button id="retry-recent" class="button">Retry</button>
-            <button id="apply-recent-mode" class="button secondary">Apply Mode</button>
-            <button id="add-dictionary" class="button secondary">Add Dictionary</button>
-            <button id="undo-output" class="button danger">Undo Output</button>
-            <button id="dismiss-recent" class="button secondary">Dismiss</button>
-          </div>
-        </div>
-      </section>
-
-      <section class="panel history-panel">
-        <div class="panel-header">
-          <h2>History</h2>
-          <span id="history-status" class="badge neutral">Idle</span>
-        </div>
-        <div class="form-grid compact">
-          <label class="field">
-            <span>Search</span>
-            <input id="history-query" type="text" placeholder="search text" />
-          </label>
-          <label class="field">
-            <span>Agent Filter</span>
-            <select id="history-agent">
-              <option value="">all agents</option>
-            </select>
-          </label>
-        </div>
-        <div class="form-grid compact">
-          <label class="field">
-            <span>Session Filter</span>
-            <div class="row">
-              <input id="history-session" type="text" placeholder="session id" />
-              <button id="use-current-session" class="button secondary">Use Current</button>
+            <div class="compose-actions">
+              <button id="ask-agent" class="send-button" disabled aria-label="Run Agent" title="Run Agent">↵</button>
+              <button id="stop-recording" class="stop-button" aria-label="Stop and process voice capture" title="Stop and process">■</button>
             </div>
-          </label>
-          <label class="field toggle-field">
-            <span>Only Current Session</span>
-            <div class="toggle-row">
-              <input id="history-current-only" type="checkbox" />
-            </div>
-          </label>
-        </div>
-        <div class="actions">
-          <button id="refresh-history" class="button">Refresh History</button>
-        </div>
-        <div id="history-empty" class="empty">No history results yet.</div>
-        <div id="history-list" class="history-list hidden"></div>
+          </div>
+          <div class="voice-footer">
+            <span><kbd>Ctrl/⌘ ↵</kbd> run agent</span>
+            <span><kbd>Esc</kbd> cancel voice</span>
+            <span id="voice-provider-summary">local ASR · policy-gated output</span>
+          </div>
+        </footer>
       </section>
 
-      <section class="panel log-panel">
-        <div class="panel-header">
-          <h2>Activity</h2>
+      <aside class="inspector" aria-label="Operations inspector">
+        <header class="inspector-header">
+          <div><p class="eyebrow">Inspector</p><h2>Operations</h2></div>
+          <span class="badge neutral">Local</span>
+        </header>
+
+        <div class="inspector-scroll">
+          <section class="inspector-section">
+            <div class="section-heading"><h3>Voice route</h3><button id="refresh-permissions" class="text-button">Check mic</button></div>
+            <div class="form-stack">
+              <label class="field"><span>Target application</span><input id="target-app" type="text" value="Cursor" /></label>
+              <div class="form-grid two compact">
+                <label class="field"><span>Risk</span><select id="target-risk"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
+                <label class="field"><span>Mode</span><select id="record-mode"><option value="normal">normal</option><option value="private">private</option><option value="ephemeral">ephemeral</option></select></label>
+              </div>
+              <label class="field"><span>Session</span><span class="input-action"><input id="session-id" type="text" placeholder="automatic session id" /><button id="new-session" class="icon-button" aria-label="Create new session" title="Create new session">＋</button></span></label>
+            </div>
+          </section>
+
+          <section class="inspector-section">
+            <div class="section-heading"><h3>Recognition evidence</h3><span id="output-policy-strategy" class="mono-label">paste</span></div>
+            <dl class="metric-grid">
+              <div><dt>Provider</dt><dd id="transcript-provider">whispercpp-local</dd></div>
+              <div><dt>Model</dt><dd id="transcript-model">base.en-q5_1</dd></div>
+              <div><dt>Segments</dt><dd id="transcript-segments">0</dd></div>
+              <div><dt>Policy</dt><dd>verified</dd></div>
+            </dl>
+            <p id="output-policy-reason" class="inspector-copy">Low-risk targets prefer a fast, auditable paste.</p>
+          </section>
+
+          <section class="inspector-section recent">
+            <div class="section-heading"><h3>Recent utterance</h3><span id="recent-status" class="badge neutral">Waiting</span></div>
+            <div id="recent-empty" class="inspector-empty">No recent utterance yet.</div>
+            <div id="recent-card" class="recent-card hidden">
+              <dl class="metric-grid">
+                <div><dt>App</dt><dd id="recent-app">-</dd></div>
+                <div><dt>Risk</dt><dd id="recent-risk">-</dd></div>
+                <div><dt>Provider</dt><dd id="recent-provider">-</dd></div>
+                <div><dt>Confidence</dt><dd id="recent-confidence">-</dd></div>
+              </dl>
+              <div class="evidence-block"><span>Final</span><p id="recent-display"></p></div>
+              <details><summary>Raw transcript &amp; IDs</summary><p id="recent-raw"></p><p id="recent-ids" class="mono-copy"></p></details>
+              <div class="form-stack compact">
+                <label class="field"><span>Retry provider</span><input id="retry-provider" type="text" placeholder="default route" /></label>
+                <label class="field"><span>Mode</span><select id="recent-mode-select"><option value="normal">normal</option><option value="private">private</option><option value="ephemeral">ephemeral</option></select></label>
+                <label class="field"><span>Recognized</span><input id="dictionary-wrong" type="text" placeholder="wrong text" /></label>
+                <label class="field"><span>Preferred</span><input id="dictionary-right" type="text" placeholder="correct text" /></label>
+              </div>
+              <div class="actions compact-actions">
+                <button id="retry-recent" class="button quiet">Retry</button>
+                <button id="apply-recent-mode" class="button quiet">Set mode</button>
+                <button id="add-dictionary" class="button quiet">Add word</button>
+                <button id="undo-output" class="button danger">Undo</button>
+                <button id="dismiss-recent" class="text-button">Dismiss</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="inspector-section activity-section">
+            <div class="section-heading"><h3>Machine activity</h3><span class="mono-label">live log</span></div>
+            <pre id="activity-log" class="log"></pre>
+          </section>
         </div>
-        <pre id="activity-log" class="log"></pre>
-      </section>
+      </aside>
     </main>
 
     <script type="module" src="./main.js"></script>

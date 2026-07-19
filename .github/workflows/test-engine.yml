@@ -84,6 +84,9 @@ jobs:
           npm run check --workspace services/api-ts
           npm run test --workspace services/api-ts
 
+      - name: Check desktop cockpit contracts
+        run: npm test --workspace apps/desktop-tauri
+
       - name: Check, test, and build web console
         run: |
           npm run typecheck --workspace apps/web-console
