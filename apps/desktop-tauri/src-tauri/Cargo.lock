@@ -5088,22 +5088,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "voxlog-input-output"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "voxlog-stt-whispercpp"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "voxlog2-desktop-tauri"
-version = "0.1.0"
+name = "vox-agent-desktop-tauri"
+version = "3.4.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -5122,9 +5108,23 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "urlencoding",
- "voxlog-input-output",
- "voxlog-stt-whispercpp",
+ "vox-agent-input-output",
+ "vox-agent-stt-whispercpp",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "vox-agent-input-output"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "vox-agent-stt-whispercpp"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

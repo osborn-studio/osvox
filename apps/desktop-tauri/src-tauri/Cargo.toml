@@ -1,6 +1,6 @@
 [package]
-name = "voxlog2-desktop-tauri"
-version = "0.1.0"
+name = "vox-agent-desktop-tauri"
+version = "3.4.0"
 edition = "2021"
 description = "Cross-platform desktop shell for Vox Agent"
 
@@ -23,13 +23,13 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 urlencoding = "2"
 keyring = "3"
 tempfile = "3"
-voxlog-stt-whispercpp = { path = "../../../crates/stt-whispercpp" }
-voxlog-input-output = { path = "../../../crates/input-output" }
+vox-agent-stt-whispercpp = { path = "../../../crates/stt-whispercpp" }
+vox-agent-input-output = { path = "../../../crates/input-output" }
 
 [target.'cfg(windows)'.dependencies]
 arboard = { version = "3.6.1", default-features = false }
 windows-sys = { version = "0.61.2", features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
 [lib]
-name = "voxlog2_desktop_tauri_lib"
+name = "vox_agent_desktop_tauri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]

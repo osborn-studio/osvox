@@ -17,8 +17,10 @@ use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
 use crate::state::{normalize_hotkey_behavior, save_stored_settings, AppState, StoredSettings};
 use crate::system_integration::AutostartStatus;
 use crate::text_input::TextInjectionResult;
-use voxlog_input_output::{decide_output_policy, OutputPolicyRequest, OutputStrategy, RiskLevel};
-use voxlog_stt_whispercpp::{AudioPreviewRequest, WhisperCppConfig, WhisperCppEngine};
+use vox_agent_input_output::{
+    decide_output_policy, OutputPolicyRequest, OutputStrategy, RiskLevel,
+};
+use vox_agent_stt_whispercpp::{AudioPreviewRequest, WhisperCppConfig, WhisperCppEngine};
 
 fn parse_risk_level(value: &str) -> RiskLevel {
     match value.trim().to_ascii_lowercase().as_str() {
