@@ -10,6 +10,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
+from uuid import uuid4
 
 from .translation import TranslationPipeline, TranslatorAdapter
 
@@ -124,6 +125,7 @@ def run_translation_http_benchmark(
     client=None,
     authorization: str | None = None,
     clock_seconds: Callable[[], float] | None = None,
+    run_id: str | None = None,
 ) -> dict:
     """Exercise the authenticated speech-to-translation path of a running engine."""
 
@@ -132,6 +134,9 @@ def run_translation_http_benchmark(
     import httpx
 
     base_url = _text(engine_url, "engine_url").rstrip("/")
+    resolved_run_id = _text(run_id or uuid4().hex, "run_id")
+    if len(resolved_run_id) > 48:
+        raise ValueError("run_id exceeds 48 characters")
     clock = clock_seconds or time.perf_counter
     owns_client = client is None
     if client is None:
@@ -144,6 +149,7 @@ def run_translation_http_benchmark(
         for index, sample in enumerate(corpus):
             validated = _validated_sample(sample)
             segment_id = f"benchmark-{validated['id']}"
+            key_prefix = f"benchmark-{resolved_run_id}-{validated['id']}"
             stream_id = None
             stream_headers = None
             started = clock()
@@ -181,7 +187,7 @@ def run_translation_http_benchmark(
                         "audioEndMs": index * 1_000 + 900,
                         "confidence": 1.0,
                         "monotonicMs": index * 1_000 + 900,
-                        "idempotencyKey": f"benchmark-{validated['id']}-final",
+                        "idempotencyKey": f"{key_prefix}-final",
                     },
                 )
                 final.raise_for_status()
@@ -200,7 +206,7 @@ def run_translation_http_benchmark(
                         ],
                         "glossary": validated["glossary"],
                         "allowRemote": True,
-                        "idempotencyKey": f"benchmark-{validated['id']}-translation",
+                        "idempotencyKey": f"{key_prefix}-translation",
                     },
                 )
                 translated.raise_for_status()
@@ -213,7 +219,7 @@ def run_translation_http_benchmark(
                             _text(payload.get("model"), "model"),
                         )
                     )
-            except (httpx.HTTPError, ValueError, TypeError):
+            except (httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError):
                 event = {
                     "type": "translation.failed",
                     "payload": {
@@ -230,7 +236,7 @@ def run_translation_http_benchmark(
                             headers=stream_headers,
                             json={
                                 "reason": "translation_benchmark_complete",
-                                "idempotencyKey": f"benchmark-{validated['id']}-complete",
+                                "idempotencyKey": f"{key_prefix}-complete",
                             },
                         )
                         completed.raise_for_status()
@@ -329,8 +335,11 @@ def _report_item(sample: dict, segment_id: str, event: dict, latency_ms: int) ->
 def _validated_sample(sample: object) -> dict:
     if not isinstance(sample, dict):
         raise ValueError("translation benchmark item must be an object")
+    sample_id = _text(sample.get("id"), "id")
+    if len(sample_id) > 48:
+        raise ValueError("id exceeds 48 characters")
     return {
-        "id": _text(sample.get("id"), "id"),
+        "id": sample_id,
         "sourceLanguage": _text(sample.get("sourceLanguage"), "sourceLanguage"),
         "targetLanguage": _text(sample.get("targetLanguage"), "targetLanguage"),
         "sourceText": _text(sample.get("sourceText"), "sourceText"),

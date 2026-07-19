@@ -103,7 +103,7 @@ class TranslationPipeline:
             source_language=source_language,
             target_language=target_language,
             segments=segments,
-            glossary=glossary or [],
+            glossary=[] if glossary is None else glossary,
             allow_remote=allow_remote,
             idempotency_key=idempotency_key,
         )
@@ -134,11 +134,12 @@ class TranslationPipeline:
 
         try:
             event = self._translate_uncached(request)
-            with self._lock:
-                self._cache[request["idempotencyKey"]] = (fingerprint, event)
-                self._cache.move_to_end(request["idempotencyKey"])
-                while len(self._cache) > self.max_cached_requests:
-                    self._cache.popitem(last=False)
+            if _is_cacheable(event):
+                with self._lock:
+                    self._cache[request["idempotencyKey"]] = (fingerprint, event)
+                    self._cache.move_to_end(request["idempotencyKey"])
+                    while len(self._cache) > self.max_cached_requests:
+                        self._cache.popitem(last=False)
             return event
         finally:
             with self._lock:
@@ -429,3 +430,7 @@ def _nonnegative_integer(value: object, field_name: str) -> int:
 
 def _elapsed_ms(started_ms: float, finished_ms: float) -> int:
     return max(0, int(finished_ms - started_ms))
+
+
+def _is_cacheable(event: dict) -> bool:
+    return event["type"] == "translation.final" or not event["payload"]["retriable"]

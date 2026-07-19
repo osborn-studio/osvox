@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
+import inspect
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event, Lock
+
 import pytest
 from fastapi.testclient import TestClient
 
+from engine.api.translation import (
+    _scoped_idempotency_key,
+    create_router as create_translation_router,
+)
 from engine.app_context import create_app_context
+from engine.auth import Principal
 from engine.server import create_app
 from engine.translation import (
+    TranslationError,
     TranslationIdempotencyConflict,
     TranslationPipeline,
     TranslationProviderError,
@@ -136,6 +146,33 @@ def test_provider_failures_are_structured_and_do_not_echo_source_text():
     assert "明日の会議" not in repr(event)
 
 
+def test_retriable_provider_failure_is_not_cached_for_same_key_retry():
+    class FlakyTranslator(FakeTranslator):
+        def __init__(self) -> None:
+            super().__init__()
+            self.attempts = 0
+
+        def translate(self, **kwargs) -> TranslationResult:
+            self.attempts += 1
+            if self.attempts == 1:
+                raise TranslationProviderError(
+                    "PROVIDER_TIMEOUT",
+                    "Translation provider timed out.",
+                    retriable=True,
+                )
+            return super().translate(**kwargs)
+
+    adapter = FlakyTranslator()
+    pipeline = TranslationPipeline(adapter)
+
+    first = translate(pipeline)
+    retried = translate(pipeline)
+
+    assert first["type"] == "translation.failed"
+    assert retried["type"] == "translation.final"
+    assert adapter.attempts == 2
+
+
 def test_same_language_translation_is_a_local_identity_operation():
     adapter = FakeTranslator()
     adapter.is_remote = True
@@ -170,6 +207,43 @@ def test_idempotency_replays_the_same_event_and_rejects_key_reuse():
             pipeline,
             segments=[source_segment("別の内容")],
         )
+
+
+def test_invalid_falsey_glossary_is_not_silently_coerced_to_empty():
+    pipeline = TranslationPipeline(FakeTranslator())
+
+    with pytest.raises(TranslationError, match="glossary must contain"):
+        translate(pipeline, glossary={})
+
+
+def test_concurrent_idempotent_requests_share_one_provider_call():
+    class BlockingTranslator(FakeTranslator):
+        def __init__(self) -> None:
+            super().__init__()
+            self.started = Event()
+            self.release = Event()
+            self.call_lock = Lock()
+            self.call_count = 0
+
+        def translate(self, **kwargs) -> TranslationResult:
+            with self.call_lock:
+                self.call_count += 1
+            self.started.set()
+            assert self.release.wait(timeout=2)
+            return super().translate(**kwargs)
+
+    adapter = BlockingTranslator()
+    pipeline = TranslationPipeline(adapter)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(translate, pipeline)
+        assert adapter.started.wait(timeout=2)
+        second = executor.submit(translate, pipeline)
+        adapter.release.set()
+        first_event = first.result(timeout=2)
+        second_event = second.result(timeout=2)
+
+    assert second_event == first_event
+    assert adapter.call_count == 1
 
 
 def test_glossary_hit_must_be_present_in_provider_output():
@@ -336,3 +410,43 @@ def test_translation_http_route_validates_executes_and_audits_without_source_tex
     assert audit_event["actorId"] == "local-admin"
     assert audit_event["metadata"]["source_segment_ids"] == ["segment-1"]
     assert "明日の会議" not in repr(audit_event)
+
+
+def test_translation_http_route_uses_threadpool_for_synchronous_provider(tmp_path):
+    context = create_app_context(
+        data_dir=tmp_path,
+        voice_memory_db=None,
+        use_terminal_bridge=False,
+        bootstrap_admin_token=None,
+    )
+    router = create_translation_router(context)
+    route = next(
+        route
+        for route in router.routes
+        if getattr(route, "path", None) == "/v1/translations"
+        and "POST" in getattr(route, "methods", set())
+    )
+
+    assert not inspect.iscoroutinefunction(route.endpoint)
+
+
+def test_http_idempotency_keys_are_stable_and_isolated_by_authenticated_principal():
+    first = Principal(
+        user_id="user-a",
+        org_id="org-a",
+        role="member",
+        auth_method="api_token",
+    )
+    second = Principal(
+        user_id="user-b",
+        org_id="org-a",
+        role="member",
+        auth_method="api_token",
+    )
+
+    first_key = _scoped_idempotency_key(first, "client-key")
+
+    assert first_key == _scoped_idempotency_key(first, "client-key")
+    assert first_key != _scoped_idempotency_key(second, "client-key")
+    assert "user-a" not in first_key
+    assert len(first_key) <= 160

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Annotated, Callable
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -74,7 +75,7 @@ def create_router(context: AppContext) -> APIRouter:
     router = APIRouter(prefix="/v1/translations", tags=["translation"])
 
     @router.post("")
-    async def translate(
+    def translate(
         payload: TranslationRequest,
         principal: Principal = Depends(require_principal),
         resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
@@ -95,7 +96,9 @@ def create_router(context: AppContext) -> APIRouter:
                 segments=resolved_segments,
                 glossary=[entry.model_dump(by_alias=True) for entry in payload.glossary],
                 allow_remote=payload.allow_remote,
-                idempotency_key=payload.idempotency_key,
+                idempotency_key=_scoped_idempotency_key(
+                    principal, payload.idempotency_key
+                ),
             )
         )
         event_payload = event["payload"]
@@ -134,6 +137,13 @@ def create_router(context: AppContext) -> APIRouter:
         return event
 
     return router
+
+
+def _scoped_idempotency_key(principal: Principal, client_key: str) -> str:
+    encoded = "\0".join(
+        ("translation.v1", principal.org_id, principal.user_id, client_key)
+    ).encode("utf-8")
+    return f"http-{hashlib.sha256(encoded).hexdigest()}"
 
 
 def _require_token(value: str | None) -> str:

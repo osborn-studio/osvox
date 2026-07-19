@@ -245,6 +245,7 @@ def test_http_benchmark_exercises_cited_engine_route_without_source_in_report():
             corpus,
             client=client,
             clock_seconds=lambda: next(ticks),
+            run_id="review-run",
         )
 
     assert report["provider"] == "openai-compatible"
@@ -258,3 +259,50 @@ def test_http_benchmark_exercises_cited_engine_route_without_source_in_report():
         "/v1/translations",
         "/v1/speech/streams/stream-1/complete",
     ]
+    request_bodies = [
+        json.loads(request.content)
+        for request in requests
+        if request.method == "POST" and request.content
+    ]
+    assert all(
+        "review-run" in body["idempotencyKey"]
+        for body in request_bodies
+        if "idempotencyKey" in body
+    )
+
+
+def test_http_benchmark_records_malformed_engine_json_as_transport_failure():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/speech/streams":
+            return httpx.Response(
+                201,
+                json={"streamId": "stream-1", "resumeToken": "stream-token"},
+            )
+        if request.url.path.endswith("/final"):
+            return httpx.Response(200, json={"type": "transcript.final"})
+        if request.url.path == "/v1/translations":
+            return httpx.Response(200, json=[])
+        if request.url.path.endswith("/complete"):
+            return httpx.Response(200, json={"type": "stream.completed"})
+        return httpx.Response(404)
+
+    corpus = [
+        {
+            "id": "en-ja-malformed",
+            "sourceLanguage": "en",
+            "targetLanguage": "ja",
+            "sourceText": "Hello",
+            "requiredTerms": [],
+            "glossary": [],
+        }
+    ]
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        report = run_translation_http_benchmark(
+            "http://127.0.0.1:18900",
+            corpus,
+            client=client,
+            run_id="malformed-run",
+        )
+
+    assert report["summary"]["failed"] == 1
+    assert report["items"][0]["failureCode"] == "BENCHMARK_TRANSPORT_ERROR"

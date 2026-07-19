@@ -50,6 +50,12 @@
       "method": "POST",
       "path": "/v1/speech/streams/:id/complete",
       "owner": "engine/api/speech"
+    },
+    {
+      "id": "realtime-translation",
+      "method": "POST",
+      "path": "/v1/translations",
+      "owner": "engine/api/translation"
     }
   ]
 }

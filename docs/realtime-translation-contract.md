@@ -21,7 +21,12 @@ only then gives the internally held text to the selected translator.
 Requests declare explicit BCP 47 `sourceLanguage` and `targetLanguage`, one to
 eight `{streamId, segmentId, revision}` references, an optional bounded glossary,
 an explicit `allowRemote` consent bit, and an idempotency key. The transport
-requires both the product principal and `X-VoxAgent-Stream-Token`.
+requires both the product principal and `X-VoxAgent-Stream-Token`. Client
+idempotency keys are hashed into an organization/user scope before entering the
+shared pipeline, so one authenticated principal cannot collide with another.
+Final and non-retriable results are replayed from the bounded cache; retriable
+provider failures are deliberately not cached, so the same key can make a real
+retry without risking duplicate translation output.
 
 A successful `translation.final` event contains translated text, confidence,
 provider/model identity, matched glossary entries, latency, and immutable source
@@ -43,9 +48,10 @@ text.
 - Translation audit records derive actor/workspace identity from the verified
   principal. They record languages, source IDs, provider/model or failure code,
   never transcript, glossary contents, translated text, token, or credential.
-- Gateway and Mobile validate the same strict shared schema. The gateway forwards
-  both caller authorization and the stream-scoped token; it does not substitute
-  a body-supplied identity.
+- The gateway validates the strict shared schema at runtime and forwards both
+  caller authorization and the stream-scoped token; it does not substitute a
+  body-supplied identity. Mobile mirrors the same field shapes at compile time,
+  while the engine remains the runtime validation authority.
 - Release benchmarking uses the versioned `synthetic-non-user-content` corpus.
   Production transcripts are forbidden in that corpus and are omitted from its
   generated report.
