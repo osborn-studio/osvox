@@ -110,7 +110,11 @@ def create_app_context(
     event_bus = EventBus()
     store = StoreManager(data_dir)
     tool_registry = ToolRegistry()
-    permission_manager = PermissionManager()
+
+    async def publish_permission_request(request) -> None:
+        await event_bus.emit("permission:request", request)
+
+    permission_manager = PermissionManager(on_request=publish_permission_request)
     hook_chain = HookChain()
     skill_loader = SkillLoader()
 

@@ -44,6 +44,7 @@ class AgentEngine:
         agent_id: str,
         prompt: str,
         *,
+        task_id: str = "",
         provider: str = "claude",
         skill_names: list[str] | None = None,
     ) -> AsyncGenerator[EngineEvent, None]:
@@ -57,7 +58,13 @@ class AgentEngine:
                 s = self.skills.load_by_name(name)
                 if s:
                     loaded_skills.append(s)
-            async for event in self._run_direct(agent_id, prompt, provider, loaded_skills):
+            async for event in self._run_direct(
+                agent_id,
+                prompt,
+                provider,
+                loaded_skills,
+                task_id=task_id,
+            ):
                 yield event
 
     async def stop(self, task_id: str) -> None:
@@ -173,6 +180,8 @@ class AgentEngine:
         prompt: str,
         provider: str,
         skills: list[Skill],
+        *,
+        task_id: str = "",
     ) -> AsyncGenerator[EngineEvent, None]:
 
         messages = [{"role": "user", "content": prompt}]
@@ -202,7 +211,11 @@ class AgentEngine:
                 tool_call = ToolCall(tool=tc["name"], input=tc.get("input", {}))
 
                 # permission check
-                if not await self.permissions.check(tool_call):
+                if not await self.permissions.check(
+                    tool_call,
+                    task_id=task_id,
+                    agent_id=agent_id,
+                ):
                     yield EngineEvent(
                         type=EventType.ERROR,
                         data=f"permission denied: {tc['name']}",

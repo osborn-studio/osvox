@@ -113,6 +113,7 @@ class TaskScheduler:
 
                 events, first_event = await with_retry(
                     self._start_engine,
+                    task_id,
                     task.agent_id,
                     task.prompt,
                     provider,
@@ -143,6 +144,7 @@ class TaskScheduler:
 
     async def _start_engine(
         self,
+        task_id: str,
         agent_id: str,
         prompt: str,
         provider: str,
@@ -152,7 +154,12 @@ class TaskScheduler:
         Retrying is safe only in this window: after the first event, a provider
         may already have run tools or the scheduler may have stored messages.
         """
-        events = self.engine.run(agent_id, prompt, provider=provider)
+        events = self.engine.run(
+            agent_id,
+            prompt,
+            task_id=task_id,
+            provider=provider,
+        )
         first_event = await anext(events)
         return events, first_event
 

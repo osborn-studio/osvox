@@ -41,6 +41,34 @@ def components(tmp_path):
 
 class TestTaskLifecycle:
     @pytest.mark.asyncio
+    async def test_engine_receives_task_context_for_permission_requests(self, tmp_path):
+        bus = EventBus()
+        store = StoreManager(tmp_path)
+        store.connect()
+        captured = {}
+
+        class CapturingEngine:
+            async def run(self, agent_id, prompt, **kwargs):
+                captured.update(kwargs)
+                yield EngineEvent(type=EventType.DONE, result={})
+
+            async def stop(self, task_id):
+                return None
+
+        scheduler = TaskScheduler(bus, CapturingEngine(), store)
+        task = await scheduler.create_task(
+            agent_id="codex",
+            title="permission context",
+            prompt="edit the file",
+            auto_dispatch=False,
+        )
+
+        await scheduler._dispatch(task, "direct-provider")
+
+        assert captured["task_id"] == task.id
+        store.close()
+
+    @pytest.mark.asyncio
     async def test_full_happy_path(self, components):
         scheduler, bus, store = components
 

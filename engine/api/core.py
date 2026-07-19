@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from ..app_context import AppContext
-from ..models import TaskPriority
+from ..models import ActivityEntry, TaskPriority
 
 logger = logging.getLogger(__name__)
 
@@ -114,8 +114,21 @@ def create_router(context: AppContext) -> APIRouter:
 
     @router.post("/v1/permissions/approve")
     async def approve_permission(req: ApproveRequest):
-        context.permission_manager.resolve_approval(req.approval_id, req.approved)
-        return {"ok": True}
+        if not context.permission_manager.resolve_approval(
+            req.approval_id,
+            req.approved,
+        ):
+            raise HTTPException(404, "approval request not found or expired")
+        decision = "approved" if req.approved else "denied"
+        context.store.insert_activity(ActivityEntry(
+            actor_type="user",
+            actor_id="local-user",
+            action=f"permission:{decision}",
+            target_type="permission",
+            target_id=req.approval_id,
+            details={"decision": decision},
+        ))
+        return {"ok": True, "decision": decision}
 
     @router.post("/v1/message")
     async def process_message(req: MessageRequest):

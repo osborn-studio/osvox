@@ -8,6 +8,7 @@ from httpx import AsyncClient, ASGITransport
 from engine import server as srv
 from engine.app_context import create_app_context
 from engine.models import EngineEvent, EventType
+from engine.permissions import ToolCall
 
 
 @pytest.fixture
@@ -180,10 +181,42 @@ class TestCancelAPI:
 
 class TestPermissionsAPI:
     @pytest.mark.asyncio
-    async def test_approve_endpoint(self, client):
-        r = await client.post("/v1/permissions/approve", json={
-            "approval_id": "test:123",
+    async def test_approval_round_trip_uses_websocket_event_and_rest_decision(
+        self, client, context
+    ):
+        queue = context.event_bus.subscribe_ws()
+        check_task = asyncio.create_task(context.permission_manager.check(
+            ToolCall(tool="bash", input={"command": "git status --short"}),
+            task_id="task-123",
+            agent_id="codex",
+        ))
+
+        try:
+            event = await asyncio.wait_for(queue.get(), timeout=0.3)
+            assert event["type"] == "permission:request"
+            assert event["payload"]["task_id"] == "task-123"
+            assert event["payload"]["agent_id"] == "codex"
+            assert event["payload"]["scope"] == {
+                "command": "git status --short",
+            }
+
+            response = await client.post("/v1/permissions/approve", json={
+                "approval_id": event["payload"]["approval_id"],
+                "approved": True,
+            })
+            assert response.status_code == 200
+            assert response.json() == {"ok": True, "decision": "approved"}
+            assert await asyncio.wait_for(check_task, timeout=0.3) is True
+        finally:
+            context.event_bus.unsubscribe_ws(queue)
+            if not check_task.done():
+                check_task.cancel()
+
+    @pytest.mark.asyncio
+    async def test_unknown_approval_is_rejected(self, client):
+        response = await client.post("/v1/permissions/approve", json={
+            "approval_id": "missing",
             "approved": True,
         })
-        assert r.status_code == 200
-        assert r.json()["ok"] is True
+
+        assert response.status_code == 404
