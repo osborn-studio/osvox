@@ -15,11 +15,12 @@ VoxLog-era services do not qualify as compatible Vox Agent backends.
 
 ```json
 {
-  "api_version": "2026-07-18",
+  "api_version": "2026-07-18.1",
   "product": "Vox Agent",
   "capabilities": [
     "agent.query",
     "speech.stream.v1",
+    "translation.realtime.v1",
     "voice.capture",
     "history.search",
     "settings.providers",
@@ -40,6 +41,7 @@ TypeScript, Rust, and UI changes.
 | --- | --- | --- | --- |
 | Contract | `GET /v1/desktop/contract` | `get_desktop_contract` | `desktopContractSchema` / `DesktopContract` |
 | Agent query | `POST /v1/agents/query` | `query_agent` | `agentQueryRequestSchema`, `agentAnswerSchema` / `AgentQueryInput`, `AgentAnswer` |
+| Realtime translation | `POST /v1/translations` | — (P3.3 UI) | `translationRequestSchema`, `translationEventSchema` |
 | Voice | `POST /v1/voice` | `upload_voice` | `fastPathResponseSchema` / `FastPathResponse` |
 | History | `GET /v1/history*` | `get_history`, `get_agent_history` | `historyItemSchema` / `HistoryItem` |
 | Providers | `GET/POST /v1/settings/providers*` | settings commands | provider schemas / provider structs |

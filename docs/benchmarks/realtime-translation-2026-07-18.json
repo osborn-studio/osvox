@@ -1,0 +1,171 @@
+{
+  "corpus": "synthetic-non-user-content",
+  "generatedAt": "2026-07-19T04:44:27.302681+00:00",
+  "items": [
+    {
+      "confidence": 1.0,
+      "glossaryPassed": true,
+      "id": "zh-en-001",
+      "latencyMs": 2111,
+      "output": "Please send the meeting notes to the product team.",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "zh-Hans",
+      "sourceSegmentId": "benchmark-zh-en-001",
+      "status": "succeeded",
+      "targetLanguage": "en"
+    },
+    {
+      "confidence": 1.0,
+      "glossaryPassed": true,
+      "id": "zh-en-002",
+      "latencyMs": 1916,
+      "output": "Vox Agent saves the recording locally.",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "zh-Hans",
+      "sourceSegmentId": "benchmark-zh-en-002",
+      "status": "succeeded",
+      "targetLanguage": "en"
+    },
+    {
+      "confidence": 1.0,
+      "glossaryPassed": true,
+      "id": "en-zh-001",
+      "latencyMs": 2148,
+      "output": "Vox Agent 在共享转写文本之前需要明确批准。",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "en",
+      "sourceSegmentId": "benchmark-en-zh-001",
+      "status": "succeeded",
+      "targetLanguage": "zh-Hans"
+    },
+    {
+      "confidence": 0.95,
+      "glossaryPassed": true,
+      "id": "en-zh-002",
+      "latencyMs": 2136,
+      "output": "将跟进安排在星期五三点。",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "en",
+      "sourceSegmentId": "benchmark-en-zh-002",
+      "status": "succeeded",
+      "targetLanguage": "zh-Hans"
+    },
+    {
+      "confidence": 1.0,
+      "glossaryPassed": true,
+      "id": "ja-en-001",
+      "latencyMs": 1922,
+      "output": "Please share the meeting notes with the legal team.",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "ja",
+      "sourceSegmentId": "benchmark-ja-en-001",
+      "status": "succeeded",
+      "targetLanguage": "en"
+    },
+    {
+      "confidence": 1.0,
+      "glossaryPassed": true,
+      "id": "ja-en-002",
+      "latencyMs": 1810,
+      "output": "Vox Agent can record offline.",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "ja",
+      "sourceSegmentId": "benchmark-ja-en-002",
+      "status": "succeeded",
+      "targetLanguage": "en"
+    },
+    {
+      "confidence": 0.95,
+      "glossaryPassed": true,
+      "id": "en-ja-001",
+      "latencyMs": 2092,
+      "output": "マイクにアクセスする前に明示的な許可を求めてください。",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "en",
+      "sourceSegmentId": "benchmark-en-ja-001",
+      "status": "succeeded",
+      "targetLanguage": "ja"
+    },
+    {
+      "confidence": 1.0,
+      "glossaryPassed": true,
+      "id": "en-ja-002",
+      "latencyMs": 2033,
+      "output": "顧客との通話は明日の朝から始まります。",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "en",
+      "sourceSegmentId": "benchmark-en-ja-002",
+      "status": "succeeded",
+      "targetLanguage": "ja"
+    },
+    {
+      "confidence": 0.95,
+      "glossaryPassed": true,
+      "id": "zh-ja-001",
+      "latencyMs": 2354,
+      "output": "明日の午前に顧客会議に参加することを私にリマインドしてください。",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "zh-Hans",
+      "sourceSegmentId": "benchmark-zh-ja-001",
+      "status": "succeeded",
+      "targetLanguage": "ja"
+    },
+    {
+      "confidence": 0.95,
+      "glossaryPassed": true,
+      "id": "zh-ja-002",
+      "latencyMs": 2078,
+      "output": "翻訳に失敗した場合、原文の引用を失ってはいけません。",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "zh-Hans",
+      "sourceSegmentId": "benchmark-zh-ja-002",
+      "status": "succeeded",
+      "targetLanguage": "ja"
+    },
+    {
+      "confidence": 1.0,
+      "glossaryPassed": true,
+      "id": "ja-zh-001",
+      "latencyMs": 1955,
+      "output": "翻译结果中请引用原始音频片段。",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "ja",
+      "sourceSegmentId": "benchmark-ja-zh-001",
+      "status": "succeeded",
+      "targetLanguage": "zh-Hans"
+    },
+    {
+      "confidence": 0.95,
+      "glossaryPassed": true,
+      "id": "ja-zh-002",
+      "latencyMs": 1922,
+      "output": "录音共享前确认用户许可。",
+      "requiredTermRecall": 1.0,
+      "sourceLanguage": "ja",
+      "sourceSegmentId": "benchmark-ja-zh-002",
+      "status": "succeeded",
+      "targetLanguage": "zh-Hans"
+    }
+  ],
+  "languagePairs": [
+    {"glossaryPassRate": 1.0, "meanRequiredTermRecall": 1.0, "sourceLanguage": "en", "succeeded": 2, "targetLanguage": "ja", "total": 2},
+    {"glossaryPassRate": 1.0, "meanRequiredTermRecall": 1.0, "sourceLanguage": "en", "succeeded": 2, "targetLanguage": "zh-Hans", "total": 2},
+    {"glossaryPassRate": 1.0, "meanRequiredTermRecall": 1.0, "sourceLanguage": "ja", "succeeded": 2, "targetLanguage": "en", "total": 2},
+    {"glossaryPassRate": 1.0, "meanRequiredTermRecall": 1.0, "sourceLanguage": "ja", "succeeded": 2, "targetLanguage": "zh-Hans", "total": 2},
+    {"glossaryPassRate": 1.0, "meanRequiredTermRecall": 1.0, "sourceLanguage": "zh-Hans", "succeeded": 2, "targetLanguage": "en", "total": 2},
+    {"glossaryPassRate": 1.0, "meanRequiredTermRecall": 1.0, "sourceLanguage": "zh-Hans", "succeeded": 2, "targetLanguage": "ja", "total": 2}
+  ],
+  "model": "qwen-plus",
+  "provider": "openai-compatible",
+  "schema": "voxagent.translation.benchmark",
+  "schemaVersion": 1,
+  "summary": {
+    "failed": 0,
+    "glossaryPassRate": 1.0,
+    "meanRequiredTermRecall": 1.0,
+    "p50LatencyMs": 2056,
+    "p95LatencyMs": 2241,
+    "succeeded": 12,
+    "total": 12
+  }
+}

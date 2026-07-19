@@ -20,6 +20,9 @@ Agent，并看到它为什么执行、正在执行什么、用了哪些来源、
   Finalized 状态；全局 push-to-talk HUD 显示实时波形、转写和目标 Agent。
 - **Versioned streaming speech** — partial/final、多语言、speaker、monotonic time、
   idempotency、取消与断线游标恢复由 `speech.stream.v1` 契约统一。
+- **Cited realtime translation** — 中/日/英双向翻译只接受已认证 final segment
+  引用，具备显式远程同意、置信度、术语表、来源时间范围与 typed failure；12/12
+  合成语料端到端基准已通过。
 - **Enterprise foundations** — admin 鉴权/RBAC、actor-bearing audit、持久 retention
   与 sweeper、principal-bound 组织隔离、可恢复迁移。
 - **Cross-platform mainline** — 原生 macOS cockpit + 唯一 Windows-capable Tauri
@@ -149,6 +152,7 @@ never silently counted as local passes.
 - [API reference](docs/API.md)
 - [Desktop/backend contract](docs/desktop-backend-contract.md)
 - [Streaming speech v1](docs/streaming-speech-contract.md)
+- [Cited realtime translation v1](docs/realtime-translation-contract.md)
 - [Release and deployment](docs/RELEASE.md)
 - [Phase 3–5 execution roadmap](docs/product/2026-07-17-phase3-5-execution-roadmap.md)
 
