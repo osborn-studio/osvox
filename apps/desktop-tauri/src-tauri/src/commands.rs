@@ -15,6 +15,7 @@ use crate::contracts::{
 use crate::engine_supervisor::{EngineProcessStatus, ManagedEngineHealth};
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
 use crate::state::{save_stored_settings, AppState, StoredSettings};
+use crate::system_integration::AutostartStatus;
 use crate::text_input::TextInjectionResult;
 use voxlog_input_output::{decide_output_policy, OutputPolicyRequest, OutputStrategy, RiskLevel};
 use voxlog_stt_whispercpp::{AudioPreviewRequest, WhisperCppConfig, WhisperCppEngine};
@@ -81,6 +82,33 @@ pub async fn get_agent_engine_health(
 #[tauri::command]
 pub async fn stop_agent_engine(state: State<'_, AppState>) -> Result<EngineProcessStatus, String> {
     state.engine.stop()
+}
+
+#[tauri::command]
+pub async fn get_autostart_status(app: AppHandle) -> Result<AutostartStatus, String> {
+    crate::system_integration::get_autostart(&app)
+}
+
+#[tauri::command]
+pub async fn set_autostart_enabled(
+    enabled: bool,
+    app: AppHandle,
+) -> Result<AutostartStatus, String> {
+    crate::system_integration::set_autostart(&app, enabled)
+}
+
+#[tauri::command]
+pub async fn send_desktop_notification(
+    title: String,
+    body: String,
+    app: AppHandle,
+) -> Result<(), String> {
+    crate::system_integration::send_notification(&app, &title, &body)
+}
+
+#[tauri::command]
+pub async fn open_system_path(path: String, app: AppHandle) -> Result<String, String> {
+    crate::system_integration::open_path(&app, &path)
 }
 
 fn settings_snapshot(

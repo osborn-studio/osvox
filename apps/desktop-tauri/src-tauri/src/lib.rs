@@ -5,17 +5,89 @@ mod contracts;
 mod engine_supervisor;
 mod secrets;
 mod state;
+mod system_integration;
 mod text_input;
 
 use contracts::GlobalHotkeyEvent;
 use state::AppState;
-use tauri::Emitter;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{Builder as GlobalShortcutBuilder, ShortcutState};
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn setup_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let open = MenuItem::with_id(app, "open", "Open Vox Agent", true, None::<&str>)?;
+    let start_engine = MenuItem::with_id(
+        app,
+        "start-engine",
+        "Start Agent Engine",
+        true,
+        None::<&str>,
+    )?;
+    let stop_engine =
+        MenuItem::with_id(app, "stop-engine", "Stop Agent Engine", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Vox Agent", true, None::<&str>)?;
+    let menu = Menu::with_items(
+        app,
+        &[&open, &start_engine, &stop_engine, &separator, &quit],
+    )?;
+    let mut builder = TrayIconBuilder::with_id("vox-agent-tray")
+        .tooltip("Vox Agent")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_main_window(app),
+            "start-engine" => {
+                let result = app.state::<AppState>().engine.start();
+                let (title, body) = match result {
+                    Ok(status) => (
+                        "Vox Agent engine started",
+                        format!("Process {} is running.", status.pid.unwrap_or_default()),
+                    ),
+                    Err(error) => ("Vox Agent engine failed", error),
+                };
+                let _ = crate::system_integration::send_notification(app, title, &body);
+            }
+            "stop-engine" => {
+                let result = app.state::<AppState>().engine.stop();
+                let (title, body) = match result {
+                    Ok(_) => (
+                        "Vox Agent engine stopped",
+                        "The local engine is no longer running.".to_string(),
+                    ),
+                    Err(error) => ("Vox Agent engine stop failed", error),
+                };
+                let _ = crate::system_integration::send_notification(app, title, &body);
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(
             GlobalShortcutBuilder::new()
                 .with_handler(|app, shortcut, event| {
@@ -33,6 +105,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .setup(setup_tray)
         .invoke_handler(tauri::generate_handler![
             commands::list_audio_input_devices,
             commands::get_native_capture_status,
@@ -43,6 +116,10 @@ pub fn run() {
             commands::get_agent_engine_process,
             commands::get_agent_engine_health,
             commands::stop_agent_engine,
+            commands::get_autostart_status,
+            commands::set_autostart_enabled,
+            commands::send_desktop_notification,
+            commands::open_system_path,
             commands::get_backend_base_url,
             commands::set_backend_base_url,
             commands::get_hotkey_config,
