@@ -153,6 +153,12 @@ Acceptance criteria:
 - Imported user data preserves history and provider choices, excluding secrets unless explicitly re-entered or exported securely.
 - Obsidian/Notion/Git sync flows work with Windows paths.
 
+Implementation checkpoint (2026-07-19): all engine-owned default writers now
+use the canonical Vox Agent data directory. SQLite WAL, bounded busy waits,
+foreign keys, online backup consistency, and a two-process file-lock probe are
+implemented; the probe is enforced on `windows-latest`. Credentialed Notion/Git
+and clean physical-device acceptance remain external release gates.
+
 ### Phase 6: Packaging and Release
 
 Produce an installable Windows build with operational guardrails.

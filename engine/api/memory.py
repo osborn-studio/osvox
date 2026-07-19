@@ -346,6 +346,10 @@ def create_router(context: AppContext) -> APIRouter:
 
 
 def _audio_dir() -> Path:
+    from runtime.data_paths import resolve_vox_agent_data_dir
+
     return Path(
-        os.environ.get("VOXAGENT_AUDIO_DIR", str(Path.home() / ".voxlog" / "audio"))
+        os.environ.get(
+            "VOXAGENT_AUDIO_DIR", str(resolve_vox_agent_data_dir() / "audio")
+        )
     )

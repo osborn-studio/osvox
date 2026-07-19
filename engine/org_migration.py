@@ -6,6 +6,7 @@ import argparse
 import json
 import shutil
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -196,7 +197,7 @@ def _count_legacy_rows(path: Path, table: str) -> int:
         return 0
     uri = f"file:{path.as_posix()}?mode=ro"
     try:
-        with sqlite3.connect(uri, uri=True) as connection:
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
             exists = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
                 (table,),
@@ -211,7 +212,7 @@ def _count_legacy_rows(path: Path, table: str) -> int:
 def _checkpoint(path: Path) -> None:
     if not path.is_file():
         return
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 

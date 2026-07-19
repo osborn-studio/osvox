@@ -11,9 +11,10 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 from .redaction import redact_secrets
 from .org_schema import migrate_org_schema, open_org_database
-from .store import DEFAULT_DATA_DIR
 
 
 def _new_id() -> str:
@@ -72,7 +73,7 @@ class WorkEventStore:
     """Manages persisted normalized work events."""
 
     def __init__(self, data_dir: Path | None = None) -> None:
-        self.data_dir = data_dir or DEFAULT_DATA_DIR
+        self.data_dir = data_dir or resolve_vox_agent_data_dir()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._db: sqlite3.Connection | None = None
 

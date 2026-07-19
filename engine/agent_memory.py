@@ -1,6 +1,6 @@
 """Agent Memory — cross-session persistent memory (OpenHarness MEMORY.md style).
 
-Each agent gets its own memory file at ~/.voxlog/memory/{agent_id}.md.
+Each agent gets its own memory file under the Vox Agent data directory.
 Memory is loaded into the agent's context on each task execution.
 """
 
@@ -11,9 +11,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_MEMORY_DIR = Path.home() / ".voxlog" / "memory"
+DEFAULT_MEMORY_DIR = resolve_vox_agent_data_dir() / "memory"
 
 
 @dataclass
@@ -40,7 +42,7 @@ class AgentMemory:
     """
 
     def __init__(self, memory_dir: Path | None = None) -> None:
-        self.memory_dir = memory_dir or DEFAULT_MEMORY_DIR
+        self.memory_dir = memory_dir or (resolve_vox_agent_data_dir() / "memory")
         self.memory_dir.mkdir(parents=True, exist_ok=True)
 
     def get_memory_path(self, agent_id: str) -> Path:

@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 from .agent_config import AgentConfigScanner
 from .agent_memory import AgentMemory
 from .access_audit import AccessAuditStore
@@ -136,13 +138,13 @@ def create_app_context(
         rules_path=store.data_dir / "permission_rules.json",
     )
     hook_chain = HookChain()
-    skill_loader = SkillLoader()
+    skill_loader = SkillLoader(store.data_dir / "skills")
 
     register_file_tools(tool_registry)
     register_shell_tools(tool_registry)
     register_web_tools(tool_registry)
 
-    agent_memory = AgentMemory()
+    agent_memory = AgentMemory(store.data_dir / "memory")
     agent_engine = AgentEngine(
         tool_registry,
         permission_manager,
@@ -191,7 +193,9 @@ def create_app_context(
     model_policy = policy_store.load_model_policy()
     retention_policy = policy_store.load_retention_policy()
     audio_dir = Path(
-        os.environ.get("VOXAGENT_AUDIO_DIR", str(Path.home() / ".voxlog" / "audio"))
+        os.environ.get(
+            "VOXAGENT_AUDIO_DIR", str(resolve_vox_agent_data_dir() / "audio")
+        )
     )
     retention_sweeper = RetentionSweeper(
         repository=voice_memory_repo,

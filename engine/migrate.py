@@ -1,19 +1,23 @@
-"""Config Migration — migrate from VoxLog V2 data to Vox Agents format.
+"""Legacy VoxLog to Vox Agent migration compatibility entrypoint.
 
-Handles:
-- V2 SQLite history → messages.db format
-- V2 terms.json → Skills + HotwordStorage
-- V2 .env API keys → Keychain format reference
-- V2 agent configs → ~/.osborn/config/agents/ format
+This module keeps the historical ``V2Migrator`` API for callers, but its target
+is now the canonical Vox Agent ``history.db`` and ``terms.json``. Sources are
+opened read-only and remain recoverable after a successful import.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-import sqlite3
-from dataclasses import dataclass
+import os
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from engine.legacy_migration import read_legacy_database
+from memory.sqlite_store import SQLiteStore
+from runtime.models.config import resolve_vox_agent_data_dir
 
 logger = logging.getLogger(__name__)
 
@@ -21,21 +25,18 @@ logger = logging.getLogger(__name__)
 @dataclass
 class MigrationResult:
     records_migrated: int = 0
+    records_skipped: int = 0
+    invalid_records: int = 0
     terms_migrated: int = 0
-    agents_migrated: int = 0
-    errors: list[str] = None
-
-    def __post_init__(self):
-        if self.errors is None:
-            self.errors = []
+    errors: list[str] = field(default_factory=list)
 
     @property
     def success(self) -> bool:
-        return len(self.errors) == 0
+        return not self.errors
 
 
 class V2Migrator:
-    """Migrate VoxLog V2 data to Vox Agents format."""
+    """Copy legacy VoxLog V2 data into the canonical Vox Agent data directory."""
 
     def __init__(
         self,
@@ -43,157 +44,131 @@ class V2Migrator:
         vox_data_dir: Path | None = None,
     ) -> None:
         self.v2_dir = v2_data_dir or Path.home() / ".voxlog2"
-        self.vox_dir = vox_data_dir or (
-            Path.home() / "Library" / "Application Support" / "VoxLog"
-        )
+        self.vox_dir = vox_data_dir or resolve_vox_agent_data_dir()
+
+    @property
+    def marker_path(self) -> Path:
+        return self.vox_dir / ".legacy-voxlog-migrated"
 
     def needs_migration(self) -> bool:
-        """Check if V2 data exists and hasn't been migrated yet."""
-        v2_db = self.v2_dir / "history.db"
-        marker = self.vox_dir / ".v2-migrated"
-        return v2_db.exists() and not marker.exists()
+        return (self.v2_dir / "history.db").is_file() and not self.marker_path.exists()
 
     def migrate(self) -> MigrationResult:
-        """Run the full migration."""
         result = MigrationResult()
-
         if not self.needs_migration():
-            logger.info("no migration needed")
+            logger.info("no legacy VoxLog migration needed")
             return result
 
-        logger.info("starting V2 → Vox Agents migration")
-
-        # 1. Migrate history
         try:
-            result.records_migrated = self._migrate_history()
-        except Exception as e:
-            result.errors.append(f"history: {e}")
-            logger.exception("history migration failed")
+            history = read_legacy_database(self.v2_dir / "history.db")
+            imported = asyncio.run(self._import_history(history.records))
+            result.records_migrated = imported["imported"]
+            result.records_skipped = imported["skipped"]
+            result.invalid_records = history.invalid
+        except Exception as error:
+            result.errors.append(f"history: {error}")
+            logger.exception("legacy history migration failed")
 
-        # 2. Migrate terms/dictionary
         try:
             result.terms_migrated = self._migrate_terms()
-        except Exception as e:
-            result.errors.append(f"terms: {e}")
-            logger.exception("terms migration failed")
+        except Exception as error:
+            result.errors.append(f"terms: {error}")
+            logger.exception("legacy terms migration failed")
 
-        # 3. Mark as migrated
         if result.success:
             self.vox_dir.mkdir(parents=True, exist_ok=True)
-            (self.vox_dir / ".v2-migrated").write_text(
-                f"migrated: {result.records_migrated} records, "
-                f"{result.terms_migrated} terms"
+            self.marker_path.write_text(
+                "\n".join(
+                    [
+                        f"records_migrated={result.records_migrated}",
+                        f"records_skipped={result.records_skipped}",
+                        f"invalid_records={result.invalid_records}",
+                        f"terms_migrated={result.terms_migrated}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
             )
-            logger.info(
-                "migration complete: %d records, %d terms",
-                result.records_migrated, result.terms_migrated,
-            )
-
         return result
 
-    def _migrate_history(self) -> int:
-        """Migrate V2 history.db → Vox Agents messages.db."""
-        v2_db = self.v2_dir / "history.db"
-        if not v2_db.exists():
-            return 0
-
-        target_db = self.vox_dir / "messages.db"
-        self.vox_dir.mkdir(parents=True, exist_ok=True)
-
-        # Open V2 database
-        v2_conn = sqlite3.connect(str(v2_db))
-        v2_conn.row_factory = sqlite3.Row
-
-        # Open/create target database
-        target_conn = sqlite3.connect(str(target_db))
-        target_conn.execute("PRAGMA journal_mode=WAL")
-        target_conn.execute("""
-            CREATE TABLE IF NOT EXISTS recognition_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at TEXT NOT NULL,
-                raw_text TEXT,
-                processed_text TEXT,
-                final_text TEXT,
-                character_count INTEGER,
-                duration_seconds REAL,
-                asr_provider TEXT,
-                agent TEXT,
-                audio_path TEXT,
-                session_type TEXT
-            )
-        """)
-
-        # Read V2 records
+    async def _import_history(self, records: list[dict]) -> dict[str, int]:
+        store = SQLiteStore(self.vox_dir / "history.db")
+        await store.init()
+        imported = 0
+        skipped = 0
         try:
-            rows = v2_conn.execute(
-                "SELECT * FROM voice_log ORDER BY created_at"
-            ).fetchall()
-        except sqlite3.OperationalError:
-            # V2 might use different table name
-            try:
-                rows = v2_conn.execute(
-                    "SELECT * FROM voice_events ORDER BY created_at"
-                ).fetchall()
-            except sqlite3.OperationalError:
-                v2_conn.close()
-                target_conn.close()
-                return 0
-
-        count = 0
-        for row in rows:
-            row_dict = dict(row)
-            target_conn.execute(
-                """INSERT OR IGNORE INTO recognition_history
-                   (created_at, raw_text, processed_text, final_text,
-                    character_count, duration_seconds, asr_provider, agent)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    row_dict.get("created_at", ""),
-                    row_dict.get("raw_text", ""),
-                    row_dict.get("processed_text", row_dict.get("display_text", "")),
-                    row_dict.get("polished_text", row_dict.get("final_text", "")),
-                    len(row_dict.get("polished_text", row_dict.get("final_text", ""))),
-                    row_dict.get("duration_seconds", 0),
-                    row_dict.get("stt_provider", row_dict.get("asr_provider", "")),
-                    row_dict.get("agent", "general"),
-                ),
-            )
-            count += 1
-
-        target_conn.commit()
-        target_conn.close()
-        v2_conn.close()
-
-        return count
+            for offset in range(0, len(records), 200):
+                result = await store.import_portable_history(records[offset : offset + 200])
+                imported += result["imported"]
+                skipped += result["skipped"]
+        finally:
+            await store.close()
+        return {"imported": imported, "skipped": skipped}
 
     def _migrate_terms(self) -> int:
-        """Migrate V2 terms.json → hotwords + snippets."""
-        terms_path = Path.home() / "voxlog" / "terms.json"
-        if not terms_path.exists():
-            terms_path = self.v2_dir / "terms.json"
-        if not terms_path.exists():
+        source = self.v2_dir / "terms.json"
+        if not source.is_file():
             return 0
+        payload = json.loads(source.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("legacy terms file must contain an object")
+        corrections = payload.get("corrections", {})
+        preserve = payload.get("preserve", [])
+        if not isinstance(corrections, dict) or not isinstance(preserve, list):
+            raise ValueError("legacy terms file has invalid corrections or preserve fields")
 
-        terms = json.loads(terms_path.read_text())
-        count = 0
+        target = self.vox_dir / "terms.json"
+        current = (
+            json.loads(target.read_text(encoding="utf-8"))
+            if target.is_file()
+            else {
+                "version": 1,
+                "corrections": {},
+                "preserve": [],
+                "format_rules": {"cn_en_space": True},
+            }
+        )
+        current_corrections = current.setdefault("corrections", {})
+        current_preserve = current.setdefault("preserve", [])
+        if not isinstance(current_corrections, dict) or not isinstance(current_preserve, list):
+            raise ValueError("Vox Agent terms file has invalid fields")
 
-        # Export corrections as snippets
-        corrections = terms.get("corrections", {})
-        if corrections:
-            snippets = [
-                {"trigger": k, "value": v}
-                for k, v in corrections.items()
-            ]
-            snippets_path = self.vox_dir / "migrated-snippets.json"
-            self.vox_dir.mkdir(parents=True, exist_ok=True)
-            snippets_path.write_text(json.dumps(snippets, ensure_ascii=False, indent=2))
-            count += len(snippets)
+        migrated = 0
+        for wrong, right in corrections.items():
+            if (
+                not isinstance(wrong, str)
+                or not wrong.strip()
+                or len(wrong) > 200
+                or not isinstance(right, str)
+                or not right.strip()
+                or len(right) > 500
+            ):
+                raise ValueError("legacy correction exceeds the Vox Agent terms contract")
+            if wrong not in current_corrections:
+                current_corrections[wrong] = right
+                migrated += 1
+        known = set(current_preserve)
+        for term in preserve:
+            if not isinstance(term, str) or not term.strip() or len(term) > 500:
+                raise ValueError("legacy preserved term exceeds the Vox Agent terms contract")
+            if term not in known:
+                current_preserve.append(term)
+                known.add(term)
+                migrated += 1
 
-        # Export preserve list as hotwords
-        preserve = terms.get("preserve", [])
-        if preserve:
-            hotwords_path = self.vox_dir / "migrated-hotwords.json"
-            hotwords_path.write_text(json.dumps(preserve, ensure_ascii=False, indent=2))
-            count += len(preserve)
-
-        return count
+        self.vox_dir.mkdir(parents=True, exist_ok=True)
+        content = json.dumps(current, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=self.vox_dir,
+            prefix="terms.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        temporary.replace(target)
+        return migrated

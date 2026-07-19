@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
 
@@ -44,11 +46,10 @@ class ConfigValidator:
         agents_dir: Path | None = None,
         skills_dir: Path | None = None,
     ) -> None:
-        self.data_dir = data_dir or (
-            Path.home() / "Library" / "Application Support" / "VoxLog"
-        )
+        canonical = resolve_vox_agent_data_dir()
+        self.data_dir = data_dir or canonical
         self.agents_dir = agents_dir or (Path.home() / ".osborn" / "config" / "agents")
-        self.skills_dir = skills_dir or (Path.home() / ".voxlog" / "skills")
+        self.skills_dir = skills_dir or (canonical / "skills")
 
     def validate(self) -> ValidationResult:
         result = ValidationResult(valid=True)

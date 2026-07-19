@@ -9,6 +9,7 @@ export const desktopCapabilitySchema = z.enum([
   "translation.realtime.v1",
   "voice.capture",
   "history.search",
+  "data.migration.v1",
   "settings.providers",
   "digest.export"
 ]);

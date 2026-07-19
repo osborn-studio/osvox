@@ -6,9 +6,11 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_SKILLS_DIR = Path.home() / ".voxlog" / "skills"
+DEFAULT_SKILLS_DIR = resolve_vox_agent_data_dir() / "skills"
 
 
 @dataclass
@@ -28,7 +30,7 @@ class SkillLoader:
     """
 
     def __init__(self, skills_dir: Path | None = None) -> None:
-        self.skills_dir = skills_dir or DEFAULT_SKILLS_DIR
+        self.skills_dir = skills_dir or (resolve_vox_agent_data_dir() / "skills")
 
     def load_all(self) -> list[Skill]:
         if not self.skills_dir.exists():

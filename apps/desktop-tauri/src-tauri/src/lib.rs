@@ -4,7 +4,10 @@ mod commands;
 mod contracts;
 mod engine_operations;
 mod engine_supervisor;
+mod git_sync;
 mod history_export;
+mod migration_bundle;
+mod notion_sync;
 mod secrets;
 mod state;
 mod system_integration;
@@ -159,6 +162,11 @@ pub fn run() {
             commands::get_history,
             commands::get_agent_history,
             commands::export_history,
+            commands::export_migration_bundle,
+            commands::import_migration_bundle,
+            commands::import_legacy_voxlog,
+            commands::sync_git_history,
+            commands::sync_notion_history,
             commands::get_agents,
             commands::get_dictionary,
             commands::mutate_dictionary,

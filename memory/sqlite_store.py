@@ -12,7 +12,15 @@ from pathlib import Path
 import aiosqlite
 import structlog
 
-from runtime.models.events import ExportStatus, RecordingMode, VoiceEvent
+from runtime.sqlite_policy import WINDOWS_SAFE_SQLITE_PRAGMAS
+from runtime.models.events import (
+    ArchiveStatus,
+    ExportStatus,
+    OutputMode,
+    RecordingMode,
+    TargetRiskLevel,
+    VoiceEvent,
+)
 
 logger = structlog.get_logger()
 
@@ -125,9 +133,9 @@ class SQLiteStore:
 
     async def init(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = await aiosqlite.connect(str(self.db_path))
-        await self._db.execute("PRAGMA journal_mode=WAL")
-        await self._db.execute("PRAGMA busy_timeout=5000")
+        self._db = await aiosqlite.connect(str(self.db_path), timeout=5)
+        for statement in WINDOWS_SAFE_SQLITE_PRAGMAS:
+            await self._db.execute(statement)
         await self._db.executescript(SCHEMA_V2)
         await self._apply_alters()
         await self._db.commit()
@@ -330,6 +338,83 @@ class SQLiteStore:
             (agent, limit),
         )
         return [self._row_to_dict(r) for r in await cursor.fetchall()]
+
+    async def list_portable_history(self, *, offset: int = 0, limit: int = 500) -> list[dict]:
+        """Return a stable, bounded page for a secret-free migration bundle."""
+        assert self._db
+        if isinstance(offset, bool) or not 0 <= offset <= 50_000:
+            raise ValueError("portable history offset must be between 0 and 50000")
+        if isinstance(limit, bool) or not 1 <= limit <= 500:
+            raise ValueError("portable history limit must be between 1 and 500")
+        cursor = await self._db.execute(
+            """SELECT id, created_at, utterance_id, output_id, session_id, raw_text, display_text, polished_text,
+                      stt_provider, stt_model, llm_provider, latency_total_fast_ms,
+                      target_app, target_risk_level, role, recording_mode, output_mode, confidence, archive_status, agent
+               FROM voice_events
+               WHERE recording_mode != 'ephemeral'
+               ORDER BY created_at DESC, id DESC
+               LIMIT ? OFFSET ?""",
+            (limit, offset),
+        )
+        return [self._row_to_dict(row) for row in await cursor.fetchall()]
+
+    async def import_portable_history(self, records: list[dict]) -> dict[str, int]:
+        """Insert portable events once, preserving any local record with the same ID."""
+        assert self._db
+        if len(records) > 200:
+            raise ValueError("portable history import exceeds the 200 record batch limit")
+
+        events = [self._portable_record_to_event(record) for record in records]
+        imported = 0
+        for event in events:
+            import json
+
+            cursor = await self._db.execute(
+                """INSERT OR IGNORE INTO voice_events
+                   (id, created_at, utterance_id, output_id, session_id, session_type, source, env,
+                    agent, target_app, target_risk_level, raw_text, display_text, polished_text,
+                    audio_duration_ms, audio_file, stt_provider, stt_model, llm_provider,
+                    latency_stt_ms, latency_total_fast_ms, latency_total_slow_ms, language_mix, tags,
+                    recording_mode, output_mode, confidence, archive_status, export_status, role)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    event.id,
+                    event.created_at.isoformat(),
+                    event.utterance_id,
+                    event.output_id,
+                    event.session_id,
+                    event.session_type.value,
+                    event.source,
+                    event.env,
+                    event.agent,
+                    event.target_app,
+                    event.target_risk_level.value,
+                    event.raw_text,
+                    event.display_text,
+                    event.polished_text,
+                    event.audio_duration_ms,
+                    event.audio_file,
+                    event.stt_provider,
+                    event.stt_model,
+                    event.llm_provider,
+                    event.latency_stt_ms,
+                    event.latency_total_fast_ms,
+                    event.latency_total_slow_ms,
+                    event.language_mix,
+                    json.dumps(event.tags),
+                    event.recording_mode.value,
+                    event.output_mode.value,
+                    event.confidence,
+                    event.archive_status.value,
+                    event.export_status.value,
+                    event.role,
+                ),
+            )
+            if cursor.rowcount == 1:
+                imported += 1
+                await self._sync_fts_for_event(event.id)
+        await self._db.commit()
+        return {"imported": imported, "skipped": len(events) - imported}
 
     async def list_agents(self) -> list[dict]:
         assert self._db
@@ -702,3 +787,85 @@ class SQLiteStore:
             "role": row[14], "recording_mode": row[15], "output_mode": row[16],
             "confidence": row[17], "archive_status": row[18], "agent": row[19],
         }
+
+    @staticmethod
+    def _portable_record_to_event(record: dict) -> VoiceEvent:
+        if not isinstance(record, dict):
+            raise ValueError("portable history record must be an object")
+        allowed = {
+            "id", "created_at", "utterance_id", "output_id", "session_id", "raw_text",
+            "display_text", "polished_text", "stt_provider", "stt_model", "llm_provider",
+            "latency_ms", "target_app", "target_risk_level", "role", "recording_mode",
+            "output_mode", "confidence", "archive_status", "agent",
+        }
+        unknown = set(record) - allowed
+        if unknown:
+            raise ValueError(f"portable history record has unknown fields: {sorted(unknown)}")
+
+        def bounded_text(name: str, maximum: int, *, required: bool = False) -> str:
+            value = record.get(name, "")
+            if not isinstance(value, str):
+                raise ValueError(f"portable history {name} must be text")
+            if required and not value.strip():
+                raise ValueError(f"portable history {name} is required")
+            if len(value) > maximum:
+                raise ValueError(f"portable history {name} exceeds {maximum} characters")
+            return value
+
+        event_id = bounded_text("id", 200, required=True)
+        created_at = bounded_text("created_at", 80, required=True)
+        raw_text = bounded_text("raw_text", 100_000)
+        display_text = bounded_text("display_text", 100_000)
+        polished_text = bounded_text("polished_text", 100_000)
+        recording_mode = bounded_text("recording_mode", 20) or "normal"
+        if recording_mode == RecordingMode.EPHEMERAL.value:
+            raise ValueError("ephemeral history cannot be imported")
+        if recording_mode not in {RecordingMode.NORMAL.value, RecordingMode.PRIVATE.value}:
+            raise ValueError("portable history recording_mode is invalid")
+
+        latency_ms = record.get("latency_ms", 0)
+        confidence = record.get("confidence", 0.0)
+        if isinstance(latency_ms, bool) or not isinstance(latency_ms, int) or not 0 <= latency_ms <= 3_600_000:
+            raise ValueError("portable history latency_ms is invalid")
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+            raise ValueError("portable history confidence is invalid")
+
+        try:
+            parsed_created_at = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+            if parsed_created_at.tzinfo is None:
+                raise ValueError
+            target_risk = TargetRiskLevel(bounded_text("target_risk_level", 20) or "low")
+            output_mode = OutputMode(bounded_text("output_mode", 30) or "paste")
+            archive_status = ArchiveStatus(bounded_text("archive_status", 30) or "raw_only")
+        except ValueError as error:
+            raise ValueError("portable history contains invalid enum or timestamp values") from error
+
+        return VoiceEvent(
+            id=event_id,
+            created_at=parsed_created_at,
+            utterance_id=bounded_text("utterance_id", 200),
+            output_id=bounded_text("output_id", 200),
+            session_id=bounded_text("session_id", 200),
+            source="migration",
+            env="imported",
+            agent=bounded_text("agent", 200),
+            target_app=bounded_text("target_app", 500),
+            target_risk_level=target_risk,
+            raw_text=raw_text,
+            display_text=display_text,
+            polished_text=polished_text,
+            stt_provider=bounded_text("stt_provider", 200),
+            stt_model=bounded_text("stt_model", 200),
+            llm_provider=bounded_text("llm_provider", 200),
+            latency_total_fast_ms=latency_ms,
+            recording_mode=RecordingMode(recording_mode),
+            output_mode=output_mode,
+            confidence=float(confidence),
+            archive_status=archive_status,
+            export_status=(
+                ExportStatus.PENDING
+                if recording_mode == RecordingMode.NORMAL.value
+                else ExportStatus.SKIP
+            ),
+            role=bounded_text("role", 40) or "me",
+        )

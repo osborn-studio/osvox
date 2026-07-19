@@ -9,6 +9,13 @@ def mgr(tmp_path):
     return PinManager(tmp_path)
 
 
+def test_default_pin_directory_uses_vox_agent_namespace(monkeypatch, tmp_path):
+    canonical = tmp_path / "Vox Agent"
+    monkeypatch.setenv("VOXAGENT_DATA_DIR", str(canonical))
+
+    assert PinManager().config_dir == canonical
+
+
 class TestPinning:
     def test_pin(self, mgr):
         mgr.pin("t1")

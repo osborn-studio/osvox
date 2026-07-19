@@ -13,6 +13,16 @@ def validator(tmp_path):
     )
 
 
+def test_default_directories_use_vox_agent_namespace(monkeypatch, tmp_path):
+    canonical = tmp_path / "Vox Agent"
+    monkeypatch.setenv("VOXAGENT_DATA_DIR", str(canonical))
+
+    default_validator = ConfigValidator()
+
+    assert default_validator.data_dir == canonical
+    assert default_validator.skills_dir == canonical / "skills"
+
+
 class TestConfigValidator:
     def test_valid_empty(self, validator):
         result = validator.validate()

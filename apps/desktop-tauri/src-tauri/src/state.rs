@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -42,6 +43,13 @@ pub struct StoredSettings {
     pub stt_routes: BTreeMap<String, StoredSttRoutes>,
     pub obsidian_vault_dir: String,
     pub ai_mate_memory_dir: String,
+    pub notion_sync_enabled: bool,
+    pub notion_data_source_id: String,
+    pub notion_include_raw_text: bool,
+    pub notion_sync_direction: String,
+    pub git_sync_enabled: bool,
+    pub git_sync_repo_url: String,
+    pub git_sync_local_path: String,
     pub onboarding_completed: bool,
     pub hotkey_accelerator: String,
     pub hotkey_behavior: String,
@@ -100,6 +108,13 @@ impl Default for StoredSettings {
             ]),
             obsidian_vault_dir: String::new(),
             ai_mate_memory_dir: String::new(),
+            notion_sync_enabled: false,
+            notion_data_source_id: String::new(),
+            notion_include_raw_text: false,
+            notion_sync_direction: "bidirectional".to_string(),
+            git_sync_enabled: false,
+            git_sync_repo_url: String::new(),
+            git_sync_local_path: String::new(),
             onboarding_completed: false,
             hotkey_accelerator: "CommandOrControl+Shift+Space".to_string(),
             hotkey_behavior: "hold".to_string(),
@@ -216,33 +231,69 @@ pub fn settings_file_path() -> PathBuf {
 }
 
 pub fn vox_agent_data_dir() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    home.join(".voxagent")
+    resolve_vox_agent_data_dir(
+        std::env::var_os("VOXAGENT_DATA_DIR"),
+        std::env::var_os("LOCALAPPDATA"),
+        std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")),
+        cfg!(windows),
+    )
 }
 
-fn legacy_settings_file_path() -> PathBuf {
+fn resolve_vox_agent_data_dir(
+    override_dir: Option<OsString>,
+    local_app_data: Option<OsString>,
+    home: Option<OsString>,
+    windows: bool,
+) -> PathBuf {
+    if let Some(path) = override_dir.filter(|value| !value.is_empty()) {
+        return PathBuf::from(path);
+    }
+    if windows {
+        if let Some(path) = local_app_data.filter(|value| !value.is_empty()) {
+            return PathBuf::from(path).join("Vox Agent");
+        }
+    }
+    home.filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".voxagent")
+}
+
+fn legacy_settings_file_paths() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    home.join(".voxlog2").join("desktop-settings.json")
+    let current = settings_file_path();
+    [
+        home.join(".voxagent").join("desktop-settings.json"),
+        home.join(".voxlog2").join("desktop-settings.json"),
+    ]
+    .into_iter()
+    .filter(|path| path != &current)
+    .collect()
 }
 
 pub fn load_stored_settings() -> Result<StoredSettings, String> {
-    load_stored_settings_from(&settings_file_path(), &legacy_settings_file_path())
+    load_stored_settings_from_candidates(&settings_file_path(), &legacy_settings_file_paths())
 }
 
+#[cfg(test)]
 fn load_stored_settings_from(
     current_path: &std::path::Path,
     legacy_path: &std::path::Path,
 ) -> Result<StoredSettings, String> {
+    load_stored_settings_from_candidates(current_path, &[legacy_path.to_path_buf()])
+}
+
+fn load_stored_settings_from_candidates(
+    current_path: &std::path::Path,
+    legacy_paths: &[PathBuf],
+) -> Result<StoredSettings, String> {
     if current_path.exists() {
         return load_settings_at(current_path);
     }
-    if legacy_path.exists() {
+    if let Some(legacy_path) = legacy_paths.iter().find(|path| path.exists()) {
         let settings = load_settings_at(legacy_path)?;
         save_settings_at(current_path, &settings)?;
         return Ok(settings);
@@ -296,6 +347,62 @@ fn save_settings_at(path: &std::path::Path, settings: &StoredSettings) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_data_directory_prefers_override_then_local_app_data() {
+        assert_eq!(
+            resolve_vox_agent_data_dir(
+                Some(std::ffi::OsString::from("D:\\VoxAgentData")),
+                Some(std::ffi::OsString::from("C:\\Users\\me\\AppData\\Local")),
+                Some(std::ffi::OsString::from("C:\\Users\\me")),
+                true,
+            ),
+            PathBuf::from("D:\\VoxAgentData")
+        );
+        assert_eq!(
+            resolve_vox_agent_data_dir(
+                None,
+                Some(std::ffi::OsString::from("C:\\Users\\me\\AppData\\Local")),
+                Some(std::ffi::OsString::from("C:\\Users\\me")),
+                true,
+            ),
+            PathBuf::from("C:\\Users\\me\\AppData\\Local").join("Vox Agent")
+        );
+    }
+
+    #[test]
+    fn windows_settings_migration_checks_vox_agent_home_before_voxlog2() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let current = root
+            .path()
+            .join("AppData/Local/Vox Agent/desktop-settings.json");
+        let prior_vox_agent = root.path().join(".voxagent/desktop-settings.json");
+        let legacy_voxlog = root.path().join(".voxlog2/desktop-settings.json");
+        let prior_settings = StoredSettings {
+            active_profile: "office".to_string(),
+            ..StoredSettings::default()
+        };
+        let legacy_settings = StoredSettings {
+            active_profile: "home".to_string(),
+            ..StoredSettings::default()
+        };
+        save_settings_at(&prior_vox_agent, &prior_settings).expect("prior Vox Agent settings");
+        save_settings_at(&legacy_voxlog, &legacy_settings).expect("legacy VoxLog settings");
+
+        let migrated = load_stored_settings_from_candidates(
+            &current,
+            &[prior_vox_agent.clone(), legacy_voxlog.clone()],
+        )
+        .expect("migrate settings");
+
+        assert_eq!(migrated.active_profile, "office");
+        assert!(current.exists());
+        assert!(prior_vox_agent.exists(), "migration must be copy-only");
+        assert!(
+            legacy_voxlog.exists(),
+            "legacy source must remain recoverable"
+        );
+    }
 
     #[test]
     fn legacy_settings_are_copied_to_the_vox_agent_location() {

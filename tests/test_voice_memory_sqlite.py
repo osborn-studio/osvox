@@ -62,6 +62,15 @@ class TestDurability:
 
 
 class TestSchema:
+    def test_uses_shared_windows_safe_connection_policy(self, tmp_path):
+        repo = SqliteVoiceMemoryRepository(tmp_path / "vm.db")
+
+        assert repo._db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert repo._db.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+        assert repo._db.execute("PRAGMA synchronous").fetchone()[0] == 1
+        assert repo._db.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        repo.close()
+
     def test_bootstrap_is_idempotent(self, tmp_path):
         db = tmp_path / "vm.db"
         SqliteVoiceMemoryRepository(db).close()

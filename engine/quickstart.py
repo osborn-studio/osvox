@@ -12,6 +12,8 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 from .events import EventBus
 from .store import StoreManager
 from .permissions import PermissionManager, PermissionConfig, PermissionMode
@@ -91,7 +93,7 @@ def create_engine(
         task = await engine.scheduler.create_task(...)
         engine.store.close()
     """
-    data_dir = data_dir or (Path.home() / "Library" / "Application Support" / "VoxLog")
+    data_dir = data_dir or resolve_vox_agent_data_dir()
 
     # Core
     event_bus = EventBus()
@@ -109,8 +111,8 @@ def create_engine(
     hook_chain = HookChain()
 
     # Skills & Memory
-    skill_loader = SkillLoader()
-    agent_memory = AgentMemory()
+    skill_loader = SkillLoader(data_dir / "skills")
+    agent_memory = AgentMemory(data_dir / "memory")
     register_builtin_hooks(hook_chain, store, agent_memory)
 
     # Engine
@@ -124,15 +126,15 @@ def create_engine(
 
     # Observability
     analytics = TaskAnalytics(store)
-    cost_tracker = CostTracker()
+    cost_tracker = CostTracker(data_dir / "costs")
     health_checker = HealthChecker(store, agent_memory, skill_loader, tool_registry)
     heartbeat = HeartbeatMonitor(event_bus)
     notification_svc = NotificationService(event_bus)
 
     # Management
     agent_scanner = AgentConfigScanner()
-    template_mgr = TemplateManager()
-    profile_mgr = ProfileManager()
+    template_mgr = TemplateManager(data_dir / "templates")
+    profile_mgr = ProfileManager(data_dir / "profiles")
     tag_mgr = TagManager(store)
     comment_mgr = CommentManager(store)
     favorites_mgr = FavoritesManager(store)
@@ -142,11 +144,11 @@ def create_engine(
     task_history = TaskHistory(store)
     queue_stats = QueueStats(store)
     audit = AuditTrail(store)
-    task_log = TaskLog()
-    workspace_mgr = WorkspaceManager()
+    task_log = TaskLog(data_dir / "logs")
+    workspace_mgr = WorkspaceManager(data_dir / "workspaces")
     conversation_mgr = ConversationManager()
-    plugin_loader = PluginLoader()
-    recurring = RecurringScheduler()
+    plugin_loader = PluginLoader(data_dir / "plugins")
+    recurring = RecurringScheduler(data_dir / "schedules.json")
     timeout_mgr = TimeoutManager(store, event_bus)
     rate_limiter = RateLimiter()
     config_validator = ConfigValidator()
@@ -155,7 +157,13 @@ def create_engine(
     deps = DependencyManager(store)
     batch = BatchOperations(scheduler, deps)
     diff = TaskDiff(store)
-    snapshot_mgr = SnapshotManager(store, agent_memory, skill_loader, agent_scanner)
+    snapshot_mgr = SnapshotManager(
+        store,
+        agent_memory,
+        skill_loader,
+        agent_scanner,
+        data_dir / "snapshots",
+    )
     replay = EventReplay(store, event_bus)
     exporter = ReportExporter(store)
     obsidian = ObsidianTaskExporter(store)

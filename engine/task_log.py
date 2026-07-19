@@ -20,6 +20,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 logger = logging.getLogger(__name__)
 
 
@@ -35,11 +37,11 @@ class LogEntry:
 class TaskLog:
     """Structured execution log per task.
 
-    Each task gets a log file: ~/.voxlog/logs/{task_id}.jsonl
+    Each task gets a log file under the Vox Agent data directory.
     """
 
     def __init__(self, log_dir: Path | None = None) -> None:
-        self.log_dir = log_dir or (Path.home() / ".voxlog" / "logs")
+        self.log_dir = log_dir or (resolve_vox_agent_data_dir() / "logs")
         self.log_dir.mkdir(parents=True, exist_ok=True)
 
     def log(self, task_id: str, step: str, **data: Any) -> LogEntry:

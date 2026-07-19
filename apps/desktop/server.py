@@ -7,6 +7,7 @@ Endpoints:
   POST /v1/voice       — fast path: audio → display_text (immediate)
   POST /v1/save        — save pasted text directly
   GET  /v1/history     — search/list by agent
+  GET/POST /v1/migration/* — bounded portable history/dictionary transfer
   GET  /v1/agents      — list agents
   DELETE /v1/history/{id} — recall (2 min window)
   POST /v1/asr/switch  — switch ASR model
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -31,10 +33,16 @@ import uvicorn
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Header, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
 
+from runtime.data_paths import legacy_voxlog_data_dirs, resolve_vox_agent_data_dir
 from runtime.fastpath.corrector import Corrector
 from runtime.fastpath.pipeline import fast_path
 from runtime.fastpath.recent import RecentUtteranceStore
 from runtime.fastpath.stt import STTError
+from engine.legacy_migration import (
+    discover_legacy_databases,
+    inspect_legacy_database,
+    read_legacy_database,
+)
 from integrations.ai_mate_memory import AIMateMemorySink
 from integrations.obsidian import (
     DEFAULT_OBSIDIAN_VAULT,
@@ -43,7 +51,7 @@ from integrations.obsidian import (
     voice_log_dir,
 )
 from runtime.llm_provider import resolve_llm_provider
-from runtime.models.config import VoxLogConfig, get_config
+from runtime.models.config import VoxAgentConfig, get_config
 from runtime.provider_qualification import build_provider_qualification
 from runtime.provider_settings import STT_ROUTES, apply_provider_settings_update
 from runtime.models.events import (
@@ -65,7 +73,7 @@ from memory.sqlite_store import SQLiteStore
 logger = structlog.get_logger()
 
 # Singletons
-_config: VoxLogConfig | None = None
+_config: VoxAgentConfig | None = None
 _store: SQLiteStore | None = None
 _corrector: Corrector | None = None
 _polisher: Polisher | None = None
@@ -90,7 +98,7 @@ async def lifespan(app: FastAPI):
     # Corrector (load three dictionary layers)
     _corrector = Corrector()
     dict_dir = _config.terms_dir
-    personal = Path.home() / ".voxlog2" / "terms.json"
+    personal = _terms_path()
     _corrector.load(
         dict_dir / "base.json",
         dict_dir / "technical.json",
@@ -103,7 +111,7 @@ async def lifespan(app: FastAPI):
 
     # Auto-detect profile
     import os
-    if not os.getenv("VOXLOG_ENV"):
+    if not (os.getenv("VOXAGENT_PROFILE") or os.getenv("VOXLOG_ENV")):
         from runtime.routing.profiles import detect_profile
         await detect_profile(_config)
 
@@ -139,11 +147,16 @@ def verify_token(authorization: str | None = Header(None)) -> None:
 
 
 def _terms_path() -> Path:
-    path = Path.home() / ".voxlog2" / "terms.json"
-    if path.exists():
-        return path
     assert _config
-    return _config.terms_dir.parent / "terms.json"
+    canonical = _config.data_dir / "terms.json"
+    if canonical.exists():
+        return canonical
+    legacy = legacy_voxlog_data_dirs()[0] / "terms.json"
+    if legacy.exists():
+        canonical.parent.mkdir(parents=True, exist_ok=True)
+        canonical.write_bytes(legacy.read_bytes())
+        return canonical
+    return canonical
 
 
 def _load_terms() -> dict:
@@ -617,6 +630,209 @@ async def history_endpoint(
     return []
 
 
+@app.get("/v1/migration/history")
+async def migration_history_endpoint(
+    offset: int = Query(0, ge=0, le=50_000),
+    limit: int = Query(500, ge=1, le=500),
+    _auth: None = Depends(verify_token),
+):
+    assert _store
+    try:
+        return await _store.list_portable_history(offset=offset, limit=limit)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@app.post("/v1/migration/history/import")
+async def migration_history_import_endpoint(
+    request: Request,
+    _auth: None = Depends(verify_token),
+):
+    assert _store
+    body = await request.json()
+    if not isinstance(body, dict) or set(body) != {"items"}:
+        raise HTTPException(400, "migration history body must contain only items")
+    items = body["items"]
+    if not isinstance(items, list) or len(items) > 200:
+        raise HTTPException(400, "migration history import accepts at most 200 items")
+    try:
+        return await _store.import_portable_history(items)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@app.post("/v1/migration/dictionary/import")
+async def migration_dictionary_import_endpoint(
+    request: Request,
+    _auth: None = Depends(verify_token),
+):
+    body = await request.json()
+    if not isinstance(body, dict) or not set(body).issubset(
+        {"version", "corrections", "preserve", "format_rules"}
+    ):
+        raise HTTPException(400, "migration dictionary contains unknown fields")
+    corrections = body.get("corrections", {})
+    preserve = body.get("preserve", [])
+    format_rules = body.get("format_rules")
+    version = body.get("version")
+    if (
+        (version is not None and (isinstance(version, bool) or not isinstance(version, int)))
+        or not isinstance(corrections, dict)
+        or len(corrections) > 10_000
+        or not isinstance(preserve, list)
+        or len(preserve) > 10_000
+        or (format_rules is not None and not isinstance(format_rules, dict))
+    ):
+        raise HTTPException(400, "migration dictionary has invalid fields")
+    if any(
+        not isinstance(wrong, str)
+        or not wrong.strip()
+        or len(wrong) > 200
+        or not isinstance(right, str)
+        or not right.strip()
+        or len(right) > 500
+        for wrong, right in corrections.items()
+    ) or any(
+        not isinstance(term, str) or not term.strip() or len(term) > 500
+        for term in preserve
+    ):
+        raise HTTPException(400, "migration dictionary contains invalid terms")
+    if format_rules is not None and (
+        not set(format_rules).issubset({"cn_en_space"})
+        or (
+            "cn_en_space" in format_rules
+            and not isinstance(format_rules["cn_en_space"], bool)
+        )
+    ):
+        raise HTTPException(400, "migration dictionary contains invalid format rules")
+
+    current = _load_terms()
+    current_corrections = current.setdefault("corrections", {})
+    imported_corrections = 0
+    skipped_corrections = 0
+    for wrong, right in corrections.items():
+        if wrong in current_corrections:
+            skipped_corrections += 1
+            continue
+        current_corrections[wrong] = right
+        imported_corrections += 1
+    current_preserve = current.setdefault("preserve", [])
+    existing_preserve = set(current_preserve)
+    imported_preserved_terms = 0
+    for term in preserve:
+        if term in existing_preserve:
+            continue
+        current_preserve.append(term)
+        existing_preserve.add(term)
+        imported_preserved_terms += 1
+    current.setdefault("version", version or 1)
+    current.setdefault("format_rules", format_rules or {"cn_en_space": True})
+    dictionary = _write_terms(current)
+    return {
+        "imported_corrections": imported_corrections,
+        "skipped_corrections": skipped_corrections,
+        "imported_preserved_terms": imported_preserved_terms,
+        "dictionary": dictionary,
+    }
+
+
+def _legacy_database_paths() -> list[Path]:
+    assert _config
+    return discover_legacy_databases(home=Path.home(), canonical_db=_config.db_path)
+
+
+@app.get("/v1/migration/legacy")
+async def migration_legacy_inspect_endpoint(
+    _auth: None = Depends(verify_token),
+):
+    sources = []
+    for path in _legacy_database_paths():
+        try:
+            source = await asyncio.to_thread(inspect_legacy_database, path)
+            sources.append(
+                {
+                    "path": str(path),
+                    "kind": source.kind,
+                    "records_found": source.records_found,
+                    "imported": 0,
+                    "skipped": 0,
+                    "invalid": 0,
+                    "error": None,
+                }
+            )
+        except (ValueError, OSError, sqlite3.Error) as error:
+            sources.append(
+                {
+                    "path": str(path),
+                    "kind": "unsupported",
+                    "records_found": 0,
+                    "imported": 0,
+                    "skipped": 0,
+                    "invalid": 0,
+                    "error": str(error),
+                }
+            )
+    return {
+        "sources": sources,
+        "records_found": sum(source["records_found"] for source in sources),
+        "imported": 0,
+        "skipped": 0,
+        "invalid": 0,
+    }
+
+
+@app.post("/v1/migration/legacy/import")
+async def migration_legacy_import_endpoint(
+    _auth: None = Depends(verify_token),
+):
+    assert _store
+    sources = []
+    total_found = 0
+    total_imported = 0
+    total_skipped = 0
+    total_invalid = 0
+    for path in _legacy_database_paths():
+        try:
+            history = await asyncio.to_thread(read_legacy_database, path)
+            imported = 0
+            skipped = 0
+            for offset in range(0, len(history.records), 200):
+                result = await _store.import_portable_history(history.records[offset : offset + 200])
+                imported += result["imported"]
+                skipped += result["skipped"]
+            source_report = {
+                "path": str(path),
+                "kind": history.source.kind,
+                "records_found": history.source.records_found,
+                "imported": imported,
+                "skipped": skipped,
+                "invalid": history.invalid,
+                "error": None,
+            }
+            total_found += history.source.records_found
+            total_imported += imported
+            total_skipped += skipped
+            total_invalid += history.invalid
+        except (ValueError, OSError, sqlite3.Error) as error:
+            source_report = {
+                "path": str(path),
+                "kind": "unsupported",
+                "records_found": 0,
+                "imported": 0,
+                "skipped": 0,
+                "invalid": 0,
+                "error": str(error),
+            }
+        sources.append(source_report)
+    return {
+        "sources": sources,
+        "records_found": total_found,
+        "imported": total_imported,
+        "skipped": total_skipped,
+        "invalid": total_invalid,
+    }
+
+
 @app.delete("/v1/history/{record_id}")
 async def delete_record(record_id: str, _auth: None = Depends(verify_token)):
     assert _store
@@ -1058,11 +1274,20 @@ from runtime.models.agents import Agent, AgentType, Group, Task, OwnerIdentity
 
 # In-memory store (persisted to JSON)
 import json as _json
-_AGENTS_PATH = Path.home() / ".voxlog2" / "agents.json"
-_GROUPS_PATH = Path.home() / ".voxlog2" / "groups.json"
-_TASKS_PATH = Path.home() / ".voxlog2" / "tasks.json"
+_LEGACY_JSON_DIR = legacy_voxlog_data_dirs()[0]
+
+
+def _json_path(filename: str) -> Path:
+    data_dir = _config.data_dir if _config else resolve_vox_agent_data_dir()
+    return data_dir / filename
+
 
 def _load_json(path: Path) -> list:
+    if not path.exists() and path.parent == resolve_vox_agent_data_dir():
+        legacy = _LEGACY_JSON_DIR / path.name
+        if legacy.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(legacy.read_bytes())
     if path.exists():
         return _json.loads(path.read_text())
     return []
@@ -1079,7 +1304,7 @@ async def identity_endpoint():
 
 @app.get("/v1/agents/all")
 async def all_agents_endpoint(_auth: None = Depends(verify_token)):
-    return _load_json(_AGENTS_PATH) or [
+    return _load_json(_json_path("agents.json")) or [
         {"id": "claude-code", "name": "Claude Code", "emoji": "👨‍💻", "agent_type": "system_default", "parent_id": ""},
         {"id": "osborn", "name": "Osborn", "emoji": "🧠", "agent_type": "system_default", "parent_id": ""},
         {"id": "openclaw", "name": "OpenClaw", "emoji": "🦞", "agent_type": "system_default", "parent_id": ""},
@@ -1090,20 +1315,20 @@ async def all_agents_endpoint(_auth: None = Depends(verify_token)):
 @app.post("/v1/agents/create")
 async def create_agent_endpoint(request: Request, _auth: None = Depends(verify_token)):
     body = await request.json()
-    agents = _load_json(_AGENTS_PATH)
+    agents = _load_json(_json_path("agents.json"))
     agent = Agent(name=body["name"], emoji=body.get("emoji", "🤖"),
                   agent_type=AgentType(body.get("type", "user_created")),
                   parent_id=body.get("parent_id", ""))
     agents.append(agent.model_dump())
-    _save_json(_AGENTS_PATH, agents)
+    _save_json(_json_path("agents.json"), agents)
     return agent.model_dump()
 
 
 @app.delete("/v1/agents/{agent_id}")
 async def delete_agent_endpoint(agent_id: str, _auth: None = Depends(verify_token)):
-    agents = _load_json(_AGENTS_PATH)
+    agents = _load_json(_json_path("agents.json"))
     agents = [a for a in agents if a["id"] != agent_id]
-    _save_json(_AGENTS_PATH, agents)
+    _save_json(_json_path("agents.json"), agents)
     return {"deleted": agent_id}
 
 
@@ -1111,7 +1336,7 @@ async def delete_agent_endpoint(agent_id: str, _auth: None = Depends(verify_toke
 async def bind_agent_endpoint(agent_id: str, request: Request, _auth: None = Depends(verify_token)):
     """Bind an agent to a local 小龙虾 agent."""
     body = await request.json()
-    agents = _load_json(_AGENTS_PATH)
+    agents = _load_json(_json_path("agents.json"))
     for a in agents:
         if a["id"] == agent_id:
             a["external_system"] = body.get("external_system", "xiaolongxia_local")
@@ -1119,7 +1344,7 @@ async def bind_agent_endpoint(agent_id: str, request: Request, _auth: None = Dep
             a["binding_status"] = "bound"
             a["can_accept_tasks"] = body.get("can_accept_tasks", True)
             break
-    _save_json(_AGENTS_PATH, agents)
+    _save_json(_json_path("agents.json"), agents)
     return {"bound": agent_id}
 
 
@@ -1127,25 +1352,25 @@ async def bind_agent_endpoint(agent_id: str, request: Request, _auth: None = Dep
 
 @app.get("/v1/groups")
 async def list_groups_endpoint(_auth: None = Depends(verify_token)):
-    return _load_json(_GROUPS_PATH)
+    return _load_json(_json_path("groups.json"))
 
 
 @app.post("/v1/groups/create")
 async def create_group_endpoint(request: Request, _auth: None = Depends(verify_token)):
     body = await request.json()
-    groups = _load_json(_GROUPS_PATH)
+    groups = _load_json(_json_path("groups.json"))
     group = Group(title=body["title"], emoji=body.get("emoji", "👥"),
                   member_agent_ids=body.get("members", []))
     groups.append(group.model_dump())
-    _save_json(_GROUPS_PATH, groups)
+    _save_json(_json_path("groups.json"), groups)
     return group.model_dump()
 
 
 @app.delete("/v1/groups/{group_id}")
 async def delete_group_endpoint(group_id: str, _auth: None = Depends(verify_token)):
-    groups = _load_json(_GROUPS_PATH)
+    groups = _load_json(_json_path("groups.json"))
     groups = [g for g in groups if g["id"] != group_id]
-    _save_json(_GROUPS_PATH, groups)
+    _save_json(_json_path("groups.json"), groups)
     return {"deleted": group_id}
 
 
@@ -1157,7 +1382,7 @@ async def list_tasks_endpoint(
     status: str = Query(default=""),
     _auth: None = Depends(verify_token),
 ):
-    tasks = _load_json(_TASKS_PATH)
+    tasks = _load_json(_json_path("tasks.json"))
     if agent:
         tasks = [t for t in tasks if t.get("assigned_context_id") == agent]
     if status:
@@ -1168,7 +1393,7 @@ async def list_tasks_endpoint(
 @app.post("/v1/tasks/create")
 async def create_task_endpoint(request: Request, _auth: None = Depends(verify_token)):
     body = await request.json()
-    tasks = _load_json(_TASKS_PATH)
+    tasks = _load_json(_json_path("tasks.json"))
     task = Task(
         title=body["title"],
         description=body.get("description", ""),
@@ -1177,20 +1402,20 @@ async def create_task_endpoint(request: Request, _auth: None = Depends(verify_to
         priority=body.get("priority", "medium"),
     )
     tasks.append(task.model_dump())
-    _save_json(_TASKS_PATH, tasks)
+    _save_json(_json_path("tasks.json"), tasks)
     return task.model_dump()
 
 
 @app.post("/v1/tasks/{task_id}/status")
 async def update_task_status_endpoint(task_id: str, request: Request, _auth: None = Depends(verify_token)):
     body = await request.json()
-    tasks = _load_json(_TASKS_PATH)
+    tasks = _load_json(_json_path("tasks.json"))
     for t in tasks:
         if t["id"] == task_id:
             t["status"] = body["status"]
             t["updated_at"] = datetime.now(timezone.utc).isoformat()
             break
-    _save_json(_TASKS_PATH, tasks)
+    _save_json(_json_path("tasks.json"), tasks)
     return {"updated": task_id, "status": body["status"]}
 
 

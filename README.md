@@ -90,11 +90,13 @@ Windows 本地 ASR 推荐 Sherpa/SenseVoice：
 ```powershell
 py -m pip install -e ".[dev,asr]"
 py scripts/fetch_sherpa_model.py
+py scripts/verify_windows_sqlite.py --require-windows
 py scripts/verify_windows_asr.py --require-windows --require-ready
 py scripts/verify_windows_asr.py --provider sherpa-sensevoice --audio SAMPLE.wav --require-windows --require-ready
 ```
 
-验证 JSON 不保存音频或转写正文；只记录字节数、字符数和 SHA-256。云端 ASR 的
+SQLite 探针会用两个 spawned 进程验证 WAL、5 秒锁等待、完整性和提交记录数，
+证据不包含文件路径或行内容。ASR 验证 JSON 不保存音频或转写正文；只记录字节数、字符数和 SHA-256。云端 ASR 的
 真实凭证 smoke 是独立发布门禁，不会在设置页刷新时自动发起或产生费用。
 
 Build the native macOS app:
@@ -154,8 +156,19 @@ never silently counted as local passes.
 - Raw audio/transcript contents do not enter security audit logs.
 - Retention changes are authenticated, persisted, auditable, and support dry-run
   before destructive sweeps.
-- Tauri settings migrate by copy from `.voxlog2` to `.voxagent`; legacy data is
-  preserved for rollback.
+- Tauri settings migrate by copy from `.voxlog2` (and prior Windows
+  `.voxagent`) into the canonical product directory; legacy data is preserved
+  for rollback. Windows defaults to `%LOCALAPPDATA%\Vox Agent`.
+- Versioned `*.voxagent.json` migration bundles preserve history, vocabulary,
+  modes, provider choices, and non-secret sync settings across macOS/Windows.
+  They reject ephemeral history and never contain credentials.
+- Private Git publishes one credential-free Vox Agent snapshot per device;
+  Notion mirrors non-ephemeral history with a keyring-only token; preserved
+  previous-app databases import copy-only into the same history model.
+- Python engine state, memory, skills, logs, backups, and workspaces now default
+  exclusively to the Vox Agent data directory. SQLite uses WAL, bounded lock
+  waits, foreign keys, and consistent online backups; Windows CI runs the
+  two-process lock probe on every change.
 - Organization identity is derived from authenticated credentials, never trusted
   from body-supplied requester/role/tenant fields.
 

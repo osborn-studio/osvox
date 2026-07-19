@@ -10,9 +10,11 @@ use crate::contracts::{
     AgentSummary, AppRuleSet, AppSettingsInput, AppSettingsSnapshot, CapturePreview,
     DesktopContract, DictionaryMutationInput, DictionaryPayload, DigestRebuildInput,
     FastPathResponse, HealthResponse, HistoryExportInput, HistoryExportResponse, HistoryItem,
-    HotkeyConfig, LlmConfigSnapshot, NamedMode, NamedModeHotkeyFailure, NamedModeHotkeySyncReport,
+    HotkeyConfig, LegacyMigrationResponse, LlmConfigSnapshot, MigrationImportInput,
+    MigrationImportResponse, NamedMode, NamedModeHotkeyFailure, NamedModeHotkeySyncReport,
     NamedModeInput, ObsidianExportInput, ObsidianExportResponse, ObsidianSyncInput,
-    ObsidianSyncResponse, OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags,
+    ObsidianSyncResponse, OutputPolicyPreview, PortableDictionaryImportResponse,
+    PortableHistoryImportResponse, ProviderConnectivityResponse, ProviderFlags,
     ProviderQualificationResponse, ProviderSettingsResponse, RecentDictionaryResponse,
     RecentDismissResponse, RecentEnvelope, RecentModeResponse, RecentRetryResponse, SessionDigest,
     UndoOutputResponse,
@@ -133,12 +135,51 @@ fn validate_provider_settings(input: &AppSettingsInput) -> Result<(), String> {
         &input.doubao_key,
         &input.anthropic_key,
         &input.custom_llm_key,
+        &input.notion_token,
     ]
     .into_iter()
     .flatten()
     {
         if value.chars().count() > 20_000 || value.chars().any(|character| character.is_control()) {
             return Err("provider credential is invalid".to_string());
+        }
+    }
+    if !matches!(
+        input.notion_sync_direction.trim(),
+        "" | "upload_only" | "download_only" | "bidirectional"
+    ) {
+        return Err("Notion sync direction is invalid".to_string());
+    }
+    for (label, value, maximum) in [
+        (
+            "Notion data source ID",
+            input.notion_data_source_id.as_str(),
+            200,
+        ),
+        (
+            "Git sync repository URL",
+            input.git_sync_repo_url.as_str(),
+            2_000,
+        ),
+        (
+            "Git sync local path",
+            input.git_sync_local_path.as_str(),
+            2_000,
+        ),
+        (
+            "Obsidian vault path",
+            input.obsidian_vault_dir.as_str(),
+            2_000,
+        ),
+        (
+            "AIMate memory path",
+            input.ai_mate_memory_dir.as_str(),
+            2_000,
+        ),
+    ] {
+        if value.chars().count() > maximum || value.chars().any(|character| character.is_control())
+        {
+            return Err(format!("{label} is invalid"));
         }
     }
     Ok(())
@@ -372,6 +413,14 @@ fn settings_snapshot(
         digest_enhancement_provider: stored.digest_enhancement_provider.clone(),
         obsidian_vault_dir: stored.obsidian_vault_dir.clone(),
         ai_mate_memory_dir: stored.ai_mate_memory_dir.clone(),
+        notion_sync_enabled: stored.notion_sync_enabled,
+        notion_data_source_id: stored.notion_data_source_id.clone(),
+        notion_include_raw_text: stored.notion_include_raw_text,
+        notion_sync_direction: stored.notion_sync_direction.clone(),
+        notion_token_present: keyring_get("notion_token").is_some(),
+        git_sync_enabled: stored.git_sync_enabled,
+        git_sync_repo_url: stored.git_sync_repo_url.clone(),
+        git_sync_local_path: stored.git_sync_local_path.clone(),
         onboarding_completed: stored.onboarding_completed,
         hotkey_accelerator: hotkey.accelerator.clone(),
         hotkey_behavior: stored.hotkey_behavior.clone(),
@@ -647,6 +696,7 @@ pub async fn save_app_settings(
     store_provided_secret("doubao_key", input.doubao_key.clone())?;
     store_provided_secret("anthropic_key", input.anthropic_key.clone())?;
     store_provided_secret("custom_llm_key", input.custom_llm_key.clone())?;
+    store_provided_secret("notion_token", input.notion_token.clone())?;
 
     {
         let mut stored = state
@@ -702,6 +752,16 @@ pub async fn save_app_settings(
         );
         next.obsidian_vault_dir = input.obsidian_vault_dir.trim().to_string();
         next.ai_mate_memory_dir = input.ai_mate_memory_dir.trim().to_string();
+        next.notion_sync_enabled = input.notion_sync_enabled;
+        next.notion_data_source_id = input.notion_data_source_id.trim().to_string();
+        next.notion_include_raw_text = input.notion_include_raw_text;
+        next.notion_sync_direction = match input.notion_sync_direction.trim() {
+            "" => "bidirectional".to_string(),
+            value => value.to_string(),
+        };
+        next.git_sync_enabled = input.git_sync_enabled;
+        next.git_sync_repo_url = input.git_sync_repo_url.trim().to_string();
+        next.git_sync_local_path = input.git_sync_local_path.trim().to_string();
         next.onboarding_completed = input.onboarding_completed;
         next.hotkey_accelerator = hotkey.accelerator.clone();
         next.hotkey_behavior = hotkey_behavior;
@@ -1353,6 +1413,287 @@ pub async fn export_history(
         &input.format,
         &vox_agent_data_dir().join("exports"),
     )
+}
+
+async fn collect_portable_history(
+    config: &crate::state::AppConfig,
+) -> Result<Vec<HistoryItem>, String> {
+    let mut history = Vec::new();
+    loop {
+        let remaining = 50_000usize.saturating_sub(history.len());
+        if remaining == 0 {
+            let overflow: Vec<HistoryItem> =
+                bridge::get_json(config, "/v1/migration/history?offset=50000&limit=1")
+                    .await
+                    .map_err(|error| error.to_string())?;
+            if !overflow.is_empty() {
+                return Err("migration export exceeds the 50000 history item limit".to_string());
+            }
+            break;
+        }
+        let limit = remaining.min(500);
+        let path = format!(
+            "/v1/migration/history?offset={}&limit={limit}",
+            history.len()
+        );
+        let page: Vec<HistoryItem> = bridge::get_json(config, &path)
+            .await
+            .map_err(|error| error.to_string())?;
+        let page_len = page.len();
+        history.extend(page);
+        if page_len < limit {
+            break;
+        }
+    }
+    Ok(history)
+}
+
+async fn import_portable_history(
+    config: &crate::state::AppConfig,
+    history: &[HistoryItem],
+) -> Result<PortableHistoryImportResponse, String> {
+    let mut imported = 0;
+    let mut skipped = 0;
+    for chunk in history.chunks(200) {
+        let response: PortableHistoryImportResponse = bridge::post_json(
+            config,
+            "/v1/migration/history/import",
+            &serde_json::json!({"items": chunk}),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        imported += response.imported;
+        skipped += response.skipped;
+    }
+    Ok(PortableHistoryImportResponse { imported, skipped })
+}
+
+async fn build_migration_bundle(
+    config: &crate::state::AppConfig,
+    stored: &StoredSettings,
+) -> Result<crate::migration_bundle::MigrationBundle, String> {
+    let history = collect_portable_history(config).await?;
+    let dictionary = bridge::get_json(config, "/v1/dictionary")
+        .await
+        .map_err(|error| error.to_string())?;
+    crate::migration_bundle::MigrationBundle::new(stored, history, dictionary)
+}
+
+#[tauri::command]
+pub async fn export_migration_bundle(
+    state: State<'_, AppState>,
+) -> Result<crate::migration_bundle::MigrationBundleResponse, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let stored = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+
+    let bundle = build_migration_bundle(&config, &stored).await?;
+    crate::migration_bundle::write_bundle(&bundle, &vox_agent_data_dir().join("migrations"))
+}
+
+#[tauri::command]
+pub async fn sync_notion_history(
+    state: State<'_, AppState>,
+) -> Result<crate::notion_sync::NotionSyncResponse, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let stored = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    if !stored.notion_sync_enabled {
+        return Err("Notion sync is disabled".to_string());
+    }
+    let token = keyring_get("notion_token")
+        .ok_or_else(|| "Notion token is missing; save it in Settings first".to_string())?;
+    let history = collect_portable_history(&config).await?;
+    let mut outcome = crate::notion_sync::sync(
+        &token,
+        &stored.notion_data_source_id,
+        &stored.notion_sync_direction,
+        stored.notion_include_raw_text,
+        &history,
+    )
+    .await?;
+    let imported = import_portable_history(&config, &outcome.remote_history).await?;
+    outcome.response.downloaded = imported.imported;
+    outcome.response.skipped += imported.skipped;
+    Ok(outcome.response)
+}
+
+#[tauri::command]
+pub async fn sync_git_history(
+    state: State<'_, AppState>,
+) -> Result<crate::git_sync::GitSyncResponse, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let stored = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    if !stored.git_sync_enabled {
+        return Err("Git sync is disabled".to_string());
+    }
+    let bundle = build_migration_bundle(&config, &stored).await?;
+    let repo_url = stored.git_sync_repo_url.clone();
+    let local_path = stored.git_sync_local_path.clone();
+    let data_dir = vox_agent_data_dir();
+    let transport = tokio::task::spawn_blocking(move || {
+        crate::git_sync::sync_transport(&bundle, &repo_url, &local_path, &data_dir)
+    })
+    .await
+    .map_err(|error| format!("Git sync worker failed: {error}"))??;
+
+    let mut history_imported = 0;
+    let mut history_skipped = 0;
+    let mut corrections_imported = 0;
+    let mut preserved_terms_imported = 0;
+    let imported_snapshots = transport.remote_snapshots.len();
+    for snapshot in &transport.remote_snapshots {
+        let remote = crate::migration_bundle::read_bundle(snapshot)?;
+        let history = import_portable_history(&config, &remote.history).await?;
+        history_imported += history.imported;
+        history_skipped += history.skipped;
+        let dictionary: PortableDictionaryImportResponse = bridge::post_json(
+            &config,
+            "/v1/migration/dictionary/import",
+            &remote.dictionary,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        corrections_imported += dictionary.imported_corrections;
+        preserved_terms_imported += dictionary.imported_preserved_terms;
+    }
+
+    Ok(crate::git_sync::GitSyncResponse {
+        device_id: transport.device_id,
+        repository: transport.repository.to_string_lossy().to_string(),
+        published: transport.published,
+        imported_snapshots,
+        history_imported,
+        history_skipped,
+        corrections_imported,
+        preserved_terms_imported,
+    })
+}
+
+#[tauri::command]
+pub async fn import_legacy_voxlog(
+    state: State<'_, AppState>,
+) -> Result<LegacyMigrationResponse, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    bridge::post_json(
+        &config,
+        "/v1/migration/legacy/import",
+        &serde_json::json!({}),
+    )
+    .await
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn import_migration_bundle(
+    input: MigrationImportInput,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<MigrationImportResponse, String> {
+    let path_value = input.path.trim();
+    if path_value.is_empty()
+        || path_value.chars().count() > 4_000
+        || !path_value.ends_with(".voxagent.json")
+    {
+        return Err("select a valid .voxagent.json migration bundle".to_string());
+    }
+    let path = std::path::PathBuf::from(path_value);
+    if !path.is_file() {
+        return Err("migration bundle file was not found".to_string());
+    }
+    let bundle = crate::migration_bundle::read_bundle(&path)?;
+
+    let current = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let next = bundle.settings.apply_to(&current);
+    normalize_hotkey_behavior(&next.hotkey_behavior)?;
+    ensure_main_hotkey_does_not_conflict_with_modes(
+        &next.hotkey_accelerator,
+        next.hotkey_enabled,
+        &next.named_modes,
+    )?;
+
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let history_response = import_portable_history(&config, &bundle.history).await?;
+    let dictionary_response: PortableDictionaryImportResponse = bridge::post_json(
+        &config,
+        "/v1/migration/dictionary/import",
+        &bundle.dictionary,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+
+    {
+        let mut stored = state
+            .stored_settings
+            .lock()
+            .map_err(|_| "state lock failed".to_string())?;
+        let mut hotkey = state
+            .hotkey
+            .lock()
+            .map_err(|_| "state lock failed".to_string())?;
+        let previous_hotkey = hotkey.clone();
+        apply_hotkey_state(
+            &app,
+            &mut hotkey,
+            &next.hotkey_accelerator,
+            next.hotkey_enabled,
+        )?;
+        if let Err(error) = save_stored_settings(&next) {
+            return Err(rollback_hotkey_state(
+                &app,
+                &mut hotkey,
+                &previous_hotkey,
+                error,
+            ));
+        }
+        *stored = next;
+    }
+
+    Ok(MigrationImportResponse {
+        path: path.to_string_lossy().to_string(),
+        history_imported: history_response.imported,
+        history_skipped: history_response.skipped,
+        corrections_imported: dictionary_response.imported_corrections,
+        corrections_skipped: dictionary_response.skipped_corrections,
+        preserved_terms_imported: dictionary_response.imported_preserved_terms,
+        settings_applied: true,
+        secrets_imported: false,
+        reentry_required: bundle.secret_policy.reentry_required,
+    })
 }
 
 #[tauri::command]

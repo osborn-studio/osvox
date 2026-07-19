@@ -11,6 +11,8 @@ import logging
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 from .store import StoreManager
 
 logger = logging.getLogger(__name__)
@@ -21,7 +23,7 @@ class TaskArchiver:
 
     def __init__(self, store: StoreManager, archive_dir: Path | None = None) -> None:
         self.store = store
-        self.archive_dir = archive_dir or (Path.home() / ".voxlog" / "archive")
+        self.archive_dir = archive_dir or (resolve_vox_agent_data_dir() / "archive")
 
     def archive_old(self, days: int = 30) -> int:
         """Move tasks older than N days to archive. Returns count archived."""

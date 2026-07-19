@@ -5,6 +5,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from runtime.sqlite_policy import configure_sqlite_connection
+
 ORG_DATABASE_NAME = "org.db"
 ORG_SCHEMA_VERSION = 2
 
@@ -44,12 +46,11 @@ def open_org_database(data_dir: Path) -> sqlite3.Connection:
 
     connection = sqlite3.connect(
         str(data_dir / ORG_DATABASE_NAME),
+        timeout=5,
         check_same_thread=False,
     )
     connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA journal_mode=WAL")
-    connection.execute("PRAGMA busy_timeout=5000")
-    connection.execute("PRAGMA foreign_keys=ON")
+    configure_sqlite_connection(connection)
     return connection
 
 

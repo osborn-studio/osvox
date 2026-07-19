@@ -23,6 +23,7 @@ VoxLog-era services do not qualify as compatible Vox Agent backends.
     "translation.realtime.v1",
     "voice.capture",
     "history.search",
+    "data.migration.v1",
     "settings.providers",
     "digest.export"
   ]
@@ -44,6 +45,7 @@ TypeScript, Rust, and UI changes.
 | Realtime translation | `POST /v1/translations` | — (P3.3 UI) | `translationRequestSchema`, `translationEventSchema` |
 | Voice | `POST /v1/voice` | `upload_voice` | `fastPathResponseSchema` / `FastPathResponse` |
 | History | `GET /v1/history*` | `get_history`, `get_agent_history` | `historyItemSchema` / `HistoryItem` |
+| Portable data | `GET/POST /v1/migration/*` | `export_migration_bundle`, `import_migration_bundle`, `import_legacy_voxlog`, `sync_git_history`, `sync_notion_history` | migration schemas / `MigrationBundle` |
 | Providers | `GET/POST /v1/settings/providers*`, `GET /v1/settings/provider-qualifications` | settings and qualification commands | provider schemas / provider structs |
 | Digests | `GET/POST /v1/digests*` | digest commands | digest schemas / `SessionDigest` |
 
@@ -80,5 +82,20 @@ never replaced by a service credential.
 - Global shortcut events use `vox-agent://global-hotkey`; one legacy event is
   emitted during the compatibility release for already-running WebViews.
 - Non-secret settings migrate recoverably from `~/.voxlog2` to `~/.voxagent`.
+- Windows stores new application data under `%LOCALAPPDATA%\Vox Agent`; a prior
+  `~/.voxagent` is a copy-only compatibility source.
+- Python history, logs, and personal vocabulary now default to the canonical Vox
+  Agent directory. VoxLog paths are read-only migration sources.
 - Keyring reads fall back to `com.voxlog2.desktop` and copy recovered credentials
   into `com.osborn.voxagent.desktop`.
+
+Portable `*.voxagent.json` bundles use contract `2026-07-19.1`, reject unknown
+or unsafe fields, exclude ephemeral records and all credentials, and merge
+history/dictionary data idempotently with local values winning conflicts. See
+`docs/decisions/2026-07-19-portable-vox-agent-data-contract.md`.
+
+Private Git stores the same validated bundle at a stable per-device path and
+uses only the system credential helper or SSH agent. Notion credentials stay in
+the OS keyring and are consumed directly by Rust against the current Data Source
+API. Previous-app SQLite databases are discovered from allowlisted locations,
+opened read-only, and normalized through the portable history importer.

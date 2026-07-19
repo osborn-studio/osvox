@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+
 from .store import StoreManager
 from .agent_memory import AgentMemory
 from .skills import SkillLoader
@@ -26,7 +28,7 @@ from .agent_config import AgentConfigScanner
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SNAPSHOTS_DIR = Path.home() / ".voxlog" / "snapshots"
+DEFAULT_SNAPSHOTS_DIR = resolve_vox_agent_data_dir() / "snapshots"
 
 
 @dataclass
@@ -55,7 +57,7 @@ class SnapshotManager:
         self.memory = memory
         self.skills = skills
         self.scanner = scanner
-        self.snapshots_dir = snapshots_dir or DEFAULT_SNAPSHOTS_DIR
+        self.snapshots_dir = snapshots_dir or (resolve_vox_agent_data_dir() / "snapshots")
 
     def create(self, label: str = "") -> Snapshot:
         """Create a snapshot of current engine state."""

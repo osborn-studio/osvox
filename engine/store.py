@@ -8,11 +8,14 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from runtime.data_paths import resolve_vox_agent_data_dir
+from runtime.sqlite_policy import configure_sqlite_connection
+
 from .models import Task, TaskMessage, ActivityEntry, TaskStatus
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_DATA_DIR = Path.home() / "Library" / "Application Support" / "VoxLog"
+DEFAULT_DATA_DIR = resolve_vox_agent_data_dir()
 TASKS_SCHEMA_VERSION = 3
 ACTIVITY_SCHEMA_VERSION = 1
 
@@ -26,7 +29,7 @@ class StoreManager:
     """
 
     def __init__(self, data_dir: Path | None = None) -> None:
-        self.data_dir = data_dir or DEFAULT_DATA_DIR
+        self.data_dir = data_dir or resolve_vox_agent_data_dir()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._tasks_db: sqlite3.Connection | None = None
         self._activity_db: sqlite3.Connection | None = None
@@ -151,10 +154,9 @@ class StoreManager:
 
     @staticmethod
     def _open(path: Path) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(path))
+        conn = sqlite3.connect(str(path), timeout=5)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=5000")
+        configure_sqlite_connection(conn)
         return conn
 
     def _migrate_tasks(self) -> None:

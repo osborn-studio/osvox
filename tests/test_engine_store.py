@@ -1,6 +1,8 @@
 """Tests for engine.store — three-database storage manager."""
 
 import sqlite3
+import threading
+import time
 
 import pytest
 import tempfile
@@ -133,6 +135,70 @@ class TestDatabaseIsolation:
         assert mode == "wal"
         mode = store._activity_db.execute("PRAGMA journal_mode").fetchone()[0]
         assert mode == "wal"
+
+    def test_windows_safe_connection_pragmas(self, store):
+        """Every engine database uses bounded lock waits and durable WAL settings."""
+        for connection in (store._tasks_db, store._activity_db):
+            assert connection.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+            assert connection.execute("PRAGMA synchronous").fetchone()[0] == 1
+            assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+    def test_second_writer_waits_for_lock_and_commits(self, tmp_path):
+        initial = StoreManager(tmp_path)
+        initial.connect()
+        initial.close()
+
+        holder = sqlite3.connect(tmp_path / "tasks.db", timeout=5)
+        holder.execute("PRAGMA busy_timeout=5000")
+        holder.execute("BEGIN IMMEDIATE")
+        holder.execute(
+            """INSERT INTO task (id, agent_id, title, created_at)
+               VALUES ('holder', 'probe', 'holder', '2026-07-19T00:00:00Z')"""
+        )
+
+        outcome: dict[str, object] = {}
+
+        def write_contender() -> None:
+            contender = StoreManager(tmp_path)
+            started = time.monotonic()
+            try:
+                contender.connect()
+                contender.insert_task(
+                    Task(id="contender", agent_id="probe", title="contender")
+                )
+                outcome["elapsed"] = time.monotonic() - started
+            except Exception as exc:  # pragma: no cover - asserted below
+                outcome["error"] = exc
+            finally:
+                contender.close()
+
+        thread = threading.Thread(target=write_contender)
+        thread.start()
+        time.sleep(0.15)
+        holder.commit()
+        holder.close()
+        thread.join(timeout=5)
+
+        assert not thread.is_alive()
+        assert "error" not in outcome
+        assert float(outcome["elapsed"]) >= 0.1
+
+        check = sqlite3.connect(tmp_path / "tasks.db")
+        ids = {row[0] for row in check.execute("SELECT id FROM task")}
+        check.close()
+        assert ids == {"holder", "contender"}
+
+
+def test_default_store_directory_uses_vox_agent_namespace(monkeypatch, tmp_path):
+    canonical = tmp_path / "Vox Agent"
+    monkeypatch.setenv("VOXAGENT_DATA_DIR", str(canonical))
+
+    store = StoreManager()
+    try:
+        assert store.data_dir == canonical
+        assert "VoxLog" not in str(store.data_dir)
+    finally:
+        store.close()
 
 
 class TestSchemaMigrations:
