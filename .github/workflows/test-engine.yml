@@ -130,6 +130,45 @@ jobs:
           cargo fmt --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --all -- --check
           cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked
 
+  rust-advisory-audit:
+    name: RustSec advisory audit (pinned)
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_AUDIT_URL: https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.22.2/cargo-audit-x86_64-unknown-linux-gnu-v0.22.2.tgz
+      CARGO_AUDIT_SHA256: ab28a1bdb54db4d5d8ad5981cf1f959410370b3d28250dbd35f6a44248620e39
+      RUSTSEC_ADVISORY_DB_COMMIT: b5fc89b8be99e96f79194d8a6f11e9b4143b99f0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install checksum-pinned cargo-audit
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/cargo-audit-bin"
+          curl --fail --location --retry 3 \
+            --output "$RUNNER_TEMP/cargo-audit.tgz" \
+            "$CARGO_AUDIT_URL"
+          echo "$CARGO_AUDIT_SHA256  $RUNNER_TEMP/cargo-audit.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/cargo-audit.tgz" \
+            --strip-components=1 \
+            -C "$RUNNER_TEMP/cargo-audit-bin"
+          echo "$RUNNER_TEMP/cargo-audit-bin" >> "$GITHUB_PATH"
+
+      - name: Checkout pinned RustSec advisory database
+        shell: bash
+        run: |
+          git init "$RUNNER_TEMP/rustsec-advisory-db"
+          git -C "$RUNNER_TEMP/rustsec-advisory-db" remote add origin \
+            https://github.com/RustSec/advisory-db.git
+          git -C "$RUNNER_TEMP/rustsec-advisory-db" fetch --depth 1 origin \
+            "$RUSTSEC_ADVISORY_DB_COMMIT"
+          git -C "$RUNNER_TEMP/rustsec-advisory-db" checkout --detach FETCH_HEAD
+
+      - name: Audit canonical Rust lockfiles
+        run: >-
+          python scripts/rust_audit_gate.py
+          --database "$RUNNER_TEMP/rustsec-advisory-db"
+          --repo-root "$GITHUB_WORKSPACE"
+
   swift-build:
     runs-on: macos-latest
     steps:
