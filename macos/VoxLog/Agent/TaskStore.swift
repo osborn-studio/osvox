@@ -1,6 +1,30 @@
 import Foundation
 import os
 
+enum EngineTaskAction: String, Equatable, Sendable {
+    case pause
+    case resume
+    case cancel
+    case rerun
+}
+
+enum TaskStoreError: LocalizedError {
+    case engineUnavailable
+    case invalidResponse
+    case controlFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .engineUnavailable:
+            return L("Agent 引擎未连接", "Agent engine is not connected")
+        case .invalidResponse:
+            return L("Agent 引擎返回了无效响应", "Agent engine returned an invalid response")
+        case .controlFailed(let detail):
+            return detail
+        }
+    }
+}
+
 /// Persists tasks to JSON file. Supports CRUD + status transitions.
 actor TaskStore {
 
@@ -84,6 +108,7 @@ actor TaskStore {
         request.timeoutInterval = 10
 
         let body: [String: Any] = [
+            "task_id": task.id,
             "agent_id": task.assignedTo,
             "title": task.title,
             "prompt": task.description.isEmpty ? task.title : task.description,
@@ -99,7 +124,7 @@ actor TaskStore {
         request.httpBody = jsonData
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (_, response) = try await URLSession.shared.data(for: request)
             if let httpResponse = response as? HTTPURLResponse,
                httpResponse.statusCode == 200 {
                 logger.info("Task dispatched to engine: \(task.id)")
@@ -109,6 +134,67 @@ actor TaskStore {
             logger.error("Engine dispatch failed: \(error.localizedDescription)")
         }
         return false
+    }
+
+    func controlEngineTask(
+        taskId: String,
+        action: EngineTaskAction,
+        enginePort: Int
+    ) async throws {
+        guard action != .rerun else {
+            throw TaskStoreError.controlFailed(
+                L("重跑会创建一个新任务", "Rerun creates a new task")
+            )
+        }
+        guard let url = URL(
+            string: "http://127.0.0.1:\(enginePort)/v1/tasks/\(taskId)/\(action.rawValue)"
+        ) else {
+            throw TaskStoreError.invalidResponse
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 10
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw TaskStoreError.invalidResponse
+        }
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String
+            throw TaskStoreError.controlFailed(
+                detail ?? L("任务控制失败", "Task control failed")
+            )
+        }
+
+        switch action {
+        case .pause:
+            updateStatus(id: taskId, to: .blocked)
+        case .resume:
+            updateStatus(id: taskId, to: .running)
+        case .cancel:
+            updateStatus(id: taskId, to: .cancelled)
+        case .rerun:
+            break
+        }
+    }
+
+    func rerunTask(_ task: VoxTask, enginePort: Int) async throws -> VoxTask {
+        let replacement = createTask(
+            title: task.title,
+            assignedTo: task.assignedTo,
+            description: task.description,
+            priority: task.priority,
+            sourceMessageId: task.sourceMessageId,
+            sourceAgent: task.sourceAgent
+        )
+        guard await dispatchToEngine(task: replacement, enginePort: enginePort) else {
+            deleteTask(id: replacement.id)
+            throw TaskStoreError.controlFailed(
+                L("无法重新派发任务", "Could not redispatch task")
+            )
+        }
+        updateStatus(id: replacement.id, to: .running)
+        return tasks.first(where: { $0.id == replacement.id }) ?? replacement
     }
 
     private func priorityToInt(_ p: VoxTask.TaskPriority) -> Int {

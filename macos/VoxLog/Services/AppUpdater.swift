@@ -371,7 +371,7 @@ final class AppUpdater {
         set -euo pipefail
         LOG="\(stagingDir)/update.log"
         exec > "$LOG" 2>&1
-        echo "VoxLog updater started at $(date)"
+        echo "Vox Agent updater started at $(date)"
 
         # Wait for app to exit
         while kill -0 "$APP_PID" 2>/dev/null; do sleep 0.2; done
@@ -392,13 +392,13 @@ final class AppUpdater {
         # Find .app in DMG
         NEW_APP=$(find "$MOUNT_POINT" -maxdepth 1 -name "*.app" -type d | head -1)
         if [ -z "$NEW_APP" ] || [ ! -d "$NEW_APP" ]; then
-            echo "ERROR: VoxLog.app not found in DMG"
+            echo "ERROR: Vox Agent app not found in DMG"
             exit 1
         fi
         echo "Found: $NEW_APP"
 
         # Backup current app
-        BACKUP_PATH="$STAGING_DIR/VoxLog-backup.app"
+        BACKUP_PATH="$STAGING_DIR/VoxAgent-backup.app"
         rm -rf "$BACKUP_PATH"
         echo "Backing up $APP_PATH..."
         cp -R "$APP_PATH" "$BACKUP_PATH"

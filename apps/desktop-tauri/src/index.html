@@ -3,17 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VoxLog2 Desktop</title>
+    <title>Vox Agent</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main class="shell">
       <section class="hero">
-        <p class="eyebrow">VoxLog2 Phase 0</p>
-        <h1>Desktop Tauri Shell</h1>
+        <p class="eyebrow">Vox Agent · Windows</p>
+        <h1>Your agents, one command away.</h1>
         <p class="lede">
-          This shell is wired to the new TS service layer and already speaks the
-          recent, retry, mode, voice, and output contracts end to end.
+          Ask across grounded memory, capture voice, inspect work, and keep every
+          action auditable from the cross-platform Vox Agent workspace.
         </p>
       </section>
 
@@ -31,6 +32,36 @@
         </div>
       </section>
 
+      <section class="panel agent-command">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">Agent command</p>
+            <h2>What should Vox Agent do?</h2>
+          </div>
+          <span id="contract-status" class="badge neutral">Checking Contract</span>
+        </div>
+        <label class="field">
+          <span>Grounded request</span>
+          <textarea
+            id="agent-query"
+            rows="4"
+            placeholder="Summarize the active project, identify blockers, and propose the next action."
+          ></textarea>
+        </label>
+        <div class="actions">
+          <button id="ask-agent" class="button" disabled>Run Agent</button>
+          <span class="shortcut-hint">Ctrl/⌘ + Enter</span>
+        </div>
+        <article id="agent-answer-card" class="agent-answer hidden" aria-live="polite">
+          <div class="panel-header">
+            <span class="label">Grounded answer</span>
+            <span id="agent-answerer" class="badge neutral">Vox Agent</span>
+          </div>
+          <p id="agent-answer"></p>
+          <p id="agent-context" class="subtle-copy"></p>
+        </article>
+      </section>
+
       <section class="panel settings">
         <div class="panel-header">
           <h2>Backend Bridge</h2>
@@ -44,7 +75,7 @@
           <span>Backend Base URL</span>
           <div class="row">
             <input id="backend-url" type="text" placeholder="http://127.0.0.1:7901" />
-            <button id="save-backend" class="button secondary">Save</button>
+            <button id="save-backend" class="button secondary" aria-label="Save backend URL">Save</button>
           </div>
         </label>
         <div class="form-grid hotkey-grid">
@@ -56,7 +87,7 @@
             <span>Enable Global Hotkey</span>
             <div class="toggle-row">
               <input id="hotkey-enabled" type="checkbox" />
-              <button id="save-hotkey" class="button secondary">Apply</button>
+              <button id="save-hotkey" class="button secondary" aria-label="Apply global hotkey">Apply</button>
             </div>
           </label>
         </div>
@@ -171,7 +202,7 @@
         </div>
         <p class="subtle-copy">
           Hold <kbd>Space</kbd> while this window is focused, or use the buttons below.
-          This is the Phase 0 in-window hotkey, not the final global hotkey layer.
+          The global shortcut works while Vox Agent is in the background; this focused-window shortcut is retained as a fallback.
         </p>
         <div class="form-grid">
           <label class="field">

@@ -52,6 +52,9 @@ final class HotkeyManager: NSObject {
     /// Called when ESC is pressed during active recording or processing (abort).
     var onESCAbort: (() -> Void)?
 
+    /// Called when Tab is pressed during active capture to cycle the destination agent.
+    var onTargetCycle: (() -> Void)?
+
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var healthCheckTimer: Timer?
@@ -177,6 +180,17 @@ final class HotkeyManager: NSObject {
         }
 
         let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
+
+        // Tab changes the visible destination without interrupting the current capture.
+        // Swallow repeats so one press always advances exactly one agent.
+        if type == .keyDown, keyCode == 48 {
+            let isRecording = activeToggleModeId != nil || holdState.values.contains(true)
+            if isRecording {
+                let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat)
+                if isRepeat == 0 { onTargetCycle?() }
+                return nil
+            }
+        }
 
         for binding in bindings {
             guard binding.keyCode == keyCode else { continue }

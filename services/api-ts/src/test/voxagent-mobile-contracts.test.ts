@@ -16,11 +16,76 @@ import {
   agentRecentContextSchema,
   auditEventListSchema,
   modelPolicySchema,
-  retentionPolicySchema
+  retentionPolicySchema,
+  speechStreamCreatedSchema,
+  speechEventSchema,
+  speechReplaySchema
 } from "@voxlog/contracts";
 
 import type { BackendClient } from "../lib/backend-client.js";
 import { createApp } from "../app.js";
+
+test("parses versioned multilingual speech stream events and replay", () => {
+  const created = speechStreamCreatedSchema.parse({
+    streamId: "speech_123",
+    resumeToken: "resume-token-with-enough-entropy",
+    schema: "voxagent.speech.event",
+    schemaVersion: 1,
+    nextSequence: 2
+  });
+  const event = speechEventSchema.parse({
+    schema: "voxagent.speech.event",
+    schemaVersion: 1,
+    eventId: "speech_event_1",
+    streamId: created.streamId,
+    sessionId: "session-1",
+    sequence: 2,
+    type: "transcript.final",
+    monotonicMs: 800,
+    emittedAt: "2026-07-18T12:00:00Z",
+    payload: {
+      segmentId: "segment-1",
+      revision: 1,
+      text: "こんにちは",
+      language: { code: "ja", confidence: 0.99 },
+      speaker: { id: "speaker-a", label: "A" },
+      audioStartMs: 0,
+      audioEndMs: 800,
+      confidence: 0.96
+    }
+  });
+  const replay = speechReplaySchema.parse({
+    streamId: created.streamId,
+    events: [event],
+    nextSequence: 3,
+    terminal: false
+  });
+
+  assert.equal(event.type, "transcript.final");
+  if (event.type !== "transcript.final") assert.fail("expected a final transcript event");
+  assert.equal(event.payload.language.code, "ja");
+  assert.equal(replay.events[0].sequence, 2);
+});
+
+test("rejects speech events without monotonic time or speaker identity", () => {
+  assert.throws(() => speechEventSchema.parse({
+    schema: "voxagent.speech.event",
+    schemaVersion: 1,
+    eventId: "speech_event_1",
+    streamId: "speech_123",
+    sequence: 2,
+    type: "transcript.partial",
+    emittedAt: "2026-07-18T12:00:00Z",
+    payload: {
+      segmentId: "segment-1",
+      revision: 1,
+      text: "hello",
+      language: { code: "en", confidence: 0.9 },
+      audioStartMs: 0,
+      audioEndMs: 400
+    }
+  }));
+});
 
 test("parses a valid capture session", () => {
   const parsed = captureSessionSchema.parse({

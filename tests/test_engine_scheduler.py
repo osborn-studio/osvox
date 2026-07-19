@@ -41,6 +41,124 @@ def components(tmp_path):
 
 class TestTaskLifecycle:
     @pytest.mark.asyncio
+    async def test_cancel_stops_dispatch_and_never_completes_afterward(self, tmp_path):
+        bus = EventBus()
+        store = StoreManager(tmp_path)
+        store.connect()
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        class BlockingEngine:
+            def __init__(self):
+                self.stopped = []
+
+            async def run(self, agent_id, prompt, **kwargs):
+                started.set()
+                yield EngineEvent(type=EventType.TEXT_DELTA, data="working")
+                await release.wait()
+                yield EngineEvent(type=EventType.DONE, result={})
+
+            async def stop(self, task_id):
+                self.stopped.append(task_id)
+
+        engine = BlockingEngine()
+        scheduler = TaskScheduler(bus, engine, store)
+        task = await scheduler.create_task(
+            agent_id="codex", title="cancel me", prompt="wait"
+        )
+        await asyncio.wait_for(started.wait(), timeout=1)
+        await asyncio.sleep(0)
+
+        assert await scheduler.cancel_task(task.id)
+        release.set()
+        await asyncio.sleep(0.05)
+
+        assert store.get_task(task.id)["status"] == "cancelled"
+        assert engine.stopped == [task.id]
+        store.close()
+
+    @pytest.mark.asyncio
+    async def test_pause_blocks_next_event_until_resume(self, tmp_path):
+        bus = EventBus()
+        store = StoreManager(tmp_path)
+        store.connect()
+        first_sent = asyncio.Event()
+        allow_second = asyncio.Event()
+
+        class PausableEngine:
+            async def run(self, agent_id, prompt, **kwargs):
+                yield EngineEvent(type=EventType.TEXT_DELTA, data="first")
+                first_sent.set()
+                await allow_second.wait()
+                yield EngineEvent(type=EventType.TEXT_DELTA, data="second")
+                yield EngineEvent(type=EventType.DONE, result={})
+
+            async def stop(self, task_id):
+                return None
+
+        scheduler = TaskScheduler(bus, PausableEngine(), store)
+        task = await scheduler.create_task(
+            agent_id="codex", title="pause me", prompt="wait"
+        )
+        await asyncio.wait_for(first_sent.wait(), timeout=1)
+
+        assert await scheduler.pause_task(task.id)
+        allow_second.set()
+        await asyncio.sleep(0.05)
+        assert store.get_task(task.id)["status"] == "blocked"
+        assert [row["content"] for row in store.list_task_messages(task.id)] == ["first"]
+
+        assert await scheduler.resume_task(task.id)
+        await asyncio.sleep(0.05)
+        assert store.get_task(task.id)["status"] == "completed"
+        assert [row["content"] for row in store.list_task_messages(task.id)] == [
+            "first", "second",
+        ]
+        store.close()
+
+    @pytest.mark.asyncio
+    async def test_caller_can_supply_stable_task_id(self, components):
+        scheduler, _, store = components
+        task = await scheduler.create_task(
+            agent_id="codex",
+            title="stable id",
+            prompt="run",
+            task_id="swift-task-123",
+            auto_dispatch=False,
+        )
+
+        assert task.id == "swift-task-123"
+        assert store.get_task("swift-task-123")["title"] == "stable id"
+
+    @pytest.mark.asyncio
+    async def test_engine_receives_task_context_for_permission_requests(self, tmp_path):
+        bus = EventBus()
+        store = StoreManager(tmp_path)
+        store.connect()
+        captured = {}
+
+        class CapturingEngine:
+            async def run(self, agent_id, prompt, **kwargs):
+                captured.update(kwargs)
+                yield EngineEvent(type=EventType.DONE, result={})
+
+            async def stop(self, task_id):
+                return None
+
+        scheduler = TaskScheduler(bus, CapturingEngine(), store)
+        task = await scheduler.create_task(
+            agent_id="codex",
+            title="permission context",
+            prompt="edit the file",
+            auto_dispatch=False,
+        )
+
+        await scheduler._dispatch(task, "direct-provider")
+
+        assert captured["task_id"] == task.id
+        store.close()
+
+    @pytest.mark.asyncio
     async def test_full_happy_path(self, components):
         scheduler, bus, store = components
 

@@ -1,15 +1,19 @@
-# VoxLog2 Desktop Tauri
+# Vox Agent Desktop Tauri
 
-Canonical cross-platform desktop shell for VoxLog2.
+Canonical Windows and cross-platform desktop shell for Vox Agent.
 
 This app owns the alpha desktop build and the Windows port. It uses a Rust/Tauri
-shell plus a typed bridge to the existing VoxLog2 runtime. The earlier
+shell plus a versioned, typed bridge to the Vox Agent service layer. The gateway
+keeps the Vox Agent engine separate from the compatibility voice runtime so
+grounded Agent commands cannot silently fall back to a recorder-only backend. The earlier
 `app/frontend` prototype was retired after the mainline decision recorded in
 `docs/decisions/2026-07-17-windows-tauri-mainline.md`.
 
 ## Implemented scope
 
 - Global hotkey and permission shell
+- Desktop/backend contract version handshake with fail-closed Agent commands
+- Grounded Agent command entry point backed by `/v1/agents/query`
 - Browser/WebView audio capture and upload lifecycle
 - Recent utterance contract bridge
 - Output/undo command bridge
@@ -62,6 +66,11 @@ comments. If any secure-store write fails, the source file is left unchanged.
 
 Opening Settings rehydrates the running local backend from the credential store;
 the backend does not need to persist those values itself.
+
+Non-secret desktop settings now live at `~/.voxagent/desktop-settings.json`.
+On first launch, an existing `~/.voxlog2/desktop-settings.json` is copied to the
+new location while the original is preserved for rollback. Credentials are
+likewise migrated lazily from the legacy keyring service to the Vox Agent service.
 
 The macOS alpha installer also imports or generates the backend service token
 directly in Keychain. Its generated launch scripts retrieve that token at

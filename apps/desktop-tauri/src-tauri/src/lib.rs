@@ -20,13 +20,13 @@ pub fn run() {
                         ShortcutState::Pressed => "pressed",
                         ShortcutState::Released => "released",
                     };
-                    let _ = app.emit(
-                        "voxlog2://global-hotkey",
-                        GlobalHotkeyEvent {
-                            accelerator: shortcut.to_string(),
-                            phase: phase.to_string(),
-                        },
-                    );
+                    let payload = GlobalHotkeyEvent {
+                        accelerator: shortcut.to_string(),
+                        phase: phase.to_string(),
+                    };
+                    let _ = app.emit("vox-agent://global-hotkey", payload.clone());
+                    // Keep one compatibility release for an already-running legacy WebView.
+                    let _ = app.emit("voxlog2://global-hotkey", payload);
                 })
                 .build(),
         )
@@ -47,6 +47,8 @@ pub fn run() {
             commands::export_digest_to_obsidian,
             commands::export_digest_to_ai_mate_memory,
             commands::get_backend_health,
+            commands::get_desktop_contract,
+            commands::query_agent,
             commands::get_history,
             commands::get_agent_history,
             commands::get_agents,
@@ -59,5 +61,5 @@ pub fn run() {
             commands::upload_voice,
         ])
         .run(tauri::generate_context!())
-        .expect("failed to run VoxLog2 Desktop Tauri shell");
+        .expect("failed to run Vox Agent Desktop Tauri shell");
 }

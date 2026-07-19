@@ -6,6 +6,8 @@ import {
   postFormToPython,
   postJsonToPython
 } from "./python-backend.js";
+import { createPythonBackendClient } from "./python-backend.js";
+import { config } from "../config.js";
 
 export interface BackendClient {
   fetchFromPython: typeof fetchFromPython;
@@ -24,3 +26,8 @@ export const pythonBackendClient: BackendClient = {
   postFormToPython,
   postJsonToPython
 };
+
+export const voxAgentEngineClient: BackendClient = createPythonBackendClient(
+  config.voxAgentEngineBaseUrl,
+  config.voxAgentEngineApiToken
+);

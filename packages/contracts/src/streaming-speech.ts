@@ -1,0 +1,154 @@
+import { z } from "zod";
+
+export const SPEECH_EVENT_SCHEMA = "voxagent.speech.event" as const;
+export const SPEECH_EVENT_SCHEMA_VERSION = 1 as const;
+
+const languageCodeSchema = z
+  .string()
+  .min(2)
+  .max(35)
+  .regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/, "language must be a BCP 47 tag");
+
+export const speechLanguageSchema = z.object({
+  code: languageCodeSchema,
+  confidence: z.number().min(0).max(1)
+});
+
+export const speechSpeakerSchema = z.object({
+  id: z.string().min(1).max(128),
+  label: z.string().min(1).max(128).nullable()
+});
+
+const speechTranscriptPayloadObjectSchema = z.object({
+  segmentId: z.string().min(1).max(128),
+  revision: z.number().int().positive(),
+  text: z.string().min(1).max(32_000),
+  language: speechLanguageSchema,
+  speaker: speechSpeakerSchema,
+  audioStartMs: z.number().int().nonnegative(),
+  audioEndMs: z.number().int().nonnegative(),
+  confidence: z.number().min(0).max(1)
+});
+
+export const speechTranscriptPayloadSchema = speechTranscriptPayloadObjectSchema.refine(
+  (payload) => payload.audioEndMs >= payload.audioStartMs,
+  {
+    message: "audioEndMs must be greater than or equal to audioStartMs",
+    path: ["audioEndMs"]
+  }
+);
+
+const speechEventBaseSchema = z.object({
+  schema: z.literal(SPEECH_EVENT_SCHEMA),
+  schemaVersion: z.literal(SPEECH_EVENT_SCHEMA_VERSION),
+  eventId: z.string().min(1),
+  streamId: z.string().min(1),
+  sessionId: z.string().min(1).nullable(),
+  sequence: z.number().int().positive(),
+  monotonicMs: z.number().int().nonnegative(),
+  emittedAt: z.string().datetime({ offset: true })
+});
+
+const speechStreamStartedEventSchema = speechEventBaseSchema.extend({
+  type: z.literal("stream.started"),
+  payload: z.object({
+    languageHints: z.array(languageCodeSchema).max(8)
+  })
+});
+
+const speechPartialEventSchema = speechEventBaseSchema.extend({
+  type: z.literal("transcript.partial"),
+  payload: speechTranscriptPayloadSchema
+});
+
+const speechFinalEventSchema = speechEventBaseSchema.extend({
+  type: z.literal("transcript.final"),
+  payload: speechTranscriptPayloadSchema
+});
+
+const speechCancelledEventSchema = speechEventBaseSchema.extend({
+  type: z.literal("stream.cancelled"),
+  payload: z.object({
+    reason: z.string().min(1).max(256),
+    cancelledBy: z.string().min(1).max(128)
+  })
+});
+
+const speechCompletedEventSchema = speechEventBaseSchema.extend({
+  type: z.literal("stream.completed"),
+  payload: z.object({
+    reason: z.string().min(1).max(256)
+  })
+});
+
+const speechErrorEventSchema = speechEventBaseSchema.extend({
+  type: z.literal("stream.error"),
+  payload: z.object({
+    code: z.string().min(1).max(80),
+    message: z.string().min(1).max(512),
+    retriable: z.boolean()
+  })
+});
+
+export const speechEventSchema = z.discriminatedUnion("type", [
+  speechStreamStartedEventSchema,
+  speechPartialEventSchema,
+  speechFinalEventSchema,
+  speechCancelledEventSchema,
+  speechCompletedEventSchema,
+  speechErrorEventSchema
+]);
+
+export const speechStreamCreatedSchema = z.object({
+  streamId: z.string().min(1),
+  resumeToken: z.string().min(20),
+  schema: z.literal(SPEECH_EVENT_SCHEMA),
+  schemaVersion: z.literal(SPEECH_EVENT_SCHEMA_VERSION),
+  nextSequence: z.number().int().positive()
+});
+
+export const speechReplaySchema = z.object({
+  streamId: z.string().min(1),
+  events: z.array(speechEventSchema),
+  nextSequence: z.number().int().positive(),
+  terminal: z.boolean()
+});
+
+export const createSpeechStreamRequestSchema = z
+  .object({
+    sessionId: z.string().min(1).max(128).nullable().optional(),
+    languageHints: z.array(languageCodeSchema).max(8).default([])
+  })
+  .strict();
+
+export const speechTranscriptRequestSchema = speechTranscriptPayloadObjectSchema
+  .extend({
+    language: speechLanguageSchema.strict(),
+    speaker: speechSpeakerSchema.strict(),
+    monotonicMs: z.number().int().nonnegative(),
+    idempotencyKey: z.string().min(1).max(160)
+  })
+  .strict()
+  .refine((payload) => payload.audioEndMs >= payload.audioStartMs, {
+    message: "audioEndMs must be greater than or equal to audioStartMs",
+    path: ["audioEndMs"]
+  });
+
+export const cancelSpeechStreamRequestSchema = z
+  .object({
+    reason: z.string().min(1).max(256),
+    cancelledBy: z.string().min(1).max(128),
+    idempotencyKey: z.string().min(1).max(160)
+  })
+  .strict();
+
+export const completeSpeechStreamRequestSchema = z
+  .object({
+    reason: z.string().min(1).max(256),
+    idempotencyKey: z.string().min(1).max(160)
+  })
+  .strict();
+
+export type SpeechEvent = z.infer<typeof speechEventSchema>;
+export type SpeechStreamCreated = z.infer<typeof speechStreamCreatedSchema>;
+export type SpeechReplay = z.infer<typeof speechReplaySchema>;

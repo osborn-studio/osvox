@@ -3,9 +3,9 @@ import Foundation
 /// Bridges engine WebSocket events to SwiftUI state updates.
 ///
 /// Converts raw EngineEvent payloads into:
-/// - Chat messages (added to ChatArea)
+/// - Agent timeline turns (added to the conversation)
 /// - Task status updates (reflected in TaskBar)
-/// - Permission approval requests (presented as dialogs)
+/// - Permission approval requests (rendered inline in the conversation)
 ///
 /// Data flow:
 /// ```
@@ -13,7 +13,7 @@ import Foundation
 ///   ├── task:message   → chatMessages.append(AgentMessage)
 ///   ├── task:progress  → taskProgress[taskId] = (step, total)
 ///   ├── task:completed → taskStore.updateStatus(.completed)
-///   ├── task:failed    → taskStore.updateStatus(.failed) + error bubble
+///   ├── task:failed    → taskStore.updateStatus(.failed) + error turn
 ///   └── task:cancelled → taskStore.updateStatus(.cancelled)
 /// ```
 @Observable
@@ -21,14 +21,18 @@ final class EngineEventHandler {
 
     // MARK: - Observable State
 
-    /// New agent messages to display as chat bubbles.
+    /// New agent events to display as ordered timeline turns.
     private(set) var pendingMessages: [AgentChatMessage] = []
 
     /// Active task progress: taskId → (current step, total steps, summary)
     private(set) var taskProgress: [String: TaskProgressInfo] = [:]
 
-    /// Pending permission approval requests.
-    private(set) var pendingApprovals: [PermissionApproval] = []
+    /// Permission requests stay in the timeline after a decision as audit records.
+    private(set) var permissionRequests: [PermissionApproval] = []
+
+    var pendingApprovals: [PermissionApproval] {
+        permissionRequests.filter { $0.isPending && $0.expiresAt > Date() }
+    }
 
     /// Latest notification (for toast display). Settable so UI can dismiss.
     var latestNotification: AgentNotification?
@@ -36,7 +40,7 @@ final class EngineEventHandler {
     // MARK: - Dependencies
 
     var taskStore: TaskStore?
-    var websocket: EngineWebSocket?
+    var approvalSender: (any ApprovalDecisionSending)?
 
     // MARK: - Handle Events
 
@@ -77,17 +81,47 @@ final class EngineEventHandler {
 
     // MARK: - Consume Messages
 
-    /// Pop all pending messages (called by ChatArea to render bubbles).
+    /// Pop all pending messages for the ordered conversation timeline.
     func consumeMessages() -> [AgentChatMessage] {
         let msgs = pendingMessages
         pendingMessages.removeAll()
         return msgs
     }
 
-    /// Resolve a permission approval.
-    func resolveApproval(id: String, approved: Bool) {
-        pendingApprovals.removeAll { $0.id == id }
-        websocket?.sendApproval(approvalId: id, approved: approved)
+    /// Resolve a permission request and retain it as an in-place audit record.
+    @discardableResult
+    func resolveApproval(
+        id: String,
+        approved: Bool,
+        rememberScope: Bool = false
+    ) async -> Bool {
+        guard permissionRequests.contains(where: { $0.id == id && $0.isPending }) else {
+            return false
+        }
+
+        do {
+            guard let approvalSender else {
+                throw ApprovalDecisionError.engineUnavailable
+            }
+            try await approvalSender.sendApproval(
+                approvalId: id,
+                approved: approved,
+                rememberScope: rememberScope
+            )
+            guard let index = permissionRequests.firstIndex(where: { $0.id == id }) else {
+                return false
+            }
+            permissionRequests[index].decision = approved ? .approved : .denied
+            permissionRequests[index].resolvedAt = Date()
+            permissionRequests[index].resolutionError = nil
+            return true
+        } catch {
+            guard let index = permissionRequests.firstIndex(where: { $0.id == id }) else {
+                return false
+            }
+            permissionRequests[index].resolutionError = error.localizedDescription
+            return false
+        }
     }
 
     // MARK: - Internal Handlers
@@ -96,7 +130,7 @@ final class EngineEventHandler {
         let msg = AgentChatMessage(
             taskId: p.taskId ?? "",
             agentId: p.authorId ?? "agent",
-            type: MessageBubbleType(rawValue: p.messageType ?? "text") ?? .text,
+            type: AgentMessageType(rawValue: p.messageType ?? "text") ?? .text,
             content: p.content ?? "",
             tool: p.tool,
             toolOutput: p.output,
@@ -120,7 +154,7 @@ final class EngineEventHandler {
         taskProgress.removeValue(forKey: taskId)
         Task { await taskStore?.updateStatus(taskId: taskId, status: .completed) }
 
-        // add a completion message bubble
+        // Add a compact completion event to the timeline.
         pendingMessages.append(AgentChatMessage(
             taskId: taskId,
             agentId: "system",
@@ -177,12 +211,31 @@ final class EngineEventHandler {
     }
 
     private func handlePermissionRequest(_ p: EngineEventPayload) {
-        pendingApprovals.append(PermissionApproval(
-            id: p.taskId ?? UUID().uuidString,
+        guard let approvalId = p.approvalId,
+              !permissionRequests.contains(where: { $0.id == approvalId }) else {
+            return
+        }
+
+        let requestedAt = Self.parseTimestamp(p.requestedAt) ?? Date()
+        permissionRequests.append(PermissionApproval(
+            id: approvalId,
+            taskId: p.taskId ?? "",
+            agentId: p.agentId ?? "agent",
             tool: p.tool ?? "unknown",
-            description: p.content ?? "Agent wants to use \(p.tool ?? "a tool")",
-            timestamp: Date()
+            scope: p.scope ?? [:],
+            requestedAt: requestedAt,
+            expiresAt: Self.parseTimestamp(p.expiresAt) ?? requestedAt.addingTimeInterval(120)
         ))
+    }
+
+    private static func parseTimestamp(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: value) {
+            return date
+        }
+        return ISO8601DateFormatter().date(from: value)
     }
 }
 
@@ -192,7 +245,7 @@ struct AgentChatMessage: Identifiable, Hashable {
     let id = UUID()
     let taskId: String
     let agentId: String
-    let type: MessageBubbleType
+    let type: AgentMessageType
     let content: String
     var tool: String?
     var toolOutput: String?
@@ -200,12 +253,12 @@ struct AgentChatMessage: Identifiable, Hashable {
     let timestamp: Date
 }
 
-enum MessageBubbleType: String, Codable {
-    case text           // regular text bubble (left-aligned, agent color)
-    case toolUse = "tool_use"    // "Running: Edit auth.swift..." gray status
-    case toolResult = "tool_result"  // collapsible tool output panel
-    case status         // system status message (centered, gray)
-    case error          // red error bubble
+enum AgentMessageType: String, Codable {
+    case text
+    case toolUse = "tool_use"
+    case toolResult = "tool_result"
+    case status
+    case error
 }
 
 struct TaskProgressInfo {
@@ -223,11 +276,26 @@ struct TaskProgressInfo {
     }
 }
 
-struct PermissionApproval: Identifiable {
+struct PermissionApproval: Identifiable, Equatable {
+    enum Decision: String, Equatable {
+        case approved
+        case denied
+    }
+
     let id: String
+    let taskId: String
+    let agentId: String
     let tool: String
-    let description: String
-    let timestamp: Date
+    let scope: [String: String]
+    let requestedAt: Date
+    let expiresAt: Date
+    var decision: Decision?
+    var resolvedAt: Date?
+    var resolutionError: String?
+
+    var isPending: Bool {
+        decision == nil
+    }
 }
 
 struct AgentNotification: Identifiable {

@@ -1,5 +1,33 @@
 import Foundation
 
+protocol ApprovalDecisionSending: AnyObject {
+    func sendApproval(
+        approvalId: String,
+        approved: Bool,
+        rememberScope: Bool
+    ) async throws
+}
+
+enum ApprovalDecisionError: LocalizedError {
+    case engineUnavailable
+    case invalidResponse
+    case rejected(statusCode: Int, message: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .engineUnavailable:
+            return L("Agent 引擎尚未连接", "Agent engine is not connected")
+        case .invalidResponse:
+            return L("Agent 引擎返回了无效响应", "Agent engine returned an invalid response")
+        case .rejected(let statusCode, let message):
+            return L(
+                "Agent 引擎拒绝了审批（\(statusCode)）：\(message)",
+                "Agent engine rejected the decision (\(statusCode)): \(message)"
+            )
+        }
+    }
+}
+
 /// Connects to the Python Vox Agents Engine via WebSocket.
 /// Receives real-time task execution events and dispatches them to the UI.
 ///
@@ -68,16 +96,55 @@ final class EngineWebSocket {
         }
     }
 
-    /// Send a permission approval response.
-    func sendApproval(approvalId: String, approved: Bool) {
-        guard let task = task else { return }
-        let payload: [String: Any] = [
-            "type": "permission:response",
-            "payload": ["approval_id": approvalId, "approved": approved]
-        ]
-        if let data = try? JSONSerialization.data(withJSONObject: payload) {
-            task.send(.data(data)) { _ in }
+    /// Resolve a permission request through the engine's decision endpoint.
+    /// The WebSocket is server-to-client only and never carries decisions.
+    func sendApproval(
+        approvalId: String,
+        approved: Bool,
+        rememberScope: Bool
+    ) async throws {
+        guard port > 0 else { throw ApprovalDecisionError.engineUnavailable }
+
+        let request = try Self.makeApprovalRequest(
+            port: port,
+            approvalId: approvalId,
+            approved: approved,
+            rememberScope: rememberScope
+        )
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw ApprovalDecisionError.invalidResponse
         }
+        guard (200...299).contains(http.statusCode) else {
+            let message = (try? JSONDecoder().decode(EngineErrorResponse.self, from: data).detail)
+                ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
+            throw ApprovalDecisionError.rejected(statusCode: http.statusCode, message: message)
+        }
+        guard let result = try? JSONDecoder().decode(ApprovalDecisionResponse.self, from: data),
+              result.ok else {
+            throw ApprovalDecisionError.invalidResponse
+        }
+    }
+
+    static func makeApprovalRequest(
+        port: Int,
+        approvalId: String,
+        approved: Bool,
+        rememberScope: Bool
+    ) throws -> URLRequest {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/v1/permissions/approve") else {
+            throw ApprovalDecisionError.engineUnavailable
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 10
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(ApprovalDecisionRequest(
+            approvalId: approvalId,
+            approved: approved,
+            rememberScope: rememberScope
+        ))
+        return request
     }
 
     // MARK: - Internal
@@ -153,6 +220,29 @@ final class EngineWebSocket {
     }
 }
 
+extension EngineWebSocket: ApprovalDecisionSending {}
+
+private struct ApprovalDecisionRequest: Encodable {
+    let approvalId: String
+    let approved: Bool
+    let rememberScope: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case approvalId = "approval_id"
+        case approved
+        case rememberScope = "remember_scope"
+    }
+}
+
+private struct ApprovalDecisionResponse: Decodable {
+    let ok: Bool
+    let decision: String
+}
+
+private struct EngineErrorResponse: Decodable {
+    let detail: String
+}
+
 // MARK: - Event Models
 
 /// Incoming event from the Python engine.
@@ -176,6 +266,13 @@ struct EngineEventPayload: Codable {
     var tool: String?
     var output: String?
 
+    // Permission requests
+    var approvalId: String?
+    var agentId: String?
+    var scope: [String: String]?
+    var requestedAt: String?
+    var expiresAt: String?
+
     // Progress
     var step: Int?
     var total: Int?
@@ -194,6 +291,11 @@ struct EngineEventPayload: Codable {
         case authorId = "author_id"
         case messageType = "message_type"
         case content, tool, output
+        case approvalId = "approval_id"
+        case agentId = "agent_id"
+        case scope
+        case requestedAt = "requested_at"
+        case expiresAt = "expires_at"
         case step, total, summary, error, result
     }
 }

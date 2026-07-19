@@ -17,6 +17,9 @@ final class ChatLayoutMetricsTests: XCTestCase {
     }
 
     func testExpandedSidebarsContributeToWindowMinimumWidth() {
+        XCTAssertEqual(ChatLayoutMetrics.leftSidebarMinWidth, 240)
+        XCTAssertEqual(ChatLayoutMetrics.conversationMinWidth, 480)
+        XCTAssertEqual(ChatLayoutMetrics.inspectorMinWidth, 300)
         XCTAssertEqual(
             ChatLayoutMetrics.windowMinWidth(leftSidebarVisible: true, inspectorVisible: true),
             max(
@@ -39,9 +42,9 @@ final class ChatLayoutMetricsTests: XCTestCase {
     func testCodexInspiredChatMetricsStayCompact() {
         XCTAssertEqual(ChatLayoutMetrics.conversationToolbarHeight, 46)
         XCTAssertEqual(ChatLayoutMetrics.statusStripHeight, 30)
-        XCTAssertEqual(ChatLayoutMetrics.conversationContentMaxWidth, 500)
+        XCTAssertEqual(ChatLayoutMetrics.conversationContentMaxWidth, 660)
         XCTAssertEqual(ChatLayoutMetrics.conversationContentHorizontalInset, 5)
-        XCTAssertLessThanOrEqual(ChatLayoutMetrics.messageOppositeSideMinGap, 18)
+        XCTAssertEqual(ChatLayoutMetrics.timelineTurnSpacing, 20)
         XCTAssertLessThanOrEqual(ChatLayoutMetrics.sidebarToggleButtonSize, 32)
     }
 

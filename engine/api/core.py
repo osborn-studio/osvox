@@ -4,16 +4,23 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
 
 from ..app_context import AppContext
-from ..models import TaskPriority
+from ..auth import Principal, require_admin
+from ..models import ActivityEntry, TaskPriority
 
 logger = logging.getLogger(__name__)
 
 
 class CreateTaskRequest(BaseModel):
+    task_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+    )
     agent_id: str
     title: str
     prompt: str
@@ -27,6 +34,7 @@ class CreateTaskRequest(BaseModel):
 class ApproveRequest(BaseModel):
     approval_id: str
     approved: bool
+    remember_scope: bool = False
 
 
 class MessageRequest(BaseModel):
@@ -47,6 +55,17 @@ def create_router(context: AppContext) -> APIRouter:
 
     @router.post("/v1/tasks")
     async def create_task(req: CreateTaskRequest):
+        if req.task_id:
+            existing = context.store.get_task(req.task_id)
+            if existing:
+                same_request = (
+                    existing["agent_id"] == req.agent_id
+                    and existing["title"] == req.title
+                    and existing["prompt"] == req.prompt
+                )
+                if not same_request:
+                    raise HTTPException(409, "task_id already belongs to another task")
+                return {"task_id": req.task_id, "status": existing["status"]}
         task = await context.scheduler.create_task(
             agent_id=req.agent_id,
             title=req.title,
@@ -56,6 +75,7 @@ def create_router(context: AppContext) -> APIRouter:
             trigger_message_id=req.trigger_message_id,
             source_agent=req.source_agent,
             provider=req.provider,
+            task_id=req.task_id,
         )
         return {"task_id": task.id, "status": task.status.value}
 
@@ -75,6 +95,18 @@ def create_router(context: AppContext) -> APIRouter:
         if not await context.scheduler.cancel_task(task_id):
             raise HTTPException(400, "cannot cancel task")
         return {"status": "cancelled"}
+
+    @router.post("/v1/tasks/{task_id}/pause")
+    async def pause_task(task_id: str):
+        if not await context.scheduler.pause_task(task_id):
+            raise HTTPException(400, "cannot pause task")
+        return {"status": "blocked"}
+
+    @router.post("/v1/tasks/{task_id}/resume")
+    async def resume_task(task_id: str):
+        if not await context.scheduler.resume_task(task_id):
+            raise HTTPException(400, "cannot resume task")
+        return {"status": "running"}
 
     @router.get("/v1/tasks")
     async def list_tasks(agent_id: str | None = None, status: str | None = None):
@@ -113,9 +145,31 @@ def create_router(context: AppContext) -> APIRouter:
         }
 
     @router.post("/v1/permissions/approve")
-    async def approve_permission(req: ApproveRequest):
-        context.permission_manager.resolve_approval(req.approval_id, req.approved)
-        return {"ok": True}
+    async def approve_permission(
+        req: ApproveRequest,
+        principal: Principal = Depends(require_admin),
+    ):
+        if not context.permission_manager.resolve_approval(
+            req.approval_id,
+            req.approved,
+            remember_scope=req.remember_scope,
+        ):
+            raise HTTPException(404, "approval request not found or expired")
+        decision = "approved" if req.approved else "denied"
+        context.store.insert_activity(ActivityEntry(
+            actor_type="user",
+            actor_id=principal.user_id,
+            action=f"permission:{decision}",
+            target_type="permission",
+            target_id=req.approval_id,
+            details={
+                "decision": decision,
+                "remember_scope": req.remember_scope,
+                "workspace_id": principal.org_id,
+                "auth_method": principal.auth_method,
+            },
+        ))
+        return {"ok": True, "decision": decision}
 
     @router.post("/v1/message")
     async def process_message(req: MessageRequest):

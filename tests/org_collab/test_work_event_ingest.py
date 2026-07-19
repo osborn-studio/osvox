@@ -139,6 +139,6 @@ class TestWorkEventStore:
         assert row["source_hash"]
         assert row["redaction_reasons"] == ["secret"]
 
-    def test_database_file_is_isolated(self, work_event_store):
+    def test_database_file_uses_central_org_schema(self, work_event_store):
         files = list(work_event_store.data_dir.glob("*.db"))
-        assert {f.name for f in files} == {"work_events.db"}
+        assert {f.name for f in files} == {"org.db"}

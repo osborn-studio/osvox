@@ -120,12 +120,19 @@ def test_openapi_surface_preserves_all_http_operations(tmp_path):
         if method in {"get", "post", "put", "patch", "delete"}
     }
 
-    assert len(operations) == 141
+    assert len(operations) == 152
     assert {
         ("POST", "/v1/tasks"),
+        ("POST", "/v1/tasks/{task_id}/pause"),
+        ("POST", "/v1/tasks/{task_id}/resume"),
         ("POST", "/v1/agents/query"),
         ("POST", "/v1/capture/sessions/{session_id}/process"),
         ("PATCH", "/v1/admin/retention-policy"),
+        ("POST", "/v1/org/work-events"),
+        ("POST", "/v1/org/query"),
+        ("POST", "/v1/org/dashboard"),
+        ("POST", "/v1/speech/streams"),
+        ("GET", "/v1/speech/streams/{stream_id}/events"),
         ("POST", "/v1/webhooks/{webhook_id}/receive"),
     } <= operations
     context.close()
@@ -140,3 +147,6 @@ def test_app_lifespan_starts_and_closes_context_services(tmp_path):
 
     assert context.store._tasks_db is None
     assert context.store._activity_db is None
+    assert context.org_store._db is None
+    assert context.org_event_store._db is None
+    assert context.org_access_audit_store._db is None

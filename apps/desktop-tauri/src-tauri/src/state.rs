@@ -86,7 +86,7 @@ pub struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         if let Err(error) = crate::secrets::migrate_default_legacy_env_files() {
-            eprintln!("VoxLog legacy secret migration skipped: {error}");
+            eprintln!("Vox Agent legacy secret migration skipped: {error}");
         }
         let stored_settings = load_stored_settings().unwrap_or_default();
         Self {
@@ -110,23 +110,72 @@ pub fn settings_file_path() -> PathBuf {
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
+    home.join(".voxagent").join("desktop-settings.json")
+}
+
+fn legacy_settings_file_path() -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
     home.join(".voxlog2").join("desktop-settings.json")
 }
 
 pub fn load_stored_settings() -> Result<StoredSettings, String> {
-    let path = settings_file_path();
-    if !path.exists() {
-        return Ok(StoredSettings::default());
+    load_stored_settings_from(&settings_file_path(), &legacy_settings_file_path())
+}
+
+fn load_stored_settings_from(
+    current_path: &std::path::Path,
+    legacy_path: &std::path::Path,
+) -> Result<StoredSettings, String> {
+    if current_path.exists() {
+        return load_settings_at(current_path);
     }
-    let text = fs::read_to_string(&path).map_err(|err| err.to_string())?;
-    serde_json::from_str(&text).map_err(|err| err.to_string())
+    if legacy_path.exists() {
+        let settings = load_settings_at(legacy_path)?;
+        save_settings_at(current_path, &settings)?;
+        return Ok(settings);
+    }
+    Ok(StoredSettings::default())
 }
 
 pub fn save_stored_settings(settings: &StoredSettings) -> Result<(), String> {
-    let path = settings_file_path();
+    save_settings_at(&settings_file_path(), settings)
+}
+
+fn load_settings_at(path: &std::path::Path) -> Result<StoredSettings, String> {
+    let text = fs::read_to_string(path).map_err(|err| err.to_string())?;
+    serde_json::from_str(&text).map_err(|err| err.to_string())
+}
+
+fn save_settings_at(path: &std::path::Path, settings: &StoredSettings) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
     let text = serde_json::to_string_pretty(settings).map_err(|err| err.to_string())?;
     fs::write(path, text).map_err(|err| err.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_settings_are_copied_to_the_vox_agent_location() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let legacy = root.path().join(".voxlog2/desktop-settings.json");
+        let current = root.path().join(".voxagent/desktop-settings.json");
+        let settings = StoredSettings {
+            active_profile: "office".to_string(),
+            ..StoredSettings::default()
+        };
+        save_settings_at(&legacy, &settings).expect("legacy settings");
+
+        let migrated = load_stored_settings_from(&current, &legacy).expect("migrate settings");
+
+        assert_eq!(migrated.active_profile, "office");
+        assert!(legacy.exists(), "migration must remain recoverable");
+        assert!(current.exists());
+    }
 }

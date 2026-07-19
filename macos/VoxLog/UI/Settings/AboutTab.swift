@@ -9,8 +9,11 @@ struct AboutTab: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(
                 label: "ABOUT",
-                title: L("关于 VoxLog", "About VoxLog"),
-                description: L("语音，流畅输入。基于火山引擎大模型语音识别的 macOS 原生输入工具。", "Voice to text, seamlessly. A native macOS input tool powered by large-model ASR.")
+                title: L("关于 Vox Agent", "About Vox Agent"),
+                description: L(
+                    "语音优先的 Agent 驾驶舱：编排任务、处理审批，并在一条时间线中追踪执行结果。",
+                    "A voice-first agent cockpit for orchestrating tasks, handling approvals, and tracking execution in one timeline."
+                )
             )
 
             Spacer().frame(height: 8)
@@ -199,7 +202,7 @@ struct AboutTab: View {
                 }
                 .buttonStyle(.plain)
 
-                Text(L("VoxLog 将关闭并自动重启", "VoxLog will close and restart automatically"))
+                Text(L("Vox Agent 将关闭并自动重启", "Vox Agent will close and restart automatically"))
                     .font(.system(size: 10))
                     .foregroundStyle(TF.settingsTextTertiary)
             }

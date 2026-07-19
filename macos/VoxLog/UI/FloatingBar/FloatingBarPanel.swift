@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - NSPanel Subclass
 
 /// Non-activating floating panel that never steals focus from the target app.
-/// Forces dark appearance for the sci-fi themed floating bar.
+/// Forces dark appearance so the voice HUD remains legible over any target app.
 final class FloatingBarPanel: NSPanel {
 
     init(contentRect: NSRect) {
@@ -55,8 +55,13 @@ final class FloatingBarController {
     init(state: AppState) {
         self.state = state
 
-        let inset: CGFloat = 16  // extra room for shadow/glow
-        let frame = NSRect(x: 0, y: 0, width: TF.barWidth + inset * 2, height: TF.barHeight + inset * 2)
+        let inset = FloatingHUDMetrics.panelInset
+        let frame = NSRect(
+            x: 0,
+            y: 0,
+            width: FloatingHUDMetrics.width + inset * 2,
+            height: FloatingHUDMetrics.height + inset * 2
+        )
         panelSize = frame.size
         panel = FloatingBarPanel(contentRect: frame)
 
@@ -83,8 +88,10 @@ final class FloatingBarController {
         panel.setContentSize(panelSize)
         panel.setFrame(NSRect(origin: panel.frame.origin, size: panelSize), display: false)
         panel.positionAtBottomCenter()
-        panel.alphaValue = 0
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        panel.alphaValue = reduceMotion ? 1 : 0
         panel.orderFrontRegardless()
+        guard !reduceMotion else { return }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.3
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -95,6 +102,11 @@ final class FloatingBarController {
     func hide() {
         guard panel.isVisible else { return }
         let panelRef = panel
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panelRef.alphaValue = 0
+            panelRef.orderOut(nil)
+            return
+        }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.25
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)

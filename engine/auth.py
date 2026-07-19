@@ -9,9 +9,18 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
+from typing import NoReturn
 from uuid import uuid4
 
-from fastapi import Header, HTTPException, Request, status
+from fastapi import (
+    Depends,
+    Header,
+    HTTPException,
+    WebSocket,
+    WebSocketException,
+    status,
+)
+from starlette.requests import HTTPConnection
 
 from .org_models import Organization, OrgRole, User
 from .org_store import OrgStore
@@ -230,13 +239,13 @@ def _secret_hash(token: str, encoded_salt: str) -> str:
     return base64.urlsafe_b64encode(digest).decode("ascii")
 
 
-def require_admin(
-    request: Request,
+def require_principal(
+    connection: HTTPConnection,
     authorization: str | None = Header(default=None),
 ) -> Principal:
-    """Resolve an authenticated administrator for an admin route."""
+    """Resolve the verified principal for any authenticated product route."""
 
-    context = getattr(request.app.state, "context", None)
+    context = getattr(connection.app.state, "context", None)
     auth_service = getattr(context, "auth_service", None)
     if not isinstance(auth_service, AuthService):
         raise RuntimeError("Vox Agents AuthService is not configured")
@@ -245,34 +254,67 @@ def require_admin(
         return auth_service.local_principal
 
     if not authorization:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "AUTH_REQUIRED", "message": "Bearer credential required"},
-            headers={"WWW-Authenticate": "Bearer"},
+        _reject_connection(
+            connection,
+            error_code="AUTH_REQUIRED",
+            message="Bearer credential required",
         )
     scheme, separator, token = authorization.partition(" ")
     if not separator or scheme.lower() != "bearer" or not token.strip():
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "INVALID_CREDENTIAL", "message": "Invalid bearer credential"},
-            headers={"WWW-Authenticate": "Bearer"},
+        _reject_connection(
+            connection,
+            error_code="INVALID_CREDENTIAL",
+            message="Invalid bearer credential",
         )
     principal = auth_service.authenticate(token.strip())
     if principal is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "INVALID_CREDENTIAL", "message": "Invalid bearer credential"},
-            headers={"WWW-Authenticate": "Bearer"},
+        _reject_connection(
+            connection,
+            error_code="INVALID_CREDENTIAL",
+            message="Invalid bearer credential",
         )
+    return principal
+
+
+def require_admin(
+    connection: HTTPConnection,
+    principal: Principal = Depends(require_principal),
+) -> Principal:
+    """Require the verified principal to have the administrator role."""
+
     if principal.role != OrgRole.ADMIN.value:
+        context = connection.app.state.context
         context.voice_audit_log.record(
             "admin.authorization.denied",
             actor_id=principal.user_id,
             workspace_id=principal.org_id,
-            metadata={"reason": "admin role required", "path": request.url.path},
+            metadata={"reason": "admin role required", "path": connection.url.path},
         )
+        if isinstance(connection, WebSocket):
+            raise WebSocketException(
+                code=status.WS_1008_POLICY_VIOLATION,
+                reason="Administrator role required",
+            )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "ADMIN_REQUIRED", "message": "Administrator role required"},
         )
     return principal
+
+
+def _reject_connection(
+    connection: HTTPConnection,
+    *,
+    error_code: str,
+    message: str,
+) -> NoReturn:
+    if isinstance(connection, WebSocket):
+        raise WebSocketException(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason=message,
+        )
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"code": error_code, "message": message},
+        headers={"WWW-Authenticate": "Bearer"},
+    )

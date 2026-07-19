@@ -1,5 +1,27 @@
 import SwiftUI
 
+private enum ConversationTimelineItem: Identifiable {
+    case voice(VoiceMessage)
+    case agent(AgentChatMessage)
+    case permission(PermissionApproval)
+
+    var id: String {
+        switch self {
+        case .voice(let message): return "voice-\(message.id)"
+        case .agent(let message): return "agent-\(message.id)"
+        case .permission(let approval): return "permission-\(approval.id)"
+        }
+    }
+
+    var timestamp: Date {
+        switch self {
+        case .voice(let message): return message.createdAt
+        case .agent(let message): return message.timestamp
+        case .permission(let approval): return approval.requestedAt
+        }
+    }
+}
+
 struct ChatWindowView: View {
 
     @Environment(AppState.self) private var appState
@@ -18,6 +40,7 @@ struct ChatWindowView: View {
     @State private var engineMessageTimer: Timer?
     @State private var isLeftSidebarCollapsed = false
     @State private var isInspectorCollapsed = false
+    @State private var focusedApprovalID: String?
 
     @Environment(EngineCoordinator.self) private var engine: EngineCoordinator?
     @Environment(AgentStatusStore.self) private var agentStatusStore
@@ -33,6 +56,7 @@ struct ChatWindowView: View {
         .background(TF.appBackground)
         .task {
             await loadData()
+            syncVoiceTarget()
             startEngineMessagePolling()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
@@ -41,6 +65,7 @@ struct ChatWindowView: View {
             appState.performSync()
         }
         .onChange(of: selectedAgent) {
+            syncVoiceTarget()
             Task {
                 await loadMessages()
                 await loadTasks()
@@ -52,22 +77,11 @@ struct ChatWindowView: View {
                 await loadCounts()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .focusPermissionApproval)) { note in
+            focusedApprovalID = note.object as? String
+        }
         .sheet(isPresented: $showAddAgent) {
             addAgentSheet
-        }
-        .sheet(item: Binding(
-            get: { engine?.eventHandler.pendingApprovals.first },
-            set: { _ in }
-        )) { approval in
-            PermissionApprovalSheet(
-                approval: approval,
-                onApprove: {
-                    engine?.eventHandler.resolveApproval(id: approval.id, approved: true)
-                },
-                onDeny: {
-                    engine?.eventHandler.resolveApproval(id: approval.id, approved: false)
-                }
-            )
         }
     }
 
@@ -193,24 +207,17 @@ struct ChatWindowView: View {
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ChatArea(
-                            agent: selectedAgent,
-                            messages: messages,
-                            agents: agents,
-                            onForward: { msg, targetAgent in
-                                forwardMessage(msg, to: targetAgent)
-                            },
-                            onCreateTask: { msg, targetAgent in
-                                createTask(from: msg, assignTo: targetAgent)
-                            },
-                            onRecall: { msg in
-                                recallMessage(msg)
+                    LazyVStack(spacing: ChatLayoutMetrics.timelineTurnSpacing / 2) {
+                        if conversationTimelineItems.isEmpty {
+                            ConversationEmptyState()
+                        } else {
+                            ForEach(conversationTimelineItems) { item in
+                                VStack(spacing: ChatLayoutMetrics.timelineTurnSpacing / 2) {
+                                    conversationTimelineTurn(item)
+                                    Divider()
+                                        .opacity(0.55)
+                                }
                             }
-                        )
-
-                        ForEach(agentMessages) { msg in
-                            agentMessageBubble(msg)
                         }
 
                         if let engine = engine {
@@ -241,6 +248,10 @@ struct ChatWindowView: View {
                 }
                 .onChange(of: agentMessages.count) {
                     proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                }
+                .onChange(of: focusedApprovalID) {
+                    guard let focusedApprovalID else { return }
+                    proxy.scrollTo("permission-\(focusedApprovalID)", anchor: .center)
                 }
                 .onAppear {
                     proxy.scrollTo("conversation-bottom", anchor: .bottom)
@@ -280,19 +291,70 @@ struct ChatWindowView: View {
         ) {
             isInspectorCollapsed.toggle()
         }
+        .keyboardShortcut("i", modifiers: [.command, .option])
     }
 
     private var shouldShowScrollToBottomButton: Bool {
-        !messages.isEmpty || !agentMessages.isEmpty
+        !conversationTimelineItems.isEmpty
     }
 
-    private func agentMessageBubble(_ msg: AgentChatMessage) -> some View {
-        let agentInfo = agents.first(where: { $0.id == msg.agentId })
-        return AgentMessageBubble(
-            message: msg,
-            agentEmoji: agentInfo?.emoji ?? "🤖",
-            agentName: agentInfo?.name ?? msg.agentId
-        )
+    private var conversationTimelineItems: [ConversationTimelineItem] {
+        var items = messages.map(ConversationTimelineItem.voice)
+        items.append(contentsOf: agentMessages.map(ConversationTimelineItem.agent))
+        if let engine {
+            items.append(contentsOf: engine.eventHandler.permissionRequests.map(ConversationTimelineItem.permission))
+        }
+        return items.sorted { lhs, rhs in
+            if lhs.timestamp == rhs.timestamp {
+                return lhs.id < rhs.id
+            }
+            return lhs.timestamp < rhs.timestamp
+        }
+    }
+
+    @ViewBuilder
+    private func conversationTimelineTurn(_ item: ConversationTimelineItem) -> some View {
+        switch item {
+        case .voice(let message):
+            ChatArea(
+                agent: selectedAgent,
+                message: message,
+                agents: agents,
+                onForward: { message, targetAgent in
+                    forwardMessage(message, to: targetAgent)
+                },
+                onCreateTask: { message, targetAgent in
+                    createTask(from: message, assignTo: targetAgent)
+                },
+                onRecall: recallMessage
+            )
+        case .agent(let message):
+            let agentInfo = agents.first(where: { $0.id == message.agentId })
+            AgentTimelineTurn(
+                message: message,
+                agentEmoji: agentInfo?.emoji ?? "🤖",
+                agentName: agentInfo?.name ?? message.agentId
+            )
+        case .permission(let approval):
+            if let engine {
+                PermissionApprovalCard(
+                    approval: approval,
+                    agentName: agentDisplayName(for: approval.agentId),
+                    onDecision: { approved, rememberScope in
+                        await engine.eventHandler.resolveApproval(
+                            id: approval.id,
+                            approved: approved,
+                            rememberScope: rememberScope
+                        )
+                    }
+                )
+                .padding(.horizontal, TF.spacingMD)
+            }
+        }
+    }
+
+    private func agentDisplayName(for agentID: String) -> String {
+        agents.first(where: { $0.id == agentID })?.name ?? agentID
     }
 
     private func scrollToBottomButton(action: @escaping () -> Void) -> some View {
@@ -312,64 +374,18 @@ struct ChatWindowView: View {
     }
 
     private var inspectorPane: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            inspectorSection(title: L("当前状态", "Current status")) {
-                metricRow(L("Agent", "Agent"), currentAgent?.name ?? selectedAgent)
-                metricRow(L("消息", "Messages"), "\(messages.count)")
-                metricRow(L("活跃任务", "Active tasks"), "\(activeTasks.count)")
-                metricRow(L("引擎", "Engine"), engine?.state.rawValue ?? "offline")
-            }
-
-            inspectorSection(title: L("协作视图", "Collaboration")) {
-                Label(L("团队可见的工作上下文会保留来源", "Team-visible work context keeps citations"), systemImage: "person.2.fill")
-                Label(L("私密内容和密钥不进入共享摘要", "Private content and secrets stay out of shared summaries"), systemImage: "lock.fill")
-                Label(L("本地历史数据库路径不变", "Local history database path is unchanged"), systemImage: "externaldrive.fill")
-            }
-
-            inspectorSection(title: L("今日任务", "Today")) {
-                if activeTasks.isEmpty {
-                    Text(L("当前 Agent 没有活跃任务", "No active tasks for this agent"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(activeTasks.prefix(5)) { task in
-                        HStack(spacing: 6) {
-                            Text(task.statusEmoji)
-                            Text(task.title)
-                                .lineLimit(2)
-                            Spacer()
-                        }
-                        .font(.system(size: 12))
-                    }
-                }
-            }
-
-            Spacer()
-        }
-        .padding(16)
-        .frame(minWidth: 220, idealWidth: ChatLayoutMetrics.inspectorExpandedWidth, maxWidth: 420)
-        .background(TF.surface)
-    }
-
-    private func inspectorSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-            content()
-                .font(.system(size: 13))
-        }
-    }
-
-    private func metricRow(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(value)
-                .fontWeight(.medium)
-        }
-        .font(.system(size: 13))
+        OperationsInspector(
+            tasks: allTasks,
+            agents: agents,
+            approvals: engine?.eventHandler.permissionRequests ?? [],
+            engineStatus: engine?.state.rawValue ?? "stopped",
+            onControl: controlTask
+        )
+        .frame(
+            minWidth: ChatLayoutMetrics.inspectorMinWidth,
+            idealWidth: ChatLayoutMetrics.inspectorExpandedWidth,
+            maxWidth: 420
+        )
     }
 
     // MARK: - Add Agent Sheet
@@ -419,10 +435,37 @@ struct ChatWindowView: View {
         await loadTasks()
     }
 
+    private func syncVoiceTarget() {
+        let agent = currentAgent
+        appState.setVoiceTarget(
+            id: selectedAgent,
+            name: agent?.name ?? selectedAgent
+        )
+        Task {
+            await AppDelegate.shared?.session.setAgent(selectedAgent)
+        }
+    }
+
     private func loadTasks() async {
         await taskStore.ensureLoaded()
         allTasks = await taskStore.allTasks()
         activeTasks = allTasks.filter { $0.assignedTo == selectedAgent && $0.isActive }
+    }
+
+    private func controlTask(_ task: VoxTask, action: EngineTaskAction) async throws {
+        guard let engine, engine.state == .running else {
+            throw TaskStoreError.engineUnavailable
+        }
+        if action == .rerun {
+            _ = try await taskStore.rerunTask(task, enginePort: engine.port)
+        } else {
+            try await taskStore.controlEngineTask(
+                taskId: task.id,
+                action: action,
+                enginePort: engine.port
+            )
+        }
+        await loadTasks()
     }
 
     private func loadAgents() async {
@@ -480,14 +523,7 @@ struct ChatWindowView: View {
                         RoundedRectangle(cornerRadius: TF.cornerSM)
                             .fill(TF.surfaceRaised)
                     )
-                    .contextMenu {
-                        Button(L("标记完成", "Mark done")) {
-                            Task { await taskStore.updateStatus(id: task.id, to: .completed); await loadTasks() }
-                        }
-                        Button(L("取消", "Cancel"), role: .destructive) {
-                            Task { await taskStore.updateStatus(id: task.id, to: .cancelled); await loadTasks() }
-                        }
-                    }
+                    .help(L("在右侧操作台控制此任务", "Control this task in Operations"))
                 }
             }
             .padding(.horizontal, 14)

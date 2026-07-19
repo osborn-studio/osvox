@@ -96,28 +96,96 @@ class TestDefaultMode:
         assert await default_mgr.check(ToolCall(tool="grep"))
 
     @pytest.mark.asyncio
-    async def test_write_requires_approval_timeout(self, default_mgr):
-        """Write in default mode should timeout (no user to approve)."""
-        # Override timeout to be fast for test
-        import asyncio
-        tc = ToolCall(tool="write", input={"file_path": "/tmp/test"})
-        # Patch the timeout
-        original = default_mgr._request_approval
+    async def test_write_fails_closed_without_approval_notifier(self, default_mgr):
+        tool_call = ToolCall(tool="write", input={"file_path": "/tmp/test"})
 
-        async def fast_timeout(tool_call):
-            try:
-                return await asyncio.wait_for(
-                    asyncio.get_event_loop().create_future(), timeout=0.1
-                )
-            except asyncio.TimeoutError:
-                return False
-
-        default_mgr._request_approval = fast_timeout
-        result = await default_mgr.check(tc)
-        assert not result  # times out = denied
+        assert await default_mgr.check(tool_call) is False
 
 
 class TestApprovalResolution:
+    @pytest.mark.asyncio
+    async def test_request_emits_exact_scope_and_resolves(self):
+        requests = []
+
+        async def notify(request):
+            requests.append(request)
+            assert manager.resolve_approval(request.approval_id, True)
+
+        manager = PermissionManager(
+            PermissionConfig(mode=PermissionMode.DEFAULT),
+            on_request=notify,
+        )
+        tool_call = ToolCall(
+            tool="write",
+            input={"file_path": "/tmp/vox-agent.txt", "content": "hello"},
+        )
+
+        allowed = await manager.check(
+            tool_call,
+            task_id="task-123",
+            agent_id="codex",
+        )
+
+        assert allowed is True
+        assert len(requests) == 1
+        request = requests[0]
+        assert request.task_id == "task-123"
+        assert request.agent_id == "codex"
+        assert request.tool == "write"
+        assert request.scope == {
+            "content": "hello",
+            "file_path": "/tmp/vox-agent.txt",
+        }
+        assert request.requested_at < request.expires_at
+
+    def test_unknown_or_expired_approval_cannot_be_resolved(self):
+        manager = PermissionManager(PermissionConfig(mode=PermissionMode.DEFAULT))
+
+        assert manager.resolve_approval("missing", True) is False
+
+    @pytest.mark.asyncio
+    async def test_always_for_file_persists_an_exact_tool_and_path_rule(self, tmp_path):
+        requests = []
+        rules_path = tmp_path / "permission_rules.json"
+
+        async def notify(request):
+            requests.append(request)
+            assert manager.resolve_approval(
+                request.approval_id,
+                True,
+                remember_scope=True,
+            )
+
+        manager = PermissionManager(
+            PermissionConfig(mode=PermissionMode.DEFAULT),
+            on_request=notify,
+            rules_path=rules_path,
+        )
+
+        assert await manager.check(ToolCall(
+            tool="write",
+            input={"file_path": "/tmp/report.md", "content": "first"},
+        ))
+        assert rules_path.exists()
+
+        restarted = PermissionManager(
+            PermissionConfig(mode=PermissionMode.DEFAULT),
+            rules_path=rules_path,
+        )
+        assert await restarted.check(ToolCall(
+            tool="write",
+            input={"file_path": "/tmp/report.md", "content": "second"},
+        ))
+        assert not await restarted.check(ToolCall(
+            tool="write",
+            input={"file_path": "/tmp/other.md", "content": "second"},
+        ))
+        assert not await restarted.check(ToolCall(
+            tool="edit",
+            input={"file_path": "/tmp/report.md", "content": "second"},
+        ))
+        assert len(requests) == 1
+
     @pytest.mark.asyncio
     async def test_resolve_approval(self):
         mgr = PermissionManager(PermissionConfig(mode=PermissionMode.DEFAULT))

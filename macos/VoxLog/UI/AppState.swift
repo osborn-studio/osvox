@@ -295,6 +295,8 @@ final class AppState {
     var availableModes: [ProcessingMode]
     var feedbackMessage: String = L("已完成", "Done")
     var processingFinishTime: Date?
+    var voiceTargetAgentID: String = "general"
+    var voiceTargetAgentName: String = "General"
     var isQwen3OnlyMode: Bool {
         // SenseVoice (sherpa) provides real-time partials even when Qwen3 also runs for calibration
         guard KeychainService.selectedASRProvider != .sherpa else { return false }
@@ -356,13 +358,22 @@ final class AppState {
 
     // MARK: Actions
 
-    func startRecording() {
+    func startRecording(showHUD: Bool = true) {
         segments = []
         audioLevel.current = 0
         recordingStartDate = nil
         feedbackMessage = L("已完成", "Done")
         barPhase = .preparing
-        onShowPanel?()
+        if showHUD {
+            onShowPanel?()
+        } else {
+            onHidePanel?()
+        }
+    }
+
+    func setVoiceTarget(id: String, name: String) {
+        voiceTargetAgentID = id
+        voiceTargetAgentName = name
     }
 
     func markRecordingReady() {
@@ -501,4 +512,5 @@ extension Notification.Name {
     static let selectMode = Notification.Name("VoxLogSelectMode")
     static let navigateToVocabulary = Notification.Name("VoxLogNavigateToVocabulary")
     static let navigateToAbout = Notification.Name("VoxLogNavigateToAbout")
+    static let focusPermissionApproval = Notification.Name("VoxAgentFocusPermissionApproval")
 }

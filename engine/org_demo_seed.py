@@ -261,7 +261,7 @@ def main() -> None:
         "--data-dir",
         type=Path,
         required=True,
-        help="Directory where org.db and work_events.db should be created.",
+        help="Directory where the central org.db should be created.",
     )
     args = parser.parse_args()
 

@@ -30,6 +30,12 @@ class TeamRole(str, Enum):
     MANAGER = "manager"
 
 
+class ProjectRole(str, Enum):
+    MEMBER = "member"
+    LEAD = "lead"
+    MANAGER = "manager"
+
+
 class AgentVisibilityScope(str, Enum):
     PRIVATE = "private"
     TEAM = "team"
@@ -67,6 +73,23 @@ class TeamMember:
     team_id: str
     user_id: str
     role: TeamRole = TeamRole.MEMBER
+    created_at: str = field(default_factory=_now_iso)
+
+
+@dataclass
+class Project:
+    org_id: str
+    name: str
+    team_id: str | None = None
+    id: str = field(default_factory=_new_id)
+    created_at: str = field(default_factory=_now_iso)
+
+
+@dataclass
+class ProjectMember:
+    project_id: str
+    user_id: str
+    role: ProjectRole = ProjectRole.MEMBER
     created_at: str = field(default_factory=_now_iso)
 
 

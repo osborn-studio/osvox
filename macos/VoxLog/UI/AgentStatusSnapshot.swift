@@ -118,7 +118,7 @@ final class AgentStatusStore {
         let tasks = await taskStore.allTasks()
         update(
             tasks: tasks,
-            pendingApprovalIDs: Set(engine.eventHandler.pendingApprovals.map(\.id)),
+            pendingApprovalIDs: Set(engine.eventHandler.pendingApprovals.map(\.taskId)),
             engineState: engine.state
         )
     }

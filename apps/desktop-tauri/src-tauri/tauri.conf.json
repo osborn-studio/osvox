@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "VoxLog2",
+  "productName": "Vox Agent",
   "version": "0.1.0",
-  "identifier": "com.voxlog2.desktop",
+  "identifier": "com.osborn.voxagent.desktop",
   "build": {
     "beforeDevCommand": "",
     "beforeBuildCommand": "",
@@ -12,7 +12,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "VoxLog2 Desktop",
+        "title": "Vox Agent",
         "width": 960,
         "height": 640,
         "resizable": true

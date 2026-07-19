@@ -1,5 +1,9 @@
 import type { FastifyInstance } from "fastify";
-import { agentAnswerSchema, agentRecentContextSchema } from "@voxlog/contracts";
+import {
+  agentAnswerSchema,
+  agentQueryRequestSchema,
+  agentRecentContextSchema
+} from "@voxlog/contracts";
 
 import { pythonBackendClient, type BackendClient } from "../lib/backend-client.js";
 
@@ -7,8 +11,15 @@ export async function registerAgentQueryRoutes(
   app: FastifyInstance,
   client: BackendClient = pythonBackendClient
 ) {
-  app.post("/v1/agents/query", async (request) => {
-    const json = await client.postJsonToPython("/v1/agents/query", request.body);
+  app.post("/v1/agents/query", async (request, reply) => {
+    const parsed = agentQueryRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: "invalid_agent_query",
+        details: parsed.error.flatten()
+      });
+    }
+    const json = await client.postJsonToPython("/v1/agents/query", parsed.data);
     return agentAnswerSchema.parse(json);
   });
 

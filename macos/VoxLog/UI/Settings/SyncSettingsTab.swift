@@ -148,8 +148,8 @@ struct SyncSettingsTab: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(TF.settingsText)
                 Text(L(
-                    "把 VoxLog 聊天记录镜像到 Notion database，另一台 Mac 可从同一个 Notion 数据源拉取内容。",
-                    "Mirror VoxLog chat history into a Notion database so another Mac can pull from the same Notion data source."
+                    "把 Vox Agent 对话镜像到 Notion database，另一台 Mac 可从同一个 Notion 数据源拉取内容。",
+                    "Mirror Vox Agent conversations into a Notion database so another Mac can pull from the same Notion data source."
                 ))
                 .font(.system(size: 11))
                 .foregroundStyle(TF.settingsTextTertiary)

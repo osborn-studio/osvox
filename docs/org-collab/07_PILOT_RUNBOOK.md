@@ -61,7 +61,8 @@ Validation command:
 ```bash
 python -m pytest tests/org_collab/test_permissioned_query.py \
   tests/org_collab/test_permissioned_search.py \
-  tests/org_collab/test_status_qa.py -q
+  tests/org_collab/test_status_qa.py \
+  tests/test_engine_org_isolation.py -q
 ```
 
 ## 5. Daily Operation
@@ -77,6 +78,36 @@ Recommended pilot workflow:
 - Low-confidence answers must say that visible context is missing.
 
 ## 6. Rollback
+
+### Split-database pilot migration
+
+Current releases store organization identity, work events, and access audit in
+one versioned `org.db`. Before starting an older pilot directory, inspect the
+legacy `work_events.db` and `access_audit.db` without changing them:
+
+```bash
+python -m engine.org_migration --data-dir .voxagent-demo
+```
+
+Execute only after checking the reported row counts:
+
+```bash
+python -m engine.org_migration --data-dir .voxagent-demo --execute
+```
+
+Execution checkpoints and backs up every source plus the existing `org.db`,
+imports by stable id, archives the split source files, and prints a manifest
+path. Repeating the command is safe. To restore the exact pre-import layout,
+stop the engine and run:
+
+```bash
+python -m engine.org_migration \
+  --rollback .voxagent-demo/org-migration-backups/<migration-id>/manifest.json
+```
+
+Keep the manifest and backup directory with the pilot evidence.
+
+### Pause or retire a pilot
 
 To pause the pilot:
 

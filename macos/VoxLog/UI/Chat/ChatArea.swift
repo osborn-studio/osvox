@@ -40,7 +40,7 @@ struct VoiceMessage: Identifiable, Hashable {
 struct ChatArea: View {
 
     let agent: String
-    let messages: [VoiceMessage]
+    let message: VoiceMessage
     let agents: [Agent]
     var onForward: (VoiceMessage, String) -> Void = { _, _ in }
     var onCreateTask: (VoiceMessage, String) -> Void = { _, _ in }
@@ -49,161 +49,148 @@ struct ChatArea: View {
     @State private var copiedId: String?
 
     var body: some View {
-        if messages.isEmpty {
-            emptyState
-        } else {
-            VStack(spacing: 8) {
-                ForEach(messages) { msg in
-                    messageBubble(msg)
-                }
+        HStack(alignment: .top, spacing: TF.spacingMD) {
+            if message.isMe {
+                Rectangle().fill(TF.accent).frame(width: 2)
+                    .accessibilityHidden(true)
             }
-        }
-    }
 
-    // MARK: - Empty State
+            VStack(alignment: .leading, spacing: TF.spacingSM) {
+                turnHeader
 
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Text("🎤").font(.system(size: 48))
-            Text("Your mouth has a save button")
-                .font(.system(size: 17, weight: .semibold))
-            Text("Click the mic or press your hotkey to start recording")
-                .font(.system(size: 14))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // MARK: - Message Bubble
-
-    private func messageBubble(_ msg: VoiceMessage) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            if msg.isMe { Spacer(minLength: ChatLayoutMetrics.messageOppositeSideMinGap) }
-
-            VStack(alignment: msg.isMe ? .trailing : .leading, spacing: 4) {
-                // Forwarded indicator
-                if let from = msg.forwardedFrom,
+                if let from = message.forwardedFrom,
                    let fromAgent = agents.first(where: { $0.id == from }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrowshape.turn.up.left.fill")
-                            .font(.system(size: 8))
-                        Text("转发自 \(fromAgent.emoji) \(fromAgent.name)")
-                            .font(.system(size: 12))
-                    }
+                    Label(
+                        L("转发自 \(fromAgent.name)", "Forwarded from \(fromAgent.name)"),
+                        systemImage: "arrowshape.turn.up.left"
+                    )
+                    .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary)
                 }
 
-                // Bubble with copy icon
-                ZStack(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(msg.text)
-                            .font(.system(size: ChatLayoutMetrics.messageFontSize))
-                            .textSelection(.enabled)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .padding(.top, 2)
+                Text(message.text)
+                    .font(.system(size: ChatLayoutMetrics.messageFontSize))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, TF.spacingMD)
+        .padding(.vertical, TF.spacingXS)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contextMenu { turnContextMenu }
+        .accessibilityElement(children: .contain)
+    }
 
-                    // Copy icon — top-left corner
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(msg.text, forType: .string)
-                        copiedId = msg.id
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            if copiedId == msg.id { copiedId = nil }
-                        }
-                    } label: {
-                        Image(systemName: copiedId == msg.id ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 11))
-                            .foregroundStyle(copiedId == msg.id ? TF.success : Color.secondary.opacity(0.4))
-                            .padding(4)
-                    }
-                    .buttonStyle(.plain)
-                    .help("复制全文")
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(msg.forwardedFrom != nil
-                              ? Color.orange.opacity(0.1)
-                              : msg.isMe
-                              ? TF.accent.opacity(0.15)
-                              : Color(nsColor: .controlBackgroundColor))
-                )
-                .contextMenu {
-                    // Copy
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(msg.text, forType: .string)
-                    } label: {
-                        Label("复制", systemImage: "doc.on.doc")
-                    }
+    private var turnHeader: some View {
+        HStack(spacing: TF.spacingSM) {
+            Image(systemName: "waveform")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(message.isMe ? TF.amber : TF.idle)
+                .accessibilityHidden(true)
 
-                    Divider()
+            Text(message.isMe ? L("你", "YOU") : agent.uppercased())
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
 
-                    // Forward
-                    Menu {
-                        ForEach(agents.filter { $0.parentId == nil && $0.id != agent }) { target in
-                            Button("\(target.emoji) \(target.name)") {
-                                onForward(msg, target.id)
-                            }
-                        }
-                    } label: {
-                        Label("转发给...", systemImage: "arrowshape.turn.up.right")
-                    }
+            Text(message.timeString)
+                .font(.system(size: ChatLayoutMetrics.metadataFontSize, design: .monospaced))
+                .foregroundStyle(.secondary)
 
-                    // Create task
-                    Menu {
-                        ForEach(agents.filter { $0.parentId == nil }) { target in
-                            Button("\(target.emoji) \(target.name)") {
-                                onCreateTask(msg, target.id)
-                            }
-                        }
-                    } label: {
-                        Label("创建任务...", systemImage: "checklist")
-                    }
-
-                    Divider()
-
-                    // Recall (within 2 minutes)
-                    if msg.canRecall {
-                        Button(role: .destructive) {
-                            onRecall(msg)
-                        } label: {
-                            Label("撤回", systemImage: "arrow.uturn.backward")
-                        }
-                    }
-                }
-
-                // Meta line
-                HStack(spacing: 6) {
-                    if msg.isMe { Spacer() }
-                    Text(msg.timeString)
-                        .font(.system(size: ChatLayoutMetrics.metadataFontSize))
-                        .foregroundStyle(.secondary)
-
-                    if msg.durationSeconds > 0 {
-                        Text("\(String(format: "%.1f", msg.durationSeconds))s")
-                            .font(.system(size: ChatLayoutMetrics.metadataFontSize))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if let provider = msg.asrProvider {
-                        Text(provider)
-                            .font(.system(size: ChatLayoutMetrics.metadataFontSize))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if msg.canRecall {
-                        Text("可撤回")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.orange)
-                    }
-
-                    if !msg.isMe { Spacer() }
-                }
+            if message.durationSeconds > 0 {
+                Text("\(String(format: "%.1f", message.durationSeconds))s")
+                    .font(.system(size: ChatLayoutMetrics.metadataFontSize, design: .monospaced))
+                    .foregroundStyle(.secondary)
             }
 
-            if !msg.isMe { Spacer(minLength: ChatLayoutMetrics.messageOppositeSideMinGap) }
+            if let provider = message.asrProvider {
+                Text(provider.uppercased())
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+
+            Spacer(minLength: TF.spacingSM)
+
+            Button {
+                copyMessage()
+            } label: {
+                Image(systemName: copiedId == message.id ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 10))
+                    .foregroundStyle(copiedId == message.id ? TF.success : .secondary)
+            }
+            .buttonStyle(.plain)
+            .help(L("复制全文", "Copy full text"))
         }
+    }
+
+    @ViewBuilder
+    private var turnContextMenu: some View {
+        Button {
+            copyMessage()
+        } label: {
+            Label(L("复制", "Copy"), systemImage: "doc.on.doc")
+        }
+
+        Divider()
+
+        Menu {
+            ForEach(agents.filter { $0.parentId == nil && $0.id != agent }) { target in
+                Button("\(target.emoji) \(target.name)") {
+                    onForward(message, target.id)
+                }
+            }
+        } label: {
+            Label(L("转发给…", "Forward to…"), systemImage: "arrowshape.turn.up.right")
+        }
+
+        Menu {
+            ForEach(agents.filter { $0.parentId == nil }) { target in
+                Button("\(target.emoji) \(target.name)") {
+                    onCreateTask(message, target.id)
+                }
+            }
+        } label: {
+            Label(L("创建任务…", "Create task…"), systemImage: "checklist")
+        }
+
+        if message.canRecall {
+            Divider()
+            Button(role: .destructive) {
+                onRecall(message)
+            } label: {
+                Label(L("撤回", "Recall"), systemImage: "arrow.uturn.backward")
+            }
+        }
+    }
+
+    private func copyMessage() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(message.text, forType: .string)
+        copiedId = message.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if copiedId == message.id {
+                copiedId = nil
+            }
+        }
+    }
+}
+
+struct ConversationEmptyState: View {
+    var body: some View {
+        VStack(spacing: TF.spacingMD) {
+            Image(systemName: "waveform.and.mic")
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(TF.amber)
+            Text(L("给 Agent 一个目标", "Give your Agent an objective"))
+                .font(.system(size: 17, weight: .semibold))
+            Text(L(
+                "键入任务，或用语音启动一段可审计的执行。",
+                "Type a task or use voice to start an auditable run."
+            ))
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 64)
+        .frame(maxWidth: .infinity)
     }
 }

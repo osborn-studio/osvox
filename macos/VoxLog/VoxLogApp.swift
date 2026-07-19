@@ -10,6 +10,7 @@ struct VoxLogApp: App {
             MenuBarContent()
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)
+                .environment(appDelegate.engineCoordinator)
                 .environment(appDelegate.agentStatusStore)
         } label: {
             MenuBarStatusLabel()
@@ -101,8 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSLog("[VoxLog] V2 migration: %d records imported", count)
             }
         }
-        // VoxLog: disable floating bar — recording status is shown in ChatInputBar
-        // floatingBarController = FloatingBarController(state: appState)
+        // Global capture remains visible even when the Vox Agent window is not frontmost.
+        floatingBarController = FloatingBarController(state: appState)
 
         // Bridge ASR events → AppState for floating bar display
         let session = self.session
@@ -337,7 +338,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.appState.currentMode = effectiveMode
                         self.appState.startRecording()
                     }
-                    Task { await self.session.startRecording(mode: effectiveMode) }
+                    let targetAgentID = MainActor.assumeIsolated {
+                        self.appState.voiceTargetAgentID
+                    }
+                    Task {
+                        await self.session.setAgent(targetAgentID)
+                        await self.session.startRecording(mode: effectiveMode)
+                    }
                 },
                 onStop: { [weak self] in
                     guard let self else { return }
@@ -370,19 +377,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // ESC abort: skip injection but let recognition/clipboard/history proceed.
+        hotkeyManager.onTargetCycle = { [weak self] in
+            guard let self else { return }
+            Task { @MainActor in
+                await self.cycleVoiceTarget()
+            }
+        }
+
+        // ESC is a real cancel while capturing. Once processing has begun, it only
+        // suppresses system input because the durable history event may already exist.
         hotkeyManager.onESCAbort = { [weak self] in
             guard let self else { return }
             let phase = appState.barPhase
             guard phase == .recording || phase == .processing || phase == .preparing else {
                 return  // Not in an active session, ignore ESC
             }
-            NSLog("[VoxLog] >>> HOTKEY: ESC abort injection (phase=%@)", String(describing: phase))
-            DebugFileLogger.log("hotkey ESC abort injection phase=\(phase)")
-            MainActor.assumeIsolated { self.appState.stopRecording() }
-            Task {
-                await self.session.abortInjection()
-                await self.session.stopRecording()
+            if phase == .preparing || phase == .recording {
+                NSLog("[VoxLog] >>> HOTKEY: ESC cancel capture (phase=%@)", String(describing: phase))
+                DebugFileLogger.log("hotkey ESC cancel capture phase=\(phase)")
+                MainActor.assumeIsolated {
+                    self.hotkeyManager.resetActiveState()
+                    self.appState.cancel()
+                }
+                Task { await self.session.cancelRecording() }
+            } else {
+                NSLog("[VoxLog] >>> HOTKEY: ESC skip system input")
+                DebugFileLogger.log("hotkey ESC skip system input")
+                Task { await self.session.abortInjection() }
             }
         }
 
@@ -397,6 +418,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.syncESCAbortSetting()
             }
         }
+    }
+
+    private func cycleVoiceTarget() async {
+        let scanned = await WorkspaceScanner.shared.scanAgents()
+        let candidates = (scanned.isEmpty ? Agent.defaults : scanned)
+            .filter { !$0.isArchived && $0.parentId == nil }
+        guard !candidates.isEmpty else { return }
+
+        let currentID = appState.voiceTargetAgentID
+        let currentIndex = candidates.firstIndex(where: { $0.id == currentID }) ?? -1
+        let nextAgent = candidates[(currentIndex + 1) % candidates.count]
+        appState.setVoiceTarget(id: nextAgent.id, name: nextAgent.name)
+        await session.setAgent(nextAgent.id)
+        SoundFeedback.playStart()
     }
 
     private func syncESCAbortSetting() {
@@ -470,7 +505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = NSLocalizedString("辅助功能权限已开启，但快捷键未生效", comment: "")
         alert.informativeText = NSLocalizedString(
-            "macOS 有时需要重启应用才能激活全局快捷键。点击「重启」自动重启 VoxLog。",
+            "macOS 有时需要重启应用才能激活全局快捷键。点击「重启」自动重启 Vox Agent。",
             comment: ""
         )
         alert.addButton(withTitle: NSLocalizedString("重启", comment: ""))
@@ -552,8 +587,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "Menu Bar Icon Hidden"
         )
         alert.informativeText = L(
-            "macOS 的菜单栏设置可能隐藏了 VoxLog 图标。\n\n请前往 系统设置 > 菜单栏，在「允许在菜单栏中显示」列表中开启 VoxLog。",
-            "macOS may have hidden the VoxLog icon.\n\nGo to System Settings > Menu Bar and enable VoxLog in the 'Allow in Menu Bar' list."
+            "macOS 的菜单栏设置可能隐藏了 Vox Agent 图标。\n\n请前往 系统设置 > 菜单栏，在「允许在菜单栏中显示」列表中开启 Vox Agent。",
+            "macOS may have hidden the Vox Agent icon.\n\nGo to System Settings > Menu Bar and enable Vox Agent in the 'Allow in Menu Bar' list."
         )
         alert.alertStyle = .warning
         alert.addButton(withTitle: L("打开系统设置", "Open System Settings"))
@@ -781,6 +816,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MenuBarContent: View {
 
     @Environment(AppState.self) private var appState
+    @Environment(EngineCoordinator.self) private var engine
     @Environment(AgentStatusStore.self) private var agentStatusStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openWindow) private var openSettingsWindow
@@ -798,7 +834,10 @@ struct MenuBarContent: View {
                     .foregroundStyle(.secondary)
             }
 
-            StatusCountsRow(snapshot: agentStatusStore.snapshot)
+            StatusCountsRow(
+                snapshot: agentStatusStore.snapshot,
+                onAwaitingApproval: focusPendingApproval
+            )
             EngineStatusLabel(status: agentStatusStore.snapshot.engineStatus)
         }
         .padding(.horizontal, TF.spacingMD)
@@ -878,6 +917,18 @@ struct MenuBarContent: View {
         case .done: return TF.success
         case .error: return TF.danger
         case .hidden: return agentStatusStore.snapshot.primaryStatus.color
+        }
+    }
+
+    private func focusPendingApproval() {
+        guard let approval = engine.eventHandler.pendingApprovals.first else { return }
+        openSettingsWindow(id: "chat")
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(
+                name: .focusPermissionApproval,
+                object: approval.id
+            )
         }
     }
 

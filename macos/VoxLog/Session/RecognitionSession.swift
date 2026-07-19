@@ -10,6 +10,11 @@ private final class UploadFailureFlag: Sendable {
     }
 }
 
+enum RecognitionOutputDestination: Sendable, Equatable {
+    case systemInput
+    case composer
+}
+
 actor RecognitionSession {
 
     // MARK: - State
@@ -82,6 +87,7 @@ actor RecognitionSession {
     // MARK: - Mode & Timing
 
     private var currentMode: ProcessingMode = .direct
+    private var outputDestination: RecognitionOutputDestination = .systemInput
     private var recordingStartTime: Date?
     private var currentConfig: (any ASRProviderConfig)?
     /// The ASR provider for the current session, captured at start time.
@@ -147,7 +153,10 @@ actor RecognitionSession {
 
     // MARK: - Start
 
-    func startRecording(mode: ProcessingMode = .direct) async {
+    func startRecording(
+        mode: ProcessingMode = .direct,
+        outputDestination: RecognitionOutputDestination = .systemInput
+    ) async {
         if state != .idle {
             NSLog("[Session] startRecording: forcing reset from state=%@", String(describing: state))
             DebugFileLogger.log("session forcing reset from state=\(state)")
@@ -162,6 +171,7 @@ actor RecognitionSession {
         let myGeneration = sessionGeneration
 
         self.currentMode = effectiveMode
+        self.outputDestination = outputDestination
         self.recordingStartTime = nil
         hasEmittedReadyForCurrentSession = false
         injectionAborted = false
@@ -497,7 +507,7 @@ actor RecognitionSession {
                             return result
                         } catch {
                             DebugFileLogger.log("stop: fresh LLM FAILED +\(ContinuousClock.now - stopT0) error=\(error)")
-                            await self.setPendingLLMError(error)
+                            self.setPendingLLMError(error)
                             return nil
                         }
                     }
@@ -660,12 +670,16 @@ actor RecognitionSession {
             // immediately after paste, without waiting for actor re-scheduling.
             let engine = injectionEngine
             let aborted = injectionAborted
+            let destination = outputDestination
             let onEvent = self.onASREvent
             let injectLog = "stop: injecting method=clipboard len=\(finalText.count) +\(ContinuousClock.now - stopT0)"
-            let injectionOutcome: InjectionOutcome = await withCheckedContinuation { continuation in
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 Task.detached {
                     let outcome: InjectionOutcome
-                    if aborted {
+                    if destination == .composer {
+                        outcome = .retainedInComposer
+                        DebugFileLogger.log("stop: final text retained in Vox Agent composer")
+                    } else if aborted {
                         engine.copyToClipboard(finalText)
                         DebugFileLogger.log("stop: injection aborted by ESC, text saved to clipboard & history")
                         outcome = .copiedToClipboard
@@ -677,8 +691,10 @@ actor RecognitionSession {
                     onEvent?(.finalized(text: finalText, injection: outcome))
                     DebugFileLogger.log("stop: finalized emitted from injection task")
                     // Clipboard restore can happen after UI is notified
-                    engine.finishClipboardRestore()
-                    continuation.resume(returning: outcome)
+                    if destination == .systemInput {
+                        engine.finishClipboardRestore()
+                    }
+                    continuation.resume()
                 }
             }
 
@@ -686,7 +702,8 @@ actor RecognitionSession {
             let recordId = UUID().uuidString
             let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
             let status: String
-            if injectionAborted { status = "aborted" }
+            if outputDestination == .composer { status = "composer" }
+            else if injectionAborted { status = "aborted" }
             else if llmFailed { status = "llm_error" }
             else if needsBatchFallback { status = "stream_recovered" }
             else { status = "completed" }
@@ -719,6 +736,7 @@ actor RecognitionSession {
         // Only reset to idle if this is still the active session.
         if sessionGeneration == myGeneration, state != .idle {
             state = .idle
+            outputDestination = .systemInput
             hasEmittedReadyForCurrentSession = false
             currentTranscript = .empty
         }
@@ -830,7 +848,7 @@ actor RecognitionSession {
         let failureFlag = UploadFailureFlag()
         self.uploadFailureFlag = failureFlag
 
-        audioChunkSenderTask = Task.detached { [weak self] in
+        audioChunkSenderTask = Task.detached {
             var chunkCount = 0
             var lastLogTime: ContinuousClock.Instant?
             for await data in stream {
@@ -928,7 +946,7 @@ actor RecognitionSession {
                 return result
             } catch {
                 DebugFileLogger.log("speculative LLM: failed \(error)")
-                await self.setPendingLLMError(error)
+                self.setPendingLLMError(error)
                 return nil
             }
         }
@@ -1106,6 +1124,7 @@ actor RecognitionSession {
 
         sessionGeneration &+= 1
         state = .idle
+        outputDestination = .systemInput
         currentTranscript = .empty
         hasEmittedReadyForCurrentSession = false
         currentConfig = nil

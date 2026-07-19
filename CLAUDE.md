@@ -1,96 +1,146 @@
-# Vox Agents
+# Vox Agent
 
-Voice-driven AI agent management platform for macOS.
-52 engine modules, 55+ API endpoints, 13 skills, 48 test files.
+Voice-first AI agent execution platform with a native macOS cockpit, canonical
+Windows-capable Tauri shell, Python agent engine, TypeScript gateway/contracts,
+web console, and mobile companion.
 
-## Documentation
+## Instruction authority
 
-- **[PRD](docs/PRD.md)** — Product Requirements Document (features, sync, deployment)
-- **[TDD](docs/TDD.md)** — Technical Design Document (architecture, protocols, data model)
-- **[API](docs/API.md)** — REST + WebSocket endpoint reference
+`CLAUDE.md` is the detailed project instruction source. Root `AGENTS.md` is the
+small non-Claude bootstrap that tells Codex and other agents to open this file
+and every task-relevant file it references. The two files are deliberately not
+a byte-for-byte mirror: Claude Code needs direct project context here, while
+non-Claude agents do not expand Claude-style imports reliably. This accepted
+exception is recorded in
+[docs/decisions/2026-07-18-agent-instruction-authority.md](docs/decisions/2026-07-18-agent-instruction-authority.md).
 
-## Architecture
+Do not replace this file with `@AGENTS.md` or a symlink. Do not modify
+user-owned instruction files merely to silence a tool that only supports the
+opposite mirror direction.
 
-- **SwiftUI app** (macOS native): Chat UI, ASR/LLM clients, agent sidebar
-- **Python engine** (`engine/`, 8000+ lines): Task scheduling, agent execution, tools, permissions
-- **Communication**: SwiftUI <-> Python via localhost HTTP REST + WebSocket
-- **Sync**: Git-based incremental sync via private GitHub repo (gilosbornhello/voxlog-sync)
+## Product and naming boundary
 
-## Testing
+- User-facing product name: **Vox Agent**.
+- `VoxLog` remains in existing Swift module/source paths and legacy persistence
+  identifiers. Do not opportunistically rename those internals.
+- This is an agent cockpit, not a renamed VoxLog transcript viewer: changes must
+  preserve agent execution, scoped permissions, grounded citations, operations
+  visibility, and voice-first control.
+- Physical iOS, Android, and Windows release claims require named-device/operator
+  evidence. A simulator, compile, or macOS result is not a hardware pass.
+
+## Current verified inventory (2026-07-18)
+
+- Python engine: 117 modules / 19,168 lines; `engine/server.py` is a 139-line
+  composition root with 152 HTTP operations mounted through domain routers.
+- Native macOS: 138 production Swift files plus 48 Swift test files.
+- Cross-platform Rust: 10 source files across the canonical Tauri shell and two
+  native crates; the current Rust suite has 7 tests.
+- Shared/contracts: 20 TypeScript contract modules; the API gateway has 21 source
+  files and 59 tests.
+- Web/mobile: 11 Web source files / 17 tests and 6 Mobile source files / 6 tests.
+- Python verification: 114 `test_*.py` files; the deterministic suite is the
+  authority for the current passing test count.
+- Repository agent skills: 16 Markdown skill definitions under `skills/`.
+
+Counts are an orientation snapshot, not architecture. Refresh them from the
+worktree when changing inventory claims; never copy an old audit baseline.
+
+## Architecture and ownership
+
+- `engine/`: Python scheduler, agent execution, permissions, memory, org policy,
+  retention, streaming speech, tools, plugins, and integrations.
+- `engine/app_context.py`: ownership root for stateful services. New services
+  belong to an `AppContext`; do not add module-level singletons or rebind hacks.
+- `engine/api/`: context-bound FastAPI routers. Keep `engine/server.py` as
+  composition/lifecycle only.
+- `packages/contracts/`: shared Zod wire contracts. Version public event and
+  desktop interfaces before changing required fields or semantics.
+- `services/api-ts/`: desktop/mobile gateway. Legacy VoxLog voice routes and Vox
+  Agent engine routes use separate upstreams; do not merge them accidentally.
+- `macos/VoxLog/`: primary native macOS cockpit using SwiftUI.
+- `apps/desktop-tauri/`: sole Windows-capable desktop mainline. Do not revive or
+  add a second Windows shell.
+- `apps/web-console/`: administrative/operational web surface.
+- `mobile/voxagent-companion/`: iOS/Android companion and device flows.
+- `crates/input-output/`, `crates/stt-whispercpp/`: native platform/ASR helpers.
+
+## Security and data boundaries
+
+- Admin and organization operations derive identity from authenticated
+  principals. Never trust `requesterId`, role, workspace, or tenant identity from
+  a mutation body.
+- Secrets belong in Keychain/Credential Manager/keyring-backed storage, never a
+  committed `.env`, source literal, URL, log, or event payload.
+- Permission requests must display exact scope and remain as actor-bearing audit
+  records after approval or denial. Never add blind approval actions.
+- Raw audio and transcript content must not enter security audit logs.
+- Retention/deletion needs dry-run evidence, bounded targets, idempotency, and an
+  audit record. Preserve recoverable legacy data during migrations.
+- Tauri settings migrate from `.voxlog2` to `.voxagent` by copy; legacy data is
+  preserved. Swift `VoxLog` paths remain compatibility identifiers.
+- `voxlog-sync` is an external/private sync repository boundary. Do not delete,
+  rename, or mutate it as part of this repository's cleanup.
+
+## Testing and verification
 
 ```bash
-# Python engine tests (fast, no external deps)
-.venv/bin/python -m pytest tests/test_engine_*.py \
-    --ignore=tests/test_engine_e2e_claude.py \
-    --ignore=tests/test_engine_retry.py -q
+# Python: full deterministic suite (external Claude E2E remains opt-in)
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check .
 
-# E2E with real claude CLI (requires auth)
-.venv/bin/python -m pytest -m e2e
+# TypeScript contracts, gateway, web, and mobile
+npm run check --workspace packages/contracts
+npm run check --workspace services/api-ts
+npm test --workspace services/api-ts
+npm run typecheck --workspace apps/web-console
+npm test --workspace apps/web-console
+(cd mobile/voxagent-companion && npm ci && npm run typecheck && npm test)
 
-# Swift build
-cd macos && swift build
+# Canonical Rust shell
+cargo fmt --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --all -- --check
+cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked
+
+# Native macOS
+cd macos && swift build && swift test
 ```
 
-## Project structure
+Rust advisories are enforced by the pinned policy in
+`security/rust-audit-policy.json`; follow
+[docs/security/rust-advisory-audit.md](docs/security/rust-advisory-audit.md)
+instead of installing or fetching an unpinned audit baseline.
 
-```
-engine/          Python agent engine (52 modules)
-  ├── Core:      models, events, store, engine, server
-  ├── Scheduling: scheduler, concurrency, dependencies, priority_queue, retry, batch, recurring, timeout
-  ├── Intelligence: intent, orchestrator, voice_commands, templates, context, conversation, agent_router, chaining
-  ├── Agent:     agent_config, agent_memory, skills, profiles, plugins
-  ├── Security:  permissions, hooks, builtin_hooks, rate_limiter, audit_trail
-  ├── Observability: analytics, health, notifications, search, cost_tracker, task_log
-  ├── Integration: obsidian_export, webhooks, heartbeat, workspace, migrate, config_validator, snapshot, export
-  ├── Tools:     file_tools, shell_tools, web_tools (8 built-in)
-  └── CLI:       cli, ws_client
-macos/VoxLog/    SwiftUI macOS app (120+ files)
-  ├── Services/  DeviceIdentity, GitSyncEngine, ObsidianSync, KeychainService...
-  ├── Database/  HistoryStore (SQLite + sync columns: device_id, sync_updated_at)
-  └── UI/        Chat (3-pane), Settings (8 tabs incl. Sync)
-skills/          13 agent skill definitions
-tests/           48 test files
-docs/            PRD.md, TDD.md, API.md
-```
+Run the narrowest relevant checks while iterating, then the complete affected
+surface before committing. The external Claude CLI E2E test requires explicit
+authentication and is never silently counted as a deterministic pass.
 
-## Key files
+## Implementation conventions
 
-- `engine/server.py` — FastAPI + WebSocket (55+ endpoints)
-- `engine/orchestrator.py` — Voice -> voice_commands -> intent -> route -> execute
-- `engine/engine.py` — Agent execution (CLI subprocess + API direct)
-- `engine/scheduler.py` — Task state machine + auto-dispatch + concurrency
-- `macos/VoxLog/VoxLogApp.swift` — App entry + auto-sync (launch/quit/window-close)
-- `macos/VoxLog/UI/Chat/ChatWindowView.swift` — Main chat UI
-- `macos/VoxLog/Services/GitSyncEngine.swift` — Git-based incremental sync engine
-- `macos/VoxLog/Services/DeviceIdentity.swift` — Hardware UUID device fingerprint
+- Python: 3.11+, FastAPI, pytest, Ruff; reject booleans where numeric values are
+  expected and avoid Pydantic coercion at trust boundaries.
+- Swift: Swift 6.2, SwiftUI, Swift Package Manager; respect actor isolation and
+  Reduce Motion/VoiceOver behavior.
+- TypeScript: validate both inbound requests and upstream responses with shared
+  Zod contracts; reject unknown mutation fields at the gateway.
+- Rust: preserve `Cargo.lock`, use `--locked` in CI, and update vulnerable
+  transitive dependencies instead of adding unexplained audit exceptions.
+- Public schemas: additive optional fields are compatible; required-field,
+  sequence, identity, or reconnect changes require an explicit version/capability.
+- Preserve unrelated working-tree changes and never stage user-owned files by
+  convenience.
 
-## Sync architecture
+## Design system
 
-Each device writes to `{syncRepo}/{deviceShortName}/` only. Import reads other devices' folders.
-Daily JSONL files for history (append-only). Local manifest tracks per-device import cursors.
-Auto-sync on launch (3s), window close, and quit (async, ≤8s timeout).
+Before reading or editing any visual/UI code, read [DESIGN.md](DESIGN.md) in full.
+Treat it as the binding design contract for every UI-related agent session.
 
-## Conventions
+For native macOS, tokens live in
+`macos/VoxLog/UI/DesignSystem.swift` (`enum TF`): extend `TF`, never hardcode
+colors or spacing in views. Cross-platform surfaces must preserve the same
+semantic status/voice grammar and Vox Agent product identity without pretending
+that Swift token symbols exist in JavaScript.
 
-- Python: 3.11+, FastAPI, pytest, ruff
-- Swift: 6.2, SwiftUI, Swift Package Manager
-- Agent configs: `~/.osborn/config/agents/`
-- Skills: `~/.voxlog/skills/`
-- Templates: `~/.voxlog/templates/`
-- Profiles: `~/.voxlog/profiles/`
-- Plugins: `~/.voxlog/plugins/`
-- Schedules: `~/.voxlog/schedules.json`
-- Memory: `~/.voxlog/memory/`
-- Costs: `~/.voxlog/costs/`
-- Logs: `~/.voxlog/logs/`
-- Workspaces: `~/.voxlog/workspaces/`
-- Snapshots: `~/.voxlog/snapshots/`
-- Data: `~/Library/Application Support/VoxLog/` (history.db, tasks.db, activity.db)
-- Sync repo: `~/Shared/voxlog-sync/` (git clone of gilosbornhello/voxlog-sync)
-
-## Design System
-
-Before reading or editing visual/UI code in `macos/VoxLog`, read [DESIGN.md](DESIGN.md) in full. Treat it as the binding design contract for every UI-related agent session.
-Tokens live in `macos/VoxLog/UI/DesignSystem.swift` (`enum TF`) — extend TF, never hardcode colors/spacing in views.
-Key contracts: amber/recording are voice-exclusive; status is never color-only; no toasts/modals for status; animation only on voice surfaces.
-Do not deviate without explicit owner approval. In review/QA, flag any code that violates DESIGN.md.
+Key contracts: amber/recording are voice-exclusive; status is never color-only;
+no toasts or modals for status; animation is restricted to voice surfaces;
+permissions are inline and scope-visible. Do not deviate without explicit owner
+approval. In review/QA, flag code that violates `DESIGN.md`.

@@ -16,8 +16,10 @@ This folder contains the draft design package for repositioning Vox Agent as an 
 The accepted mainline integration boundary and its authentication/migration
 gates are recorded in
 [ADR: Integrate org-collab into the shared mainline](../decisions/2026-07-17-org-collab-mainline.md).
-The isolated org API remains a pilot/test harness until those exit criteria are
-met; it is not a separately deployable production sidecar.
+The production engine now mounts principal-bound `/v1/org/*` routes from its
+shared `AppContext`; tenant and actor identity come from the verified local or
+Bearer principal. The older isolated `/org/*` API remains a test-only
+compatibility harness and is not a separately deployable production sidecar.
 
 ## Design Summary
 

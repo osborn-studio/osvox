@@ -12,6 +12,7 @@ from typing import Any
 from uuid import uuid4
 
 from .redaction import redact_secrets
+from .org_schema import migrate_org_schema, open_org_database
 from .store import DEFAULT_DATA_DIR
 
 
@@ -76,12 +77,13 @@ class WorkEventStore:
         self._db: sqlite3.Connection | None = None
 
     def connect(self) -> None:
-        self._db = self._open(self.data_dir / "work_events.db")
+        self._db = open_org_database(self.data_dir)
         self._migrate()
 
     def close(self) -> None:
         if self._db:
             self._db.close()
+            self._db = None
 
     def insert_work_event(self, event: WorkEvent) -> None:
         self._ensure_connected()
@@ -155,43 +157,9 @@ class WorkEventStore:
             events.append(event)
         return events
 
-    @staticmethod
-    def _open(path: Path) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(path))
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=5000")
-        return conn
-
     def _ensure_connected(self) -> None:
         if self._db is None:
             self.connect()
 
     def _migrate(self) -> None:
-        self._db.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS work_event (
-                id TEXT PRIMARY KEY,
-                org_id TEXT NOT NULL,
-                team_id TEXT,
-                project_id TEXT,
-                workspace_id TEXT,
-                actor_type TEXT NOT NULL,
-                actor_id TEXT NOT NULL,
-                source_type TEXT NOT NULL,
-                visibility TEXT NOT NULL,
-                retention_class TEXT NOT NULL,
-                body TEXT NOT NULL,
-                metadata TEXT NOT NULL DEFAULT '{}',
-                redaction_reasons TEXT NOT NULL DEFAULT '[]',
-                source_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_work_event_org_created
-                ON work_event(org_id, created_at);
-            CREATE INDEX IF NOT EXISTS idx_work_event_team_project
-                ON work_event(team_id, project_id, visibility);
-            CREATE INDEX IF NOT EXISTS idx_work_event_actor
-                ON work_event(actor_type, actor_id, created_at);
-            """
-        )
+        migrate_org_schema(self._db)

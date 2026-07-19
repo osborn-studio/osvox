@@ -69,6 +69,8 @@ const elements = {
   saveHotkey: document.querySelector("#save-hotkey"),
   refreshRecent: document.querySelector("#refresh-recent"),
   refreshHealth: document.querySelector("#refresh-health"),
+  askAgent: document.querySelector("#ask-agent"),
+  agentQuery: document.querySelector("#agent-query"),
   refreshDigest: document.querySelector("#refresh-digest"),
   refreshHistory: document.querySelector("#refresh-history"),
   dismissRecent: document.querySelector("#dismiss-recent"),
@@ -113,6 +115,7 @@ const elements = {
   settingsStatus: document.querySelector("#settings-status"),
   onboardingStatus: document.querySelector("#onboarding-status"),
   bridgeStatus: document.querySelector("#bridge-status"),
+  contractStatus: document.querySelector("#contract-status"),
   permissionStatus: document.querySelector("#permission-status"),
   recordingStatus: document.querySelector("#recording-status"),
   transcriptStatus: document.querySelector("#transcript-status"),
@@ -158,6 +161,10 @@ const elements = {
   providerFlags: document.querySelector("#provider-flags"),
   settingsChecks: document.querySelector("#settings-checks"),
   onboardingChecks: document.querySelector("#onboarding-checks"),
+  agentAnswerCard: document.querySelector("#agent-answer-card"),
+  agentAnswer: document.querySelector("#agent-answer"),
+  agentAnswerer: document.querySelector("#agent-answerer"),
+  agentContext: document.querySelector("#agent-context"),
 };
 
 let currentRecent = null;
@@ -176,6 +183,7 @@ let recordingStartedAt = 0;
 let previewPollTimer = null;
 let currentOutputPolicy = null;
 let pendingUploadPayload = null;
+let desktopContractReady = false;
 
 function escapeHtml(value) {
   return String(value)
@@ -865,8 +873,26 @@ async function bootstrap() {
 
   if (!isTauri) {
     setBadge(elements.bridgeStatus, "Browser Mode", "warn");
+    setBadge(elements.contractStatus, "Tauri Runtime Required", "neutral");
     log("Tauri runtime not available; commands disabled.");
     return;
+  }
+
+  try {
+    const contract = await invoke("get_desktop_contract");
+    desktopContractReady = true;
+    elements.askAgent.disabled = false;
+    setBadge(elements.contractStatus, `API ${contract.api_version}`, "live");
+    setBridgeState("Vox Agent Ready", "live");
+    log("Verified Vox Agent desktop contract.", contract);
+  } catch (error) {
+    desktopContractReady = false;
+    elements.askAgent.disabled = true;
+    setBadge(elements.contractStatus, "Contract Blocked", "warn");
+    setBridgeState("Backend Incompatible", "warn");
+    log("Desktop contract verification failed; Agent commands are blocked.", {
+      error: String(error),
+    });
   }
 
   try {
@@ -875,7 +901,9 @@ async function bootstrap() {
       elements.backendUrl.value = url;
     }
     persistPreferences();
-    setBridgeState("Connected", "live");
+    if (desktopContractReady) {
+      setBridgeState("Vox Agent Ready", "live");
+    }
     log("Loaded backend base URL.", { url: elements.backendUrl.value });
   } catch (error) {
     setBridgeState("Bridge Error", "warn");
@@ -899,7 +927,7 @@ async function bootstrap() {
     log("Failed to load app settings.", { error: String(error) });
   }
 
-  globalHotkeyUnlisten = await listen("voxlog2://global-hotkey", async (event) => {
+  globalHotkeyUnlisten = await listen("vox-agent://global-hotkey", async (event) => {
     const payload = event.payload || {};
     log("Global hotkey event.", payload);
     if (payload.phase === "pressed") {
@@ -928,6 +956,48 @@ async function bootstrap() {
   await refreshAgents();
   await refreshHistory({ silent: true });
   startPolling();
+}
+
+async function askAgent() {
+  const query = elements.agentQuery.value.trim();
+  if (!desktopContractReady) {
+    setBadge(elements.contractStatus, "Contract Required", "warn");
+    return;
+  }
+  if (!query) {
+    elements.agentQuery.focus();
+    return;
+  }
+
+  elements.askAgent.disabled = true;
+  elements.askAgent.textContent = "Running…";
+  setBadge(elements.contractStatus, "Agent Running", "warn");
+  try {
+    const answer = await invoke("query_agent", {
+      input: { query, nodeIds: null, limit: 8, answerer: null },
+    });
+    elements.agentAnswer.textContent = answer.answer;
+    elements.agentAnswerer.textContent = answer.answerer;
+    elements.agentContext.textContent = answer.contextNodeIds?.length
+      ? `${answer.contextNodeIds.length} grounded context node${answer.contextNodeIds.length === 1 ? "" : "s"}`
+      : "No context nodes were used.";
+    elements.agentAnswerCard.classList.remove("hidden");
+    setBadge(elements.contractStatus, "Agent Complete", "live");
+    log("Completed Agent command.", {
+      answerer: answer.answerer,
+      context_nodes: answer.contextNodeIds?.length || 0,
+    });
+  } catch (error) {
+    setBadge(elements.contractStatus, "Agent Failed", "warn");
+    elements.agentAnswer.textContent = String(error);
+    elements.agentAnswerer.textContent = "Action failed";
+    elements.agentContext.textContent = "Check the backend connection and provider settings.";
+    elements.agentAnswerCard.classList.remove("hidden");
+    log("Agent command failed.", { error: String(error) });
+  } finally {
+    elements.askAgent.disabled = !desktopContractReady;
+    elements.askAgent.textContent = "Run Agent";
+  }
 }
 
 async function refreshRecent() {
@@ -1700,6 +1770,13 @@ elements.targetApp.addEventListener("change", refreshOutputPolicyPreview);
 elements.targetRisk.addEventListener("change", () => {
   persistPreferences();
   refreshOutputPolicyPreview();
+});
+elements.askAgent.addEventListener("click", askAgent);
+elements.agentQuery.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault();
+    askAgent();
+  }
 });
 elements.neverArchiveApps.addEventListener("change", refreshOutputPolicyPreview);
 elements.fastPathOnlyApps.addEventListener("change", refreshOutputPolicyPreview);

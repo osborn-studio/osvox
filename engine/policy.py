@@ -7,6 +7,7 @@ from typing import Any
 
 from .access_audit import AccessAuditRecord, AccessAuditStore
 from .org_models import RequestContext
+from .org_models import OrgRole
 from .org_store import OrgStore
 from .work_events import WorkEvent, WorkEventVisibility
 
@@ -43,6 +44,18 @@ class PolicyEngine:
                 "org_mismatch",
             )
 
+        if visibility == WorkEventVisibility.ADMIN_AUDIT:
+            role = self.org_store.resolve_user_role(ctx.requester_user_id)
+            allowed = role == OrgRole.ADMIN.value
+            return self._decide(
+                ctx,
+                actor_id,
+                event_id,
+                visibility.value,
+                allowed,
+                "admin_audit_access" if allowed else "admin_role_required",
+            )
+
         if ctx.requester_user_id == actor_id:
             if visibility == WorkEventVisibility.PRIVATE:
                 return PolicyDecision(True, "creator_private_access")
@@ -58,7 +71,10 @@ class PolicyEngine:
                 "private_event_owner_only",
             )
 
-        if visibility == WorkEventVisibility.TEAM_RAW:
+        if visibility in {
+            WorkEventVisibility.TEAM_RAW,
+            WorkEventVisibility.TEAM_SUMMARY,
+        }:
             if team_id and self.org_store.get_team_role(ctx.requester_user_id, team_id):
                 return self._decide(
                     ctx,
@@ -66,7 +82,7 @@ class PolicyEngine:
                     event_id,
                     visibility.value,
                     True,
-                    "team_raw_member_access",
+                    f"{visibility.value}_member_access",
                 )
             return self._decide(
                 ctx,
@@ -78,10 +94,32 @@ class PolicyEngine:
             )
 
         if visibility in {
-            WorkEventVisibility.TEAM_SUMMARY,
+            WorkEventVisibility.PROJECT_RAW,
             WorkEventVisibility.PROJECT_SUMMARY,
-            WorkEventVisibility.ORG_SUMMARY,
         }:
+            project_id = _event_value(event, "project_id")
+            if project_id and self.org_store.get_project_role(
+                ctx.requester_user_id,
+                project_id,
+            ):
+                return self._decide(
+                    ctx,
+                    actor_id,
+                    event_id,
+                    visibility.value,
+                    True,
+                    f"{visibility.value}_member_access",
+                )
+            return self._decide(
+                ctx,
+                actor_id,
+                event_id,
+                visibility.value,
+                False,
+                "project_membership_required",
+            )
+
+        if visibility == WorkEventVisibility.ORG_SUMMARY:
             return self._decide(
                 ctx,
                 actor_id,

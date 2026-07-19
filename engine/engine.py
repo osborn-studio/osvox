@@ -44,12 +44,15 @@ class AgentEngine:
         agent_id: str,
         prompt: str,
         *,
+        task_id: str = "",
         provider: str = "claude",
         skill_names: list[str] | None = None,
     ) -> AsyncGenerator[EngineEvent, None]:
         """Execute a task, yielding streaming events."""
         if provider in ("claude", "codex", "opencode"):
-            async for event in self._run_cli(agent_id, prompt, provider):
+            async for event in self._run_cli(
+                agent_id, prompt, provider, task_id=task_id
+            ):
                 yield event
         else:
             loaded_skills = []
@@ -57,7 +60,13 @@ class AgentEngine:
                 s = self.skills.load_by_name(name)
                 if s:
                     loaded_skills.append(s)
-            async for event in self._run_direct(agent_id, prompt, provider, loaded_skills):
+            async for event in self._run_direct(
+                agent_id,
+                prompt,
+                provider,
+                loaded_skills,
+                task_id=task_id,
+            ):
                 yield event
 
     async def stop(self, task_id: str) -> None:
@@ -69,7 +78,7 @@ class AgentEngine:
     # -- Mode 1: CLI subprocess (Multica-style) ------------------------------
 
     async def _run_cli(
-        self, agent_id: str, prompt: str, provider: str
+        self, agent_id: str, prompt: str, provider: str, *, task_id: str = ""
     ) -> AsyncGenerator[EngineEvent, None]:
         cmd = self._build_cli_command(provider, prompt)
         logger.info("spawning CLI: %s", cmd[0])
@@ -79,7 +88,8 @@ class AgentEngine:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        self._processes[agent_id] = proc
+        process_key = task_id or agent_id
+        self._processes[process_key] = proc
 
         try:
             assert proc.stdout
@@ -100,7 +110,7 @@ class AgentEngine:
                     stderr = (await proc.stderr.read()).decode(errors="replace")
                 yield EngineEvent(type=EventType.ERROR, data=stderr)
         finally:
-            self._processes.pop(agent_id, None)
+            self._processes.pop(process_key, None)
 
     def _build_cli_command(self, provider: str, prompt: str) -> list[str]:
         if provider == "claude":
@@ -173,6 +183,8 @@ class AgentEngine:
         prompt: str,
         provider: str,
         skills: list[Skill],
+        *,
+        task_id: str = "",
     ) -> AsyncGenerator[EngineEvent, None]:
 
         messages = [{"role": "user", "content": prompt}]
@@ -202,7 +214,11 @@ class AgentEngine:
                 tool_call = ToolCall(tool=tc["name"], input=tc.get("input", {}))
 
                 # permission check
-                if not await self.permissions.check(tool_call):
+                if not await self.permissions.check(
+                    tool_call,
+                    task_id=task_id,
+                    agent_id=agent_id,
+                ):
                     yield EngineEvent(
                         type=EventType.ERROR,
                         data=f"permission denied: {tc['name']}",

@@ -2,7 +2,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const KEYRING_SERVICE: &str = "com.voxlog2.desktop";
+const KEYRING_SERVICE: &str = "com.osborn.voxagent.desktop";
+const LEGACY_KEYRING_SERVICE: &str = "com.voxlog2.desktop";
 const LEGACY_SECRET_KEYS: [(&str, &str); 4] = [
     ("DASHSCOPE_API_KEY", "dashscope_key_us"),
     ("DASHSCOPE_API_KEY_CN", "dashscope_key_cn"),
@@ -76,7 +77,20 @@ impl SecretStore for SystemSecretStore {
             keyring::Entry::new(KEYRING_SERVICE, name).map_err(|error| error.to_string())?;
         match entry.get_password() {
             Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring::Error::NoEntry) => {
+                let legacy = keyring::Entry::new(LEGACY_KEYRING_SERVICE, name)
+                    .map_err(|error| error.to_string())?;
+                match legacy.get_password() {
+                    Ok(value) => {
+                        entry
+                            .set_password(&value)
+                            .map_err(|error| error.to_string())?;
+                        Ok(Some(value))
+                    }
+                    Err(keyring::Error::NoEntry) => Ok(None),
+                    Err(error) => Err(error.to_string()),
+                }
+            }
             Err(error) => Err(error.to_string()),
         }
     }
