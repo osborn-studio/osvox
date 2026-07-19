@@ -48,8 +48,8 @@ def test_qualification_separates_configuration_from_live_evidence() -> None:
     assert whisper["readiness"] == "missing_runtime"
 
     doubao = _provider(payload, "doubao")
-    assert doubao["support"] == "deferred"
-    assert doubao["readiness"] == "not_implemented"
+    assert doubao["support"] == "supported"
+    assert doubao["readiness"] == "missing_credential"
 
     serialized = str(payload)
     assert "secret-openai-key" not in serialized
@@ -89,3 +89,32 @@ def test_sherpa_qualification_requires_asr_and_vad_assets(tmp_path, monkeypatch)
     assert _sherpa_assets_available() is False
     vad_model.write_bytes(b"vad")
     assert _sherpa_assets_available() is True
+
+
+def test_windows_llm_adapters_report_configuration_separately_from_live_evidence() -> None:
+    config = VoxLogConfig(
+        doubao_key="doubao-test",
+        anthropic_key="anthropic-test",
+        custom_llm_base_url="https://llm.example.test/v1",
+        custom_llm_model="team-model",
+    )
+    config.profiles["home"].llm_main = "doubao"
+    config.profiles["home"].llm_fallback = "claude"
+
+    payload = build_provider_qualification(
+        config,
+        platform="windows",
+        runtime_probe=lambda _provider_id: False,
+    )
+
+    doubao = _provider(payload, "doubao")
+    claude = _provider(payload, "claude")
+    custom = _provider(payload, "openai-compatible-custom")
+    assert doubao["support"] == "supported"
+    assert doubao["readiness"] == "configured_unverified"
+    assert doubao["active_roles"] == ["llm_main"]
+    assert claude["support"] == "supported"
+    assert claude["active_roles"] == ["llm_fallback"]
+    assert custom["support"] == "supported"
+    assert custom["configured"] is True
+    assert payload["summary"]["action_required_count"] == 4

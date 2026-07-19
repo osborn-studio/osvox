@@ -43,6 +43,32 @@ class VoxLogConfig:
     dashscope_key_cn: str = field(default_factory=lambda: os.getenv("DASHSCOPE_API_KEY_CN", ""))
     openai_key: str = field(default_factory=lambda: os.getenv("OPENAI_API_KEY", ""))
     siliconflow_key: str = field(default_factory=lambda: os.getenv("SILICONFLOW_API_KEY", ""))
+    doubao_key: str = field(
+        default_factory=lambda: os.getenv("DOUBAO_API_KEY", "") or os.getenv("ARK_API_KEY", "")
+    )
+    anthropic_key: str = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
+    custom_llm_key: str = field(default_factory=lambda: os.getenv("VOXAGENT_LLM_API_KEY", ""))
+    openai_llm_model: str = field(
+        default_factory=lambda: os.getenv("VOXAGENT_OPENAI_MODEL", "gpt-5-mini")
+    )
+    qwen_llm_model: str = field(
+        default_factory=lambda: os.getenv("VOXAGENT_QWEN_MODEL", "qwen3.7-plus")
+    )
+    doubao_model: str = field(
+        default_factory=lambda: os.getenv("VOXAGENT_DOUBAO_MODEL", "doubao-seed-2-0-lite-260215")
+    )
+    anthropic_model: str = field(
+        default_factory=lambda: os.getenv("VOXAGENT_ANTHROPIC_MODEL", "claude-sonnet-5")
+    )
+    custom_llm_base_url: str = field(
+        default_factory=lambda: os.getenv("VOXAGENT_LLM_BASE_URL", "")
+    )
+    custom_llm_model: str = field(
+        default_factory=lambda: os.getenv("VOXAGENT_LLM_MODEL", "")
+    )
+    ollama_model: str = field(
+        default_factory=lambda: os.getenv("VOXAGENT_OLLAMA_MODEL", "qwen2.5:7b")
+    )
     digest_enhancement_enabled: bool = field(
         default_factory=lambda: os.getenv("VOXLOG_DIGEST_ENHANCEMENT_ENABLED", "1").lower() not in {"0", "false", "off"}
     )
@@ -110,6 +136,12 @@ class VoxLogConfig:
 
     def get_llm_key(self, provider: str) -> str:
         normalized = provider.lower()
+        if "doubao" in normalized or "ark" in normalized:
+            return self.doubao_key
+        if "claude" in normalized or "anthropic" in normalized:
+            return self.anthropic_key
+        if "custom" in normalized or "openai-compatible" in normalized:
+            return self.custom_llm_key
         if "qwen" in normalized:
             return self.dashscope_key_cn or self.dashscope_key_us
         if "openai" in normalized:

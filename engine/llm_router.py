@@ -28,9 +28,9 @@ class ModelRoute:
 # Model tiers
 MODELS = {
     "fast": ModelRoute("gpt-4o-mini", "openai", "simple/short task", 0.00015),
-    "balanced": ModelRoute("claude-sonnet-4-6", "claude", "moderate complexity", 0.003),
-    "powerful": ModelRoute("claude-opus-4-6", "claude", "complex reasoning", 0.015),
-    "code": ModelRoute("claude-sonnet-4-6", "claude", "code-focused task", 0.003),
+    "balanced": ModelRoute("claude-sonnet-5", "claude", "moderate complexity", 0.003),
+    "powerful": ModelRoute("claude-opus-4-8", "claude", "complex reasoning", 0.005),
+    "code": ModelRoute("claude-sonnet-5", "claude", "code-focused task", 0.003),
     "cheap_cn": ModelRoute("qwen-turbo", "qwen", "Chinese text, low cost", 0.0003),
     "deepseek": ModelRoute("deepseek-chat", "deepseek", "reasoning + cheap", 0.00014),
 }

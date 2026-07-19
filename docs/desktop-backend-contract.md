@@ -57,6 +57,15 @@ stored cloud key is `configured_unverified`, never qualified. Static refreshes d
 not contact third-party providers. See
 `docs/decisions/2026-07-19-provider-qualification-contract.md`.
 
+Provider settings also carry allowlisted per-profile LLM main/fallback routes
+and bounded non-secret model metadata. OpenAI, Qwen, Doubao, custom compatible,
+and Ollama routes share one chat-completions client; Claude uses the Anthropic
+Messages wire format behind the same runtime interface. Secret inputs are
+write-only and never appear in settings responses. See
+`docs/decisions/2026-07-19-windows-shared-llm-provider-routing.md`.
+Remote custom endpoints require HTTPS; plain HTTP is accepted only for loopback
+development runtimes.
+
 Set `VOXLOG_PY_BACKEND_URL` for the compatibility runtime and
 `VOXAGENT_ENGINE_BASE_URL` for the new engine. Their credentials are separately
 configurable through `VOXLOG_PY_BACKEND_API_TOKEN` and

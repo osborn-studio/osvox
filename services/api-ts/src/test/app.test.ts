@@ -134,11 +134,23 @@ function createMockClient(): BackendClient {
             dashscope_us: { configured: true },
             dashscope_cn: { configured: false },
             openai: { configured: true },
-            siliconflow: { configured: false }
+            siliconflow: { configured: false },
+            doubao: { configured: true },
+            anthropic: { configured: true },
+            custom_llm: { configured: true }
           },
           active_profile: "home",
           digest_enhancement_enabled: true,
           digest_enhancement_provider: "auto",
+          llm_config: {
+            openai_model: "gpt-5-mini",
+            qwen_model: "qwen3.7-plus",
+            doubao_model: "doubao-seed-2-0-lite-260215",
+            anthropic_model: "claude-sonnet-5",
+            custom_base_url: "https://llm.example.test/v1",
+            custom_model: "team-model",
+            ollama_model: "qwen2.5:7b"
+          },
           profiles: [
             {
               name: "home",
@@ -348,24 +360,41 @@ function createMockClient(): BackendClient {
           active_profile?: string;
           dashscope_key_us?: string;
           openai_key?: string;
+          doubao_key?: string;
+          anthropic_key?: string;
+          custom_llm_key?: string;
+          llm_main?: string;
+          llm_fallback?: string;
         };
         return {
           providers: {
             dashscope_us: { configured: Boolean(payload.dashscope_key_us) },
             dashscope_cn: { configured: false },
             openai: { configured: Boolean(payload.openai_key) },
-            siliconflow: { configured: false }
+            siliconflow: { configured: false },
+            doubao: { configured: Boolean(payload.doubao_key) },
+            anthropic: { configured: Boolean(payload.anthropic_key) },
+            custom_llm: { configured: Boolean(payload.custom_llm_key) }
           },
           active_profile: payload.active_profile || "home",
           digest_enhancement_enabled: true,
           digest_enhancement_provider: "auto",
+          llm_config: {
+            openai_model: "gpt-5-mini",
+            qwen_model: "qwen3.7-plus",
+            doubao_model: "doubao-seed-2-0-lite-260215",
+            anthropic_model: "claude-sonnet-5",
+            custom_base_url: "https://llm.example.test/v1",
+            custom_model: "team-model",
+            ollama_model: "qwen2.5:7b"
+          },
           profiles: [
             {
               name: payload.active_profile || "home",
               stt_main: "qwen-us",
               stt_fallback: "openai-whisper",
-              llm_main: "openai-gpt",
-              llm_fallback: "qwen-turbo"
+              llm_main: payload.llm_main || "openai-gpt",
+              llm_fallback: payload.llm_fallback || "qwen-turbo"
             }
           ],
           backend_auth_required: false
@@ -772,6 +801,8 @@ test("GET /v1/settings/providers returns provider settings", async () => {
 
   assert.equal(response.statusCode, 200);
   assert.equal(response.json().providers.dashscope_us.configured, true);
+  assert.equal(response.json().providers.doubao.configured, true);
+  assert.equal(response.json().llm_config.custom_model, "team-model");
   assert.equal(response.json().active_profile, "home");
 
   await app.close();
@@ -788,13 +819,71 @@ test("POST /v1/settings/providers updates provider settings", async () => {
     payload: JSON.stringify({
       active_profile: "home",
       dashscope_key_us: "test-key",
-      openai_key: "openai-key"
+      openai_key: "openai-key",
+      doubao_key: "doubao-key",
+      anthropic_key: "anthropic-key",
+      custom_llm_key: "custom-key",
+      custom_llm_base_url: "https://llm.example.test/v1",
+      custom_llm_model: "team-model",
+      llm_main: "doubao",
+      llm_fallback: "claude"
     })
   });
 
   assert.equal(response.statusCode, 200);
   assert.equal(response.json().providers.dashscope_us.configured, true);
   assert.equal(response.json().providers.openai.configured, true);
+  assert.equal(response.json().providers.doubao.configured, true);
+  assert.equal(response.json().providers.anthropic.configured, true);
+  assert.equal(response.json().profiles[0].llm_main, "doubao");
+  assert.equal(response.json().profiles[0].llm_fallback, "claude");
+
+  await app.close();
+});
+
+test("POST /v1/settings/providers rejects unsafe or ambiguous LLM routing", async () => {
+  const app = await createApp(createMockClient());
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/settings/providers",
+    headers: {
+      "content-type": "application/json"
+    },
+    payload: JSON.stringify({
+      llm_main: "doubao",
+      llm_fallback: "claude",
+      custom_llm_base_url: "http://llm.example.test/v1",
+      custom_llm_model: "team-model"
+    })
+  });
+  const ambiguous = await app.inject({
+    method: "POST",
+    url: "/v1/settings/providers",
+    headers: {
+      "content-type": "application/json"
+    },
+    payload: JSON.stringify({
+      llm_main: "openai-gpt",
+      llm_fallback: "openai-gpt"
+    })
+  });
+  const loopbackSpoof = await app.inject({
+    method: "POST",
+    url: "/v1/settings/providers",
+    headers: {
+      "content-type": "application/json"
+    },
+    payload: JSON.stringify({
+      llm_main: "doubao",
+      llm_fallback: "claude",
+      custom_llm_base_url: "http://127.example.test/v1",
+      custom_llm_model: "team-model"
+    })
+  });
+
+  assert.equal(response.statusCode, 400);
+  assert.equal(ambiguous.statusCode, 400);
+  assert.equal(loopbackSpoof.statusCode, 400);
 
   await app.close();
 });

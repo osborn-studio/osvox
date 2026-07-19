@@ -384,12 +384,28 @@
               </div>
               <div id="profile-summary" class="inline-note">Select a profile to inspect its STT and LLM routing.</div>
               <div class="form-grid two">
+                <label class="field"><span>LLM main route</span><select id="llm-main-route"><option value="openai-gpt">OpenAI GPT</option><option value="qwen-turbo">Qwen Bailian</option><option value="doubao">Doubao ARK</option><option value="claude">Claude</option><option value="openai-compatible-custom">Custom OpenAI-compatible</option><option value="ollama">Ollama Local</option></select></label>
+                <label class="field"><span>LLM fallback route</span><select id="llm-fallback-route"><option value="openai-gpt">OpenAI GPT</option><option value="qwen-turbo">Qwen Bailian</option><option value="doubao">Doubao ARK</option><option value="claude">Claude</option><option value="openai-compatible-custom">Custom OpenAI-compatible</option><option value="ollama">Ollama Local</option></select></label>
+              </div>
+              <div class="form-grid two">
                 <label class="field"><span>DashScope US key</span><input id="dashscope-key-us" type="password" autocomplete="off" placeholder="stored securely" /></label>
                 <label class="field"><span>DashScope CN key</span><input id="dashscope-key-cn" type="password" autocomplete="off" placeholder="stored securely" /></label>
-                <label class="field"><span>OpenAI key</span><input id="openai-key" type="password" autocomplete="off" placeholder="stored securely" /></label>
+                <label class="field"><span>OpenAI key (ASR + LLM)</span><input id="openai-key" type="password" autocomplete="off" placeholder="stored securely" /></label>
                 <label class="field"><span>SiliconFlow key</span><input id="siliconflow-key" type="password" autocomplete="off" placeholder="stored securely" /></label>
+                <label class="field"><span>Doubao ARK key</span><input id="doubao-key" type="password" autocomplete="off" placeholder="stored securely" /></label>
+                <label class="field"><span>Anthropic key</span><input id="anthropic-key" type="password" autocomplete="off" placeholder="stored securely" /></label>
+                <label class="field"><span>Custom provider key</span><input id="custom-llm-key" type="password" autocomplete="off" placeholder="optional; stored securely" /></label>
               </div>
-              <div class="stored-secret-row"><span>Stored credentials</span><div id="provider-flags" class="meta-chips"></div></div>
+              <div class="form-grid two">
+                <label class="field"><span>OpenAI model</span><input id="openai-llm-model" type="text" autocomplete="off" placeholder="gpt-5-mini" /></label>
+                <label class="field"><span>Qwen model</span><input id="qwen-llm-model" type="text" autocomplete="off" placeholder="qwen3.7-plus" /></label>
+                <label class="field"><span>Doubao model / endpoint ID</span><input id="doubao-model" type="text" autocomplete="off" placeholder="doubao-seed-2-0-lite-260215" /></label>
+                <label class="field"><span>Anthropic model</span><input id="anthropic-model" type="text" autocomplete="off" placeholder="claude-sonnet-5" /></label>
+                <label class="field"><span>Custom base URL (no credentials)</span><input id="custom-llm-base-url" type="url" autocomplete="off" placeholder="https://provider.example/v1" /></label>
+                <label class="field"><span>Custom model</span><input id="custom-llm-model" type="text" autocomplete="off" placeholder="team-model" /></label>
+                <label class="field"><span>Ollama model</span><input id="ollama-model" type="text" autocomplete="off" placeholder="qwen2.5:7b" /></label>
+              </div>
+              <div class="stored-secret-row"><span>Provider configuration</span><div id="provider-flags" class="meta-chips"></div></div>
               <div class="actions">
                 <button id="save-settings" class="button" type="button">Save securely</button>
                 <button id="test-settings" class="button quiet" type="button">Check routing</button>
@@ -464,7 +480,7 @@
               </div>
               <div class="form-grid two">
                 <label class="check-control settings-check"><input id="digest-enhancement-enabled" type="checkbox" checked /><span>Enhance session digests</span></label>
-                <label class="field"><span>Digest enhancer</span><select id="digest-enhancement-provider"><option value="auto">auto</option><option value="openai">openai</option><option value="qwen">qwen</option><option value="ollama">ollama</option></select></label>
+                <label class="field"><span>Digest enhancer</span><select id="digest-enhancement-provider"><option value="auto">auto</option><option value="openai-gpt">OpenAI GPT</option><option value="qwen-turbo">Qwen Bailian</option><option value="doubao">Doubao ARK</option><option value="claude">Claude</option><option value="openai-compatible-custom">Custom OpenAI-compatible</option><option value="ollama">Ollama Local</option></select></label>
                 <label class="field"><span>Obsidian vault</span><input id="obsidian-vault-dir" type="text" placeholder="Vault path" /></label>
                 <label class="field"><span>Archive window</span><input id="obsidian-sync-days" type="number" min="1" max="365" step="1" value="7" /></label>
                 <label class="field span-two"><span>AI Mate memory</span><input id="ai-mate-memory-dir" type="text" placeholder="Memory path" /></label>

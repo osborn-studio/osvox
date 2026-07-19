@@ -18,7 +18,7 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | First-run setup | `macos/VoxLog/UI/Setup` | Tauri onboarding and Windows diagnostics | Implemented; Windows validation pending |
 | Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Implemented with real native RMS/peak levels; Windows validation pending |
 | Agent Cockpit | `macos/VoxLog/UI/Chat` plus Python `engine/**` | Three-pane task timeline, real Agent commands, authenticated engine events and inline approvals | Implemented in Tauri; Windows hardware validation pending |
-| Settings | `macos/VoxLog/UI/Settings` | Vox Agent settings workspace for ASR, LLM policy, modes, diagnostics, sync, and history | Model policy, engine diagnostics, named modes, Obsidian archive sync, and versioned provider qualification matrix implemented; provider adapters (WIN-4B/C) and Notion/Git migration (WIN-5) pending |
+| Settings | `macos/VoxLog/UI/Settings` | Vox Agent settings workspace for ASR, LLM policy, modes, diagnostics, sync, and history | Model policy, engine diagnostics, named modes, Obsidian archive sync, versioned provider qualification, and shared LLM routes implemented; ASR qualification (WIN-4C) and Notion/Git migration (WIN-5) pending |
 | History | `HistoryStore.swift`, `/v1/history*` | Tauri history UI plus Python archive APIs | Search, session replay, text/ID copy, and Markdown/JSON export implemented; Windows validation pending |
 | Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | Tauri vocabulary workspace plus shared dictionary contract | Corrections and protected-term display implemented in Tauri; Windows validation pending |
 | Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Persistent named target/risk/privacy modes and per-mode global hotkeys implemented; Windows validation pending |
@@ -64,9 +64,11 @@ and ESC cancellation; this document does not claim that hardware gate is done.
 
 | Provider family | Current source | Windows target | Status |
 |---|---|---|---|
-| OpenAI-compatible LLM | `macos/VoxLog/LLM`, engine provider adapters | Shared backend contract and Vox Agent settings | OpenAI route implemented; custom-compatible consolidation tracked by WIN-4B; live probe not yet run |
-| Doubao/Volc LLM | Swift clients/tests | Backend-compatible adapter | Explicitly reported deferred; WIN-4B pending |
-| Bailian/Qwen LLM | Swift clients/tests, engine provider adapters | Backend-compatible adapter | Qwen polish/chat route implemented; credentialed live probe not yet run |
+| OpenAI-compatible LLM | `macos/VoxLog/LLM`, engine provider adapters | Shared backend contract and Vox Agent settings | OpenAI and bounded custom-compatible routes share one runtime client; live probe not yet run |
+| Doubao/Volc LLM | Swift clients/tests | Backend-compatible adapter | Shared ARK chat-completions adapter and secure settings implemented; live probe not yet run |
+| Bailian/Qwen LLM | Swift clients/tests, engine provider adapters | Backend-compatible adapter | Shared CN/US-aware chat-completions adapter implemented; live probe not yet run |
+| Claude/Anthropic LLM | Swift client/tests | Shared runtime interface with native Messages wire contract | Secure settings, bounded client, and profile routing implemented; live probe not yet run |
+| Ollama local LLM | Swift compatible client | Loopback OpenAI-compatible route | Runtime discovery, model setting, and main/fallback routing implemented; Windows model smoke not yet run |
 | OpenAI Whisper ASR | Swift client, maintained runtime adapters | Backend upload path | Implemented and reported configured/unverified until a live probe passes |
 | Qwen cloud ASR | Swift clients, maintained runtime adapters | Backend upload path | US/CN adapters implemented and separately qualified; live probe not yet run |
 | Local Qwen/SenseVoice | macOS local servers, engine sherpa adapter | Windows installable runtime | Runtime and model discovery reported explicitly; Windows packaging and audio smoke tracked by WIN-4C |

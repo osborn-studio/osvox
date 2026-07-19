@@ -4,12 +4,57 @@ export const providerStatusSchema = z.object({
   configured: z.boolean()
 });
 
+export const llmRouteSchema = z.enum([
+  "openai-gpt",
+  "qwen-turbo",
+  "doubao",
+  "claude",
+  "openai-compatible-custom",
+  "ollama"
+]);
+
+const llmModelSchema = z.string().trim().min(1).max(200);
+const secretInputSchema = z
+  .string()
+  .max(20_000)
+  .refine((value) => !/[\r\n\0]/u.test(value), "credential contains invalid control characters");
+const isLoopbackHost = (hostname: string) => {
+  const host = hostname.toLowerCase();
+  if (host === "localhost" || host === "[::1]" || host === "::1") return true;
+  const octets = host.split(".");
+  return (
+    octets.length === 4 &&
+    octets[0] === "127" &&
+    octets.every((octet) => /^\d{1,3}$/u.test(octet) && Number(octet) <= 255)
+  );
+};
+const optionalLlmBaseUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => {
+    if (!value) return true;
+    try {
+      const url = new URL(value);
+      return (
+        (url.protocol === "http:" || url.protocol === "https:") &&
+        (url.protocol === "https:" || isLoopbackHost(url.hostname)) &&
+        !url.username &&
+        !url.password &&
+        !url.search &&
+        !url.hash
+      );
+    } catch {
+      return false;
+    }
+  }, "must use HTTPS, or HTTP on loopback, without credentials, query, or fragment");
+
 export const profileSummarySchema = z.object({
-  name: z.string(),
-  stt_main: z.string(),
-  stt_fallback: z.string(),
-  llm_main: z.string(),
-  llm_fallback: z.string()
+  name: z.string().min(1).max(120),
+  stt_main: z.string().min(1).max(120),
+  stt_fallback: z.string().min(1).max(120),
+  llm_main: llmRouteSchema,
+  llm_fallback: llmRouteSchema
 });
 
 export const providerSettingsSchema = z.object({
@@ -17,11 +62,23 @@ export const providerSettingsSchema = z.object({
     dashscope_us: providerStatusSchema,
     dashscope_cn: providerStatusSchema,
     openai: providerStatusSchema,
-    siliconflow: providerStatusSchema
+    siliconflow: providerStatusSchema,
+    doubao: providerStatusSchema,
+    anthropic: providerStatusSchema,
+    custom_llm: providerStatusSchema
   }),
-  active_profile: z.string(),
+  active_profile: z.string().min(1).max(120),
   digest_enhancement_enabled: z.boolean(),
-  digest_enhancement_provider: z.string(),
+  digest_enhancement_provider: z.string().min(1).max(120),
+  llm_config: z.object({
+    openai_model: llmModelSchema,
+    qwen_model: llmModelSchema,
+    doubao_model: llmModelSchema,
+    anthropic_model: llmModelSchema,
+    custom_base_url: optionalLlmBaseUrlSchema,
+    custom_model: z.string().trim().max(200),
+    ollama_model: llmModelSchema
+  }),
   profiles: z.array(profileSummarySchema),
   backend_auth_required: z.boolean()
 });
@@ -79,15 +136,38 @@ export const providerQualificationSchema = z.object({
   providers: z.array(providerQualificationEntrySchema).max(100)
 });
 
-export const providerSettingsUpdateSchema = z.object({
-  dashscope_key_us: z.string().optional(),
-  dashscope_key_cn: z.string().optional(),
-  openai_key: z.string().optional(),
-  siliconflow_key: z.string().optional(),
-  active_profile: z.string().optional(),
-  digest_enhancement_enabled: z.boolean().optional(),
-  digest_enhancement_provider: z.string().optional()
-});
+export const providerSettingsUpdateSchema = z
+  .object({
+    dashscope_key_us: secretInputSchema.optional(),
+    dashscope_key_cn: secretInputSchema.optional(),
+    openai_key: secretInputSchema.optional(),
+    siliconflow_key: secretInputSchema.optional(),
+    doubao_key: secretInputSchema.optional(),
+    anthropic_key: secretInputSchema.optional(),
+    custom_llm_key: secretInputSchema.optional(),
+    openai_llm_model: llmModelSchema.optional(),
+    qwen_llm_model: llmModelSchema.optional(),
+    doubao_model: llmModelSchema.optional(),
+    anthropic_model: llmModelSchema.optional(),
+    custom_llm_base_url: optionalLlmBaseUrlSchema.optional(),
+    custom_llm_model: z.string().trim().max(200).optional(),
+    ollama_model: llmModelSchema.optional(),
+    llm_main: llmRouteSchema.optional(),
+    llm_fallback: llmRouteSchema.optional(),
+    active_profile: z.string().min(1).max(120).optional(),
+    digest_enhancement_enabled: z.boolean().optional(),
+    digest_enhancement_provider: z.string().min(1).max(120).optional()
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.llm_main && value.llm_fallback && value.llm_main === value.llm_fallback) {
+      context.addIssue({
+        code: "custom",
+        path: ["llm_fallback"],
+        message: "LLM main and fallback routes must be different"
+      });
+    }
+  });
 
 export type ProviderSettings = z.infer<typeof providerSettingsSchema>;
 export type ProviderConnectivity = z.infer<typeof providerConnectivitySchema>;
