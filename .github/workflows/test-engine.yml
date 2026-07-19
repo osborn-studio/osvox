@@ -56,6 +56,7 @@ jobs:
         run: >-
           python -m pytest tests
           --ignore=tests/test_engine_e2e_claude.py
+          -W error::DeprecationWarning
           -q --tb=short
 
   typescript-test:
@@ -176,4 +177,6 @@ jobs:
 
       - name: Build Swift
         working-directory: macos
-        run: swift build
+        run: |
+          swift test -Xswiftc -warnings-as-errors
+          swift build -c release -Xswiftc -warnings-as-errors
