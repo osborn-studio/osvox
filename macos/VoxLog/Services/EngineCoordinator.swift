@@ -41,6 +41,8 @@ final class EngineCoordinator {
     private var healthTimer: Timer?
     private let maxRestarts = 3
     private let healthInterval: TimeInterval = 5.0
+    private let readinessInterval: TimeInterval = 0.5
+    private let maxReadinessAttempts = 60
 
     init() {
         eventHandler.approvalSender = websocket
@@ -109,7 +111,10 @@ final class EngineCoordinator {
 
         proc.terminationHandler = { [weak self] p in
             DispatchQueue.main.async {
-                guard let self = self, self.state == .running else { return }
+                guard let self,
+                      self.process === p,
+                      self.state == .starting || self.state == .running else { return }
+                self.process = nil
                 self.state = .error
                 self.lastError = "engine process exited with code \(p.terminationStatus)"
                 self.websocket.disconnect()
@@ -120,13 +125,7 @@ final class EngineCoordinator {
         do {
             try proc.run()
             process = proc
-            // Wait briefly for server to start, then connect WebSocket
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                guard let self = self else { return }
-                self.state = .running
-                self.websocket.connect(port: self.port)
-                self.startHealthCheck()
-            }
+            waitForReadiness(process: proc)
         } catch {
             state = .error
             lastError = error.localizedDescription
@@ -163,6 +162,58 @@ final class EngineCoordinator {
     }
 
     // MARK: - Health Check
+
+    private func waitForReadiness(process candidate: Process, attempt: Int = 0) {
+        guard process === candidate, state == .starting else { return }
+        guard let url = URL(string: "http://127.0.0.1:\(port)/health") else { return }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 1.0
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            DispatchQueue.main.async {
+                guard let self,
+                      self.process === candidate,
+                      self.state == .starting else { return }
+
+                if Self.isHealthyResponse(data: data, response: response, error: error) {
+                    self.state = .running
+                    self.lastError = nil
+                    self.websocket.connect(port: self.port)
+                    self.startHealthCheck()
+                    return
+                }
+
+                guard candidate.isRunning else { return }
+                let nextAttempt = attempt + 1
+                guard nextAttempt < self.maxReadinessAttempts else {
+                    self.state = .error
+                    self.lastError = "Vox Agent engine did not become ready in time"
+                    self.process = nil
+                    candidate.terminate()
+                    self.scheduleRestart()
+                    return
+                }
+
+                DispatchQueue.main.asyncAfter(deadline: .now() + self.readinessInterval) {
+                    self.waitForReadiness(process: candidate, attempt: nextAttempt)
+                }
+            }
+        }.resume()
+    }
+
+    static func isHealthyResponse(
+        data: Data?,
+        response: URLResponse?,
+        error: Error?
+    ) -> Bool {
+        guard error == nil,
+              let http = response as? HTTPURLResponse,
+              http.statusCode == 200,
+              let data,
+              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return false }
+        return payload["status"] as? String == "ok"
+    }
 
     private func startHealthCheck() {
         healthTimer = Timer.scheduledTimer(withTimeInterval: healthInterval, repeats: true) { [weak self] _ in

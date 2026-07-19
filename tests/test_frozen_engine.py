@@ -22,3 +22,23 @@ def test_release_bundle_includes_frozen_engine():
     assert 'Contents/Resources/bin' in build_script
     assert "actions/setup-python" in workflow
     assert "pip install" in workflow
+
+
+def test_github_actions_use_node24_runtime_generations():
+    verify = open(".github/workflows/test-engine.yml", encoding="utf-8").read()
+    release = open(".github/workflows/release-dmg.yml", encoding="utf-8").read()
+    combined = verify + release
+
+    assert "actions/checkout@v7" in combined
+    assert "actions/setup-python@v6" in combined
+    assert "actions/setup-node@v7" in combined
+    assert "actions/upload-artifact@v7" in combined
+    assert "softprops/action-gh-release@v3" in combined
+    for deprecated in (
+        "actions/checkout@v4",
+        "actions/setup-python@v5",
+        "actions/setup-node@v4",
+        "actions/upload-artifact@v4",
+        "softprops/action-gh-release@v2",
+    ):
+        assert deprecated not in combined

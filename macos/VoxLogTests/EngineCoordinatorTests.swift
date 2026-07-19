@@ -2,6 +2,50 @@ import XCTest
 @testable import VoxLog
 
 final class EngineCoordinatorTests: XCTestCase {
+    func testEngineReadinessRequiresHealthyOKResponse() throws {
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:18900/health"))
+        let response = try XCTUnwrap(HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: nil
+        ))
+        let unhealthy = try XCTUnwrap(HTTPURLResponse(
+            url: url,
+            statusCode: 503,
+            httpVersion: nil,
+            headerFields: nil
+        ))
+
+        XCTAssertTrue(EngineCoordinator.isHealthyResponse(
+            data: Data(#"{"status":"ok"}"#.utf8),
+            response: response,
+            error: nil
+        ))
+        XCTAssertFalse(EngineCoordinator.isHealthyResponse(
+            data: Data(#"{"status":"starting"}"#.utf8),
+            response: response,
+            error: nil
+        ))
+        XCTAssertFalse(EngineCoordinator.isHealthyResponse(
+            data: Data(#"{"status":"ok"}"#.utf8),
+            response: unhealthy,
+            error: nil
+        ))
+    }
+
+    func testCoordinatorWaitsForHealthInsteadOfAssumingFixedStartupDelay() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("VoxLog/Services/EngineCoordinator.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        XCTAssertTrue(source.contains("waitForReadiness(process: proc)"))
+        XCTAssertTrue(source.contains("maxReadinessAttempts"))
+        XCTAssertFalse(source.contains(".now() + 1.5"))
+    }
+
     func testEngineDirectoryResolverFindsCurrentRepositoryCandidate() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
