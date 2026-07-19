@@ -78,6 +78,7 @@ impl Default for HotkeyState {
 }
 
 pub struct AppState {
+    pub audio: crate::audio::AudioCaptureState,
     pub config: Mutex<AppConfig>,
     pub hotkey: Mutex<HotkeyState>,
     pub stored_settings: Mutex<StoredSettings>,
@@ -90,6 +91,7 @@ impl Default for AppState {
         }
         let stored_settings = load_stored_settings().unwrap_or_default();
         Self {
+            audio: crate::audio::AudioCaptureState::default(),
             config: Mutex::new(AppConfig {
                 backend_base_url: stored_settings.backend_base_url.clone(),
                 api_token: crate::secrets::get_secret("backend_api_token"),

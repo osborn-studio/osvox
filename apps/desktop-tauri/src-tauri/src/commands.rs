@@ -1,6 +1,7 @@
 use tauri::{AppHandle, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
+use crate::audio::{AudioInputDevice, NativeAudioResult, NativeCaptureStatus};
 use crate::bridge;
 use crate::contracts::{
     AIMateMemoryExportInput, AIMateMemoryExportResponse, AgentAnswer, AgentQueryInput,
@@ -22,6 +23,33 @@ fn parse_risk_level(value: &str) -> RiskLevel {
         "medium" => RiskLevel::Medium,
         _ => RiskLevel::Low,
     }
+}
+
+#[tauri::command]
+pub async fn list_audio_input_devices(
+    state: State<'_, AppState>,
+) -> Result<Vec<AudioInputDevice>, String> {
+    state.audio.list_input_devices()
+}
+
+#[tauri::command]
+pub async fn get_native_capture_status(
+    state: State<'_, AppState>,
+) -> Result<NativeCaptureStatus, String> {
+    state.audio.status()
+}
+
+#[tauri::command]
+pub async fn start_native_capture(
+    device_name: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<NativeCaptureStatus, String> {
+    state.audio.start(device_name)
+}
+
+#[tauri::command]
+pub async fn stop_native_capture(state: State<'_, AppState>) -> Result<NativeAudioResult, String> {
+    state.audio.stop()
 }
 
 fn settings_snapshot(

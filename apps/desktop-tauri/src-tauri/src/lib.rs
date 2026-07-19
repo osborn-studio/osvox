@@ -1,3 +1,4 @@
+mod audio;
 mod bridge;
 mod commands;
 mod contracts;
@@ -31,6 +32,10 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            commands::list_audio_input_devices,
+            commands::get_native_capture_status,
+            commands::start_native_capture,
+            commands::stop_native_capture,
             commands::get_backend_base_url,
             commands::set_backend_base_url,
             commands::get_hotkey_config,
