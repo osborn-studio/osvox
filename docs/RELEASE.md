@@ -8,7 +8,7 @@ This document describes the current production deployment path for the SwiftUI V
 
 - App: `Vox Agent.app`
 - Bundle ID: `com.osborn.voxagent`
-- Version: `3.5.0`
+- Version: `4.0.0`
 - Local install path: `/Applications/Vox Agent.app`
 - Source of truth: `main` on `gilosbornhello/vox-agents`
 
@@ -88,7 +88,7 @@ cd macos
 swift test
 swift build -c release
 
-git tag v3.5.0
+git tag v4.0.0
 git push origin main --tags
 ```
 
@@ -99,6 +99,19 @@ The current live source revision for the sidebar-toggle release is:
 ```text
 Use `git log -1 --oneline` after each verified push.
 ```
+
+## Vox Agent 4.0.0 Mission Control
+
+Version 4.0.0 makes outcome-oriented multi-Agent operation the default macOS
+experience. Vox Agent opens in Mission Control with live running, queued,
+awaiting-approval, and failed aggregates; canonical task and approval data; an
+Agent fleet overview; and the existing Operations inspector. The conversation
+timeline remains available as the Command workspace with `Command-2`, while
+`Command-1` returns to Mission Control.
+
+This is the user-facing boundary between Vox Agent and the legacy VoxLog
+experience. `VoxLog` remains only as the internal Swift module, executable, and
+persistence namespace required to preserve existing installations and data.
 
 ## Vox Agent 3.5.0 Canonical Agent Operations
 
