@@ -63,6 +63,14 @@ class RevisionConflict(SpeechStreamError):
     pass
 
 
+class SourceSegmentNotFound(SpeechStreamError):
+    pass
+
+
+class SourceLanguageMismatch(SpeechStreamError):
+    pass
+
+
 @dataclass(slots=True)
 class _StoredEvent:
     event: dict
@@ -326,6 +334,57 @@ class SpeechStreamBroker:
                 "terminal": stream.terminal_event is not None,
             }
 
+    def resolve_final_segments(
+        self,
+        stream_id: str,
+        resume_token: str,
+        *,
+        references: list[dict],
+        source_language: str,
+    ) -> list[dict]:
+        """Resolve authenticated final transcript references for translation."""
+
+        _validate_language(source_language)
+        if not isinstance(references, list) or not 1 <= len(references) <= 8:
+            raise SpeechStreamError("references must contain between 1 and 8 items")
+        normalized = [_validate_source_reference(reference) for reference in references]
+        with self._lock:
+            stream = self._authenticated_stream(stream_id, resume_token)
+            stream.last_activity_clock_ms = self._clock_ms()
+            resolved = []
+            for reference in normalized:
+                if reference["streamId"] != stream.stream_id:
+                    raise SourceSegmentNotFound("translation source stream does not match")
+                event = next(
+                    (
+                        stored.event
+                        for stored in reversed(stream.events)
+                        if stored.event["type"] == "transcript.final"
+                        and stored.event["payload"]["segmentId"] == reference["segmentId"]
+                        and stored.event["payload"]["revision"] == reference["revision"]
+                    ),
+                    None,
+                )
+                if event is None:
+                    raise SourceSegmentNotFound(
+                        "final translation source segment is unavailable"
+                    )
+                payload = event["payload"]
+                if payload["language"]["code"] != source_language:
+                    raise SourceLanguageMismatch(
+                        "translation source language does not match the final segment"
+                    )
+                resolved.append(
+                    {
+                        **reference,
+                        "text": payload["text"],
+                        "languageConfidence": payload["language"]["confidence"],
+                        "audioStartMs": payload["audioStartMs"],
+                        "audioEndMs": payload["audioEndMs"],
+                    }
+                )
+            return resolved
+
     def _terminate(
         self,
         stream_id: str,
@@ -474,6 +533,19 @@ def _validate_speaker(value: object) -> dict:
     return {
         "id": _required_text(value.get("id"), "speaker.id", max_length=128),
         "label": _optional_text(value.get("label"), "speaker.label", max_length=128),
+    }
+
+
+def _validate_source_reference(value: object) -> dict:
+    if not isinstance(value, dict) or set(value) != {"streamId", "segmentId", "revision"}:
+        raise SpeechStreamError("translation source reference does not match the contract")
+    revision = value["revision"]
+    if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
+        raise SpeechStreamError("translation source revision must be a positive integer")
+    return {
+        "streamId": _required_text(value["streamId"], "streamId", max_length=128),
+        "segmentId": _required_text(value["segmentId"], "segmentId", max_length=128),
+        "revision": revision,
     }
 
 

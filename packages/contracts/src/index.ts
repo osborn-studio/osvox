@@ -17,3 +17,4 @@ export * from "./agent.js";
 export * from "./admin.js";
 export * from "./desktop.js";
 export * from "./streaming-speech.js";
+export * from "./translation.js";

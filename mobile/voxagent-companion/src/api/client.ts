@@ -148,6 +148,89 @@ export interface TokenLedgerEntry {
   createdAt: string;
 }
 
+export interface TranslationGlossaryEntry {
+  sourceText: string;
+  targetText: string;
+}
+
+export interface TranslationSourceReference {
+  streamId: string;
+  segmentId: string;
+  revision: number;
+}
+
+export interface TranslationSourceCitation {
+  streamId: string;
+  segmentId: string;
+  revision: number;
+  audioStartMs: number;
+  audioEndMs: number;
+}
+
+export interface TranslationRequest {
+  sourceLanguage: string;
+  targetLanguage: string;
+  segments: TranslationSourceReference[];
+  glossary: TranslationGlossaryEntry[];
+  allowRemote: boolean;
+  idempotencyKey: string;
+}
+
+interface TranslationEventBase {
+  schema: "voxagent.translation.event";
+  schemaVersion: 1;
+  eventId: string;
+  translationId: string;
+  emittedAt: string;
+  latencyMs: number;
+}
+
+export interface TranslationFinalEvent extends TranslationEventBase {
+  type: "translation.final";
+  payload: {
+    sourceLanguage: string;
+    targetLanguage: string;
+    text: string;
+    confidence: number;
+    provider: string;
+    model: string;
+    sourceSegments: TranslationSourceCitation[];
+    glossaryHits: TranslationGlossaryEntry[];
+  };
+}
+
+export interface TranslationFailedEvent extends TranslationEventBase {
+  type: "translation.failed";
+  payload: {
+    sourceLanguage: string;
+    targetLanguage: string;
+    code:
+      | "REMOTE_DISABLED"
+      | "PROVIDER_UNAVAILABLE"
+      | "PROVIDER_TIMEOUT"
+      | "INVALID_RESPONSE";
+    message: string;
+    retriable: boolean;
+    sourceSegments: TranslationSourceCitation[];
+  };
+}
+
+export type TranslationEvent = TranslationFinalEvent | TranslationFailedEvent;
+
+export interface TranslationClientFailedEvent {
+  type: "translation.client.failed";
+  payload: {
+    sourceLanguage: string;
+    targetLanguage: string;
+    code: "ENGINE_OFFLINE";
+    message: string;
+    retriable: true;
+    sourceSegments: TranslationSourceReference[];
+  };
+}
+
+export type TranslationClientEvent = TranslationEvent | TranslationClientFailedEvent;
+
 // ---------------------------------------------------------------------------
 // Mock / seed fallback data
 // ---------------------------------------------------------------------------
@@ -480,6 +563,39 @@ export async function askAgent(query: string): Promise<WriteResult<AgentAnswer>>
   return safeFetchResult<AgentAnswer>(
     "/v1/agents/query",
     { method: "POST", body: JSON.stringify({ query }) },
+    fallback
+  );
+}
+
+export async function translateSegments(
+  request: TranslationRequest,
+  streamToken: string
+): Promise<WriteResult<TranslationClientEvent>> {
+  const fallback = (): TranslationClientFailedEvent => ({
+    type: "translation.client.failed",
+    payload: {
+      sourceLanguage: request.sourceLanguage,
+      targetLanguage: request.targetLanguage,
+      code: "ENGINE_OFFLINE",
+      message: "Vox Agent engine is offline.",
+      retriable: true,
+      sourceSegments: request.segments.map((segment) => ({
+        streamId: segment.streamId,
+        segmentId: segment.segmentId,
+        revision: segment.revision,
+      })),
+    },
+  });
+  return safeFetchResult<TranslationClientEvent>(
+    "/v1/translations",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-VoxAgent-Stream-Token": streamToken,
+      },
+      body: JSON.stringify(request),
+    },
     fallback
   );
 }

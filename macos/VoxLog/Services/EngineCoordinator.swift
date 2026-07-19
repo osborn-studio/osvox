@@ -39,7 +39,10 @@ final class EngineCoordinator {
 
     private var process: Process?
     private var healthTimer: Timer?
+    private let stderrLock = NSLock()
+    private var engineStderr = Data()
     private let maxRestarts = 3
+    private let maxCapturedStderrBytes = 8 * 1024
     private let healthInterval: TimeInterval = 5.0
     private let readinessInterval: TimeInterval = 0.5
     private let maxReadinessAttempts = 60
@@ -103,11 +106,26 @@ final class EngineCoordinator {
             lastError = "Vox Agent engine runtime is missing. Reinstall the application."
             return
         }
-        proc.environment = ProcessInfo.processInfo.environment
+        let translationConfig = KeychainService.selectedLLMProvider == .claude
+            ? nil
+            : KeychainService.loadLLMConfig()
+        proc.environment = Self.engineEnvironment(
+            base: ProcessInfo.processInfo.environment,
+            translationConfig: translationConfig
+        )
 
         // Capture stderr for debugging
         let errPipe = Pipe()
         proc.standardError = errPipe
+        resetEngineStderr()
+        errPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard !data.isEmpty else {
+                handle.readabilityHandler = nil
+                return
+            }
+            self?.appendEngineStderr(data)
+        }
 
         proc.terminationHandler = { [weak self] p in
             DispatchQueue.main.async {
@@ -116,7 +134,13 @@ final class EngineCoordinator {
                       self.state == .starting || self.state == .running else { return }
                 self.process = nil
                 self.state = .error
-                self.lastError = "engine process exited with code \(p.terminationStatus)"
+                let detail = Self.safeEngineFailureSummary(self.capturedEngineStderr())
+                let message = detail.isEmpty
+                    ? "engine process exited with code \(p.terminationStatus)"
+                    : "engine process exited with code \(p.terminationStatus): \(detail)"
+                self.lastError = message
+                DebugFileLogger.log(message)
+                NSLog("[VoxAgents] %@", message)
                 self.websocket.disconnect()
                 self.scheduleRestart()
             }
@@ -321,5 +345,63 @@ final class EngineCoordinator {
         return FileManager.default.isExecutableFile(atPath: executable.path)
             ? executable
             : nil
+    }
+
+    static func engineEnvironment(
+        base: [String: String],
+        translationConfig: LLMConfig?
+    ) -> [String: String] {
+        guard let translationConfig,
+              !translationConfig.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !translationConfig.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return base }
+
+        var environment = base
+        environment["VOXAGENT_TRANSLATION_BASE_URL"] = translationConfig.baseURL
+        environment["VOXAGENT_TRANSLATION_MODEL"] = translationConfig.model
+        environment["VOXAGENT_TRANSLATION_API_KEY"] = translationConfig.apiKey
+        return environment
+    }
+
+    static func safeEngineFailureSummary(_ data: Data, limit: Int = 512) -> String {
+        guard limit > 0, var value = String(data: data, encoding: .utf8) else { return "" }
+        let patterns = [
+            #"(?i)(authorization\s*:\s*bearer\s+)\S+"#,
+            #"(?i)((?:VOXAGENT_[A-Z0-9_]*API_KEY|api[_-]?key)\s*[=:]\s*)\S+"#,
+        ]
+        for pattern in patterns {
+            guard let expression = try? NSRegularExpression(pattern: pattern) else { continue }
+            let range = NSRange(value.startIndex..<value.endIndex, in: value)
+            value = expression.stringByReplacingMatches(
+                in: value,
+                range: range,
+                withTemplate: "$1[REDACTED]"
+            )
+        }
+        value = value
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        return String(value.suffix(limit))
+    }
+
+    private func resetEngineStderr() {
+        stderrLock.lock()
+        engineStderr.removeAll(keepingCapacity: true)
+        stderrLock.unlock()
+    }
+
+    private func appendEngineStderr(_ data: Data) {
+        stderrLock.lock()
+        engineStderr.append(data)
+        if engineStderr.count > maxCapturedStderrBytes {
+            engineStderr = engineStderr.suffix(maxCapturedStderrBytes)
+        }
+        stderrLock.unlock()
+    }
+
+    private func capturedEngineStderr() -> Data {
+        stderrLock.lock()
+        defer { stderrLock.unlock() }
+        return engineStderr
     }
 }

@@ -26,6 +26,7 @@ import { registerRecentRoutes } from "./routes/recent.js";
 import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerSpeechRoutes } from "./routes/speech.js";
 import { registerTokenRoutes } from "./routes/tokens.js";
+import { registerTranslationRoutes } from "./routes/translation.js";
 import { registerVoiceRoutes } from "./routes/voice.js";
 
 export async function createApp(
@@ -60,6 +61,7 @@ export async function createApp(
       capabilities: [
         "agent.query",
         "speech.stream.v1",
+        "translation.realtime.v1",
         "voice.capture",
         "history.search",
         "settings.providers",
@@ -79,6 +81,7 @@ export async function createApp(
   await registerDeviceRoutes(app, engine);
   await registerTokenRoutes(app, engine);
   await registerSpeechRoutes(app, engine);
+  await registerTranslationRoutes(app, engine);
   await registerAgentQueryRoutes(app, engine);
   await registerAdminRoutes(app, engine);
 

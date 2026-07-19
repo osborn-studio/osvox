@@ -23,10 +23,10 @@ or a simulator/build result into a physical-device pass.
 | Active `core/audio.py` imports and four Python entry points | DONE | Audio moved to `runtime/audio.py`; active imports migrated; frozen `core/`, old root CLI/spec and V1-only tests removed; wheel exposes only `vox-engine`. `tests/test_v1_convergence.py` protects the boundary. |
 | Mobile real-device verification preparation | DONE; HARDWARE PENDING | Bundle-time `EXPO_PUBLIC_VOX_ENGINE_URL`, loopback rejection for physical targets, automated preflight, runbook, and evidence template cover connectivity, mic/upload, sherpa processing, backgrounding, failure recovery, pairing and MCP. Native rows remain `PENDING` until a named operator attaches physical-device evidence. |
 | Delete `gilosbornhello/voxlog-v3` only with `delete_repo` scope | VERIFIED ABSENT | Auth has `delete_repo`; both GitHub GraphQL and REST return repository-not-found. Account listing shows `voxlog-sync` and `voxlog`, not `voxlog-v3`. No deletion call was needed and `voxlog-sync` was not touched. |
-| `server.py` god module and mutable singleton/rebind hack | DONE | App-owned `AppContext`, application factory, context-bound route/service modules, independently isolated app tests; `engine/server.py` is 139 lines and contains no `rebind_store`. |
+| `server.py` god module and mutable singleton/rebind hack | DONE | App-owned `AppContext`, application factory, context-bound route/service modules, independently isolated app tests; `engine/server.py` is 145 lines and contains no `rebind_store`. |
 | Six managers created schema in constructors | DONE | DDL moved into versioned store migrations; manager constructors no longer own schema. Upgrade and schema-ownership tests are in the full Python suite. |
 | Retry used wall time and was not on the production path | DONE | Injected clock/sleep with exact deterministic backoff tests; scheduler startup uses shared retry with cancellation and non-retryable semantics. |
-| Swift 6 concurrency warnings | DONE | Timer/main-actor and continuation capture fixes landed; clean Swift debug/release builds and 217 tests pass with warnings treated as errors. |
+| Swift 6 concurrency warnings | DONE | Timer/main-actor and continuation capture fixes landed; clean Swift debug/release builds and 220 tests pass with warnings treated as errors. |
 | Secrets remained in plaintext `.env` despite Keychain code | DONE | macOS Keychain and Tauri stronghold/keyring migration are wired, allowlisted, failure-safe, and tested; doctor/install flow detects/migrates legacy plaintext. Fixed development tokens found during final review were replaced with per-run cryptographic tokens. |
 | CI omitted product surfaces | DONE | CI covers Python/voice/org/security, contracts, API, Web, Mobile, Rust/Windows, and Swift gates, with external Claude E2E explicitly opt-in. |
 | Windows had two Tauri candidates and hard-coded developer data | DONE; HARDWARE PENDING | `apps/desktop-tauri` is canonical; duplicate `app/frontend` was removed; workspaces/docs/builds point to one shell; fixed path/token/config problems are removed; Rust tests and release `.app`/DMG build pass. Physical Windows installer, audio, global input, tray and autostart remain pending under the Windows ADR's hardware evidence gate. |
@@ -75,6 +75,14 @@ problem outside the original table; all were fixed before sign-off:
 - The macOS coordinator now waits for a real engine health response instead of
   assuming a 1.5-second startup, covering cold starts of downloaded PyInstaller
   bundles. Official GitHub Actions are on their Node 24 runtime generations.
+- P3.2 now ships a strict cited realtime translation contract and authenticated
+  engine/gateway/mobile path. Source text is resolved only from retained final
+  speech segments, remote processing requires explicit consent, audit/failure
+  records omit content, and macOS bridges the selected Keychain provider to its
+  child engine. The six-direction Chinese/Japanese/English synthetic benchmark
+  passed 12/12 with 1.0 required-term recall and glossary pass rate, p50 2056ms
+  and p95 2241ms. The coordinator also continuously drains bounded, redacted
+  engine stderr so startup failures cannot deadlock or expose credentials.
 
 ## Remaining work and technical debt
 
@@ -88,10 +96,11 @@ is not mistaken for shipped product behavior.
 | P1 — external pilot | Org collaboration qualification | Production identity, migration, and isolation foundations are shipped; no named private-team operator has signed the install/capture/query/retention/rollback runbook. | Complete ORG-4 with a named team, signed build, attached audit/migration/rollback evidence, and Product/Security/Engine sign-off. Owner: Platform/Enterprise plus pilot owner. |
 | P3 | JavaScript advisory residuals | The root audit has one Low dev-server advisory; Mobile has ten Moderate Expo-toolchain advisories and no High/Critical findings. npm proposes an invalid cross-generation downgrade from Expo 57 to 46 rather than a compatible fix. | Track upstream patched releases and keep the enforced High threshold; do not force-downgrade the product stack. Owner: Mobile/Developer Experience. |
 
-The following are planned product scope, not technical-debt closure: Phase 3.1's
-streaming speech event contract is shipped; realtime translation,
-learning/paywall, Phase 4 SSO/SCIM/billing/device fleet, and Phase 5 hardware
-protocol, SDK, manufacturing, and room/personal devices remain roadmap work.
+The following are planned product scope, not technical-debt closure: Phase 3.1
+streaming speech and Phase 3.2 cited realtime translation are shipped;
+face-to-face/remote QR, learning/paywall, Phase 4 SSO/SCIM/billing/device fleet,
+and Phase 5 hardware protocol, SDK, manufacturing, and room/personal devices
+remain roadmap work.
 Their acceptance and dependency order remains in the execution roadmap.
 
 ### Neat audit trace
@@ -116,7 +125,7 @@ was rewritten to manufacture a green result.
 
 Recommended execution order is: finish the remaining automated upgrade cards,
 run the branch CI/review gate, publish the signed Mac release, and then collect
-the named external pilot/physical-device evidence. Phase 3.2–5 proceeds in the
+the named external pilot/physical-device evidence. Phase 3.3–5 proceeds in the
 dependency order of the product roadmap rather than being mislabeled as debt.
 
 ## Verification matrix
@@ -124,17 +133,17 @@ dependency order of the product roadmap rather than being mislabeled as debt.
 | Gate | Result |
 | --- | --- |
 | Ruff, entire repository | PASS |
-| Python full suite | PASS — 1,132 passed, 2 skipped with deprecations treated as errors |
+| Python full suite | PASS — 1,159 passed, 4 skipped with deprecations treated as errors |
 | Phase 0 bootstrapped end-to-end smoke | PASS |
 | TypeScript contracts build | PASS |
-| API TypeScript check/tests | PASS — 59 tests |
+| API TypeScript check/tests | PASS — 63 tests |
 | Web typecheck/tests/build | PASS — 17 tests and production Vite bundle |
-| Mobile typecheck/tests | PASS — 6 tests |
+| Mobile typecheck/tests | PASS — 8 tests |
 | JavaScript advisory gates | PASS — production 0; root and Mobile have no High/Critical findings |
 | Canonical Tauri rustfmt/tests | PASS — 7 tests |
 | Rust advisory audit | PASS — 0 vulnerabilities, 0 exceptions; 21 upstream informational warnings visible |
 | Canonical Tauri release build | PASS — native binary and self-contained Vox Agent arm64 DMG generated |
-| macOS Swift build/tests | PASS — 217 tests; debug/release warnings treated as errors |
+| macOS Swift build/tests | PASS — 220 tests; debug/release warnings treated as errors |
 | sherpa isolated install/import | PASS — pinned 1.13.4 with explicit core package and VAD model download path |
 | Wheel entry-point inspection | PASS — only `vox-engine = engine.cli:main` |
 | High-confidence tracked-secret scan | PASS — no token/private-key signatures found |

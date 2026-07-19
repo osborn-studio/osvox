@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const DESKTOP_CONTRACT_VERSION: &str = "2026-07-18";
+pub const DESKTOP_CONTRACT_VERSION: &str = "2026-07-18.1";
 pub const DESKTOP_PRODUCT_NAME: &str = "Vox Agent";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

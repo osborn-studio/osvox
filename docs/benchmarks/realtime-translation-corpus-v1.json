@@ -1,0 +1,145 @@
+{
+  "schema": "voxagent.translation.benchmark-corpus",
+  "schemaVersion": 1,
+  "contentPolicy": "synthetic-non-user-content",
+  "description": "Synthetic release-gate corpus for Chinese, Japanese, and English realtime translation. No production transcript or user content is permitted.",
+  "items": [
+    {
+      "id": "zh-en-001",
+      "sourceLanguage": "zh-Hans",
+      "targetLanguage": "en",
+      "sourceText": "请把会议纪要发送给产品团队。",
+      "requiredTerms": ["meeting notes", "product team"],
+      "glossary": [
+        {"sourceText": "会议纪要", "targetText": "meeting notes"},
+        {"sourceText": "产品团队", "targetText": "product team"}
+      ]
+    },
+    {
+      "id": "zh-en-002",
+      "sourceLanguage": "zh-Hans",
+      "targetLanguage": "en",
+      "sourceText": "Vox Agent 会在本地保存录音。",
+      "requiredTerms": ["Vox Agent", "locally", "recording"],
+      "glossary": [
+        {"sourceText": "Vox Agent", "targetText": "Vox Agent"},
+        {"sourceText": "本地", "targetText": "locally"},
+        {"sourceText": "录音", "targetText": "recording"}
+      ]
+    },
+    {
+      "id": "en-zh-001",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh-Hans",
+      "sourceText": "Vox Agent needs approval before sharing the transcript.",
+      "requiredTerms": ["Vox Agent", "明确批准", "转写文本"],
+      "glossary": [
+        {"sourceText": "Vox Agent", "targetText": "Vox Agent"},
+        {"sourceText": "approval", "targetText": "明确批准"},
+        {"sourceText": "transcript", "targetText": "转写文本"}
+      ]
+    },
+    {
+      "id": "en-zh-002",
+      "sourceLanguage": "en",
+      "targetLanguage": "zh-Hans",
+      "sourceText": "Schedule the follow-up for Friday at three.",
+      "requiredTerms": ["星期五", "三点"],
+      "glossary": [
+        {"sourceText": "Friday", "targetText": "星期五"},
+        {"sourceText": "three", "targetText": "三点"}
+      ]
+    },
+    {
+      "id": "ja-en-001",
+      "sourceLanguage": "ja",
+      "targetLanguage": "en",
+      "sourceText": "議事録を法務チームに共有してください。",
+      "requiredTerms": ["meeting notes", "legal team"],
+      "glossary": [
+        {"sourceText": "議事録", "targetText": "meeting notes"},
+        {"sourceText": "法務チーム", "targetText": "legal team"}
+      ]
+    },
+    {
+      "id": "ja-en-002",
+      "sourceLanguage": "ja",
+      "targetLanguage": "en",
+      "sourceText": "Vox Agent はオフラインでも録音できます。",
+      "requiredTerms": ["Vox Agent", "offline", "record"],
+      "glossary": [
+        {"sourceText": "Vox Agent", "targetText": "Vox Agent"},
+        {"sourceText": "オフライン", "targetText": "offline"},
+        {"sourceText": "録音", "targetText": "record"}
+      ]
+    },
+    {
+      "id": "en-ja-001",
+      "sourceLanguage": "en",
+      "targetLanguage": "ja",
+      "sourceText": "Ask for permission before accessing the microphone.",
+      "requiredTerms": ["明示的な許可", "マイク"],
+      "glossary": [
+        {"sourceText": "permission", "targetText": "明示的な許可"},
+        {"sourceText": "microphone", "targetText": "マイク"}
+      ]
+    },
+    {
+      "id": "en-ja-002",
+      "sourceLanguage": "en",
+      "targetLanguage": "ja",
+      "sourceText": "The customer call starts tomorrow morning.",
+      "requiredTerms": ["顧客との通話", "明日の朝"],
+      "glossary": [
+        {"sourceText": "customer call", "targetText": "顧客との通話"},
+        {"sourceText": "tomorrow morning", "targetText": "明日の朝"}
+      ]
+    },
+    {
+      "id": "zh-ja-001",
+      "sourceLanguage": "zh-Hans",
+      "targetLanguage": "ja",
+      "sourceText": "请在明天上午提醒我参加客户会议。",
+      "requiredTerms": ["明日の午前", "顧客会議"],
+      "glossary": [
+        {"sourceText": "明天上午", "targetText": "明日の午前"},
+        {"sourceText": "客户会议", "targetText": "顧客会議"}
+      ]
+    },
+    {
+      "id": "zh-ja-002",
+      "sourceLanguage": "zh-Hans",
+      "targetLanguage": "ja",
+      "sourceText": "翻译失败时不要丢失原文引用。",
+      "requiredTerms": ["翻訳に失敗", "原文の引用"],
+      "glossary": [
+        {"sourceText": "翻译失败", "targetText": "翻訳に失敗"},
+        {"sourceText": "原文引用", "targetText": "原文の引用"}
+      ]
+    },
+    {
+      "id": "ja-zh-001",
+      "sourceLanguage": "ja",
+      "targetLanguage": "zh-Hans",
+      "sourceText": "翻訳結果には元の音声区間を引用してください。",
+      "requiredTerms": ["翻译结果", "原始音频片段", "引用"],
+      "glossary": [
+        {"sourceText": "翻訳結果", "targetText": "翻译结果"},
+        {"sourceText": "元の音声区間", "targetText": "原始音频片段"},
+        {"sourceText": "引用", "targetText": "引用"}
+      ]
+    },
+    {
+      "id": "ja-zh-002",
+      "sourceLanguage": "ja",
+      "targetLanguage": "zh-Hans",
+      "sourceText": "録音を共有する前にユーザーの許可を確認します。",
+      "requiredTerms": ["录音", "共享", "用户许可"],
+      "glossary": [
+        {"sourceText": "録音", "targetText": "录音"},
+        {"sourceText": "共有", "targetText": "共享"},
+        {"sourceText": "ユーザーの許可", "targetText": "用户许可"}
+      ]
+    }
+  ]
+}

@@ -8,7 +8,7 @@ This document describes the current production deployment path for the SwiftUI V
 
 - App: `Vox Agent.app`
 - Bundle ID: `com.osborn.voxagent`
-- Version: `3.3.1`
+- Version: `3.4.0`
 - Local install path: `/Applications/Vox Agent.app`
 - Source of truth: `main` on `gilosbornhello/vox-agents`
 
@@ -88,7 +88,7 @@ cd macos
 swift test
 swift build -c release
 
-git tag v3.3.1
+git tag v3.4.0
 git push origin main --tags
 ```
 
@@ -99,6 +99,26 @@ The current live source revision for the sidebar-toggle release is:
 ```text
 Use `git log -1 --oneline` after each verified push.
 ```
+
+## Vox Agent 3.4.0 Cited Realtime Translation
+
+Version 3.4.0 adds the privacy-gated, cited translation foundation for Vox
+Agent's realtime multilingual workflow. Authenticated clients submit references
+to final speech segments rather than arbitrary transcript text. The engine
+resolves those references inside the caller's stream, enforces explicit
+source/target languages and consent, applies glossary terms, and emits typed
+final or failure events with confidence and citations.
+
+Remote translation is disabled unless the caller opts in. Provider credentials
+remain in macOS Keychain and are bridged only to the bundled engine process;
+they are never returned through the API or written to audit events. The release
+also scopes idempotency by principal, collapses concurrent duplicates, permits
+safe retry of transient failures, and drains/redacts engine stderr.
+
+The committed multilingual benchmark covers 12 cases across six directions
+between Simplified Chinese, Japanese, and English. The qualified Qwen Plus run
+achieved complete required-term recall and glossary compliance with a 2,241 ms
+p95. UI presentation and citation interaction are tracked separately in P3.3.
 
 ## Vox Agent 3.3.1 Startup Hardening
 
@@ -134,10 +154,10 @@ Physical iOS, Android, and Windows qualification, commercial signing/notarizatio
 
 ## Rollback
 
-To roll back the local app, reinstall the previous GitHub release (`v3.2.14`) or check out that tag, rebuild, and repeat the local deployment commands:
+To roll back the local app, reinstall the previous GitHub release (`v3.3.1`) or check out that tag, rebuild, and repeat the local deployment commands:
 
 ```bash
-git checkout v3.2.14
+git checkout v3.3.1
 cd macos
 swift build -c release
 ```

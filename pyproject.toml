@@ -1,6 +1,6 @@
 [project]
 name = "vox-agents"
-version = "3.3.1"
+version = "3.4.0"
 description = "Vox Agent — voice-first agent cockpit and execution control plane"
 readme = "README.md"
 license = {text = "MIT"}

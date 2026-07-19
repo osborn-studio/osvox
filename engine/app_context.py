@@ -35,6 +35,8 @@ from .tools import ToolRegistry
 from .tools.file_tools import register_file_tools
 from .tools.shell_tools import register_shell_tools
 from .tools.web_tools import register_web_tools
+from .translation import TranslationPipeline
+from .translation_provider import get_translator
 from .voice_audit import VoiceAuditLog
 from .voice_memory import TokenLedger, VoiceMemoryRepository
 from .work_events import WorkEventStore
@@ -78,6 +80,7 @@ class AppContext:
     retention_sweeper: RetentionSweeper
     retention_scheduler: RetentionScheduler
     speech_stream_broker: SpeechStreamBroker
+    translation_pipeline: TranslationPipeline
     api: ApiServices = field(init=False)
 
     def close(self) -> None:
@@ -231,6 +234,7 @@ def create_app_context(
             interval_seconds=_retention_interval_seconds(),
         ),
         speech_stream_broker=SpeechStreamBroker(),
+        translation_pipeline=TranslationPipeline(get_translator()),
     )
     from .api.services import create_api_services
 

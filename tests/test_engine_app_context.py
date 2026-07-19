@@ -120,7 +120,7 @@ def test_openapi_surface_preserves_all_http_operations(tmp_path):
         if method in {"get", "post", "put", "patch", "delete"}
     }
 
-    assert len(operations) == 152
+    assert len(operations) == 153
     assert {
         ("POST", "/v1/tasks"),
         ("POST", "/v1/tasks/{task_id}/pause"),

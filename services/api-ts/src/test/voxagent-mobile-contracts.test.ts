@@ -19,7 +19,9 @@ import {
   retentionPolicySchema,
   speechStreamCreatedSchema,
   speechEventSchema,
-  speechReplaySchema
+  speechReplaySchema,
+  translationRequestSchema,
+  translationEventSchema
 } from "@voxlog/contracts";
 
 import type { BackendClient } from "../lib/backend-client.js";
@@ -84,6 +86,90 @@ test("rejects speech events without monotonic time or speaker identity", () => {
       audioStartMs: 0,
       audioEndMs: 400
     }
+  }));
+});
+
+test("parses cited realtime translation requests and final events", () => {
+  const request = translationRequestSchema.parse({
+    sourceLanguage: "ja",
+    targetLanguage: "en",
+    segments: [
+      {
+        streamId: "speech_123",
+        segmentId: "segment-1",
+        revision: 2
+      }
+    ],
+    glossary: [{ sourceText: "会議", targetText: "meeting" }],
+    allowRemote: true,
+    idempotencyKey: "translation-request-1"
+  });
+  const event = translationEventSchema.parse({
+    schema: "voxagent.translation.event",
+    schemaVersion: 1,
+    eventId: "translation_event_1",
+    translationId: "translation_1",
+    type: "translation.final",
+    emittedAt: "2026-07-18T12:00:00Z",
+    latencyMs: 83,
+    payload: {
+      sourceLanguage: request.sourceLanguage,
+      targetLanguage: request.targetLanguage,
+      text: "Tomorrow's meeting is at ten.",
+      confidence: 0.94,
+      provider: "openai-compatible",
+      model: "translation-model",
+      sourceSegments: [
+        {
+          streamId: "speech_123",
+          segmentId: "segment-1",
+          revision: 2,
+          audioStartMs: 1_200,
+          audioEndMs: 2_400
+        }
+      ],
+      glossaryHits: [{ sourceText: "会議", targetText: "meeting" }]
+    }
+  });
+
+  assert.equal(event.type, "translation.final");
+  if (event.type !== "translation.final") assert.fail("expected a final translation event");
+  assert.equal(event.payload.sourceSegments[0].segmentId, "segment-1");
+  assert.equal(event.payload.glossaryHits[0].targetText, "meeting");
+});
+
+test("translation failure events disclose no source transcript text", () => {
+  const event = translationEventSchema.parse({
+    schema: "voxagent.translation.event",
+    schemaVersion: 1,
+    eventId: "translation_event_2",
+    translationId: "translation_2",
+    type: "translation.failed",
+    emittedAt: "2026-07-18T12:00:00Z",
+    latencyMs: 0,
+    payload: {
+      sourceLanguage: "zh-Hans",
+      targetLanguage: "en",
+      code: "REMOTE_DISABLED",
+      message: "Remote translation requires explicit consent.",
+      retriable: false,
+      sourceSegments: [
+        {
+          streamId: "speech_123",
+          segmentId: "segment-private",
+          revision: 1,
+          audioStartMs: 0,
+          audioEndMs: 900
+        }
+      ]
+    }
+  });
+
+  assert.equal(event.type, "translation.failed");
+  assert.equal("text" in event.payload, false);
+  assert.throws(() => translationEventSchema.parse({
+    ...event,
+    payload: { ...event.payload, sourceText: "must not cross the failure boundary" }
   }));
 });
 
