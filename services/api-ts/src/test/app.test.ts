@@ -472,11 +472,12 @@ test("GET /v1/desktop/contract advertises the Vox Agent desktop contract", async
 
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.json(), {
-    api_version: "2026-07-18",
+    api_version: "2026-07-18.1",
     product: "Vox Agent",
     capabilities: [
       "agent.query",
       "speech.stream.v1",
+      "translation.realtime.v1",
       "voice.capture",
       "history.search",
       "settings.providers",
