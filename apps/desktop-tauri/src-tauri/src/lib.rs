@@ -8,6 +8,7 @@ mod secrets;
 mod state;
 mod system_integration;
 mod text_input;
+mod voice_hud;
 
 use contracts::GlobalHotkeyEvent;
 use state::AppState;
@@ -155,6 +156,7 @@ pub fn run() {
             commands::add_recent_dictionary_term,
             commands::undo_output,
             commands::upload_voice,
+            voice_hud::update_voice_hud,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");
