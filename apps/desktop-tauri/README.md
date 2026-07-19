@@ -14,6 +14,7 @@ grounded Agent commands cannot silently fall back to a recorder-only backend. Th
 - Global hotkey and permission shell
 - Desktop/backend contract version handshake with fail-closed Agent commands
 - Grounded Agent command entry point backed by `/v1/agents/query`
+- Dedicated recognition vocabulary workspace backed by the shared dictionary API
 - Browser/WebView audio capture and upload lifecycle
 - Native cpal/WASAPI capture normalized to 16 kHz mono WAV, with WebView fallback
 - Hold/toggle global hotkey behavior and capture-scoped Escape cancellation

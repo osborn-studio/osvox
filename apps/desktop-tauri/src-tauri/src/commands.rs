@@ -6,11 +6,11 @@ use crate::bridge;
 use crate::contracts::{
     AIMateMemoryExportInput, AIMateMemoryExportResponse, AgentAnswer, AgentQueryInput,
     AgentSummary, AppRuleSet, AppSettingsInput, AppSettingsSnapshot, DesktopContract,
-    DigestRebuildInput, FastPathResponse, HealthResponse, HistoryItem, HotkeyConfig,
-    LocalTranscriptPreview, ObsidianExportInput, ObsidianExportResponse, OutputPolicyPreview,
-    ProviderConnectivityResponse, ProviderFlags, ProviderSettingsResponse,
-    RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
-    RecentRetryResponse, SessionDigest, UndoOutputResponse,
+    DictionaryMutationInput, DictionaryPayload, DigestRebuildInput, FastPathResponse,
+    HealthResponse, HistoryItem, HotkeyConfig, LocalTranscriptPreview, ObsidianExportInput,
+    ObsidianExportResponse, OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags,
+    ProviderSettingsResponse, RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope,
+    RecentModeResponse, RecentRetryResponse, SessionDigest, UndoOutputResponse,
 };
 use crate::engine_operations::{
     self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse,
@@ -809,6 +809,34 @@ pub async fn get_agents(state: State<'_, AppState>) -> Result<Vec<AgentSummary>,
         .map_err(|_| "state lock failed".to_string())?
         .clone();
     bridge::get_json(&config, "/v1/agents")
+        .await
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn get_dictionary(state: State<'_, AppState>) -> Result<DictionaryPayload, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    bridge::get_json(&config, "/v1/dictionary")
+        .await
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn mutate_dictionary(
+    input: DictionaryMutationInput,
+    state: State<'_, AppState>,
+) -> Result<DictionaryPayload, String> {
+    let input = input.normalized()?;
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    bridge::post_json(&config, "/v1/dictionary", &input)
         .await
         .map_err(|err| err.to_string())
 }

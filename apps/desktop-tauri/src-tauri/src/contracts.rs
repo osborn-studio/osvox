@@ -175,6 +175,48 @@ pub struct DictionaryPayload {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DictionaryMutationInput {
+    pub action: String,
+    pub wrong: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub right: Option<String>,
+}
+
+impl DictionaryMutationInput {
+    pub fn normalized(mut self) -> Result<Self, String> {
+        self.action = self.action.trim().to_ascii_lowercase();
+        self.wrong = self.wrong.trim().to_string();
+        self.right = self
+            .right
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
+        if !matches!(self.action.as_str(), "add" | "delete") {
+            return Err("dictionary action must be add or delete".to_string());
+        }
+        if self.wrong.is_empty() {
+            return Err("recognized text is required".to_string());
+        }
+        if self.wrong.chars().count() > 200 {
+            return Err("recognized text exceeds 200 characters".to_string());
+        }
+        if self.action == "add" {
+            let right = self
+                .right
+                .as_deref()
+                .ok_or_else(|| "preferred text is required".to_string())?;
+            if right.chars().count() > 500 {
+                return Err("preferred text exceeds 500 characters".to_string());
+            }
+        } else {
+            self.right = None;
+        }
+        Ok(self)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DictionaryFormatRules {
     pub cn_en_space: Option<bool>,
 }
@@ -484,5 +526,70 @@ mod tests {
 
         assert_eq!(answer.context_node_ids, vec!["node-1"]);
         assert_eq!(answer.citations[0].kind.as_deref(), Some("note"));
+    }
+
+    #[test]
+    fn dictionary_mutations_are_trimmed_and_bounded() {
+        let add = DictionaryMutationInput {
+            action: "add".to_string(),
+            wrong: "  vox log  ".to_string(),
+            right: Some("  Vox Agent  ".to_string()),
+        }
+        .normalized()
+        .expect("valid correction");
+        assert_eq!(add.action, "add");
+        assert_eq!(add.wrong, "vox log");
+        assert_eq!(add.right.as_deref(), Some("Vox Agent"));
+
+        let delete = DictionaryMutationInput {
+            action: "delete".to_string(),
+            wrong: "obsolete".to_string(),
+            right: Some("ignored".to_string()),
+        }
+        .normalized()
+        .expect("valid deletion");
+        assert_eq!(delete.right, None);
+        let delete_json = serde_json::to_value(&delete).expect("serialize deletion");
+        assert_eq!(delete_json.get("right"), None);
+
+        for invalid in [
+            DictionaryMutationInput {
+                action: "replace".to_string(),
+                wrong: "old".to_string(),
+                right: Some("new".to_string()),
+            },
+            DictionaryMutationInput {
+                action: "add".to_string(),
+                wrong: "".to_string(),
+                right: Some("new".to_string()),
+            },
+            DictionaryMutationInput {
+                action: "add".to_string(),
+                wrong: "old".to_string(),
+                right: Some("".to_string()),
+            },
+            DictionaryMutationInput {
+                action: "add".to_string(),
+                wrong: "x".repeat(201),
+                right: Some("new".to_string()),
+            },
+            DictionaryMutationInput {
+                action: "add".to_string(),
+                wrong: "old".to_string(),
+                right: Some("x".repeat(501)),
+            },
+        ] {
+            assert!(invalid.normalized().is_err());
+        }
+
+        assert!(
+            serde_json::from_value::<DictionaryMutationInput>(serde_json::json!({
+                "action": "add",
+                "wrong": "old",
+                "right": "new",
+                "actor": "untrusted"
+            }))
+            .is_err()
+        );
     }
 }

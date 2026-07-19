@@ -19,7 +19,7 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | Agent Cockpit | `macos/VoxLog/UI/Chat` plus Python `engine/**` | Three-pane task timeline, real Agent commands, authenticated engine events and inline approvals | Implemented in Tauri; Windows hardware validation pending |
 | Settings | `macos/VoxLog/UI/Settings` | React settings tabs with matching ASR, LLM, modes, sync, history | In progress |
 | History | `HistoryStore.swift`, `/v1/history*` | React history UI plus Python archive APIs | In progress |
-| Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | React vocabulary tab plus shared dictionary contract | In progress |
+| Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | Tauri vocabulary workspace plus shared dictionary contract | Corrections and protected-term display implemented in Tauri; Windows validation pending |
 | Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Basic record modes implemented |
 | Agent command center | Python `engine/**`, React org/team views | WebSocket event stream and task APIs | Implemented in Tauri; Windows hardware validation pending |
 
@@ -78,7 +78,7 @@ and ESC cancellation; this document does not claim that hardware gate is done.
 | History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Partially available |
 | User settings | `UserDefaults` keys | JSON/SQLite settings contract | Contract needed |
 | Secrets | macOS Keychain | Windows Credential Manager | Keyring storage and atomic legacy migration implemented; Windows validation pending |
-| Hotwords/snippets | User files plus `UserDefaults` migration | Shared user data directory | Contract needed |
+| Hotwords/snippets | User files plus `UserDefaults` migration | Shared dictionary API and user data directory | Correction CRUD and protected-term display implemented through shared API; file migration pending |
 | Obsidian sync | Swift/Python sync code | Windows path-safe sync | Not started |
 | Notion sync | Swift client/tests | Backend or Tauri command flow | Not started |
 | Git sync | `GitSyncEngine.swift` | Windows process/path-safe implementation | Not started |

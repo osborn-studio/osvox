@@ -30,10 +30,10 @@ test("every desktop bridge selector resolves to exactly one DOM element", () => 
   );
 });
 
-test("the Vox Agent cockpit exposes the four canonical workspace views", () => {
+test("the Vox Agent cockpit exposes the canonical workspace views", () => {
   const views = matches(html, /\bdata-view="([^"\n]+)"/g).sort();
   const targets = matches(html, /\bdata-view-target="([^"\n]+)"/g).sort();
-  const expected = ["command", "history", "sessions", "settings"];
+  const expected = ["command", "history", "sessions", "settings", "vocabulary"];
 
   assert.deepEqual(views, expected);
   assert.deepEqual(targets, expected);
@@ -43,6 +43,30 @@ test("the Vox Agent cockpit exposes the four canonical workspace views", () => {
   assert.match(html, /id="engine-task-timeline"/);
   assert.match(html, /id="engine-permission-list"/);
   assert.match(html, /id="engine-stream-status"/);
+});
+
+test("the vocabulary workspace manages real corrections without an HTML sink", () => {
+  for (const id of [
+    "dictionary-status",
+    "dictionary-wrong-input",
+    "dictionary-right-input",
+    "save-dictionary-term",
+    "dictionary-corrections",
+    "dictionary-preserve",
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+
+  assert.match(javascript, /invoke\("get_dictionary"/);
+  assert.match(javascript, /invoke\("mutate_dictionary"/);
+
+  const start = javascript.indexOf("function renderDictionary");
+  const end = javascript.indexOf("function setRecordingState", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const dictionaryRenderer = javascript.slice(start, end);
+  assert.doesNotMatch(dictionaryRenderer, /innerHTML\s*=/);
+  assert.match(dictionaryRenderer, /textContent\s*=/);
 });
 
 test("desktop invoke calls do not regress to snake_case top-level arguments", () => {
