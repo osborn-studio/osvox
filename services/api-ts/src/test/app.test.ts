@@ -476,6 +476,7 @@ test("GET /v1/desktop/contract advertises the Vox Agent desktop contract", async
     product: "Vox Agent",
     capabilities: [
       "agent.query",
+      "speech.stream.v1",
       "voice.capture",
       "history.search",
       "settings.providers",

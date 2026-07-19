@@ -1,0 +1,39 @@
+{
+  "schema": "voxagent.streaming-speech.benchmark",
+  "schemaVersion": 1,
+  "generatedAt": "2026-07-19T02:04:45.600946+00:00",
+  "scope": "event-contract-transport-only",
+  "corpus": {
+    "path": "tests/fixtures/streaming_speech_corpus.json",
+    "sha256": "4ae5b97a1ec6919e22decf2cd522cabac64dc3a32a05f7e0a174e68b385c953a",
+    "declaredSamples": 6,
+    "languages": [
+      "en",
+      "ja",
+      "zh-Hans"
+    ]
+  },
+  "workload": {
+    "segments": 3600,
+    "events": 7201,
+    "expectedEvents": 7201,
+    "finalSegmentsByLanguage": {
+      "en": 1200,
+      "ja": 1200,
+      "zh-Hans": 1200
+    }
+  },
+  "latencyMs": {
+    "eventPublishP50": 0.00475,
+    "eventPublishP95": 0.006083,
+    "eventPublishMax": 0.325291,
+    "fullReplay": 0.537667
+  },
+  "integrity": {
+    "missingSequences": [],
+    "duplicateSequences": 0,
+    "finalSegmentLoss": 0,
+    "duplicateFinalSegments": 0
+  },
+  "result": "PASS"
+}

@@ -5,6 +5,7 @@ export const DESKTOP_PRODUCT_NAME = "Vox Agent" as const;
 
 export const desktopCapabilitySchema = z.enum([
   "agent.query",
+  "speech.stream.v1",
   "voice.capture",
   "history.search",
   "settings.providers",

@@ -14,6 +14,42 @@
       "method": "POST",
       "path": "/v1/agents/query",
       "owner": "engine/api/memory"
+    },
+    {
+      "id": "speech-stream-create",
+      "method": "POST",
+      "path": "/v1/speech/streams",
+      "owner": "engine/api/speech"
+    },
+    {
+      "id": "speech-stream-replay",
+      "method": "GET",
+      "path": "/v1/speech/streams/:id/events",
+      "owner": "engine/api/speech"
+    },
+    {
+      "id": "speech-stream-partial",
+      "method": "POST",
+      "path": "/v1/speech/streams/:id/partial",
+      "owner": "engine/api/speech"
+    },
+    {
+      "id": "speech-stream-final",
+      "method": "POST",
+      "path": "/v1/speech/streams/:id/final",
+      "owner": "engine/api/speech"
+    },
+    {
+      "id": "speech-stream-cancel",
+      "method": "POST",
+      "path": "/v1/speech/streams/:id/cancel",
+      "owner": "engine/api/speech"
+    },
+    {
+      "id": "speech-stream-complete",
+      "method": "POST",
+      "path": "/v1/speech/streams/:id/complete",
+      "owner": "engine/api/speech"
     }
   ]
 }

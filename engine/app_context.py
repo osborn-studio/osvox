@@ -29,6 +29,7 @@ from .retention import RetentionScheduler, RetentionSweeper
 from .retention_policy import RetentionPolicy
 from .scheduler import TaskScheduler
 from .skills import SkillLoader
+from .streaming_speech import SpeechStreamBroker
 from .store import StoreManager
 from .tools import ToolRegistry
 from .tools.file_tools import register_file_tools
@@ -76,6 +77,7 @@ class AppContext:
     policy_store: PolicyStore
     retention_sweeper: RetentionSweeper
     retention_scheduler: RetentionScheduler
+    speech_stream_broker: SpeechStreamBroker
     api: ApiServices = field(init=False)
 
     def close(self) -> None:
@@ -228,6 +230,7 @@ def create_app_context(
             retention_sweeper,
             interval_seconds=_retention_interval_seconds(),
         ),
+        speech_stream_broker=SpeechStreamBroker(),
     )
     from .api.services import create_api_services
 

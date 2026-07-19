@@ -19,6 +19,7 @@ VoxLog-era services do not qualify as compatible Vox Agent backends.
   "product": "Vox Agent",
   "capabilities": [
     "agent.query",
+    "speech.stream.v1",
     "voice.capture",
     "history.search",
     "settings.providers",

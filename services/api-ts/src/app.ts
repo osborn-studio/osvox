@@ -24,6 +24,7 @@ import { registerHistoryRoutes } from "./routes/history.js";
 import { registerMemoryRoutes } from "./routes/memory.js";
 import { registerRecentRoutes } from "./routes/recent.js";
 import { registerSettingsRoutes } from "./routes/settings.js";
+import { registerSpeechRoutes } from "./routes/speech.js";
 import { registerTokenRoutes } from "./routes/tokens.js";
 import { registerVoiceRoutes } from "./routes/voice.js";
 
@@ -58,6 +59,7 @@ export async function createApp(
       product: DESKTOP_PRODUCT_NAME,
       capabilities: [
         "agent.query",
+        "speech.stream.v1",
         "voice.capture",
         "history.search",
         "settings.providers",
@@ -76,6 +78,7 @@ export async function createApp(
   await registerMemoryRoutes(app, engine);
   await registerDeviceRoutes(app, engine);
   await registerTokenRoutes(app, engine);
+  await registerSpeechRoutes(app, engine);
   await registerAgentQueryRoutes(app, engine);
   await registerAdminRoutes(app, engine);
 
