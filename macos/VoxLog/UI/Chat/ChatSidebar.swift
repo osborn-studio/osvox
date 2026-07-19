@@ -4,6 +4,7 @@ struct ChatSidebar: View {
 
     @Environment(\.openWindow) private var openWindow
     @Environment(AppState.self) private var appState
+    @Binding var selectedWorkspace: AgentWorkspace
     @Binding var selectedAgent: String
     let agents: [Agent]
     let messageCounts: [String: Int]
@@ -14,15 +15,15 @@ struct ChatSidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Gilbert identity
+            // Product identity
             HStack(spacing: TF.spacingSM) {
-                Image(systemName: "person.crop.circle")
+                Image(systemName: "waveform.path.ecg.rectangle")
                     .font(.system(size: 17))
                     .foregroundStyle(TF.accent)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(OwnerIdentity.displayName)
+                    Text("Vox Agent")
                         .font(.system(size: 14, weight: .semibold))
-                    Text(L("本地团队", "Local team"))
+                    Text(L("Agent 任务控制中心", "Agent mission control"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -55,6 +56,17 @@ struct ChatSidebar: View {
             .padding(.horizontal, TF.spacingMD)
             .padding(.vertical, TF.spacingSM)
             .background(TF.surfaceRaised.opacity(0.5))
+
+            Divider()
+
+            VStack(spacing: 2) {
+                sectionLabel(L("工作区", "Workspace"))
+                workspaceRow(.missionControl, shortcut: "⌘1")
+                    .keyboardShortcut("1", modifiers: [.command])
+                workspaceRow(.command, shortcut: "⌘2")
+                    .keyboardShortcut("2", modifiers: [.command])
+            }
+            .padding(.bottom, TF.spacingXS)
 
             Divider()
 
@@ -94,7 +106,9 @@ struct ChatSidebar: View {
                     openWindow(id: "settings")
                     NSApp.activate(ignoringOtherApps: true)
                 } label: {
-                    Text("⚙️").font(.system(size: 13))
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
                 .help(L("设置", "Settings"))
@@ -106,7 +120,9 @@ struct ChatSidebar: View {
                         NotificationCenter.default.post(name: .navigateToVocabulary, object: nil)
                     }
                 } label: {
-                    Text("📖").font(.system(size: 13))
+                    Image(systemName: "book.closed")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
                 .help(L("词典管理", "Vocabulary"))
@@ -158,6 +174,10 @@ struct ChatSidebar: View {
                 )
 
                 Spacer()
+
+                Text(OwnerIdentity.displayName)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, TF.spacingMD)
             .padding(.vertical, TF.spacingSM)
@@ -181,13 +201,14 @@ struct ChatSidebar: View {
     }
 
     private func agentRow(_ agent: Agent, indent: Bool = false) -> some View {
-        let isSelected = selectedAgent == agent.id
+        let isSelected = selectedWorkspace == .command && selectedAgent == agent.id
         let count = messageCounts[agent.id] ?? 0
         let summary = statusSnapshot.agentSummary(for: agent.id)
         let statusDetail = agentStatusDetail(summary)
 
         return Button {
             selectedAgent = agent.id
+            selectedWorkspace = .command
         } label: {
             HStack(spacing: TF.spacingSM) {
                 Capsule()
@@ -249,6 +270,46 @@ struct ChatSidebar: View {
                 }
             }
         }
+    }
+
+    private func workspaceRow(_ workspace: AgentWorkspace, shortcut: String) -> some View {
+        let isSelected = selectedWorkspace == workspace
+        return Button {
+            selectedWorkspace = workspace
+        } label: {
+            HStack(spacing: TF.spacingSM) {
+                Image(systemName: workspace.symbolName)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(isSelected ? TF.accent : Color.secondary)
+                    .frame(width: 16)
+                Text(workspace.label)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(shortcut)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, TF.spacingSM)
+            .frame(height: 32)
+            .background(
+                RoundedRectangle(cornerRadius: TF.cornerSM)
+                    .fill(isSelected ? TF.surfaceRaised : Color.clear)
+            )
+            .overlay(alignment: .leading) {
+                if isSelected {
+                    Rectangle()
+                        .fill(TF.accent)
+                        .frame(width: 2, height: 20)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, TF.spacingXS)
+        .accessibilityLabel(workspace.label)
+        .accessibilityValue(isSelected ? L("已选择", "Selected") : "")
     }
 
     private func agentStatusDetail(_ summary: AgentStatusSnapshot.AgentSummary) -> String {

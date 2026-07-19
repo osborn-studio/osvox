@@ -22,7 +22,7 @@ final class ChatWindowSourceTests: XCTestCase {
         XCTAssertTrue(source.contains("isInspectorCollapsed.toggle()"))
         XCTAssertTrue(source.contains("private var chatLayout: some View"))
         XCTAssertTrue(source.contains("if isLeftSidebarCollapsed && isInspectorCollapsed"))
-        XCTAssertTrue(source.contains("conversationPane\n        } else {\n            HSplitView"))
+        XCTAssertTrue(source.contains("centerPane\n        } else {\n            HSplitView"))
         XCTAssertTrue(source.contains("leftSidebarControl"))
         XCTAssertTrue(source.contains("Spacer(minLength: 0)\n\n                rightSidebarControl"))
     }

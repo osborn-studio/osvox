@@ -27,6 +27,7 @@ struct ChatWindowView: View {
     @Environment(AppState.self) private var appState
 
     @State private var selectedAgent = "general"
+    @State private var selectedWorkspace: AgentWorkspace = .missionControl
     @State private var agents: [Agent] = Agent.defaults
     @State private var messageCounts: [String: Int] = [:]
     @State private var messages: [VoiceMessage] = []
@@ -78,6 +79,11 @@ struct ChatWindowView: View {
                 await loadTasks()
             }
         }
+        .onChange(of: selectedWorkspace) {
+            if selectedWorkspace == .missionControl {
+                focusedApprovalID = nil
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .historyStoreDidChange)) { _ in
             Task {
                 await loadMessages()
@@ -97,13 +103,13 @@ struct ChatWindowView: View {
     @ViewBuilder
     private var chatLayout: some View {
         if isLeftSidebarCollapsed && isInspectorCollapsed {
-            conversationPane
+            centerPane
         } else {
             HSplitView {
                 if !isLeftSidebarCollapsed {
                     leftColumn
                 }
-                conversationPane
+                centerPane
                 if !isInspectorCollapsed {
                     rightColumn
                 }
@@ -142,6 +148,7 @@ struct ChatWindowView: View {
 
     private var leftColumn: some View {
         ChatSidebar(
+            selectedWorkspace: $selectedWorkspace,
             selectedAgent: $selectedAgent,
             agents: agents,
             messageCounts: messageCounts,
@@ -160,6 +167,41 @@ struct ChatWindowView: View {
             idealWidth: ChatLayoutMetrics.leftSidebarExpandedWidth,
             maxWidth: 360
         )
+    }
+
+    @ViewBuilder
+    private var centerPane: some View {
+        switch selectedWorkspace {
+        case .missionControl:
+            MissionControlView(
+                tasks: allTasks,
+                agents: agents,
+                approvals: engine?.eventHandler.permissionRequests ?? [],
+                snapshot: agentStatusStore.snapshot,
+                leftSidebarVisible: !isLeftSidebarCollapsed,
+                inspectorVisible: !isInspectorCollapsed,
+                onToggleLeftSidebar: { isLeftSidebarCollapsed.toggle() },
+                onToggleInspector: { isInspectorCollapsed.toggle() },
+                onOpenCommand: {
+                    focusedApprovalID = nil
+                    selectedWorkspace = .command
+                },
+                onSelectAgent: { agentID in
+                    focusedApprovalID = nil
+                    selectedAgent = agentID
+                    selectedWorkspace = .command
+                },
+                onOpenApproval: { approval in
+                    if agents.contains(where: { $0.id == approval.agentId }) {
+                        selectedAgent = approval.agentId
+                    }
+                    selectedWorkspace = .command
+                    focusedApprovalID = approval.id
+                }
+            )
+        case .command:
+            conversationPane
+        }
     }
 
     private var rightColumn: some View {
@@ -261,7 +303,11 @@ struct ChatWindowView: View {
                     proxy.scrollTo("permission-\(focusedApprovalID)", anchor: .center)
                 }
                 .onAppear {
-                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                    if let focusedApprovalID {
+                        proxy.scrollTo("permission-\(focusedApprovalID)", anchor: .center)
+                    } else {
+                        proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
