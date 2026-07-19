@@ -1,5 +1,27 @@
 import SwiftUI
 
+private enum ConversationTimelineItem: Identifiable {
+    case voice(VoiceMessage)
+    case agent(AgentChatMessage)
+    case permission(PermissionApproval)
+
+    var id: String {
+        switch self {
+        case .voice(let message): return "voice-\(message.id)"
+        case .agent(let message): return "agent-\(message.id)"
+        case .permission(let approval): return "permission-\(approval.id)"
+        }
+    }
+
+    var timestamp: Date {
+        switch self {
+        case .voice(let message): return message.createdAt
+        case .agent(let message): return message.timestamp
+        case .permission(let approval): return approval.requestedAt
+        }
+    }
+}
+
 struct ChatWindowView: View {
 
     @Environment(AppState.self) private var appState
@@ -183,40 +205,16 @@ struct ChatWindowView: View {
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ChatArea(
-                            agent: selectedAgent,
-                            messages: messages,
-                            agents: agents,
-                            onForward: { msg, targetAgent in
-                                forwardMessage(msg, to: targetAgent)
-                            },
-                            onCreateTask: { msg, targetAgent in
-                                createTask(from: msg, assignTo: targetAgent)
-                            },
-                            onRecall: { msg in
-                                recallMessage(msg)
-                            }
-                        )
-
-                        ForEach(agentMessages) { msg in
-                            agentMessageBubble(msg)
-                        }
-
-                        if let engine {
-                            ForEach(engine.eventHandler.permissionRequests) { approval in
-                                PermissionApprovalCard(
-                                    approval: approval,
-                                    agentName: agentDisplayName(for: approval.agentId),
-                                    onDecision: { approved, rememberScope in
-                                        await engine.eventHandler.resolveApproval(
-                                            id: approval.id,
-                                            approved: approved,
-                                            rememberScope: rememberScope
-                                        )
-                                    }
-                                )
-                                .padding(.horizontal, TF.spacingMD)
+                    LazyVStack(spacing: ChatLayoutMetrics.timelineTurnSpacing / 2) {
+                        if conversationTimelineItems.isEmpty {
+                            ConversationEmptyState()
+                        } else {
+                            ForEach(conversationTimelineItems) { item in
+                                VStack(spacing: ChatLayoutMetrics.timelineTurnSpacing / 2) {
+                                    conversationTimelineTurn(item)
+                                    Divider()
+                                        .opacity(0.55)
+                                }
                             }
                         }
 
@@ -294,16 +292,62 @@ struct ChatWindowView: View {
     }
 
     private var shouldShowScrollToBottomButton: Bool {
-        !messages.isEmpty || !agentMessages.isEmpty
+        !conversationTimelineItems.isEmpty
     }
 
-    private func agentMessageBubble(_ msg: AgentChatMessage) -> some View {
-        let agentInfo = agents.first(where: { $0.id == msg.agentId })
-        return AgentMessageBubble(
-            message: msg,
-            agentEmoji: agentInfo?.emoji ?? "🤖",
-            agentName: agentInfo?.name ?? msg.agentId
-        )
+    private var conversationTimelineItems: [ConversationTimelineItem] {
+        var items = messages.map(ConversationTimelineItem.voice)
+        items.append(contentsOf: agentMessages.map(ConversationTimelineItem.agent))
+        if let engine {
+            items.append(contentsOf: engine.eventHandler.permissionRequests.map(ConversationTimelineItem.permission))
+        }
+        return items.sorted { lhs, rhs in
+            if lhs.timestamp == rhs.timestamp {
+                return lhs.id < rhs.id
+            }
+            return lhs.timestamp < rhs.timestamp
+        }
+    }
+
+    @ViewBuilder
+    private func conversationTimelineTurn(_ item: ConversationTimelineItem) -> some View {
+        switch item {
+        case .voice(let message):
+            ChatArea(
+                agent: selectedAgent,
+                message: message,
+                agents: agents,
+                onForward: { message, targetAgent in
+                    forwardMessage(message, to: targetAgent)
+                },
+                onCreateTask: { message, targetAgent in
+                    createTask(from: message, assignTo: targetAgent)
+                },
+                onRecall: recallMessage
+            )
+        case .agent(let message):
+            let agentInfo = agents.first(where: { $0.id == message.agentId })
+            AgentTimelineTurn(
+                message: message,
+                agentEmoji: agentInfo?.emoji ?? "🤖",
+                agentName: agentInfo?.name ?? message.agentId
+            )
+        case .permission(let approval):
+            if let engine {
+                PermissionApprovalCard(
+                    approval: approval,
+                    agentName: agentDisplayName(for: approval.agentId),
+                    onDecision: { approved, rememberScope in
+                        await engine.eventHandler.resolveApproval(
+                            id: approval.id,
+                            approved: approved,
+                            rememberScope: rememberScope
+                        )
+                    }
+                )
+                .padding(.horizontal, TF.spacingMD)
+            }
+        }
     }
 
     private func agentDisplayName(for agentID: String) -> String {

@@ -3,7 +3,7 @@ import Foundation
 /// Bridges engine WebSocket events to SwiftUI state updates.
 ///
 /// Converts raw EngineEvent payloads into:
-/// - Chat messages (added to ChatArea)
+/// - Agent timeline turns (added to the conversation)
 /// - Task status updates (reflected in TaskBar)
 /// - Permission approval requests (rendered inline in the conversation)
 ///
@@ -13,7 +13,7 @@ import Foundation
 ///   ├── task:message   → chatMessages.append(AgentMessage)
 ///   ├── task:progress  → taskProgress[taskId] = (step, total)
 ///   ├── task:completed → taskStore.updateStatus(.completed)
-///   ├── task:failed    → taskStore.updateStatus(.failed) + error bubble
+///   ├── task:failed    → taskStore.updateStatus(.failed) + error turn
 ///   └── task:cancelled → taskStore.updateStatus(.cancelled)
 /// ```
 @Observable
@@ -21,7 +21,7 @@ final class EngineEventHandler {
 
     // MARK: - Observable State
 
-    /// New agent messages to display as chat bubbles.
+    /// New agent events to display as ordered timeline turns.
     private(set) var pendingMessages: [AgentChatMessage] = []
 
     /// Active task progress: taskId → (current step, total steps, summary)
@@ -81,7 +81,7 @@ final class EngineEventHandler {
 
     // MARK: - Consume Messages
 
-    /// Pop all pending messages (called by ChatArea to render bubbles).
+    /// Pop all pending messages for the ordered conversation timeline.
     func consumeMessages() -> [AgentChatMessage] {
         let msgs = pendingMessages
         pendingMessages.removeAll()
@@ -130,7 +130,7 @@ final class EngineEventHandler {
         let msg = AgentChatMessage(
             taskId: p.taskId ?? "",
             agentId: p.authorId ?? "agent",
-            type: MessageBubbleType(rawValue: p.messageType ?? "text") ?? .text,
+            type: AgentMessageType(rawValue: p.messageType ?? "text") ?? .text,
             content: p.content ?? "",
             tool: p.tool,
             toolOutput: p.output,
@@ -154,7 +154,7 @@ final class EngineEventHandler {
         taskProgress.removeValue(forKey: taskId)
         Task { await taskStore?.updateStatus(taskId: taskId, status: .completed) }
 
-        // add a completion message bubble
+        // Add a compact completion event to the timeline.
         pendingMessages.append(AgentChatMessage(
             taskId: taskId,
             agentId: "system",
@@ -245,7 +245,7 @@ struct AgentChatMessage: Identifiable, Hashable {
     let id = UUID()
     let taskId: String
     let agentId: String
-    let type: MessageBubbleType
+    let type: AgentMessageType
     let content: String
     var tool: String?
     var toolOutput: String?
@@ -253,12 +253,12 @@ struct AgentChatMessage: Identifiable, Hashable {
     let timestamp: Date
 }
 
-enum MessageBubbleType: String, Codable {
-    case text           // regular text bubble (left-aligned, agent color)
-    case toolUse = "tool_use"    // "Running: Edit auth.swift..." gray status
-    case toolResult = "tool_result"  // collapsible tool output panel
-    case status         // system status message (centered, gray)
-    case error          // red error bubble
+enum AgentMessageType: String, Codable {
+    case text
+    case toolUse = "tool_use"
+    case toolResult = "tool_result"
+    case status
+    case error
 }
 
 struct TaskProgressInfo {

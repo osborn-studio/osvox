@@ -105,8 +105,8 @@ final class PermissionApprovalTests: XCTestCase {
             contentsOf: packageRoot.appendingPathComponent("VoxLog/UI/Chat/PermissionApprovalCard.swift"),
             encoding: .utf8
         )
-        let bubble = try String(
-            contentsOf: packageRoot.appendingPathComponent("VoxLog/UI/Chat/AgentMessageBubble.swift"),
+        let timelineTurn = try String(
+            contentsOf: packageRoot.appendingPathComponent("VoxLog/UI/Chat/AgentTimelineTurn.swift"),
             encoding: .utf8
         )
         let websocket = try String(
@@ -116,7 +116,7 @@ final class PermissionApprovalTests: XCTestCase {
 
         XCTAssertTrue(chatWindow.contains("PermissionApprovalCard("))
         XCTAssertFalse(chatWindow.contains("pendingApprovals.first"))
-        XCTAssertFalse(bubble.contains("PermissionApprovalSheet"))
+        XCTAssertFalse(timelineTurn.contains("PermissionApprovalSheet"))
         XCTAssertTrue(card.contains("TF.warning"))
         XCTAssertTrue(card.contains("approval.scope.sorted"))
         XCTAssertTrue(card.contains("Approve"))
