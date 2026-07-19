@@ -13,7 +13,7 @@ Every claim below was verified by reading source or running the tooling.
 > isolated `AppContext` + `create_app()` factory, `engine/server.py` is 145
 > lines, 153 HTTP operations live in context-bound domain routers,
 > `rebind_store` is deleted, and `StoreManager` owns a versioned schema. The
-> deterministic Python gate passes 1,153 tests with 4 skips. V1 convergence,
+> deterministic Python gate passes 1,159 tests with 4 skips. V1 convergence,
 > Swift 6 cleanup, principal-bound org mainline, and the pinned Rust advisory
 > gate have landed.
 

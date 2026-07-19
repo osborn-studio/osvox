@@ -133,7 +133,7 @@ dependency order of the product roadmap rather than being mislabeled as debt.
 | Gate | Result |
 | --- | --- |
 | Ruff, entire repository | PASS |
-| Python full suite | PASS — 1,153 passed, 4 skipped with deprecations treated as errors |
+| Python full suite | PASS — 1,159 passed, 4 skipped with deprecations treated as errors |
 | Phase 0 bootstrapped end-to-end smoke | PASS |
 | TypeScript contracts build | PASS |
 | API TypeScript check/tests | PASS — 63 tests |

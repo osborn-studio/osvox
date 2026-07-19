@@ -110,7 +110,7 @@ vox-engine stats
 ## Verification
 
 ```bash
-# Python (current deterministic baseline: 1,153 passed / 4 skipped)
+# Python (current deterministic baseline: 1,159 passed / 4 skipped)
 .venv/bin/python -m pytest -q
 .venv/bin/ruff check .
 
