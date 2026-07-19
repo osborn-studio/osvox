@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resolveBaseUrl, uploadAudio } from "./client";
+import { resolveBaseUrl, translateSegments, uploadAudio } from "./client";
 
 // React Native's FormData accepts a { uri, name, type } file descriptor;
 // Node/undici's built-in FormData rejects non-Blob values, so we stub a
@@ -113,5 +113,99 @@ describe("uploadAudio", () => {
     if (result.ok) throw new Error("expected a failure result");
     expect(result.offline).toBe(true);
     expect(result.status).toBeUndefined();
+  });
+});
+
+describe("translateSegments", () => {
+  it("POSTs cited segments with explicit remote consent and returns a final event", async () => {
+    const event = {
+      schema: "voxagent.translation.event",
+      schemaVersion: 1,
+      eventId: "translation_event_1",
+      translationId: "translation_1",
+      type: "translation.final",
+      emittedAt: "2026-07-18T12:00:00Z",
+      latencyMs: 83,
+      payload: {
+        sourceLanguage: "ja",
+        targetLanguage: "en",
+        text: "Tomorrow's meeting is at ten.",
+        confidence: 0.94,
+        provider: "openai-compatible",
+        model: "translation-model",
+        sourceSegments: [
+          {
+            streamId: "speech_1",
+            segmentId: "segment-1",
+            revision: 1,
+            audioStartMs: 0,
+            audioEndMs: 800,
+          },
+        ],
+        glossaryHits: [{ sourceText: "会議", targetText: "meeting" }],
+      },
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(event), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await translateSegments({
+      sourceLanguage: "ja",
+      targetLanguage: "en",
+      segments: [
+        {
+          streamId: "speech_1",
+          segmentId: "segment-1",
+          revision: 1,
+          text: "明日の会議は十時です",
+          languageConfidence: 0.98,
+          audioStartMs: 0,
+          audioEndMs: 800,
+        },
+      ],
+      glossary: [{ sourceText: "会議", targetText: "meeting" }],
+      allowRemote: true,
+      idempotencyKey: "mobile-translation-1",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.data.type !== "translation.final") {
+      throw new Error("expected final translation");
+    }
+    expect(result.data.payload.sourceSegments[0].segmentId).toBe("segment-1");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://127.0.0.1:18900/v1/translations");
+    expect(JSON.parse(init.body as string).allowRemote).toBe(true);
+  });
+
+  it("returns an explicit failure event when the engine is offline", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new Error("connection refused");
+    }));
+
+    const result = await translateSegments({
+      sourceLanguage: "en",
+      targetLanguage: "ja",
+      segments: [
+        {
+          streamId: "speech_1",
+          segmentId: "segment-private",
+          revision: 1,
+          text: "private source text",
+          languageConfidence: 0.9,
+          audioStartMs: 0,
+          audioEndMs: 400,
+        },
+      ],
+      glossary: [],
+      allowRemote: false,
+      idempotencyKey: "mobile-translation-offline",
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expected an offline result");
+    expect(result.offline).toBe(true);
+    expect(result.data.type).toBe("translation.failed");
+    expect("text" in result.data.payload).toBe(false);
+    expect(JSON.stringify(result.data)).not.toContain("private source text");
   });
 });
