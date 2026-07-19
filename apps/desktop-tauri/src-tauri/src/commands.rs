@@ -14,6 +14,7 @@ use crate::contracts::{
 };
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
 use crate::state::{save_stored_settings, AppState, StoredSettings};
+use crate::text_input::TextInjectionResult;
 use voxlog_input_output::{decide_output_policy, OutputPolicyRequest, OutputStrategy, RiskLevel};
 use voxlog_stt_whispercpp::{AudioPreviewRequest, WhisperCppConfig, WhisperCppEngine};
 
@@ -50,6 +51,11 @@ pub async fn start_native_capture(
 #[tauri::command]
 pub async fn stop_native_capture(state: State<'_, AppState>) -> Result<NativeAudioResult, String> {
     state.audio.stop()
+}
+
+#[tauri::command]
+pub async fn inject_text(text: String, method: String) -> Result<TextInjectionResult, String> {
+    crate::text_input::inject_text(&text, &method)
 }
 
 fn settings_snapshot(

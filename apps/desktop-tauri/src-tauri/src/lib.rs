@@ -4,6 +4,7 @@ mod commands;
 mod contracts;
 mod secrets;
 mod state;
+mod text_input;
 
 use contracts::GlobalHotkeyEvent;
 use state::AppState;
@@ -36,6 +37,7 @@ pub fn run() {
             commands::get_native_capture_status,
             commands::start_native_capture,
             commands::stop_native_capture,
+            commands::inject_text,
             commands::get_backend_base_url,
             commands::set_backend_base_url,
             commands::get_hotkey_config,
