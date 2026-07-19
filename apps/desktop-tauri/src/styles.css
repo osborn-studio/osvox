@@ -683,6 +683,78 @@ kbd {
   margin-top: 20px;
 }
 
+.engine-task-timeline,
+.engine-permission-list {
+  display: grid;
+}
+
+.engine-task-timeline {
+  gap: 18px;
+}
+
+.engine-permission-list {
+  gap: 10px;
+}
+
+.task-turn-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.task-turn-heading > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.engine-permission-card {
+  width: 100%;
+}
+
+.permission-scope-list {
+  display: grid;
+  max-height: 210px;
+  margin: 12px 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--app-background);
+}
+
+.permission-scope-list > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.25fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 10px;
+}
+
+.permission-scope-list > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.permission-scope-list dt {
+  color: var(--secondary-label);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.permission-scope-list dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  white-space: pre-wrap;
+}
+
+.permission-remember {
+  margin-bottom: 12px;
+}
+
 .permission-preview {
   max-height: 130px;
   margin: 9px 0 13px;

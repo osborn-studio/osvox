@@ -56,6 +56,7 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$DIST_DI
     --name voxagent-engine \
     --collect-all fastapi \
     --collect-all uvicorn \
+    --collect-all websockets \
     --collect-all aiosqlite \
     --collect-all httpx \
     --collect-all structlog \

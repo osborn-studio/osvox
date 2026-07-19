@@ -1,5 +1,7 @@
 """Tests for engine.permissions — three-level access control."""
 
+import asyncio
+
 import pytest
 from engine.permissions import (
     PermissionManager, PermissionConfig, PermissionMode,
@@ -103,6 +105,37 @@ class TestDefaultMode:
 
 
 class TestApprovalResolution:
+    @pytest.mark.asyncio
+    async def test_pending_requests_are_available_for_reconciliation(self):
+        request_published = asyncio.Event()
+
+        async def notify(_request):
+            request_published.set()
+
+        manager = PermissionManager(
+            PermissionConfig(mode=PermissionMode.DEFAULT),
+            on_request=notify,
+            approval_timeout_seconds=5,
+        )
+        pending_check = asyncio.create_task(
+            manager.check(
+                ToolCall(tool="write", input={"file_path": "/tmp/reconcile.txt"}),
+                task_id="task-reconcile",
+                agent_id="codex",
+            )
+        )
+        await request_published.wait()
+
+        pending = manager.list_pending_requests()
+
+        assert len(pending) == 1
+        assert pending[0].task_id == "task-reconcile"
+        assert pending[0].agent_id == "codex"
+        assert pending[0].tool == "write"
+        assert manager.resolve_approval(pending[0].approval_id, False)
+        assert await pending_check is False
+        assert manager.list_pending_requests() == []
+
     @pytest.mark.asyncio
     async def test_request_emits_exact_scope_and_resolves(self):
         requests = []

@@ -16,12 +16,12 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 |---|---|---|---|
 | First-run setup | `macos/VoxLog/UI/Setup` | Tauri onboarding and Windows diagnostics | Implemented; Windows validation pending |
 | Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Not started |
-| Chat window | `macos/VoxLog/UI/Chat` | Existing React chat shell, connected to engine events | In progress |
+| Agent Cockpit | `macos/VoxLog/UI/Chat` plus Python `engine/**` | Three-pane task timeline, real Agent commands, authenticated engine events and inline approvals | Implemented in Tauri; Windows hardware validation pending |
 | Settings | `macos/VoxLog/UI/Settings` | React settings tabs with matching ASR, LLM, modes, sync, history | In progress |
 | History | `HistoryStore.swift`, `/v1/history*` | React history UI plus Python archive APIs | In progress |
 | Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | React vocabulary tab plus shared dictionary contract | In progress |
 | Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Basic record modes implemented |
-| Agent command center | Python `engine/**`, React org/team views | WebSocket event stream and task APIs | In progress |
+| Agent command center | Python `engine/**`, React org/team views | WebSocket event stream and task APIs | Implemented in Tauri; Windows hardware validation pending |
 
 ## Windows Platform Capabilities
 

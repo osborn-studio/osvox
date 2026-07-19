@@ -284,6 +284,7 @@ pub struct ProviderProfile {
 pub struct AppSettingsSnapshot {
     pub backend_base_url: String,
     pub backend_api_token_present: bool,
+    pub engine_api_token_present: bool,
     pub active_profile: String,
     pub digest_enhancement_enabled: bool,
     pub digest_enhancement_provider: String,
@@ -303,6 +304,7 @@ pub struct AppSettingsSnapshot {
 pub struct AppSettingsInput {
     pub backend_base_url: String,
     pub backend_api_token: Option<String>,
+    pub engine_api_token: Option<String>,
     pub active_profile: String,
     pub digest_enhancement_enabled: bool,
     pub digest_enhancement_provider: String,

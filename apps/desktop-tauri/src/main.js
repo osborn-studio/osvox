@@ -87,6 +87,7 @@ const elements = {
   targetApp: document.querySelector("#target-app"),
   targetRisk: document.querySelector("#target-risk"),
   backendApiToken: document.querySelector("#backend-api-token"),
+  engineApiToken: document.querySelector("#engine-api-token"),
   activeProfile: document.querySelector("#active-profile"),
   profileSummary: document.querySelector("#profile-summary"),
   providerRecommendation: document.querySelector("#provider-recommendation"),
@@ -176,6 +177,10 @@ const elements = {
   queuedCount: document.querySelector("#queued-count"),
   approvalCount: document.querySelector("#approval-count"),
   failedCount: document.querySelector("#failed-count"),
+  engineTaskTimeline: document.querySelector("#engine-task-timeline"),
+  enginePermissionList: document.querySelector("#engine-permission-list"),
+  engineTimelineEmpty: document.querySelector("#engine-timeline-empty"),
+  engineStreamStatus: document.querySelector("#engine-stream-status"),
 };
 
 let currentRecent = null;
@@ -186,15 +191,21 @@ let mediaChunks = [];
 let mediaStream = null;
 let isRecording = false;
 let globalHotkeyUnlisten = null;
+let engineEventUnlisten = null;
+let engineStreamUnlisten = null;
 let microphonePermissionStatus = null;
 let healthPollTimer = null;
 let recentPollTimer = null;
 let historyPollTimer = null;
+let enginePollTimer = null;
 let recordingStartedAt = 0;
 let previewPollTimer = null;
 let currentOutputPolicy = null;
 let pendingUploadPayload = null;
 let desktopContractReady = false;
+let agentEngineReady = false;
+let currentEngineOperations = { agents: [], tasks: [], pendingApprovals: [] };
+let engineRefreshTimer = null;
 let nativeCaptureActive = false;
 let captureOutputRequested = false;
 let discardRecording = false;
@@ -259,7 +270,14 @@ function showWorkspaceView(viewName, options = {}) {
   }
 }
 
-function renderAgentRoster(agents) {
+function statusKind(status) {
+  if (["completed", "done", "ok", "connected"].includes(status)) return "live";
+  if (["failed", "error", "blocked", "cancelled"].includes(status)) return "danger";
+  if (["running", "assigned", "queued", "pending", "reconnecting"].includes(status)) return "warn";
+  return "neutral";
+}
+
+function renderAgentRoster(agents, tasks = []) {
   elements.agentRoster.innerHTML = "";
   elements.agentCount.textContent = String(agents.length);
   if (!agents.length) {
@@ -271,27 +289,181 @@ function renderAgentRoster(agents) {
   }
 
   for (const [index, item] of agents.entries()) {
+    const agentTasks = tasks.filter((task) => task.agentId === item.id);
+    const active = agentTasks.some((task) => ["assigned", "running"].includes(task.status));
+    const queued = agentTasks.filter((task) => ["queued", "pending"].includes(task.status)).length;
     const row = document.createElement("div");
     row.className = `agent-row${index === 0 ? " selected" : ""}`;
 
     const status = document.createElement("span");
-    status.className = "status-form idle";
+    status.className = `status-form ${active ? "running" : "idle"}`;
     status.setAttribute("aria-hidden", "true");
 
     const copy = document.createElement("span");
     copy.className = "agent-copy";
     const name = document.createElement("strong");
-    name.textContent = item.agent || "Unnamed agent";
+    name.textContent = `${item.emoji || ""} ${item.name || item.id || "Unnamed agent"}`.trim();
     const lastActive = document.createElement("small");
-    lastActive.textContent = item.last_active || "No recent activity";
+    lastActive.textContent = `${item.provider || "local"} · ${(item.skills || []).length} skills`;
     copy.append(name, lastActive);
 
     const count = document.createElement("span");
     count.className = "agent-state";
-    count.textContent = `${item.count} turn${item.count === 1 ? "" : "s"}`;
+    count.textContent = active ? "running" : queued ? `${queued} queued` : "ready";
     row.append(status, copy, count);
     elements.agentRoster.append(row);
   }
+}
+
+function createTaskTurn(task) {
+  const article = document.createElement("article");
+  article.className = "timeline-turn task-turn";
+  article.dataset.taskId = task.id;
+
+  const identity = document.createElement("div");
+  identity.className = "turn-identity";
+  const avatar = document.createElement("span");
+  avatar.className = "agent-avatar";
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.textContent = (task.agentId || "A").slice(0, 1).toUpperCase();
+  const identityCopy = document.createElement("span");
+  const agent = document.createElement("strong");
+  agent.textContent = task.agentId || "Agent";
+  const role = document.createElement("small");
+  role.textContent = `Task ${task.id}`;
+  identityCopy.append(agent, role);
+  identity.append(avatar, identityCopy);
+
+  const body = document.createElement("div");
+  body.className = "turn-body";
+  const heading = document.createElement("div");
+  heading.className = "task-turn-heading";
+  const title = document.createElement("strong");
+  title.textContent = task.title || "Untitled task";
+  const badge = document.createElement("span");
+  badge.className = `badge ${statusKind(task.status)}`;
+  badge.textContent = task.status || "unknown";
+  heading.append(title, badge);
+  const detail = document.createElement("p");
+  detail.className = "secondary-copy";
+  detail.textContent = task.error
+    ? `Failed: ${String(task.error).slice(0, 500)}`
+    : `Priority ${task.priority ?? 1} · ${task.createdAt ? new Date(task.createdAt).toLocaleString() : "just now"}`;
+  body.append(heading, detail);
+  article.append(identity, body);
+  return article;
+}
+
+function updateOperationCounts() {
+  const tasks = currentEngineOperations.tasks || [];
+  const pendingApprovals = currentEngineOperations.pendingApprovals || [];
+  elements.runningCount.textContent = String(
+    tasks.filter((task) => ["assigned", "running"].includes(task.status)).length,
+  );
+  elements.queuedCount.textContent = String(
+    tasks.filter((task) => ["queued", "pending"].includes(task.status)).length,
+  );
+  elements.failedCount.textContent = String(tasks.filter((task) => task.status === "failed").length);
+  const outputApproval = elements.policyPreviewCard.classList.contains("hidden") ? 0 : 1;
+  elements.approvalCount.textContent = String(pendingApprovals.length + outputApproval);
+}
+
+function renderEngineTasks(tasks) {
+  elements.engineTaskTimeline.innerHTML = "";
+  const visible = [...tasks]
+    .sort((left, right) => String(right.createdAt || "").localeCompare(String(left.createdAt || "")))
+    .slice(0, 12);
+  elements.engineTimelineEmpty.classList.toggle("hidden", visible.length > 0);
+  for (const task of visible) {
+    elements.engineTaskTimeline.append(createTaskTurn(task));
+  }
+}
+
+function createPermissionCard(request) {
+  const card = document.createElement("article");
+  card.className = "inline-card permission-card engine-permission-card";
+  card.dataset.approvalId = request.approvalId;
+
+  const edge = document.createElement("span");
+  edge.className = "card-edge awaiting";
+  edge.setAttribute("aria-hidden", "true");
+  const content = document.createElement("div");
+  content.className = "card-content";
+  const heading = document.createElement("div");
+  heading.className = "card-heading";
+  const headingCopy = document.createElement("div");
+  const eyebrow = document.createElement("p");
+  eyebrow.className = "eyebrow";
+  eyebrow.textContent = "Tool approval";
+  const title = document.createElement("h2");
+  title.textContent = `${request.agentId || "Agent"} requests ${request.tool || "a tool"}`;
+  headingCopy.append(eyebrow, title);
+  const badge = document.createElement("span");
+  badge.className = "badge warn";
+  badge.textContent = "Awaiting approval";
+  heading.append(headingCopy, badge);
+
+  const metadata = document.createElement("p");
+  metadata.className = "secondary-copy";
+  metadata.textContent = `Task ${request.taskId || "unknown"} · expires ${request.expiresAt ? new Date(request.expiresAt).toLocaleTimeString() : "soon"}`;
+
+  const scope = document.createElement("dl");
+  scope.className = "permission-scope-list";
+  for (const [key, rawValue] of Object.entries(request.scope || {})) {
+    const row = document.createElement("div");
+    const name = document.createElement("dt");
+    name.textContent = key;
+    const value = document.createElement("dd");
+    const normalized = String(rawValue);
+    value.textContent = normalized.length > 2_000 ? `${normalized.slice(0, 2_000)}…` : normalized;
+    row.append(name, value);
+    scope.append(row);
+  }
+
+  const remember = document.createElement("label");
+  remember.className = "check-control permission-remember";
+  const rememberInput = document.createElement("input");
+  rememberInput.type = "checkbox";
+  rememberInput.disabled = !(request.scope?.path || request.scope?.file_path || request.scope?.filePath);
+  const rememberText = document.createElement("span");
+  rememberText.textContent = "Remember this exact file scope";
+  remember.append(rememberInput, rememberText);
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const approve = document.createElement("button");
+  approve.className = "button success";
+  approve.type = "button";
+  approve.textContent = "Approve once";
+  approve.addEventListener("click", () => {
+    decideEnginePermission(request.approvalId, true, rememberInput.checked, card);
+  });
+  const deny = document.createElement("button");
+  deny.className = "button quiet";
+  deny.type = "button";
+  deny.textContent = "Deny";
+  deny.addEventListener("click", () => {
+    decideEnginePermission(request.approvalId, false, false, card);
+  });
+  actions.append(approve, deny);
+  content.append(heading, metadata, scope, remember, actions);
+  card.append(edge, content);
+  return card;
+}
+
+function renderEnginePermissions(requests) {
+  elements.enginePermissionList.innerHTML = "";
+  for (const request of requests) {
+    elements.enginePermissionList.append(createPermissionCard(request));
+  }
+}
+
+function renderEngineOperations(snapshot) {
+  currentEngineOperations = snapshot || { agents: [], tasks: [], pendingApprovals: [] };
+  renderAgentRoster(currentEngineOperations.agents || [], currentEngineOperations.tasks || []);
+  renderEngineTasks(currentEngineOperations.tasks || []);
+  renderEnginePermissions(currentEngineOperations.pendingApprovals || []);
+  updateOperationCounts();
 }
 
 function renderRecent(recent) {
@@ -603,14 +775,14 @@ function showPolicyPreview(text) {
   showWorkspaceView("command");
   elements.policyPreviewText.textContent = text || "(empty)";
   elements.policyPreviewCard.classList.remove("hidden");
-  elements.approvalCount.textContent = "1";
+  updateOperationCounts();
   setBadge(elements.policyPreviewStatus, "Pending", "warn");
 }
 
 function hidePolicyPreview() {
   elements.policyPreviewCard.classList.add("hidden");
   elements.policyPreviewText.textContent = "";
-  elements.approvalCount.textContent = "0";
+  updateOperationCounts();
   pendingUploadPayload = null;
 }
 
@@ -624,6 +796,23 @@ function readinessKind(status) {
   return "danger";
 }
 
+function createReadinessCard(check, showTodoState = false) {
+  const card = document.createElement("article");
+  card.className = `settings-check${showTodoState && check.status !== "ok" ? " todo" : ""}`;
+  const head = document.createElement("div");
+  head.className = "settings-check-head";
+  const label = document.createElement("strong");
+  label.textContent = check.label;
+  const badge = document.createElement("span");
+  badge.className = `badge ${readinessKind(check.status)}`;
+  badge.textContent = check.status;
+  const message = document.createElement("p");
+  message.textContent = check.message;
+  head.append(label, badge);
+  card.append(head, message);
+  return card;
+}
+
 function renderSettingsChecks(payload) {
   if (!payload?.checks?.length) {
     elements.settingsChecks.innerHTML = "";
@@ -635,16 +824,7 @@ function renderSettingsChecks(payload) {
   elements.settingsChecks.classList.remove("hidden");
 
   for (const check of payload.checks) {
-    const card = document.createElement("article");
-    card.className = "settings-check";
-    card.innerHTML = `
-      <div class="settings-check-head">
-        <strong>${check.label}</strong>
-        <span class="badge ${readinessKind(check.status)}">${check.status}</span>
-      </div>
-      <p>${check.message}</p>
-    `;
-    elements.settingsChecks.append(card);
+    elements.settingsChecks.append(createReadinessCard(check));
   }
 }
 
@@ -687,16 +867,7 @@ function renderOnboardingChecks(snapshot, connectivity) {
 
   elements.onboardingChecks.innerHTML = "";
   for (const check of checks) {
-    const card = document.createElement("article");
-    card.className = `settings-check${check.status === "ok" ? "" : " todo"}`;
-    card.innerHTML = `
-      <div class="settings-check-head">
-        <strong>${check.label}</strong>
-        <span class="badge ${readinessKind(check.status)}">${check.status}</span>
-      </div>
-      <p>${check.message}</p>
-    `;
-    elements.onboardingChecks.append(card);
+    elements.onboardingChecks.append(createReadinessCard(check, true));
   }
 }
 
@@ -818,6 +989,7 @@ function buildSettingsPayload(options = {}) {
   return {
     backend_base_url: elements.backendUrl.value.trim(),
     backend_api_token: elements.backendApiToken.value.trim() || undefined,
+    engine_api_token: elements.engineApiToken.value.trim() || undefined,
     active_profile: elements.activeProfile.value,
     digest_enhancement_enabled: elements.digestEnhancementEnabled.checked,
     digest_enhancement_provider: elements.digestEnhancementProvider.value,
@@ -860,7 +1032,8 @@ function renderAppSettings(snapshot) {
 
   const configuredCount = Object.values(snapshot.provider_flags).filter(Boolean).length;
   setProviderState(`${configuredCount} Ready`, configuredCount > 0 ? "live" : "warn");
-  setSettingsState(snapshot.backend_api_token_present ? "Token Stored" : "Local Only", "neutral");
+  const storedControlTokens = [snapshot.backend_api_token_present, snapshot.engine_api_token_present].filter(Boolean).length;
+  setSettingsState(storedControlTokens ? `${storedControlTokens} Control Token${storedControlTokens === 1 ? "" : "s"}` : "Local Only", "neutral");
 
   if (snapshot.onboarding_completed) {
     elements.onboardingPanel.classList.add("hidden");
@@ -871,6 +1044,7 @@ function renderAppSettings(snapshot) {
   }
 
   elements.backendApiToken.value = "";
+  elements.engineApiToken.value = "";
   elements.dashscopeKeyUs.value = "";
   elements.dashscopeKeyCn.value = "";
   elements.openaiKey.value = "";
@@ -950,6 +1124,95 @@ async function refreshMicrophonePermission() {
   }
 }
 
+function scheduleEngineRefresh() {
+  if (engineRefreshTimer) {
+    clearTimeout(engineRefreshTimer);
+  }
+  engineRefreshTimer = window.setTimeout(() => {
+    refreshEngineOperations({ silent: true });
+  }, 120);
+}
+
+async function refreshEngineOperations(options = {}) {
+  if (!isTauri) return null;
+  try {
+    const snapshot = await invoke("get_engine_operations");
+    renderEngineOperations(snapshot);
+    agentEngineReady = true;
+    elements.askAgent.disabled = false;
+    if (!options.silent) {
+      log("Reconciled Agent Engine operations.", {
+        agents: snapshot.agents?.length || 0,
+        tasks: snapshot.tasks?.length || 0,
+        approvals: snapshot.pendingApprovals?.length || 0,
+      });
+    }
+    return snapshot;
+  } catch (error) {
+    agentEngineReady = false;
+    elements.askAgent.disabled = true;
+    setBadge(elements.engineStreamStatus, "Engine blocked", "danger");
+    if (!options.silent) {
+      log("Agent Engine operations unavailable.", { error: String(error) });
+    }
+    return null;
+  }
+}
+
+function waitFor(delayMs) {
+  return new Promise((resolve) => window.setTimeout(resolve, delayMs));
+}
+
+async function ensureAgentEngine() {
+  let health = await invoke("get_agent_engine_health");
+  if (!health.reachable) {
+    setBadge(elements.engineStreamStatus, "Starting engine", "warn");
+    await invoke("start_agent_engine");
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      await waitFor(250);
+      health = await invoke("get_agent_engine_health");
+      if (health.reachable) break;
+    }
+  }
+  if (!health.reachable) {
+    throw new Error(health.error || "Local Agent Engine did not become ready");
+  }
+  const snapshot = await refreshEngineOperations();
+  if (!snapshot) {
+    throw new Error("Agent Engine authentication failed; check the admin token in Settings");
+  }
+  await invoke("start_engine_event_stream");
+  setBadge(elements.contractStatus, "Agent Engine Ready", "live");
+}
+
+async function initializeEngineOperations() {
+  engineEventUnlisten = await listen("vox-agent://engine-event", (event) => {
+    const envelope = event.payload || {};
+    const eventType = envelope.type || "unknown";
+    if (eventType !== "task:message") {
+      log("Agent Engine event.", { type: eventType });
+    }
+    scheduleEngineRefresh();
+  });
+  engineStreamUnlisten = await listen("vox-agent://engine-stream", (event) => {
+    const status = event.payload || {};
+    const label = status.state === "connected" ? "Events live" : status.state || "Engine events";
+    setBadge(elements.engineStreamStatus, label, statusKind(status.state));
+    if (["blocked", "reconnecting"].includes(status.state)) {
+      log("Agent Engine stream state changed.", status);
+    }
+  });
+  try {
+    await ensureAgentEngine();
+  } catch (error) {
+    agentEngineReady = false;
+    elements.askAgent.disabled = true;
+    setBadge(elements.contractStatus, "Agent Engine Unavailable", "danger");
+    setBadge(elements.engineStreamStatus, "Offline", "danger");
+    log("Failed to initialize Agent Engine operations.", { error: String(error) });
+  }
+}
+
 async function bootstrap() {
   hydratePreferences();
   renderTranscriptPreview(null);
@@ -966,16 +1229,14 @@ async function bootstrap() {
   try {
     const contract = await invoke("get_desktop_contract");
     desktopContractReady = true;
-    elements.askAgent.disabled = false;
     setBadge(elements.contractStatus, `API ${contract.api_version}`, "live");
     setBridgeState("Vox Agent Ready", "live");
     log("Verified Vox Agent desktop contract.", contract);
   } catch (error) {
     desktopContractReady = false;
-    elements.askAgent.disabled = true;
-    setBadge(elements.contractStatus, "Contract Blocked", "warn");
-    setBridgeState("Backend Incompatible", "warn");
-    log("Desktop contract verification failed; Agent commands are blocked.", {
+    setBadge(elements.contractStatus, "Voice Bridge Offline", "warn");
+    setBridgeState("Voice Bridge Offline", "warn");
+    log("Voice-memory bridge contract verification failed; Agent Engine startup will continue.", {
       error: String(error),
     });
   }
@@ -1046,6 +1307,8 @@ async function bootstrap() {
     }
   });
 
+  await initializeEngineOperations();
+
   await refreshMicrophonePermission();
 
   if (elements.hotkeyEnabled.checked) {
@@ -1065,8 +1328,8 @@ async function bootstrap() {
 
 async function askAgent() {
   const query = elements.agentQuery.value.trim();
-  if (!desktopContractReady) {
-    setBadge(elements.contractStatus, "Contract Required", "warn");
+  if (!agentEngineReady) {
+    setBadge(elements.contractStatus, "Agent Engine Required", "warn");
     return;
   }
   if (!query) {
@@ -1076,36 +1339,51 @@ async function askAgent() {
 
   elements.askAgent.disabled = true;
   elements.askAgent.textContent = "Running…";
-  elements.runningCount.textContent = "1";
-  elements.failedCount.textContent = "0";
   setBadge(elements.contractStatus, "Agent Running", "warn");
   try {
-    const answer = await invoke("query_agent", {
-      input: { query, nodeIds: null, limit: 8, answerer: null },
+    const result = await invoke("run_engine_command", {
+      input: { text: query, agentId: null, provider: "claude" },
     });
-    elements.agentAnswer.textContent = answer.answer;
-    elements.agentAnswerer.textContent = answer.answerer;
-    elements.agentContext.textContent = answer.contextNodeIds?.length
-      ? `${answer.contextNodeIds.length} grounded context node${answer.contextNodeIds.length === 1 ? "" : "s"}`
-      : "No context nodes were used.";
+    elements.agentAnswer.textContent = result.message || (result.taskId ? "Task accepted by the Agent Engine." : "Command accepted.");
+    elements.agentAnswerer.textContent = result.taskId ? "Vox Agent Coordinator" : "Vox Agent";
+    elements.agentContext.textContent = result.taskId
+      ? `Traceable task ${result.taskId} · live status follows below.`
+      : `Engine action: ${result.action || "respond"}`;
     elements.agentAnswerCard.classList.remove("hidden");
-    setBadge(elements.contractStatus, "Agent Complete", "live");
-    log("Completed Agent command.", {
-      answerer: answer.answerer,
-      context_nodes: answer.contextNodeIds?.length || 0,
+    elements.agentQuery.value = "";
+    setBadge(elements.contractStatus, result.taskId ? "Task Dispatched" : "Agent Complete", "live");
+    log("Accepted Agent Engine command.", {
+      action: result.action,
+      task_id: result.taskId || null,
     });
+    await refreshEngineOperations({ silent: true });
   } catch (error) {
-    elements.failedCount.textContent = "1";
-    setBadge(elements.contractStatus, "Agent Failed", "warn");
+    setBadge(elements.contractStatus, "Agent Failed", "danger");
     elements.agentAnswer.textContent = String(error);
     elements.agentAnswerer.textContent = "Action failed";
-    elements.agentContext.textContent = "Check the backend connection and provider settings.";
+    elements.agentContext.textContent = "Check the local Agent Engine, its admin credential, and provider configuration.";
     elements.agentAnswerCard.classList.remove("hidden");
     log("Agent command failed.", { error: String(error) });
   } finally {
-    elements.runningCount.textContent = "0";
-    elements.askAgent.disabled = !desktopContractReady;
+    elements.askAgent.disabled = !agentEngineReady;
     elements.askAgent.textContent = "↵";
+  }
+}
+
+async function decideEnginePermission(approvalId, approved, rememberScope, card) {
+  const buttons = [...card.querySelectorAll("button")];
+  for (const button of buttons) button.disabled = true;
+  try {
+    const result = await invoke("resolve_engine_permission", {
+      approvalId,
+      approved,
+      rememberScope,
+    });
+    log("Recorded Agent tool decision.", { approval_id: approvalId, decision: result.decision });
+    await refreshEngineOperations({ silent: true });
+  } catch (error) {
+    for (const button of buttons) button.disabled = false;
+    log("Agent tool decision failed.", { approval_id: approvalId, error: String(error) });
   }
 }
 
@@ -1357,6 +1635,9 @@ function startPolling() {
   if (historyPollTimer) {
     clearInterval(historyPollTimer);
   }
+  if (enginePollTimer) {
+    clearInterval(enginePollTimer);
+  }
 
   healthPollTimer = window.setInterval(() => {
     refreshBackendHealth({ silent: true });
@@ -1371,6 +1652,9 @@ function startPolling() {
       refreshHistory({ silent: true });
     }
   }, 15000);
+  enginePollTimer = window.setInterval(() => {
+    refreshEngineOperations({ silent: true });
+  }, 5000);
 }
 
 async function refreshAgents() {
@@ -1378,7 +1662,6 @@ async function refreshAgents() {
 
   try {
     const agents = await invoke("get_agents");
-    renderAgentRoster(agents);
     const persistedValue = elements.historyAgent.dataset.persistedValue || "";
     const currentValue = elements.historyAgent.value || persistedValue;
     elements.historyAgent.innerHTML = '<option value="">all agents</option>';
@@ -1461,6 +1744,12 @@ async function saveAppSettings(options = {}) {
     elements.completeOnboarding.disabled = !canCompleteOnboarding(snapshot, connectivity);
     await refreshAgents();
     await refreshHistory({ silent: true });
+    try {
+      await ensureAgentEngine();
+    } catch (engineError) {
+      setBadge(elements.engineStreamStatus, "Credential required", "danger");
+      log("Saved settings, but Agent Engine reconnect failed.", { error: String(engineError) });
+    }
     log("Saved app settings.", {
       active_profile: snapshot.active_profile,
       onboarding_completed: snapshot.onboarding_completed,
@@ -2078,6 +2367,21 @@ window.addEventListener("beforeunload", () => {
   }
   if (historyPollTimer) {
     clearInterval(historyPollTimer);
+  }
+  if (enginePollTimer) {
+    clearInterval(enginePollTimer);
+  }
+  if (engineRefreshTimer) {
+    clearTimeout(engineRefreshTimer);
+  }
+  if (engineEventUnlisten) {
+    Promise.resolve(engineEventUnlisten()).catch(() => {});
+  }
+  if (engineStreamUnlisten) {
+    Promise.resolve(engineStreamUnlisten()).catch(() => {});
+  }
+  if (isTauri) {
+    invoke("stop_engine_event_stream").catch(() => {});
   }
   if (previewPollTimer) {
     clearInterval(previewPollTimer);
