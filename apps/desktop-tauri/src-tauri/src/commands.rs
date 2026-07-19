@@ -1,3 +1,5 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use tauri::{AppHandle, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
@@ -7,10 +9,11 @@ use crate::contracts::{
     AIMateMemoryExportInput, AIMateMemoryExportResponse, AgentAnswer, AgentQueryInput,
     AgentSummary, AppRuleSet, AppSettingsInput, AppSettingsSnapshot, DesktopContract,
     DictionaryMutationInput, DictionaryPayload, DigestRebuildInput, FastPathResponse,
-    HealthResponse, HistoryItem, HotkeyConfig, LocalTranscriptPreview, ObsidianExportInput,
-    ObsidianExportResponse, OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags,
-    ProviderSettingsResponse, RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope,
-    RecentModeResponse, RecentRetryResponse, SessionDigest, UndoOutputResponse,
+    HealthResponse, HistoryExportInput, HistoryExportResponse, HistoryItem, HotkeyConfig,
+    LocalTranscriptPreview, NamedMode, NamedModeInput, ObsidianExportInput, ObsidianExportResponse,
+    OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags, ProviderSettingsResponse,
+    RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
+    RecentRetryResponse, SessionDigest, UndoOutputResponse,
 };
 use crate::engine_operations::{
     self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse,
@@ -18,7 +21,9 @@ use crate::engine_operations::{
 };
 use crate::engine_supervisor::{EngineProcessStatus, ManagedEngineHealth};
 use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
-use crate::state::{normalize_hotkey_behavior, save_stored_settings, AppState, StoredSettings};
+use crate::state::{
+    normalize_hotkey_behavior, save_stored_settings, vox_agent_data_dir, AppState, StoredSettings,
+};
 use crate::system_integration::AutostartStatus;
 use crate::text_input::TextInjectionResult;
 use vox_agent_input_output::{
@@ -77,6 +82,11 @@ pub async fn stop_native_capture(state: State<'_, AppState>) -> Result<NativeAud
 #[tauri::command]
 pub async fn inject_text(text: String, method: String) -> Result<TextInjectionResult, String> {
     crate::text_input::inject_text(&text, &method)
+}
+
+#[tauri::command]
+pub async fn copy_text(text: String) -> Result<crate::text_input::ClipboardCopyResult, String> {
+    crate::text_input::copy_text(&text)
 }
 
 #[tauri::command]
@@ -760,6 +770,83 @@ pub async fn query_agent(
 }
 
 #[tauri::command]
+pub async fn get_named_modes(state: State<'_, AppState>) -> Result<Vec<NamedMode>, String> {
+    let stored = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?;
+    Ok(stored.named_modes.clone())
+}
+
+#[tauri::command]
+pub async fn create_named_mode(
+    input: NamedModeInput,
+    state: State<'_, AppState>,
+) -> Result<Vec<NamedMode>, String> {
+    let input = input.normalized()?;
+    let seed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| format!("system clock is before Unix epoch: {error}"))?
+        .as_nanos();
+    let mut stored = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?;
+    if stored.named_modes.len() >= 100 {
+        return Err("named mode limit of 100 has been reached".to_string());
+    }
+    if stored
+        .named_modes
+        .iter()
+        .any(|mode| mode.name.eq_ignore_ascii_case(&input.name))
+    {
+        return Err("a named mode with this name already exists".to_string());
+    }
+    let mut identifier = format!("mode-{seed:x}");
+    let mut suffix = 0_u32;
+    while stored.named_modes.iter().any(|mode| mode.id == identifier) {
+        suffix += 1;
+        identifier = format!("mode-{seed:x}-{suffix}");
+    }
+
+    let mut next = stored.clone();
+    next.named_modes.push(NamedMode {
+        id: identifier,
+        name: input.name,
+        target_app: input.target_app,
+        target_risk_level: input.target_risk_level,
+        recording_mode: input.recording_mode,
+    });
+    save_stored_settings(&next)?;
+    *stored = next;
+    Ok(stored.named_modes.clone())
+}
+
+#[tauri::command]
+pub async fn delete_named_mode(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<NamedMode>, String> {
+    let id = id.trim();
+    if id.is_empty() || id.chars().count() > 120 {
+        return Err("valid mode identifier is required".to_string());
+    }
+
+    let mut stored = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?;
+    if !stored.named_modes.iter().any(|mode| mode.id == id) {
+        return Err("named mode was not found".to_string());
+    }
+    let mut next = stored.clone();
+    next.named_modes.retain(|mode| mode.id != id);
+    save_stored_settings(&next)?;
+    *stored = next;
+    Ok(stored.named_modes.clone())
+}
+
+#[tauri::command]
 pub async fn get_history(
     q: String,
     limit: i32,
@@ -778,6 +865,39 @@ pub async fn get_history(
     bridge::get_json(&config, &path)
         .await
         .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn export_history(
+    input: HistoryExportInput,
+    state: State<'_, AppState>,
+) -> Result<HistoryExportResponse, String> {
+    let input = input.normalized()?;
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let path = if input.agent.is_empty() {
+        format!("/v1/history?q={}&limit=500", urlencoding::encode(&input.q))
+    } else {
+        format!(
+            "/v1/history/agent?agent={}&limit=500",
+            urlencoding::encode(&input.agent)
+        )
+    };
+    let mut items: Vec<HistoryItem> = bridge::get_json(&config, &path)
+        .await
+        .map_err(|err| err.to_string())?;
+    if !input.session_id.is_empty() {
+        items.retain(|item| item.session_id == input.session_id);
+    }
+
+    crate::history_export::write_history_export(
+        &items,
+        &input.format,
+        &vox_agent_data_dir().join("exports"),
+    )
 }
 
 #[tauri::command]

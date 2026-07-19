@@ -15,6 +15,13 @@ pub struct TextInjectionResult {
     pub clipboard_updated: bool,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardCopyResult {
+    pub character_count: usize,
+    pub clipboard_updated: bool,
+}
+
 fn prepare_text(text: &str) -> Result<PreparedText<'_>, String> {
     if text.trim().is_empty() {
         return Err("text injection payload must not be empty".to_string());
@@ -53,6 +60,29 @@ pub fn inject_text(text: &str, requested_method: &str) -> Result<TextInjectionRe
         let _ = prepared.character_count;
         let _ = requested;
         Err("native text injection is only available in the Windows desktop build".to_string())
+    }
+}
+
+pub fn copy_text(text: &str) -> Result<ClipboardCopyResult, String> {
+    let prepared = prepare_text(text)?;
+
+    #[cfg(windows)]
+    {
+        let mut clipboard = arboard::Clipboard::new()
+            .map_err(|error| format!("failed to open the Windows clipboard: {error}"))?;
+        clipboard
+            .set_text(prepared.text.to_string())
+            .map_err(|error| format!("failed to copy text to the Windows clipboard: {error}"))?;
+        return Ok(ClipboardCopyResult {
+            character_count: prepared.character_count,
+            clipboard_updated: true,
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = prepared.text;
+        let _ = prepared.character_count;
+        Err("native clipboard copy is only available in the Windows desktop build".to_string())
     }
 }
 
@@ -168,9 +198,9 @@ mod tests {
 
     #[test]
     fn preserves_user_text_and_counts_unicode_scalars() {
-        let prepared = prepare_text("  Vox Agent 你好 👋\n").unwrap();
+        let prepared = prepare_text("  Vox Agent 你好 \u{10437}\n").unwrap();
 
-        assert_eq!(prepared.text, "  Vox Agent 你好 👋\n");
+        assert_eq!(prepared.text, "  Vox Agent 你好 \u{10437}\n");
         assert_eq!(prepared.character_count, 17);
     }
 
@@ -182,6 +212,6 @@ mod tests {
 
     #[test]
     fn emits_utf16_surrogate_pairs_for_supplementary_characters() {
-        assert_eq!(unicode_units("A👋"), vec![0x0041, 0xD83D, 0xDC4B]);
+        assert_eq!(unicode_units("A\u{10437}"), vec![0x0041, 0xD801, 0xDC37]);
     }
 }

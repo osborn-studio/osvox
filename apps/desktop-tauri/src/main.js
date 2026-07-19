@@ -75,6 +75,10 @@ const elements = {
   agentQuery: document.querySelector("#agent-query"),
   refreshDigest: document.querySelector("#refresh-digest"),
   refreshHistory: document.querySelector("#refresh-history"),
+  exportHistoryMarkdown: document.querySelector("#export-history-markdown"),
+  exportHistoryJson: document.querySelector("#export-history-json"),
+  openHistoryExports: document.querySelector("#open-history-exports"),
+  historyExportStatus: document.querySelector("#history-export-status"),
   dismissRecent: document.querySelector("#dismiss-recent"),
   undoOutput: document.querySelector("#undo-output"),
   retryRecent: document.querySelector("#retry-recent"),
@@ -91,6 +95,17 @@ const elements = {
   dictionaryPreserveEmpty: document.querySelector("#dictionary-preserve-empty"),
   dictionaryPreserve: document.querySelector("#dictionary-preserve"),
   dictionaryPreserveCount: document.querySelector("#dictionary-preserve-count"),
+  namedModeForm: document.querySelector("#named-mode-form"),
+  namedModeStatus: document.querySelector("#named-mode-status"),
+  namedModeName: document.querySelector("#named-mode-name"),
+  namedModeTargetApp: document.querySelector("#named-mode-target-app"),
+  namedModeRisk: document.querySelector("#named-mode-risk"),
+  namedModeRecording: document.querySelector("#named-mode-recording"),
+  saveNamedMode: document.querySelector("#save-named-mode"),
+  refreshNamedModes: document.querySelector("#refresh-named-modes"),
+  namedModeCount: document.querySelector("#named-mode-count"),
+  namedModeEmpty: document.querySelector("#named-mode-empty"),
+  namedModeList: document.querySelector("#named-mode-list"),
   refreshPermissions: document.querySelector("#refresh-permissions"),
   startRecording: document.querySelector("#start-recording"),
   stopRecording: document.querySelector("#stop-recording"),
@@ -139,6 +154,7 @@ const elements = {
   digestProjectKey: document.querySelector("#digest-project-key"),
   recentStatus: document.querySelector("#recent-status"),
   historyStatus: document.querySelector("#history-status"),
+  historyResultCount: document.querySelector("#history-result-count"),
   recentEmpty: document.querySelector("#recent-empty"),
   onboardingPanel: document.querySelector("#onboarding-panel"),
   recentCard: document.querySelector("#recent-card"),
@@ -209,6 +225,7 @@ let healthPollTimer = null;
 let recentPollTimer = null;
 let historyPollTimer = null;
 let enginePollTimer = null;
+let historyExportDirectory = "";
 let recordingStartedAt = 0;
 let previewPollTimer = null;
 let currentOutputPolicy = null;
@@ -358,6 +375,7 @@ const WORKSPACE_TITLES = {
   history: "History",
   settings: "Settings",
   vocabulary: "Vocabulary",
+  modes: "Modes",
 };
 
 function showWorkspaceView(viewName, options = {}) {
@@ -630,22 +648,50 @@ function createHistoryAction(action, label) {
   return button;
 }
 
+async function copyTextToClipboard(text) {
+  if (!text.trim()) {
+    throw new Error("Nothing to copy");
+  }
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Windows WebView clipboard permissions can fail; use the native bridge below.
+    }
+  }
+  if (!isTauri) {
+    throw new Error("Clipboard is unavailable");
+  }
+  await invoke("copy_text", { text });
+}
+
+function copyHistoryValue(item, value, label) {
+  copyTextToClipboard(value).then(
+    () => log(`Copied history ${label}.`, { utterance_id: item.utterance_id }),
+    (error) => log(`Failed to copy history ${label}.`, { utterance_id: item.utterance_id, error: String(error) }),
+  );
+}
+
 function renderHistory(items) {
   elements.historyList.replaceChildren();
   if (!items.length) {
     elements.historyEmpty.classList.remove("hidden");
     elements.historyList.classList.add("hidden");
+    elements.historyResultCount.textContent = "0 items";
     setBadge(elements.historyStatus, "Empty", "neutral");
     return;
   }
 
   elements.historyEmpty.classList.add("hidden");
   elements.historyList.classList.remove("hidden");
-  setBadge(elements.historyStatus, `${items.length} Items`, "live");
+  elements.historyResultCount.textContent = `${items.length} ${items.length === 1 ? "item" : "items"}`;
+  setBadge(elements.historyStatus, "Ready", "neutral");
 
   for (const item of items) {
     const card = document.createElement("article");
     card.className = "history-item";
+    card.setAttribute("role", "listitem");
     const header = document.createElement("div");
     header.className = "history-item-header";
     header.append(
@@ -661,21 +707,26 @@ function renderHistory(items) {
     const identifiers = createHistoryMeta([item.created_at, item.utterance_id]);
     const actions = document.createElement("div");
     actions.className = "history-item-actions";
-    actions.append(
-      createHistoryAction("load", "Load"),
-      createHistoryAction("session", "Use Session"),
-      createHistoryAction("copy", "Copy IDs"),
-    );
+    const replay = createHistoryAction("replay", "Replay context");
+    const useSession = createHistoryAction("session", "Use Session");
+    const copyText = createHistoryAction("copy-text", "Copy text");
+    const copyIds = createHistoryAction("copy-ids", "Copy IDs");
+    const historyContext = item.created_at || item.utterance_id;
+    replay.setAttribute("aria-label", ["Replay context from", historyContext].join(" "));
+    useSession.setAttribute("aria-label", ["Use session from", historyContext].join(" "));
+    copyText.setAttribute("aria-label", ["Copy transcript from", historyContext].join(" "));
+    copyIds.setAttribute("aria-label", ["Copy identifiers from", historyContext].join(" "));
+    actions.append(replay, useSession, copyText, copyIds);
     card.append(header, text, identifiers, actions);
     card.addEventListener("click", (event) => {
       const action = event.target?.dataset?.action;
       if (!action) {
-        applyHistoryItem(item);
         return;
       }
       event.stopPropagation();
-      if (action === "load") {
+      if (action === "replay") {
         applyHistoryItem(item);
+        showWorkspaceView("command");
         return;
       }
       if (action === "session") {
@@ -686,11 +737,15 @@ function renderHistory(items) {
         log("Applied history session filter.", { session_id: item.session_id });
         return;
       }
-      if (action === "copy") {
-        const text = `${item.utterance_id} ${item.output_id} ${item.session_id}`.trim();
-        navigator.clipboard?.writeText(text).then(
-          () => log("Copied history ids.", { utterance_id: item.utterance_id, output_id: item.output_id }),
-          () => log("Clipboard copy failed.", { utterance_id: item.utterance_id }),
+      if (action === "copy-text") {
+        copyHistoryValue(item, item.display_text || item.raw_text, "text");
+        return;
+      }
+      if (action === "copy-ids") {
+        copyHistoryValue(
+          item,
+          `${item.utterance_id} ${item.output_id} ${item.session_id}`.trim(),
+          "IDs",
         );
       }
     });
@@ -743,7 +798,7 @@ function renderDictionary(dictionary) {
 
   setBadge(
     elements.dictionaryStatus,
-    `${corrections.length} ${corrections.length === 1 ? "Rule" : "Rules"}`,
+    corrections.length === 0 ? "Empty" : "Ready",
     "neutral",
   );
 }
@@ -809,6 +864,121 @@ async function deleteDictionaryTerm(wrong) {
   } catch (error) {
     setBadge(elements.dictionaryStatus, "Delete Failed", "danger");
     log("Failed to delete recognition correction.", { error: String(error) });
+  }
+}
+
+function renderNamedModes(modes) {
+  elements.namedModeList.replaceChildren();
+  elements.namedModeEmpty.classList.toggle("hidden", modes.length > 0);
+  elements.namedModeList.classList.toggle("hidden", modes.length === 0);
+  elements.namedModeCount.textContent = `${modes.length} ${modes.length === 1 ? "mode" : "modes"}`;
+
+  for (const mode of modes) {
+    const card = document.createElement("article");
+    card.className = "named-mode-item";
+    card.setAttribute("role", "listitem");
+
+    const copy = document.createElement("div");
+    copy.className = "named-mode-copy";
+    copy.append(
+      createTextElement("strong", "", mode.name),
+      createHistoryMeta([mode.target_app, mode.target_risk_level, mode.recording_mode]),
+    );
+
+    const actions = document.createElement("div");
+    actions.className = "history-item-actions";
+    const apply = createTextElement("button", "button mini secondary", "Apply");
+    apply.type = "button";
+    apply.setAttribute("aria-label", ["Apply named mode", mode.name].join(" "));
+    apply.addEventListener("click", () => applyNamedMode(mode));
+    const remove = createTextElement("button", "button mini danger", "Delete");
+    remove.type = "button";
+    remove.setAttribute("aria-label", ["Delete named mode", mode.name].join(" "));
+    remove.addEventListener("click", () => deleteNamedMode(mode.id));
+    actions.append(apply, remove);
+    card.append(copy, actions);
+    elements.namedModeList.append(card);
+  }
+
+  setBadge(
+    elements.namedModeStatus,
+    modes.length === 0 ? "Empty" : "Ready",
+    "neutral",
+  );
+}
+
+async function refreshNamedModes(options = {}) {
+  if (!isTauri) return;
+  try {
+    setBadge(elements.namedModeStatus, "Loading", "neutral");
+    const modes = await invoke("get_named_modes");
+    renderNamedModes(modes);
+    if (!options.silent) {
+      log("Loaded named capture modes.", { count: modes.length });
+    }
+  } catch (error) {
+    setBadge(elements.namedModeStatus, "Unavailable", "danger");
+    if (!options.silent) {
+      log("Failed to load named capture modes.", { error: String(error) });
+    }
+  }
+}
+
+async function createNamedMode(event) {
+  event?.preventDefault();
+  if (!isTauri) return;
+  const input = {
+    name: elements.namedModeName.value.trim(),
+    targetApp: elements.namedModeTargetApp.value.trim(),
+    targetRiskLevel: elements.namedModeRisk.value,
+    recordingMode: elements.namedModeRecording.value,
+  };
+  if (!input.name || !input.targetApp) {
+    setBadge(elements.namedModeStatus, "Required Fields Missing", "danger");
+    return;
+  }
+
+  try {
+    elements.saveNamedMode.disabled = true;
+    setBadge(elements.namedModeStatus, "Saving", "neutral");
+    const modes = await invoke("create_named_mode", { input });
+    renderNamedModes(modes);
+    elements.namedModeForm.reset();
+    elements.namedModeName.focus();
+    setBadge(elements.namedModeStatus, "Saved", "live");
+    log("Created named capture mode.", { name: input.name });
+  } catch (error) {
+    setBadge(elements.namedModeStatus, "Save Failed", "danger");
+    log("Failed to create named capture mode.", { error: String(error) });
+  } finally {
+    elements.saveNamedMode.disabled = false;
+  }
+}
+
+function applyNamedMode(mode) {
+  elements.recordMode.value = mode.recording_mode;
+  elements.targetRisk.value = mode.target_risk_level;
+  elements.targetApp.value = mode.target_app;
+  persistPreferences();
+  showWorkspaceView("command");
+  log("Applied named capture mode.", {
+    name: mode.name,
+    target_app: mode.target_app,
+    target_risk_level: mode.target_risk_level,
+    recording_mode: mode.recording_mode,
+  });
+}
+
+async function deleteNamedMode(id) {
+  if (!isTauri) return;
+  try {
+    setBadge(elements.namedModeStatus, "Deleting", "neutral");
+    const modes = await invoke("delete_named_mode", { id });
+    renderNamedModes(modes);
+    log("Deleted named capture mode.", { id });
+  } catch (error) {
+    setBadge(elements.namedModeStatus, "Delete Failed", "danger");
+    log("Failed to delete named capture mode.", { error: String(error) });
   }
 }
 
@@ -1179,6 +1349,7 @@ function getActiveHistorySessionFilter() {
 
 function applyHistoryItem(item) {
   elements.targetApp.value = item.target_app || elements.targetApp.value;
+  elements.targetRisk.value = item.target_risk_level || elements.targetRisk.value;
   elements.sessionId.value = item.session_id || elements.sessionId.value;
   elements.recordMode.value = item.recording_mode || elements.recordMode.value;
   elements.historySession.value = item.session_id || elements.historySession.value;
@@ -1573,6 +1744,7 @@ async function bootstrap() {
   await refreshAgents();
   await refreshHistory({ silent: true });
   await refreshDictionary({ silent: true });
+  await refreshNamedModes({ silent: true });
   startPolling();
 }
 
@@ -1935,7 +2107,7 @@ async function refreshHistory(options = {}) {
   if (!isTauri) return;
 
   try {
-    setHistoryState("Loading", "warn");
+    setHistoryState("Loading", "neutral");
     const query = elements.historyQuery.value.trim();
     const agent = elements.historyAgent.value;
     const sessionFilter = getActiveHistorySessionFilter();
@@ -1950,12 +2122,49 @@ async function refreshHistory(options = {}) {
       log("Fetched history items.", { count: items.length, query, agent, sessionFilter });
     }
   } catch (error) {
-    setHistoryState("Unavailable", "warn");
+    setHistoryState("Unavailable", "danger");
     elements.historyEmpty.classList.remove("hidden");
     elements.historyList.classList.add("hidden");
     if (!options.silent) {
       log("Failed to fetch history items.", { error: String(error) });
     }
+  }
+}
+
+async function exportHistory(format) {
+  if (!isTauri) return;
+  const input = {
+    q: elements.historyQuery.value.trim(),
+    agent: elements.historyAgent.value,
+    sessionId: getActiveHistorySessionFilter(),
+    format,
+  };
+  try {
+    elements.exportHistoryMarkdown.disabled = true;
+    elements.exportHistoryJson.disabled = true;
+    elements.historyExportStatus.textContent = `Exporting ${format} history…`;
+    const response = await invoke("export_history", { input });
+    historyExportDirectory = response.directory;
+    elements.openHistoryExports.disabled = false;
+    elements.historyExportStatus.textContent = `Exported ${response.itemCount} items to ${response.path}`;
+    log("Exported history.", response);
+  } catch (error) {
+    elements.historyExportStatus.textContent = `History export failed: ${String(error)}`;
+    log("Failed to export history.", { format, error: String(error) });
+  } finally {
+    elements.exportHistoryMarkdown.disabled = false;
+    elements.exportHistoryJson.disabled = false;
+  }
+}
+
+async function openHistoryExportDirectory() {
+  if (!isTauri || !historyExportDirectory) return;
+  try {
+    await invoke("open_system_path", { path: historyExportDirectory });
+    log("Opened history export directory.", { path: historyExportDirectory });
+  } catch (error) {
+    elements.historyExportStatus.textContent = `Could not open export directory: ${String(error)}`;
+    log("Failed to open history export directory.", { error: String(error) });
   }
 }
 
@@ -2530,6 +2739,9 @@ for (const item of elements.workspaceNav) {
     if (viewName === "vocabulary") {
       refreshDictionary({ silent: true });
     }
+    if (viewName === "modes") {
+      refreshNamedModes({ silent: true });
+    }
   });
 }
 
@@ -2543,12 +2755,19 @@ window.addEventListener("keydown", (event) => {
     Digit3: "history",
     Digit4: "settings",
     Digit5: "vocabulary",
+    Digit6: "modes",
   }[event.code];
   if (!viewName) {
     return;
   }
   event.preventDefault();
   showWorkspaceView(viewName);
+  if (viewName === "vocabulary") {
+    refreshDictionary({ silent: true });
+  }
+  if (viewName === "modes") {
+    refreshNamedModes({ silent: true });
+  }
 });
 
 window.addEventListener("keydown", (event) => {
@@ -2586,6 +2805,9 @@ elements.refreshRecent.addEventListener("click", refreshRecent);
 elements.refreshHealth.addEventListener("click", () => refreshBackendHealth());
 elements.refreshDigest.addEventListener("click", () => refreshSessionDigest());
 elements.refreshHistory.addEventListener("click", () => refreshHistory());
+elements.exportHistoryMarkdown.addEventListener("click", () => exportHistory("markdown"));
+elements.exportHistoryJson.addEventListener("click", () => exportHistory("json"));
+elements.openHistoryExports.addEventListener("click", openHistoryExportDirectory);
 elements.dismissRecent.addEventListener("click", dismissRecent);
 elements.undoOutput.addEventListener("click", undoOutput);
 elements.retryRecent.addEventListener("click", retryRecent);
@@ -2593,6 +2815,8 @@ elements.applyRecentMode.addEventListener("click", applyRecentMode);
 elements.addDictionary.addEventListener("click", addRecentDictionary);
 elements.dictionaryForm.addEventListener("submit", saveDictionaryTerm);
 elements.refreshDictionary.addEventListener("click", () => refreshDictionary());
+elements.namedModeForm.addEventListener("submit", createNamedMode);
+elements.refreshNamedModes.addEventListener("click", () => refreshNamedModes());
 elements.startRecording.addEventListener("click", startRecording);
 elements.stopRecording.addEventListener("click", stopRecording);
 elements.newSession.addEventListener("click", resetSession);
