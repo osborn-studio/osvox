@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -36,6 +37,11 @@ from runtime.fastpath.corrector import Corrector
 from runtime.fastpath.pipeline import fast_path
 from runtime.fastpath.recent import RecentUtteranceStore
 from runtime.fastpath.stt import STTError
+from engine.legacy_migration import (
+    discover_legacy_databases,
+    inspect_legacy_database,
+    read_legacy_database,
+)
 from integrations.ai_mate_memory import AIMateMemorySink
 from integrations.obsidian import (
     DEFAULT_OBSIDIAN_VAULT,
@@ -726,6 +732,103 @@ async def migration_dictionary_import_endpoint(
         "skipped_corrections": skipped_corrections,
         "imported_preserved_terms": imported_preserved_terms,
         "dictionary": dictionary,
+    }
+
+
+def _legacy_database_paths() -> list[Path]:
+    assert _config
+    return discover_legacy_databases(home=Path.home(), canonical_db=_config.db_path)
+
+
+@app.get("/v1/migration/legacy")
+async def migration_legacy_inspect_endpoint(
+    _auth: None = Depends(verify_token),
+):
+    sources = []
+    for path in _legacy_database_paths():
+        try:
+            source = await asyncio.to_thread(inspect_legacy_database, path)
+            sources.append(
+                {
+                    "path": str(path),
+                    "kind": source.kind,
+                    "records_found": source.records_found,
+                    "imported": 0,
+                    "skipped": 0,
+                    "invalid": 0,
+                    "error": None,
+                }
+            )
+        except (ValueError, OSError, sqlite3.Error) as error:
+            sources.append(
+                {
+                    "path": str(path),
+                    "kind": "unsupported",
+                    "records_found": 0,
+                    "imported": 0,
+                    "skipped": 0,
+                    "invalid": 0,
+                    "error": str(error),
+                }
+            )
+    return {
+        "sources": sources,
+        "records_found": sum(source["records_found"] for source in sources),
+        "imported": 0,
+        "skipped": 0,
+        "invalid": 0,
+    }
+
+
+@app.post("/v1/migration/legacy/import")
+async def migration_legacy_import_endpoint(
+    _auth: None = Depends(verify_token),
+):
+    assert _store
+    sources = []
+    total_found = 0
+    total_imported = 0
+    total_skipped = 0
+    total_invalid = 0
+    for path in _legacy_database_paths():
+        try:
+            history = await asyncio.to_thread(read_legacy_database, path)
+            imported = 0
+            skipped = 0
+            for offset in range(0, len(history.records), 200):
+                result = await _store.import_portable_history(history.records[offset : offset + 200])
+                imported += result["imported"]
+                skipped += result["skipped"]
+            source_report = {
+                "path": str(path),
+                "kind": history.source.kind,
+                "records_found": history.source.records_found,
+                "imported": imported,
+                "skipped": skipped,
+                "invalid": history.invalid,
+                "error": None,
+            }
+            total_found += history.source.records_found
+            total_imported += imported
+            total_skipped += skipped
+            total_invalid += history.invalid
+        except (ValueError, OSError, sqlite3.Error) as error:
+            source_report = {
+                "path": str(path),
+                "kind": "unsupported",
+                "records_found": 0,
+                "imported": 0,
+                "skipped": 0,
+                "invalid": 0,
+                "error": str(error),
+            }
+        sources.append(source_report)
+    return {
+        "sources": sources,
+        "records_found": total_found,
+        "imported": total_imported,
+        "skipped": total_skipped,
+        "invalid": total_invalid,
     }
 
 

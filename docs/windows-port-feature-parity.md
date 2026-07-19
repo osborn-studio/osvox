@@ -18,7 +18,7 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | First-run setup | `macos/VoxLog/UI/Setup` | Tauri onboarding and Windows diagnostics | Implemented; Windows validation pending |
 | Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Implemented with real native RMS/peak levels; Windows validation pending |
 | Agent Cockpit | `macos/VoxLog/UI/Chat` plus Python `engine/**` | Three-pane task timeline, real Agent commands, authenticated engine events and inline approvals | Implemented in Tauri; Windows hardware validation pending |
-| Settings | `macos/VoxLog/UI/Settings` | Vox Agent settings workspace for ASR, LLM policy, modes, diagnostics, sync, and history | Model policy, engine diagnostics, named modes, Obsidian archive sync, versioned provider qualification, and shared ASR/LLM routes implemented; Windows audio evidence and Notion/Git migration remain |
+| Settings | `macos/VoxLog/UI/Settings` | Vox Agent settings workspace for ASR, LLM policy, modes, diagnostics, sync, and history | Model policy, engine diagnostics, named modes, Obsidian/Notion/Git sync, versioned provider qualification, and shared ASR/LLM routes implemented; Windows device evidence remains |
 | History | `HistoryStore.swift`, `/v1/history*` | Tauri history UI plus Python archive APIs | Search, session replay, text/ID copy, and Markdown/JSON export implemented; Windows validation pending |
 | Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | Tauri vocabulary workspace plus shared dictionary contract | Corrections and protected-term display implemented in Tauri; Windows validation pending |
 | Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Persistent named target/risk/privacy modes and per-mode global hotkeys implemented; Windows validation pending |
@@ -95,13 +95,13 @@ audio or transcript content.
 
 | Data | Current source | Windows target | Status |
 |---|---|---|---|
-| History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Bounded, secret-free Tauri export/import with stable-ID local-wins merge implemented; legacy Swift database inventory and device validation pending |
+| History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Bounded portable export/import plus copy-only `recognition_history`/`voice_log`/`voice_events` import implemented with stable-ID local-wins merge; Windows lock/device validation pending |
 | User settings | `UserDefaults` keys | JSON/SQLite settings contract | Atomic JSON settings, modes/hotkeys, provider routes, and non-secret sync settings are portable; legacy Swift `UserDefaults` inventory pending |
 | Secrets | macOS Keychain | Windows Credential Manager | Keyring storage and atomic legacy migration implemented; Windows validation pending |
 | Hotwords/snippets | User files plus `UserDefaults` migration | Shared dictionary API and user data directory | Corrections and protected terms import idempotently with local-wins conflict handling; legacy Swift file inventory pending |
 | Obsidian sync | Swift/Python sync code | Windows path-safe sync | Authenticated, bounded, path-safe archive sync implemented; Windows filesystem validation pending |
-| Notion sync | Swift client/tests | Backend or Tauri command flow | Non-secret settings and secure-token field are shared and portable; live transport pending |
-| Git sync | `GitSyncEngine.swift` | Windows process/path-safe implementation | Repository/path settings are shared and portable without credentials; live Git transport pending |
+| Notion sync | Swift client/tests | Backend or Tauri command flow | Rust transport uses Keychain/Credential Manager token, current Data Source API, schema repair, pagination, bounded uploads, 429 retry, and local-wins import; credentialed Windows validation pending |
+| Git sync | `GitSyncEngine.swift` | Windows process/path-safe implementation | Shell-free dedicated-repo transport publishes stable per-device Vox Agent snapshots and imports peer history/vocabulary without storing credentials; Windows credential-helper validation pending |
 
 ## Definition of Full Function
 

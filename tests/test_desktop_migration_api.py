@@ -1,6 +1,7 @@
 """Portable Vox Agent migration endpoints stay bounded, idempotent, and secret-free."""
 
 import json
+import sqlite3
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -11,6 +12,7 @@ from apps.desktop import server
 class FakeMigrationStore:
     def __init__(self):
         self.imported_batches: list[list[dict]] = []
+        self.known_ids: set[str] = set()
 
     async def list_portable_history(self, *, offset: int, limit: int):
         return [
@@ -40,7 +42,13 @@ class FakeMigrationStore:
 
     async def import_portable_history(self, records: list[dict]):
         self.imported_batches.append(records)
-        return {"imported": len(records), "skipped": 0}
+        imported = 0
+        for record in records:
+            if record["id"] in self.known_ids:
+                continue
+            self.known_ids.add(record["id"])
+            imported += 1
+        return {"imported": imported, "skipped": len(records) - imported}
 
 
 def _client(tmp_path, monkeypatch):
@@ -112,3 +120,52 @@ def test_dictionary_import_uses_local_wins_merge_and_rejects_unknown_shape(tmp_p
     }
     assert payload["dictionary"]["format_rules"]["cn_en_space"] is True
     assert invalid.status_code == 400
+
+
+def test_legacy_endpoint_imports_allowlisted_source_copy_only_and_idempotently(
+    tmp_path, monkeypatch
+):
+    client, store = _client(tmp_path, monkeypatch)
+    source = tmp_path / "VoxLog" / "history.db"
+    source.parent.mkdir()
+    connection = sqlite3.connect(source)
+    connection.execute(
+        """CREATE TABLE recognition_history (
+            id TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            raw_text TEXT NOT NULL,
+            final_text TEXT NOT NULL,
+            status TEXT NOT NULL,
+            asr_provider TEXT,
+            agent TEXT
+        )"""
+    )
+    connection.execute(
+        "INSERT INTO recognition_history VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            "legacy-api-1",
+            "2026-07-01T10:00:00Z",
+            "raw",
+            "final",
+            "completed",
+            "qwen",
+            "codex",
+        ),
+    )
+    connection.commit()
+    connection.close()
+    before = source.read_bytes()
+    monkeypatch.setattr(server, "_legacy_database_paths", lambda: [source])
+
+    inspected = client.get("/v1/migration/legacy")
+    first = client.post("/v1/migration/legacy/import", json={})
+    second = client.post("/v1/migration/legacy/import", json={})
+
+    assert inspected.status_code == 200
+    assert inspected.json()["records_found"] == 1
+    assert first.status_code == 200
+    assert first.json()["imported"] == 1
+    assert second.json()["imported"] == 0
+    assert second.json()["skipped"] == 1
+    assert store.imported_batches[0][0]["id"] == "legacy-api-1"
+    assert source.read_bytes() == before

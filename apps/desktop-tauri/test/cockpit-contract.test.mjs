@@ -224,12 +224,19 @@ test("settings exposes the Vox Agent portable migration and cross-platform sync 
     "git-sync-enabled",
     "git-sync-repo-url",
     "git-sync-local-path",
+    "run-notion-sync",
+    "run-git-sync",
+    "cross-platform-sync-summary",
+    "import-previous-data",
   ]) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
 
   assert.match(javascript, /invoke\("export_migration_bundle"/);
   assert.match(javascript, /invoke\("import_migration_bundle"/);
+  assert.match(javascript, /invoke\("sync_notion_history"/);
+  assert.match(javascript, /invoke\("sync_git_history"/);
+  assert.match(javascript, /invoke\("import_legacy_voxlog"/);
   assert.match(javascript, /notion_token:/);
   assert.match(javascript, /git_sync_repo_url:/);
   assert.match(javascript, /secrets_imported/);

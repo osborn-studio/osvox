@@ -48,4 +48,27 @@ export const migrationDictionaryImportResponseSchema = z
   })
   .strict();
 
+export const legacyMigrationSourceSchema = z
+  .object({
+    path: z.string().min(1).max(4_000),
+    kind: z.string().min(1).max(100),
+    records_found: z.number().int().nonnegative().max(50_000),
+    imported: z.number().int().nonnegative().max(50_000),
+    skipped: z.number().int().nonnegative().max(50_000),
+    invalid: z.number().int().nonnegative().max(50_000),
+    error: z.string().max(1_000).nullable()
+  })
+  .strict();
+
+export const legacyMigrationResponseSchema = z
+  .object({
+    sources: z.array(legacyMigrationSourceSchema).max(8),
+    records_found: z.number().int().nonnegative().max(200_000),
+    imported: z.number().int().nonnegative().max(200_000),
+    skipped: z.number().int().nonnegative().max(200_000),
+    invalid: z.number().int().nonnegative().max(200_000)
+  })
+  .strict();
+
 export type MigrationHistoryImport = z.infer<typeof migrationHistoryImportSchema>;
+export type LegacyMigrationResponse = z.infer<typeof legacyMigrationResponseSchema>;

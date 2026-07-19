@@ -1,4 +1,4 @@
-"""Tests for engine.migrate — V2 to Vox Agents data migration."""
+"""Tests for the copy-only V2 to Vox Agent data migration."""
 
 import json
 import sqlite3
@@ -12,7 +12,7 @@ def v2_setup(tmp_path):
     """Create mock V2 data."""
     v2_dir = tmp_path / ".voxlog2"
     v2_dir.mkdir()
-    vox_dir = tmp_path / "VoxLog"
+    vox_dir = tmp_path / ".voxagent"
 
     # Create V2 history database
     db_path = v2_dir / "history.db"
@@ -59,7 +59,7 @@ class TestMigration:
     def test_no_migration_when_already_done(self, v2_setup):
         migrator, _, vox_dir = v2_setup
         vox_dir.mkdir(parents=True, exist_ok=True)
-        (vox_dir / ".v2-migrated").write_text("done")
+        (vox_dir / ".legacy-voxlog-migrated").write_text("done")
         assert not migrator.needs_migration()
 
     def test_no_migration_without_v2(self, tmp_path):
@@ -76,40 +76,40 @@ class TestMigration:
         assert result.success
         assert result.records_migrated == 5
 
-        # Verify target database
-        target_db = vox_dir / "messages.db"
+        # Verify canonical Vox Agent target database.
+        target_db = vox_dir / "history.db"
         assert target_db.exists()
 
         conn = sqlite3.connect(str(target_db))
-        count = conn.execute("SELECT COUNT(*) FROM recognition_history").fetchone()[0]
+        count = conn.execute("SELECT COUNT(*) FROM voice_events").fetchone()[0]
         assert count == 5
 
-        row = conn.execute("SELECT * FROM recognition_history LIMIT 1").fetchone()
+        row = conn.execute("SELECT * FROM voice_events LIMIT 1").fetchone()
         conn.close()
         assert row is not None
 
     def test_migrate_terms(self, v2_setup, tmp_path):
         migrator, _, vox_dir = v2_setup
 
-        # Override terms path
         terms = {"corrections": {"test": "Test"}, "preserve": ["OSBORN"]}
         v2_terms = migrator.v2_dir / "terms.json"
         v2_terms.write_text(json.dumps(terms))
 
-        # We need to also place it where the migrator looks
-        migrator.migrate()
+        result = migrator.migrate()
+        migrated = json.loads((vox_dir / "terms.json").read_text())
 
-        # Check snippets or hotwords were created
-        # (depends on where terms.json is found)
+        assert result.terms_migrated == 2
+        assert migrated["corrections"]["test"] == "Test"
+        assert "OSBORN" in migrated["preserve"]
         assert not migrator.needs_migration()  # marker created
 
     def test_migration_marker(self, v2_setup):
         migrator, _, vox_dir = v2_setup
         migrator.migrate()
 
-        marker = vox_dir / ".v2-migrated"
+        marker = vox_dir / ".legacy-voxlog-migrated"
         assert marker.exists()
-        assert "records" in marker.read_text()
+        assert "records_migrated" in marker.read_text()
 
     def test_idempotent(self, v2_setup):
         migrator, _, _ = v2_setup
@@ -117,3 +117,14 @@ class TestMigration:
         r2 = migrator.migrate()
         # Second run should be a no-op (marker exists)
         assert r2.records_migrated == 0
+
+    def test_source_database_is_not_modified(self, v2_setup):
+        migrator, v2_dir, _ = v2_setup
+        source = v2_dir / "history.db"
+        before = source.read_bytes()
+        before_mtime = source.stat().st_mtime_ns
+
+        migrator.migrate()
+
+        assert source.read_bytes() == before
+        assert source.stat().st_mtime_ns == before_mtime

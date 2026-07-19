@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import {
+  legacyMigrationResponseSchema,
   migrationDictionaryImportResponseSchema,
   migrationDictionarySchema,
   migrationHistoryImportResponseSchema,
@@ -48,5 +49,21 @@ export async function registerMigrationRoutes(
       parsed.data
     );
     return migrationDictionaryImportResponseSchema.parse(json);
+  });
+
+  app.get("/v1/migration/legacy", async () => {
+    const json = await client.getJsonFromPython("/v1/migration/legacy");
+    return legacyMigrationResponseSchema.parse(json);
+  });
+
+  app.post("/v1/migration/legacy/import", async (request, reply) => {
+    if (
+      request.body !== undefined &&
+      (typeof request.body !== "object" || request.body === null || Object.keys(request.body).length)
+    ) {
+      return reply.code(400).send({ error: "legacy migration import takes no fields" });
+    }
+    const json = await client.postJsonToPython("/v1/migration/legacy/import", {});
+    return legacyMigrationResponseSchema.parse(json);
   });
 }

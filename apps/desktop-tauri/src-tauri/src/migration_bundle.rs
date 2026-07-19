@@ -376,7 +376,7 @@ fn portable_url(value: &str) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-fn portable_git_url(value: &str) -> Option<String> {
+pub(crate) fn portable_git_url(value: &str) -> Option<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Some(String::new());
@@ -392,10 +392,20 @@ fn portable_git_url(value: &str) -> Option<String> {
         }
         return None;
     }
-    let scp_style = trimmed.starts_with("git@")
-        && trimmed.contains(':')
-        && !trimmed.chars().any(char::is_whitespace)
-        && !trimmed.chars().any(char::is_control);
+    let scp_style = trimmed
+        .strip_prefix("git@")
+        .and_then(|value| value.split_once(':'))
+        .is_some_and(|(host, path)| {
+            !host.is_empty()
+                && host
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || ".-".contains(character))
+                && !path.is_empty()
+                && path.chars().count() <= 2_000
+                && path.chars().all(|character| {
+                    character.is_ascii_alphanumeric() || "/._~-".contains(character)
+                })
+        });
     scp_style.then(|| trimmed.to_string())
 }
 
@@ -437,6 +447,40 @@ pub fn write_bundle(
         bytes_written: content.len(),
         secrets_included: false,
     })
+}
+
+pub fn write_bundle_at_path(bundle: &MigrationBundle, path: &Path) -> Result<usize, String> {
+    bundle.validate()?;
+    if !path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| value.ends_with(".voxagent.json"))
+    {
+        return Err("migration snapshot path must end with .voxagent.json".to_string());
+    }
+    let directory = path
+        .parent()
+        .ok_or_else(|| "migration snapshot has no parent directory".to_string())?;
+    fs::create_dir_all(directory)
+        .map_err(|error| format!("failed to create migration snapshot directory: {error}"))?;
+    let mut content = serde_json::to_vec_pretty(bundle)
+        .map_err(|error| format!("failed to serialize migration snapshot: {error}"))?;
+    content.push(b'\n');
+    if content.len() > MAX_BUNDLE_BYTES {
+        return Err(format!(
+            "migration snapshot exceeds the {MAX_BUNDLE_BYTES} byte limit"
+        ));
+    }
+    let mut temporary = tempfile::NamedTempFile::new_in(directory)
+        .map_err(|error| format!("failed to create migration snapshot: {error}"))?;
+    temporary
+        .write_all(&content)
+        .and_then(|()| temporary.as_file().sync_all())
+        .map_err(|error| format!("failed to write migration snapshot: {error}"))?;
+    temporary
+        .persist(path)
+        .map_err(|error| format!("failed to persist migration snapshot: {}", error.error))?;
+    Ok(content.len())
 }
 
 pub fn read_bundle(path: &Path) -> Result<MigrationBundle, String> {
@@ -593,5 +637,35 @@ mod tests {
         )
         .expect("write malicious fixture");
         assert!(read_bundle(&path).is_err());
+    }
+
+    #[test]
+    fn stable_snapshot_path_is_replaced_atomically() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("devices/device-1/snapshot.voxagent.json");
+        let bundle = MigrationBundle::new(
+            &StoredSettings::default(),
+            vec![sample_history()],
+            DictionaryPayload::default(),
+        )
+        .unwrap();
+
+        let bytes = write_bundle_at_path(&bundle, &path).unwrap();
+        let restored = read_bundle(&path).unwrap();
+
+        assert!(bytes > 0);
+        assert_eq!(restored.history.len(), 1);
+        assert_eq!(restored.product, "Vox Agent");
+    }
+
+    #[test]
+    fn portable_git_urls_reject_credentials_and_option_like_scp_paths() {
+        assert_eq!(
+            portable_git_url("git@github.com:acme/vox-agent-sync.git").as_deref(),
+            Some("git@github.com:acme/vox-agent-sync.git")
+        );
+        assert!(portable_git_url("https://token@github.com/acme/sync.git").is_none());
+        assert!(portable_git_url("git@github.com:-oProxyCommand=bad").is_none());
+        assert!(portable_git_url("https://github.com/acme/sync.git?token=bad").is_none());
     }
 }

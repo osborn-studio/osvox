@@ -951,6 +951,26 @@ pub struct MigrationImportResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LegacyMigrationSource {
+    pub path: String,
+    pub kind: String,
+    pub records_found: usize,
+    pub imported: usize,
+    pub skipped: usize,
+    pub invalid: usize,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LegacyMigrationResponse {
+    pub sources: Vec<LegacyMigrationSource>,
+    pub records_found: usize,
+    pub imported: usize,
+    pub skipped: usize,
+    pub invalid: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AIMateMemoryExportInput {
     pub scope: String,
     pub base_dir: String,

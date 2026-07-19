@@ -160,6 +160,9 @@ never silently counted as local passes.
 - Versioned `*.voxagent.json` migration bundles preserve history, vocabulary,
   modes, provider choices, and non-secret sync settings across macOS/Windows.
   They reject ephemeral history and never contain credentials.
+- Private Git publishes one credential-free Vox Agent snapshot per device;
+  Notion mirrors non-ephemeral history with a keyring-only token; preserved
+  previous-app databases import copy-only into the same history model.
 - Organization identity is derived from authenticated credentials, never trusted
   from body-supplied requester/role/tenant fields.
 

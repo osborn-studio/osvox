@@ -10,13 +10,14 @@ use crate::contracts::{
     AgentSummary, AppRuleSet, AppSettingsInput, AppSettingsSnapshot, CapturePreview,
     DesktopContract, DictionaryMutationInput, DictionaryPayload, DigestRebuildInput,
     FastPathResponse, HealthResponse, HistoryExportInput, HistoryExportResponse, HistoryItem,
-    HotkeyConfig, LlmConfigSnapshot, MigrationImportInput, MigrationImportResponse, NamedMode,
-    NamedModeHotkeyFailure, NamedModeHotkeySyncReport, NamedModeInput, ObsidianExportInput,
-    ObsidianExportResponse, ObsidianSyncInput, ObsidianSyncResponse, OutputPolicyPreview,
-    PortableDictionaryImportResponse, PortableHistoryImportResponse, ProviderConnectivityResponse,
-    ProviderFlags, ProviderQualificationResponse, ProviderSettingsResponse,
-    RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
-    RecentRetryResponse, SessionDigest, UndoOutputResponse,
+    HotkeyConfig, LegacyMigrationResponse, LlmConfigSnapshot, MigrationImportInput,
+    MigrationImportResponse, NamedMode, NamedModeHotkeyFailure, NamedModeHotkeySyncReport,
+    NamedModeInput, ObsidianExportInput, ObsidianExportResponse, ObsidianSyncInput,
+    ObsidianSyncResponse, OutputPolicyPreview, PortableDictionaryImportResponse,
+    PortableHistoryImportResponse, ProviderConnectivityResponse, ProviderFlags,
+    ProviderQualificationResponse, ProviderSettingsResponse, RecentDictionaryResponse,
+    RecentDismissResponse, RecentEnvelope, RecentModeResponse, RecentRetryResponse, SessionDigest,
+    UndoOutputResponse,
 };
 use crate::engine_operations::{
     self, EngineApprovalResponse, EngineCommandInput, EngineCommandResponse, EngineModelPolicy,
@@ -1414,6 +1415,70 @@ pub async fn export_history(
     )
 }
 
+async fn collect_portable_history(
+    config: &crate::state::AppConfig,
+) -> Result<Vec<HistoryItem>, String> {
+    let mut history = Vec::new();
+    loop {
+        let remaining = 50_000usize.saturating_sub(history.len());
+        if remaining == 0 {
+            let overflow: Vec<HistoryItem> =
+                bridge::get_json(config, "/v1/migration/history?offset=50000&limit=1")
+                    .await
+                    .map_err(|error| error.to_string())?;
+            if !overflow.is_empty() {
+                return Err("migration export exceeds the 50000 history item limit".to_string());
+            }
+            break;
+        }
+        let limit = remaining.min(500);
+        let path = format!(
+            "/v1/migration/history?offset={}&limit={limit}",
+            history.len()
+        );
+        let page: Vec<HistoryItem> = bridge::get_json(config, &path)
+            .await
+            .map_err(|error| error.to_string())?;
+        let page_len = page.len();
+        history.extend(page);
+        if page_len < limit {
+            break;
+        }
+    }
+    Ok(history)
+}
+
+async fn import_portable_history(
+    config: &crate::state::AppConfig,
+    history: &[HistoryItem],
+) -> Result<PortableHistoryImportResponse, String> {
+    let mut imported = 0;
+    let mut skipped = 0;
+    for chunk in history.chunks(200) {
+        let response: PortableHistoryImportResponse = bridge::post_json(
+            config,
+            "/v1/migration/history/import",
+            &serde_json::json!({"items": chunk}),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        imported += response.imported;
+        skipped += response.skipped;
+    }
+    Ok(PortableHistoryImportResponse { imported, skipped })
+}
+
+async fn build_migration_bundle(
+    config: &crate::state::AppConfig,
+    stored: &StoredSettings,
+) -> Result<crate::migration_bundle::MigrationBundle, String> {
+    let history = collect_portable_history(config).await?;
+    let dictionary = bridge::get_json(config, "/v1/dictionary")
+        .await
+        .map_err(|error| error.to_string())?;
+    crate::migration_bundle::MigrationBundle::new(stored, history, dictionary)
+}
+
 #[tauri::command]
 pub async fn export_migration_bundle(
     state: State<'_, AppState>,
@@ -1429,38 +1494,120 @@ pub async fn export_migration_bundle(
         .map_err(|_| "state lock failed".to_string())?
         .clone();
 
-    let mut history = Vec::new();
-    loop {
-        let remaining = 50_000usize.saturating_sub(history.len());
-        if remaining == 0 {
-            let overflow: Vec<HistoryItem> =
-                bridge::get_json(&config, "/v1/migration/history?offset=50000&limit=1")
-                    .await
-                    .map_err(|error| error.to_string())?;
-            if !overflow.is_empty() {
-                return Err("migration export exceeds the 50000 history item limit".to_string());
-            }
-            break;
-        }
-        let limit = remaining.min(500);
-        let path = format!(
-            "/v1/migration/history?offset={}&limit={limit}",
-            history.len()
-        );
-        let page: Vec<HistoryItem> = bridge::get_json(&config, &path)
-            .await
-            .map_err(|error| error.to_string())?;
-        let page_len = page.len();
-        history.extend(page);
-        if page_len < limit {
-            break;
-        }
+    let bundle = build_migration_bundle(&config, &stored).await?;
+    crate::migration_bundle::write_bundle(&bundle, &vox_agent_data_dir().join("migrations"))
+}
+
+#[tauri::command]
+pub async fn sync_notion_history(
+    state: State<'_, AppState>,
+) -> Result<crate::notion_sync::NotionSyncResponse, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let stored = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    if !stored.notion_sync_enabled {
+        return Err("Notion sync is disabled".to_string());
     }
-    let dictionary = bridge::get_json(&config, "/v1/dictionary")
+    let token = keyring_get("notion_token")
+        .ok_or_else(|| "Notion token is missing; save it in Settings first".to_string())?;
+    let history = collect_portable_history(&config).await?;
+    let mut outcome = crate::notion_sync::sync(
+        &token,
+        &stored.notion_data_source_id,
+        &stored.notion_sync_direction,
+        stored.notion_include_raw_text,
+        &history,
+    )
+    .await?;
+    let imported = import_portable_history(&config, &outcome.remote_history).await?;
+    outcome.response.downloaded = imported.imported;
+    outcome.response.skipped += imported.skipped;
+    Ok(outcome.response)
+}
+
+#[tauri::command]
+pub async fn sync_git_history(
+    state: State<'_, AppState>,
+) -> Result<crate::git_sync::GitSyncResponse, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let stored = state
+        .stored_settings
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    if !stored.git_sync_enabled {
+        return Err("Git sync is disabled".to_string());
+    }
+    let bundle = build_migration_bundle(&config, &stored).await?;
+    let repo_url = stored.git_sync_repo_url.clone();
+    let local_path = stored.git_sync_local_path.clone();
+    let data_dir = vox_agent_data_dir();
+    let transport = tokio::task::spawn_blocking(move || {
+        crate::git_sync::sync_transport(&bundle, &repo_url, &local_path, &data_dir)
+    })
+    .await
+    .map_err(|error| format!("Git sync worker failed: {error}"))??;
+
+    let mut history_imported = 0;
+    let mut history_skipped = 0;
+    let mut corrections_imported = 0;
+    let mut preserved_terms_imported = 0;
+    let imported_snapshots = transport.remote_snapshots.len();
+    for snapshot in &transport.remote_snapshots {
+        let remote = crate::migration_bundle::read_bundle(snapshot)?;
+        let history = import_portable_history(&config, &remote.history).await?;
+        history_imported += history.imported;
+        history_skipped += history.skipped;
+        let dictionary: PortableDictionaryImportResponse = bridge::post_json(
+            &config,
+            "/v1/migration/dictionary/import",
+            &remote.dictionary,
+        )
         .await
         .map_err(|error| error.to_string())?;
-    let bundle = crate::migration_bundle::MigrationBundle::new(&stored, history, dictionary)?;
-    crate::migration_bundle::write_bundle(&bundle, &vox_agent_data_dir().join("migrations"))
+        corrections_imported += dictionary.imported_corrections;
+        preserved_terms_imported += dictionary.imported_preserved_terms;
+    }
+
+    Ok(crate::git_sync::GitSyncResponse {
+        device_id: transport.device_id,
+        repository: transport.repository.to_string_lossy().to_string(),
+        published: transport.published,
+        imported_snapshots,
+        history_imported,
+        history_skipped,
+        corrections_imported,
+        preserved_terms_imported,
+    })
+}
+
+#[tauri::command]
+pub async fn import_legacy_voxlog(
+    state: State<'_, AppState>,
+) -> Result<LegacyMigrationResponse, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    bridge::post_json(
+        &config,
+        "/v1/migration/legacy/import",
+        &serde_json::json!({}),
+    )
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -1500,19 +1647,7 @@ pub async fn import_migration_bundle(
         .lock()
         .map_err(|_| "state lock failed".to_string())?
         .clone();
-    let mut history_imported = 0;
-    let mut history_skipped = 0;
-    for chunk in bundle.history.chunks(200) {
-        let response: PortableHistoryImportResponse = bridge::post_json(
-            &config,
-            "/v1/migration/history/import",
-            &serde_json::json!({"items": chunk}),
-        )
-        .await
-        .map_err(|error| error.to_string())?;
-        history_imported += response.imported;
-        history_skipped += response.skipped;
-    }
+    let history_response = import_portable_history(&config, &bundle.history).await?;
     let dictionary_response: PortableDictionaryImportResponse = bridge::post_json(
         &config,
         "/v1/migration/dictionary/import",
@@ -1550,8 +1685,8 @@ pub async fn import_migration_bundle(
 
     Ok(MigrationImportResponse {
         path: path.to_string_lossy().to_string(),
-        history_imported,
-        history_skipped,
+        history_imported: history_response.imported,
+        history_skipped: history_response.skipped,
         corrections_imported: dictionary_response.imported_corrections,
         corrections_skipped: dictionary_response.skipped_corrections,
         preserved_terms_imported: dictionary_response.imported_preserved_terms,

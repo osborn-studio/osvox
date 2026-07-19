@@ -62,6 +62,25 @@ function createMockClient(): BackendClient {
       return new Response(JSON.stringify({}));
     },
     async getJsonFromPython<T = unknown>(path: string): Promise<T> {
+      if (path === "/v1/migration/legacy") {
+        return {
+          sources: [
+            {
+              path: "/Users/test/Library/Application Support/VoxLog/history.db",
+              kind: "recognition_history",
+              records_found: 4,
+              imported: 0,
+              skipped: 0,
+              invalid: 0,
+              error: null
+            }
+          ],
+          records_found: 4,
+          imported: 0,
+          skipped: 0,
+          invalid: 0
+        } as T;
+      }
       if (path.startsWith("/v1/migration/history")) {
         return [
           {
@@ -379,6 +398,25 @@ function createMockClient(): BackendClient {
       return {} as T;
     },
     async postJsonToPython<T = unknown>(_path: string, body: unknown): Promise<T> {
+      if (_path === "/v1/migration/legacy/import") {
+        return {
+          sources: [
+            {
+              path: "/Users/test/Library/Application Support/VoxLog/history.db",
+              kind: "recognition_history",
+              records_found: 4,
+              imported: 3,
+              skipped: 1,
+              invalid: 0,
+              error: null
+            }
+          ],
+          records_found: 4,
+          imported: 3,
+          skipped: 1,
+          invalid: 0
+        } as T;
+      }
       if (_path === "/v1/migration/history/import") {
         const payload = body as { items: unknown[] };
         return { imported: payload.items.length, skipped: 0 } as T;
@@ -738,6 +776,36 @@ test("portable migration routes validate and proxy bounded data", async () => {
   assert.equal(dictionary.statusCode, 200);
   assert.equal(dictionary.json().imported_corrections, 1);
   assert.equal(oversized.statusCode, 400);
+
+  await app.close();
+});
+
+test("legacy migration routes expose copy-only import evidence and reject fields", async () => {
+  const app = await createApp(createMockClient());
+  const inspected = await app.inject({ method: "GET", url: "/v1/migration/legacy" });
+  const imported = await app.inject({
+    method: "POST",
+    url: "/v1/migration/legacy/import",
+    payload: {}
+  });
+  const rejected = await app.inject({
+    method: "POST",
+    url: "/v1/migration/legacy/import",
+    payload: { path: "/tmp/arbitrary.db" }
+  });
+
+  assert.equal(inspected.statusCode, 200);
+  assert.equal(inspected.json().sources[0].kind, "recognition_history");
+  assert.equal(imported.statusCode, 200);
+  assert.deepEqual(
+    {
+      records_found: imported.json().records_found,
+      imported: imported.json().imported,
+      skipped: imported.json().skipped
+    },
+    { records_found: 4, imported: 3, skipped: 1 }
+  );
+  assert.equal(rejected.statusCode, 400);
 
   await app.close();
 });

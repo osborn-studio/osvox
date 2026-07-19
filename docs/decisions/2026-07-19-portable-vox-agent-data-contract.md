@@ -59,9 +59,35 @@ MiB are rejected before import.
 The gateway advertises `data.migration.v1` and validates the same bounded data
 shape before forwarding it to the Python runtime.
 
+### Cross-device transports
+
+- Notion sync uses the current `2026-03-11` Data Source API. The token is read
+  from the operating-system keyring by Rust and never crosses the local gateway.
+  Vox Agent retrieves the data-source schema, adds its missing typed properties,
+  follows pagination, respects `429 Retry-After`, excludes ephemeral history,
+  and imports remote rows with the same local-wins history semantics. A run
+  uploads at most 200 new rows and reports the remaining count explicitly.
+- Private Git sync writes one stable `devices/<device-id>/snapshot.voxagent.json`
+  per installation. It invokes `git` with argument arrays rather than a shell,
+  requires a dedicated clean working tree, verifies `origin`, rebases before
+  publishing, and uses the system credential helper or SSH agent. No Git token
+  enters settings or a snapshot. Peer history and vocabulary use the same
+  bounded local-wins import path; peer settings do not overwrite local settings.
+
+### Legacy import
+
+Known `.voxlog2` and macOS Application Support databases are opened with SQLite
+`mode=ro` and `query_only=ON`. Only the known `voice_events`, `voice_log`, and
+`recognition_history` tables are accepted. Records are normalized to the
+portable Vox Agent contract, generated IDs are content-stable, imports are
+idempotent, and source files are never moved, marked, or modified. The desktop
+does not accept an arbitrary database path from the WebView.
+
 ## Consequences
 
 Fresh Windows installs no longer depend on a VoxLog directory, and users have a
 real macOS-to-Windows path when both devices run the cross-platform Tauri app.
-The legacy Swift database inventory and live Notion/Git transports remain
-separate follow-up work; neither is represented as complete by this contract.
+Portable bundles, private Git, Notion history mirroring, and copy-only legacy
+history import now share one data model. Credentialed Notion/Git tests and
+SQLite lock evidence still need to be captured on a physical Windows host; the
+implemented transport is not presented as hardware qualification.

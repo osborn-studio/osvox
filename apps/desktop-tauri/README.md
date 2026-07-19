@@ -26,6 +26,9 @@ grounded Agent commands cannot silently fall back to a recorder-only backend. Th
 - Recent utterance contract bridge
 - Output/undo command bridge
 - Event contract types shared with the Python runtime
+- Portable bundle export/import and copy-only previous-app history import
+- Real Notion Data Source history sync with keyring-only tokens
+- Private Git per-device snapshot sync through the system credential helper or SSH agent
 
 ## Remaining Windows hardware work
 
@@ -85,6 +88,12 @@ under the product data directory's `exports` folder with application-owned,
 Windows-safe filenames. Portable `*.voxagent.json` bundles live under
 `migrations` and carry history, vocabulary, modes, provider choices, and
 non-secret sync settings. Credentials are never included.
+The same contract backs private Git sync under
+`devices/<device-id>/snapshot.voxagent.json`; peer history and vocabulary merge
+idempotently while local settings remain local. Notion sync reads its token
+directly from the operating-system keyring and mirrors only non-ephemeral
+history. Preserved previous-app databases are opened read-only and imported
+without changing the originals.
 On first launch, an existing `~/.voxlog2/desktop-settings.json` is copied to the
 new location while the original is preserved for rollback. Credentials are
 likewise migrated lazily from the legacy keyring service to the Vox Agent service.

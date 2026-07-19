@@ -164,6 +164,7 @@ const elements = {
   obsidianVaultDir: document.querySelector("#obsidian-vault-dir"),
   aiMateMemoryDir: document.querySelector("#ai-mate-memory-dir"),
   crossPlatformSyncStatus: document.querySelector("#cross-platform-sync-status"),
+  crossPlatformSyncSummary: document.querySelector("#cross-platform-sync-summary"),
   notionSyncEnabled: document.querySelector("#notion-sync-enabled"),
   notionToken: document.querySelector("#notion-token"),
   notionDataSourceId: document.querySelector("#notion-data-source-id"),
@@ -172,9 +173,12 @@ const elements = {
   gitSyncEnabled: document.querySelector("#git-sync-enabled"),
   gitSyncRepoUrl: document.querySelector("#git-sync-repo-url"),
   gitSyncLocalPath: document.querySelector("#git-sync-local-path"),
+  runNotionSync: document.querySelector("#run-notion-sync"),
+  runGitSync: document.querySelector("#run-git-sync"),
   migrationStatus: document.querySelector("#migration-status"),
   migrationBundlePath: document.querySelector("#migration-bundle-path"),
   migrationSummary: document.querySelector("#migration-summary"),
+  importLegacyVoxlog: document.querySelector("#import-previous-data"),
   exportMigrationBundle: document.querySelector("#export-migration-bundle"),
   importMigrationBundle: document.querySelector("#import-migration-bundle"),
   openMigrationDirectory: document.querySelector("#open-migration-directory"),
@@ -1738,6 +1742,12 @@ function renderAppSettings(snapshot) {
     configuredSyncs ? `${configuredSyncs} configured` : "Not configured",
     configuredSyncs ? "live" : "neutral",
   );
+  elements.runNotionSync.disabled = !(
+    snapshot.notion_sync_enabled && snapshot.notion_data_source_id && snapshot.notion_token_present
+  );
+  elements.runGitSync.disabled = !(
+    snapshot.git_sync_enabled && snapshot.git_sync_repo_url && snapshot.git_sync_local_path
+  );
   elements.neverArchiveApps.value = joinRuleList(snapshot.app_rules?.never_archive_apps);
   elements.fastPathOnlyApps.value = joinRuleList(snapshot.app_rules?.fast_path_only_apps);
   elements.disableDirectTypingApps.value = joinRuleList(snapshot.app_rules?.disable_direct_typing_apps);
@@ -1984,6 +1994,69 @@ async function exportMigrationBundle() {
   }
 }
 
+async function runNotionSync() {
+  if (!isTauri) return;
+  setBadge(elements.crossPlatformSyncStatus, "Syncing Notion", "neutral");
+  elements.runNotionSync.disabled = true;
+  elements.runGitSync.disabled = true;
+  try {
+    const result = await invoke("sync_notion_history");
+    const pending = result.pending_uploads ? ` · ${result.pending_uploads} pending next run` : "";
+    elements.crossPlatformSyncSummary.textContent = `${result.uploaded} uploaded · ${result.downloaded} imported · ${result.skipped} already present${pending}`;
+    setBadge(elements.crossPlatformSyncStatus, "Notion synced", "live");
+    await refreshHistory({ silent: true });
+    log("Synchronized Vox Agent history through Notion.", result);
+  } catch (error) {
+    setBadge(elements.crossPlatformSyncStatus, "Notion failed", "danger");
+    elements.crossPlatformSyncSummary.textContent = String(error);
+    log("Failed to synchronize Vox Agent history through Notion.", { error: String(error) });
+  } finally {
+    elements.runNotionSync.disabled = !(
+      currentSettingsSnapshot?.notion_sync_enabled
+      && currentSettingsSnapshot?.notion_data_source_id
+      && currentSettingsSnapshot?.notion_token_present
+    );
+    elements.runGitSync.disabled = !(
+      currentSettingsSnapshot?.git_sync_enabled
+      && currentSettingsSnapshot?.git_sync_repo_url
+      && currentSettingsSnapshot?.git_sync_local_path
+    );
+  }
+}
+
+async function runGitSync() {
+  if (!isTauri) return;
+  setBadge(elements.crossPlatformSyncStatus, "Syncing Git", "neutral");
+  elements.runNotionSync.disabled = true;
+  elements.runGitSync.disabled = true;
+  try {
+    const result = await invoke("sync_git_history");
+    const publication = result.published ? "snapshot published" : "snapshot unchanged";
+    elements.crossPlatformSyncSummary.textContent = `${publication} · ${result.imported_snapshots} peer snapshots · ${result.history_imported} history imported · ${result.corrections_imported} corrections imported`;
+    setBadge(elements.crossPlatformSyncStatus, "Git synced", "live");
+    await Promise.all([
+      refreshHistory({ silent: true }),
+      refreshDictionary({ silent: true }),
+    ]);
+    log("Synchronized portable Vox Agent data through private Git.", result);
+  } catch (error) {
+    setBadge(elements.crossPlatformSyncStatus, "Git failed", "danger");
+    elements.crossPlatformSyncSummary.textContent = String(error);
+    log("Failed to synchronize portable Vox Agent data through private Git.", { error: String(error) });
+  } finally {
+    elements.runNotionSync.disabled = !(
+      currentSettingsSnapshot?.notion_sync_enabled
+      && currentSettingsSnapshot?.notion_data_source_id
+      && currentSettingsSnapshot?.notion_token_present
+    );
+    elements.runGitSync.disabled = !(
+      currentSettingsSnapshot?.git_sync_enabled
+      && currentSettingsSnapshot?.git_sync_repo_url
+      && currentSettingsSnapshot?.git_sync_local_path
+    );
+  }
+}
+
 async function importMigrationBundle() {
   if (!isTauri) return;
   const path = elements.migrationBundlePath.value.trim();
@@ -2018,6 +2091,32 @@ async function importMigrationBundle() {
     log("Failed to import the Vox Agent migration bundle.", { error: String(error) });
   } finally {
     elements.importMigrationBundle.disabled = false;
+  }
+}
+
+async function importLegacyVoxlog() {
+  if (!isTauri) return;
+  setBadge(elements.migrationStatus, "Scanning legacy data", "neutral");
+  elements.importLegacyVoxlog.disabled = true;
+  try {
+    const result = await invoke("import_legacy_voxlog");
+    const errors = result.sources.filter((source) => source.error).length;
+    if (!result.sources.length) {
+      elements.migrationSummary.textContent = "No preserved previous-app database was found. Nothing was changed.";
+      setBadge(elements.migrationStatus, "No previous data", "neutral");
+      return;
+    }
+    const errorSummary = errors ? ` · ${errors} source${errors === 1 ? "" : "s"} need review` : "";
+    elements.migrationSummary.textContent = `${result.records_found} legacy records found · ${result.imported} imported · ${result.skipped} already present · ${result.invalid} invalid${errorSummary}`;
+    setBadge(elements.migrationStatus, errors ? "Imported with review" : "Previous data imported", errors ? "warn" : "live");
+    await refreshHistory({ silent: true });
+    log("Imported preserved previous-app history into the Vox Agent data model without modifying its source.", result);
+  } catch (error) {
+    setBadge(elements.migrationStatus, "Legacy import failed", "danger");
+    elements.migrationSummary.textContent = String(error);
+    log("Failed to import preserved previous-app history.", { error: String(error) });
+  } finally {
+    elements.importLegacyVoxlog.disabled = false;
   }
 }
 
@@ -3378,6 +3477,9 @@ elements.refreshEngineDiagnostics.addEventListener("click", () => refreshEngineD
 elements.startSettingsEngine.addEventListener("click", startSettingsEngine);
 elements.stopSettingsEngine.addEventListener("click", stopSettingsEngine);
 elements.runObsidianSync.addEventListener("click", runObsidianSync);
+elements.runNotionSync.addEventListener("click", runNotionSync);
+elements.runGitSync.addEventListener("click", runGitSync);
+elements.importLegacyVoxlog.addEventListener("click", importLegacyVoxlog);
 elements.exportMigrationBundle.addEventListener("click", exportMigrationBundle);
 elements.importMigrationBundle.addEventListener("click", importMigrationBundle);
 elements.openMigrationDirectory.addEventListener("click", openMigrationDirectory);
