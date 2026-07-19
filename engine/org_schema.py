@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 
 ORG_DATABASE_NAME = "org.db"
-ORG_SCHEMA_VERSION = 1
+ORG_SCHEMA_VERSION = 2
 
 WORK_EVENT_COLUMNS = (
     "id",
@@ -64,6 +64,11 @@ def migrate_org_schema(connection: sqlite3.Connection) -> None:
     if current < 1:
         _migrate_v1(connection)
         connection.execute("PRAGMA user_version = 1")
+        connection.commit()
+        current = 1
+    if current < 2:
+        _migrate_v2(connection)
+        connection.execute("PRAGMA user_version = 2")
         connection.commit()
 
 
@@ -173,5 +178,32 @@ def _migrate_v1(connection: sqlite3.Connection) -> None:
             ON access_audit(org_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_access_audit_requester
             ON access_audit(requester_user_id, decision, created_at);
+        """
+    )
+
+
+def _migrate_v2(connection: sqlite3.Connection) -> None:
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS project (
+            id TEXT PRIMARY KEY,
+            org_id TEXT NOT NULL REFERENCES organization(id),
+            team_id TEXT REFERENCES team(id),
+            name TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(org_id, name)
+        );
+        CREATE INDEX IF NOT EXISTS idx_project_org_team
+            ON project(org_id, team_id);
+
+        CREATE TABLE IF NOT EXISTS project_member (
+            project_id TEXT NOT NULL REFERENCES project(id),
+            user_id TEXT NOT NULL REFERENCES user(id),
+            role TEXT NOT NULL DEFAULT 'member',
+            created_at TEXT NOT NULL,
+            PRIMARY KEY(project_id, user_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_project_member_user
+            ON project_member(user_id, project_id);
         """
     )

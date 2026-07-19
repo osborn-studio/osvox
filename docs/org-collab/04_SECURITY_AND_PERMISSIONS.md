@@ -1,8 +1,8 @@
 # Vox Agent Organization Edition — Security And Permissions
 
-> Version: 0.2
-> Date: 2026-05-17
-> Status: Draft
+> Version: 0.3
+> Date: 2026-07-18
+> Status: Implemented for the private single-team API boundary; pilot evidence pending
 
 ## 1. Security Principle
 
@@ -22,6 +22,11 @@ The default product stance is:
 | Engineering Manager | Team/project raw events, summaries, risk reports, aggregate metrics |
 | Admin | Policy configuration, retention, audit export |
 | Agent | Scoped tool and workspace access, never human-private events by default |
+
+Production `/v1/org/*` routes resolve organization, actor, and role from the
+verified Principal. Body-supplied identity fields are compatibility input only
+and never participate in authorization. Team and project membership are
+explicit database relationships; knowing an ID is not membership.
 
 ## 3. Visibility Labels
 
@@ -62,6 +67,16 @@ The default product stance is:
 - Never use invisible always-on recording.
 - Never treat generated summaries as immutable truth without source references.
 - Never capture non-work apps or unrelated personal content by default.
+
+The adversarial regression gate is:
+
+```bash
+python -m pytest tests/test_engine_org_isolation.py -q
+```
+
+It covers forged identity claims, cross-tenant/team/project reads and writes,
+private prompt injection, dashboard aggregation, admin-only audit visibility,
+suspended credentials, and verified-actor audit attribution.
 
 ## 5. Redaction
 

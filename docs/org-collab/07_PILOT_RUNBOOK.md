@@ -61,7 +61,8 @@ Validation command:
 ```bash
 python -m pytest tests/org_collab/test_permissioned_query.py \
   tests/org_collab/test_permissioned_search.py \
-  tests/org_collab/test_status_qa.py -q
+  tests/org_collab/test_status_qa.py \
+  tests/test_engine_org_isolation.py -q
 ```
 
 ## 5. Daily Operation

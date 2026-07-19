@@ -78,6 +78,7 @@ def create_router(context: AppContext) -> APIRouter:
         principal: Principal = Depends(require_principal),
     ) -> dict[str, Any]:
         _require_team_membership(context, principal, payload.team_id)
+        _require_project_membership(context, principal, payload.project_id)
         event = manual_note_to_work_event(
             org_id=principal.org_id,
             actor_user_id=principal.user_id,
@@ -253,6 +254,27 @@ def _require_team_membership(
         )
 
 
+def _require_project_membership(
+    context: AppContext,
+    principal: Principal,
+    project_id: str | None,
+) -> None:
+    if project_id is None:
+        return
+    project = context.org_store.get_project(project_id)
+    if project is None or project["org_id"] != principal.org_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "PROJECT_NOT_FOUND", "message": "Project not found"},
+        )
+    if context.org_store.get_project_role(principal.user_id, project_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "PROJECT_MEMBERSHIP_REQUIRED",
+                "message": "Project membership required",
+            },
+        )
 def _camel_summary(summary: dict[str, Any]) -> dict[str, Any]:
     result = {
         "body": summary["body"],

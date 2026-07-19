@@ -10,6 +10,9 @@ from engine.org_models import (
     AgentVisibilityScope,
     Organization,
     OrgRole,
+    Project,
+    ProjectMember,
+    ProjectRole,
     RequestContext,
     Team,
     TeamMember,
@@ -107,6 +110,31 @@ class TestOrgStore:
 
         assert org_store.resolve_user_role(user.id) == "admin"
         assert org_store.resolve_user_role(user.id, team_id=team.id) == "member"
+
+    def test_project_membership_is_explicit_and_org_scoped(self, org_store):
+        org = Organization(name="Vox Agent")
+        user = User(
+            org_id=org.id,
+            email="project@example.com",
+            display_name="Project Member",
+        )
+        team = Team(org_id=org.id, name="Platform")
+        project = Project(org_id=org.id, team_id=team.id, name="Vox Agent 2")
+        member = ProjectMember(
+            project_id=project.id,
+            user_id=user.id,
+            role=ProjectRole.LEAD,
+        )
+
+        org_store.insert_organization(org)
+        org_store.insert_user(user)
+        org_store.insert_team(team)
+        org_store.insert_project(project)
+        org_store.insert_project_member(member)
+
+        assert org_store.get_project(project.id)["org_id"] == org.id
+        assert org_store.get_project(project.id)["team_id"] == team.id
+        assert org_store.get_project_role(user.id, project.id) == "lead"
 
     def test_agent_identity_is_scoped_to_organization(self, org_store):
         org = Organization(name="Vox Agent")

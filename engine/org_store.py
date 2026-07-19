@@ -6,7 +6,15 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from .org_models import AgentIdentity, Organization, Team, TeamMember, User
+from .org_models import (
+    AgentIdentity,
+    Organization,
+    Project,
+    ProjectMember,
+    Team,
+    TeamMember,
+    User,
+)
 from .org_schema import migrate_org_schema, open_org_database
 from .store import DEFAULT_DATA_DIR
 
@@ -155,6 +163,52 @@ class OrgStore:
 
         user = self.get_user(user_id)
         return user["role"] if user else None
+
+    def insert_project(self, project: Project) -> None:
+        self._ensure_connected()
+        self._db.execute(
+            """INSERT INTO project (id, org_id, team_id, name, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (
+                project.id,
+                project.org_id,
+                project.team_id,
+                project.name,
+                project.created_at,
+            ),
+        )
+        self._db.commit()
+
+    def get_project(self, project_id: str) -> dict | None:
+        self._ensure_connected()
+        row = self._db.execute(
+            "SELECT * FROM project WHERE id = ?",
+            (project_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def insert_project_member(self, member: ProjectMember) -> None:
+        self._ensure_connected()
+        self._db.execute(
+            """INSERT INTO project_member (project_id, user_id, role, created_at)
+               VALUES (?, ?, ?, ?)""",
+            (
+                member.project_id,
+                member.user_id,
+                member.role.value,
+                member.created_at,
+            ),
+        )
+        self._db.commit()
+
+    def get_project_role(self, user_id: str, project_id: str) -> str | None:
+        self._ensure_connected()
+        row = self._db.execute(
+            """SELECT role FROM project_member
+               WHERE user_id = ? AND project_id = ?""",
+            (user_id, project_id),
+        ).fetchone()
+        return row["role"] if row else None
 
     def insert_agent_identity(self, agent: AgentIdentity) -> None:
         self._ensure_connected()
