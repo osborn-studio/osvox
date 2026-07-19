@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from ..app_context import AppContext
+from ..auth import Principal, require_admin
 from ..models import ActivityEntry, TaskPriority
 
 logger = logging.getLogger(__name__)
@@ -144,7 +145,10 @@ def create_router(context: AppContext) -> APIRouter:
         }
 
     @router.post("/v1/permissions/approve")
-    async def approve_permission(req: ApproveRequest):
+    async def approve_permission(
+        req: ApproveRequest,
+        principal: Principal = Depends(require_admin),
+    ):
         if not context.permission_manager.resolve_approval(
             req.approval_id,
             req.approved,
@@ -154,13 +158,15 @@ def create_router(context: AppContext) -> APIRouter:
         decision = "approved" if req.approved else "denied"
         context.store.insert_activity(ActivityEntry(
             actor_type="user",
-            actor_id="local-user",
+            actor_id=principal.user_id,
             action=f"permission:{decision}",
             target_type="permission",
             target_id=req.approval_id,
             details={
                 "decision": decision,
                 "remember_scope": req.remember_scope,
+                "workspace_id": principal.org_id,
+                "auth_method": principal.auth_method,
             },
         ))
         return {"ok": True, "decision": decision}

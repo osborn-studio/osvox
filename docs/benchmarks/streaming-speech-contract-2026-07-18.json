@@ -1,7 +1,7 @@
 {
   "schema": "voxagent.streaming-speech.benchmark",
   "schemaVersion": 1,
-  "generatedAt": "2026-07-19T02:04:45.600946+00:00",
+  "generatedAt": "2026-07-19T03:11:09.518653+00:00",
   "scope": "event-contract-transport-only",
   "corpus": {
     "path": "tests/fixtures/streaming_speech_corpus.json",
@@ -24,10 +24,10 @@
     }
   },
   "latencyMs": {
-    "eventPublishP50": 0.00475,
-    "eventPublishP95": 0.006083,
-    "eventPublishMax": 0.325291,
-    "fullReplay": 0.537667
+    "eventPublishP50": 0.005125,
+    "eventPublishP95": 0.006375,
+    "eventPublishMax": 0.357292,
+    "fullReplay": 0.513375
   },
   "integrity": {
     "missingSequences": [],

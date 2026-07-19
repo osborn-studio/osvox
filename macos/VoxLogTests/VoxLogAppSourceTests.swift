@@ -1,6 +1,32 @@
 import XCTest
 
 final class VoxLogAppSourceTests: XCTestCase {
+    func testUserFacingSurfacesUseVoxAgentBrandAndCockpitPositioning() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let relativePaths = [
+            "VoxLog/VoxLogApp.swift",
+            "VoxLog/UI/Setup/SetupWizardView.swift",
+            "VoxLog/UI/Settings/AboutTab.swift",
+            "VoxLog/UI/Settings/SyncSettingsTab.swift",
+        ]
+        let sources = try relativePaths.map {
+            try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8)
+        }
+        let combined = sources.joined(separator: "\n")
+
+        XCTAssertTrue(combined.contains("About Vox Agent"))
+        XCTAssertTrue(combined.contains("agent cockpit"))
+        XCTAssertTrue(combined.contains("Find Vox Agent in System Settings"))
+        XCTAssertTrue(combined.contains("Mirror Vox Agent conversations"))
+        XCTAssertFalse(combined.contains("About VoxLog"))
+        XCTAssertFalse(combined.contains("VoxLog will close"))
+        XCTAssertFalse(combined.contains("Find VoxLog in System Settings"))
+        XCTAssertFalse(combined.contains("Mirror VoxLog chat history"))
+        XCTAssertFalse(combined.contains("VoxLog icon"))
+    }
+
     func testMainChatWindowUsesStableMinimumContentWidth() throws {
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

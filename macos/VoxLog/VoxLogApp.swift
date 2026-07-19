@@ -505,7 +505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = NSLocalizedString("辅助功能权限已开启，但快捷键未生效", comment: "")
         alert.informativeText = NSLocalizedString(
-            "macOS 有时需要重启应用才能激活全局快捷键。点击「重启」自动重启 VoxLog。",
+            "macOS 有时需要重启应用才能激活全局快捷键。点击「重启」自动重启 Vox Agent。",
             comment: ""
         )
         alert.addButton(withTitle: NSLocalizedString("重启", comment: ""))
@@ -587,8 +587,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "Menu Bar Icon Hidden"
         )
         alert.informativeText = L(
-            "macOS 的菜单栏设置可能隐藏了 VoxLog 图标。\n\n请前往 系统设置 > 菜单栏，在「允许在菜单栏中显示」列表中开启 VoxLog。",
-            "macOS may have hidden the VoxLog icon.\n\nGo to System Settings > Menu Bar and enable VoxLog in the 'Allow in Menu Bar' list."
+            "macOS 的菜单栏设置可能隐藏了 Vox Agent 图标。\n\n请前往 系统设置 > 菜单栏，在「允许在菜单栏中显示」列表中开启 Vox Agent。",
+            "macOS may have hidden the Vox Agent icon.\n\nGo to System Settings > Menu Bar and enable Vox Agent in the 'Allow in Menu Bar' list."
         )
         alert.alertStyle = .warning
         alert.addButton(withTitle: L("打开系统设置", "Open System Settings"))

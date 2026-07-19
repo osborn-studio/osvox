@@ -16,17 +16,17 @@ or a simulator/build result into a physical-device pass.
 
 | Finding | Status | Delivered evidence |
 | --- | --- | --- |
-| Users & Roles plus unauthenticated `/v1/admin/*` | DONE | Persistent users, roles, hashed credentials, bearer authentication, stable 401/403 behavior, actor-bearing audit writes, Admin CRUD UI, and proxy credential forwarding. See `engine/auth.py`, `engine/api/admin.py`, `tests/test_engine_admin_auth.py`, and Web/API tests. |
+| Users & Roles plus unauthenticated control plane | DONE | Persistent users, roles, hashed credentials, bearer authentication, stable 401/403 behavior, actor-bearing audit writes, Admin CRUD UI, proxy credential forwarding, and fail-closed legacy task/memory/integration/WebSocket routes. See `engine/auth.py`, `engine/api/admin.py`, `tests/test_engine_admin_auth.py`, `tests/test_engine_control_plane_auth.py`, and Web/API tests. |
 | Retention policy was memory-only; no deletion existed | DONE | Persistent overrides/status, transactional dry-run/execute sweeper, audio/transcript/memory/audit cleanup, scheduled lifecycle, trigger/status API, and actor audit. See `engine/policy_store.py`, `engine/retention.py`, and `tests/test_engine_retention_sweeper.py`. |
 | Web retention editor absent; booleans accepted as integers | DONE | Authenticated editor with validation, confirmation, saving/error states; server and contract validators reject booleans and invalid ranges. |
 | sherpa VAD missing; long recordings unreliable | DONE | Server-side Silero VAD, 16 kHz resampling/windowing, padded/merged bounded segments, timestamp preservation, model download, and lossless fallbacks. See `engine/vad.py`, `engine/asr_sherpa.py`, and `tests/test_engine_vad.py`. |
 | Active `core/audio.py` imports and four Python entry points | DONE | Audio moved to `runtime/audio.py`; active imports migrated; frozen `core/`, old root CLI/spec and V1-only tests removed; wheel exposes only `vox-engine`. `tests/test_v1_convergence.py` protects the boundary. |
 | Mobile real-device verification preparation | DONE; HARDWARE PENDING | Bundle-time `EXPO_PUBLIC_VOX_ENGINE_URL`, loopback rejection for physical targets, automated preflight, runbook, and evidence template cover connectivity, mic/upload, sherpa processing, backgrounding, failure recovery, pairing and MCP. Native rows remain `PENDING` until a named operator attaches physical-device evidence. |
 | Delete `gilosbornhello/voxlog-v3` only with `delete_repo` scope | VERIFIED ABSENT | Auth has `delete_repo`; both GitHub GraphQL and REST return repository-not-found. Account listing shows `voxlog-sync` and `voxlog`, not `voxlog-v3`. No deletion call was needed and `voxlog-sync` was not touched. |
-| `server.py` god module and mutable singleton/rebind hack | DONE | App-owned `AppContext`, application factory, context-bound route/service modules, independently isolated app tests; `engine/server.py` is 111 lines and contains no `rebind_store`. |
+| `server.py` god module and mutable singleton/rebind hack | DONE | App-owned `AppContext`, application factory, context-bound route/service modules, independently isolated app tests; `engine/server.py` is 139 lines and contains no `rebind_store`. |
 | Six managers created schema in constructors | DONE | DDL moved into versioned store migrations; manager constructors no longer own schema. Upgrade and schema-ownership tests are in the full Python suite. |
 | Retry used wall time and was not on the production path | DONE | Injected clock/sleep with exact deterministic backoff tests; scheduler startup uses shared retry with cancellation and non-retryable semantics. |
-| Swift 6 concurrency warnings | DONE | Timer/main-actor and continuation capture fixes landed; clean Swift build and 185 tests pass without project-owned concurrency warnings. |
+| Swift 6 concurrency warnings | DONE | Timer/main-actor and continuation capture fixes landed; clean Swift debug/release builds and 215 tests pass with warnings treated as errors. |
 | Secrets remained in plaintext `.env` despite Keychain code | DONE | macOS Keychain and Tauri stronghold/keyring migration are wired, allowlisted, failure-safe, and tested; doctor/install flow detects/migrates legacy plaintext. Fixed development tokens found during final review were replaced with per-run cryptographic tokens. |
 | CI omitted product surfaces | DONE | CI covers Python/voice/org/security, contracts, API, Web, Mobile, Rust/Windows, and Swift gates, with external Claude E2E explicitly opt-in. |
 | Windows had two Tauri candidates and hard-coded developer data | DONE; HARDWARE PENDING | `apps/desktop-tauri` is canonical; duplicate `app/frontend` was removed; workspaces/docs/builds point to one shell; fixed path/token/config problems are removed; Rust tests and release `.app`/DMG build pass. Physical Windows installer, audio, global input, tray and autostart remain pending under the Windows ADR's hardware evidence gate. |
@@ -55,13 +55,23 @@ problem outside the original table; all were fixed before sign-off:
   and a real global voice HUD governed by `DESIGN.md`.
 - Organization APIs now derive tenant/user/role from authenticated principals;
   recoverable pilot migration and cross-tenant adversarial tests have landed.
+- Enterprise legacy control-plane routes now require an administrator, the
+  engine event WebSocket fails closed during handshake, `/health` remains a
+  deliberately public liveness endpoint, and permission/speech audit actors are
+  derived from verified principals rather than request bodies.
+- Streaming speech memory is bounded across streams as well as within each
+  replay window; terminal/idle streams and evicted segment state are reclaimed.
 - The accepted instruction-authority ADR preserves `AGENTS.md` as a small
   bootstrap into detailed `CLAUDE.md` context and the mandatory `DESIGN.md`
-  contract. osstack 0.9.0's opposite-only mirror rule is documented as a tool
+  contract. osstack's opposite-only mirror rule is documented as a tool
   limitation rather than used to overwrite user-owned instructions.
 - CI now runs checksum-pinned cargo-audit 0.22.2 against a pinned, maximum
   14-day-old RustSec database. Six discovered vulnerabilities were remediated by
   lockfile upgrades; the baseline has zero vulnerabilities and zero exceptions.
+- osstack CLI and daemon are aligned on 0.11.1 with the full 281-card board and
+  global Neat command verified. Starlette TestClient now uses the official
+  `httpx2` dependency, `tsx` is upgraded to its Node 26 `registerHooks()` path,
+  and CI treats Python deprecations and Swift warnings as errors.
 
 ## Remaining work and technical debt
 
@@ -74,7 +84,6 @@ is not mistaken for shipped product behavior.
 | P0 — platform release | Physical-device qualification | iOS, Android, and Windows evidence remains `PENDING`; simulator, macOS, and build results cannot substitute for target hardware. | Attach the named-device/run/operator artifacts required by the Mobile runbook and Windows ADR, including failure recovery and upgrade/rollback. Owners: Mobile/Desktop/Release. |
 | P1 — external pilot | Org collaboration qualification | Production identity, migration, and isolation foundations are shipped; no named private-team operator has signed the install/capture/query/retention/rollback runbook. | Complete ORG-4 with a named team, signed build, attached audit/migration/rollback evidence, and Product/Security/Engine sign-off. Owner: Platform/Enterprise plus pilot owner. |
 | P3 | JavaScript advisory residuals | The root audit has one Low dev-server advisory; Mobile has ten Moderate Expo-toolchain advisories and no High/Critical findings. npm proposes an invalid cross-generation downgrade from Expo 57 to 46 rather than a compatible fix. | Track upstream patched releases and keep the enforced High threshold; do not force-downgrade the product stack. Owner: Mobile/Developer Experience. |
-| P3 | Upstream/tooling warnings | Python emits one third-party Starlette `TestClient` deprecation warning, and API tests emit the `tsx` `module.register()` deprecation warning. The globally installed `osstack` 0.9.0 also lacks the local Neat command used for this review. | Upgrade or configure upstream tooling without project warnings, and publish/install one osstack build that exposes Neat consistently. Owner: Developer Experience. |
 
 The following are planned product scope, not technical-debt closure: Phase 3.1's
 streaming speech event contract is shipped; realtime translation,
@@ -87,13 +96,13 @@ Their acceptance and dependency order remains in the execution roadmap.
 The repository was checked in worktree mode with the local osstack Neat runtime:
 
 ```sh
-node /Volumes/AIMATE_WORK/Developer/CodeX/osstack/packages/cli/dist/bin.js neat check \
+osstack neat check \
   --repo /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents \
   --format json --fail-on none
 ```
 
-The 2026-07-18 worktree inventory was complete with zero skipped surfaces, zero
-errors, and one warning: `instruction.mirror_drift` at fingerprint
+The 2026-07-18 worktree inventory on osstack 0.11.1 was complete with zero
+skipped surfaces, zero errors, and one warning: `instruction.mirror_drift` at fingerprint
 `khf_11a6bf8b8cb9cd1f4014b55615a10edb6b3be46b1b073aeedbb6c79878751c7d`.
 Its remediation class is `human_decision`. The accepted decision is now recorded
 in `docs/decisions/2026-07-18-agent-instruction-authority.md` and protected by
@@ -112,7 +121,7 @@ dependency order of the product roadmap rather than being mislabeled as debt.
 | Gate | Result |
 | --- | --- |
 | Ruff, entire repository | PASS |
-| Python full suite | PASS — 1,122 passed, 4 skipped; one third-party Starlette TestClient deprecation warning |
+| Python full suite | PASS — 1,130 passed, 2 skipped with deprecations treated as errors |
 | Phase 0 bootstrapped end-to-end smoke | PASS |
 | TypeScript contracts build | PASS |
 | API TypeScript check/tests | PASS — 59 tests |
@@ -122,7 +131,7 @@ dependency order of the product roadmap rather than being mislabeled as debt.
 | Canonical Tauri rustfmt/tests | PASS — 7 tests |
 | Rust advisory audit | PASS — 0 vulnerabilities, 0 exceptions; 21 upstream informational warnings visible |
 | Canonical Tauri release build | PASS — native binary and self-contained Vox Agent arm64 DMG generated |
-| macOS Swift build/tests | PASS — 214 tests |
+| macOS Swift build/tests | PASS — 215 tests; debug/release warnings treated as errors |
 | sherpa isolated install/import | PASS — pinned 1.13.4 with explicit core package and VAD model download path |
 | Wheel entry-point inspection | PASS — only `vox-engine = engine.cli:main` |
 | High-confidence tracked-secret scan | PASS — no token/private-key signatures found |

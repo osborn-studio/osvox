@@ -238,13 +238,6 @@ def create_router(context: AppContext) -> APIRouter:
     async def export_json(agent_id: str | None = None):
         return json.loads(services.report_exporter.tasks_json(agent_id))
 
-    @router.get("/health")
-    async def health():
-        return {
-            "status": "ok",
-            "active_tasks": len(context.agent_engine._processes),
-        }
-
     @router.get("/v1/health/detailed")
     async def health_detailed():
         report = services.health_checker.check()

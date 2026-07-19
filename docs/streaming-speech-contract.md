@@ -65,12 +65,18 @@ engine responses before exposing them to desktop or mobile clients.
 
 - Replay and mutation require the stream-scoped token in
   `X-VoxAgent-Stream-Token`; tokens from another stream are rejected.
+- Every HTTP operation also requires a verified product principal in Enterprise
+  edition. Personal edition resolves the local administrator without a bearer
+  header.
 - Raw audio is never placed in an event or audit record.
-- Audit records cover stream creation and terminal actions without transcript
-  contents.
+- Audit records cover stream creation and terminal actions with the verified
+  principal as actor, never the caller-controlled `cancelledBy` value, and do
+  not contain transcript contents.
 - Resume tokens must be treated as secrets and never logged or placed in URLs.
-- Replay is bounded to limit per-stream memory. Evicted idempotency entries are
-  removed with their events.
+- Replay is bounded to 10,000 events per stream by default. The broker admits at
+  most 32 concurrent retained streams, expires terminal streams after one hour
+  and inactive non-terminal streams after eight hours, and removes evicted
+  idempotency and segment-revision state with its events.
 
 ## Compatibility policy
 
@@ -87,7 +93,8 @@ cursor remains the source of truth after any transport interruption.
 
 `tests/test_streaming_speech.py` covers version identity, multilingual payloads,
 revision ordering, idempotency, token isolation, cancellation, replay gaps,
-HTTP auth, and a 3,600-segment/7,201-event loss test.
+principal auth, bounded stream/segment state, and a 3,600-segment/7,201-event
+loss test.
 
 Run the declared transport benchmark with:
 

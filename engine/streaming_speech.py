@@ -55,6 +55,10 @@ class StreamTerminal(SpeechStreamError):
     pass
 
 
+class StreamCapacityExceeded(SpeechStreamError):
+    pass
+
+
 class RevisionConflict(SpeechStreamError):
     pass
 
@@ -63,6 +67,7 @@ class RevisionConflict(SpeechStreamError):
 class _StoredEvent:
     event: dict
     idempotency_key: str | None
+    segment_id: str | None
 
 
 @dataclass(slots=True)
@@ -71,15 +76,18 @@ class _SpeechStream:
     session_id: str | None
     token_digest: bytes
     started_clock_ms: float
+    last_activity_clock_ms: float
     language_hints: list[str]
     max_events: int
     events: deque[_StoredEvent] = field(default_factory=deque)
     idempotency: dict[str, dict] = field(default_factory=dict)
     revisions: dict[str, int] = field(default_factory=dict)
+    segment_event_counts: dict[str, int] = field(default_factory=dict)
     finalized_segments: set[str] = field(default_factory=set)
     next_sequence: int = 1
     last_monotonic_ms: int = 0
     terminal_event: dict | None = None
+    terminal_clock_ms: float | None = None
 
 
 class SpeechStreamBroker:
@@ -88,12 +96,22 @@ class SpeechStreamBroker:
     def __init__(
         self,
         *,
-        max_events_per_stream: int = 50_000,
+        max_events_per_stream: int = 10_000,
+        max_streams: int = 32,
+        terminal_retention_ms: int = 60 * 60 * 1_000,
+        active_idle_ttl_ms: int = 8 * 60 * 60 * 1_000,
         clock_ms: Callable[[], float] | None = None,
     ) -> None:
         if max_events_per_stream < 2:
             raise ValueError("max_events_per_stream must be at least 2")
+        if max_streams < 1:
+            raise ValueError("max_streams must be positive")
+        if terminal_retention_ms < 1 or active_idle_ttl_ms < 1:
+            raise ValueError("stream retention windows must be positive")
         self.max_events_per_stream = max_events_per_stream
+        self.max_streams = max_streams
+        self.terminal_retention_ms = terminal_retention_ms
+        self.active_idle_ttl_ms = active_idle_ttl_ms
         self._clock_ms = clock_ms or (lambda: time.monotonic() * 1_000)
         self._streams: dict[str, _SpeechStream] = {}
         self._lock = RLock()
@@ -111,17 +129,24 @@ class SpeechStreamBroker:
         for language in hints:
             _validate_language(language)
 
-        token = secrets.token_urlsafe(32)
-        stream_id = f"speech_{uuid4().hex[:16]}"
-        stream = _SpeechStream(
-            stream_id=stream_id,
-            session_id=session_id,
-            token_digest=_token_digest(token),
-            started_clock_ms=self._clock_ms(),
-            language_hints=hints,
-            max_events=self.max_events_per_stream,
-        )
         with self._lock:
+            now_clock_ms = self._clock_ms()
+            self._prune_expired_streams_locked(now_clock_ms)
+            if len(self._streams) >= self.max_streams:
+                raise StreamCapacityExceeded(
+                    f"speech stream capacity reached ({self.max_streams})"
+                )
+            token = secrets.token_urlsafe(32)
+            stream_id = f"speech_{uuid4().hex[:16]}"
+            stream = _SpeechStream(
+                stream_id=stream_id,
+                session_id=session_id,
+                token_digest=_token_digest(token),
+                started_clock_ms=now_clock_ms,
+                last_activity_clock_ms=now_clock_ms,
+                language_hints=hints,
+                max_events=self.max_events_per_stream,
+            )
             self._streams[stream_id] = stream
             self._append_locked(
                 stream,
@@ -175,6 +200,7 @@ class SpeechStreamBroker:
 
         with self._lock:
             stream = self._authenticated_stream(stream_id, resume_token)
+            stream.last_activity_clock_ms = self._clock_ms()
             duplicate = stream.idempotency.get(idempotency_key)
             if duplicate is not None:
                 return duplicate
@@ -282,6 +308,7 @@ class SpeechStreamBroker:
             raise InvalidCursor("after_sequence must not be negative")
         with self._lock:
             stream = self._authenticated_stream(stream_id, resume_token)
+            stream.last_activity_clock_ms = self._clock_ms()
             latest_sequence = stream.next_sequence - 1
             if after_sequence > latest_sequence:
                 raise InvalidCursor("after_sequence is ahead of the stream")
@@ -326,6 +353,7 @@ class SpeechStreamBroker:
                 idempotency_key=idempotency_key,
             )
             stream.terminal_event = event
+            stream.terminal_clock_ms = stream.last_activity_clock_ms
             return event
 
     def _append_locked(
@@ -353,15 +381,45 @@ class SpeechStreamBroker:
         }
         stream.next_sequence += 1
         stream.last_monotonic_ms = monotonic_ms
-        stored = _StoredEvent(event=event, idempotency_key=idempotency_key)
+        segment_id = payload.get("segmentId") if event_type in _TRANSCRIPT_EVENTS else None
+        stored = _StoredEvent(
+            event=event,
+            idempotency_key=idempotency_key,
+            segment_id=segment_id,
+        )
         stream.events.append(stored)
+        stream.last_activity_clock_ms = self._clock_ms()
         if idempotency_key is not None:
             stream.idempotency[idempotency_key] = event
+        if segment_id is not None:
+            stream.segment_event_counts[segment_id] = (
+                stream.segment_event_counts.get(segment_id, 0) + 1
+            )
         while len(stream.events) > stream.max_events:
             evicted = stream.events.popleft()
             if evicted.idempotency_key is not None:
                 stream.idempotency.pop(evicted.idempotency_key, None)
+            if evicted.segment_id is not None:
+                remaining = stream.segment_event_counts[evicted.segment_id] - 1
+                if remaining <= 0:
+                    stream.segment_event_counts.pop(evicted.segment_id, None)
+                    stream.revisions.pop(evicted.segment_id, None)
+                    stream.finalized_segments.discard(evicted.segment_id)
+                else:
+                    stream.segment_event_counts[evicted.segment_id] = remaining
         return event
+
+    def _prune_expired_streams_locked(self, now_clock_ms: float) -> None:
+        expired = []
+        for stream_id, stream in self._streams.items():
+            if stream.terminal_clock_ms is not None:
+                age_ms = now_clock_ms - stream.terminal_clock_ms
+                if age_ms >= self.terminal_retention_ms:
+                    expired.append(stream_id)
+            elif now_clock_ms - stream.last_activity_clock_ms >= self.active_idle_ttl_ms:
+                expired.append(stream_id)
+        for stream_id in expired:
+            self._streams.pop(stream_id, None)
 
     def _authenticated_stream(self, stream_id: str, resume_token: str) -> _SpeechStream:
         stream = self._streams.get(stream_id)

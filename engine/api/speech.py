@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from typing import Annotated, Callable
 
-from fastapi import APIRouter, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..app_context import AppContext
+from ..auth import Principal, require_principal
 from ..streaming_speech import (
     InvalidCursor,
     InvalidResumeToken,
     ReplayGap,
     RevisionConflict,
     SpeechStreamError,
+    StreamCapacityExceeded,
     StreamNotFound,
     StreamTerminal,
 )
@@ -106,7 +108,10 @@ def create_router(context: AppContext) -> APIRouter:
     broker = context.speech_stream_broker
 
     @router.post("", status_code=status.HTTP_201_CREATED)
-    async def create_stream(payload: CreateSpeechStreamRequest):
+    async def create_stream(
+        payload: CreateSpeechStreamRequest,
+        principal: Principal = Depends(require_principal),
+    ):
         result = _call(
             lambda: broker.create_stream(
                 session_id=payload.session_id,
@@ -115,6 +120,8 @@ def create_router(context: AppContext) -> APIRouter:
         )
         context.voice_audit_log.record(
             "speech.stream.created",
+            actor_id=principal.user_id,
+            workspace_id=principal.org_id,
             target_id=result["streamId"],
             metadata={
                 "session_id": payload.session_id,
@@ -187,6 +194,7 @@ def create_router(context: AppContext) -> APIRouter:
         stream_id: str,
         payload: CancelSpeechStreamRequest,
         resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
+        principal: Principal = Depends(require_principal),
     ):
         event = _call(
             lambda: broker.cancel(
@@ -199,9 +207,14 @@ def create_router(context: AppContext) -> APIRouter:
         )
         context.voice_audit_log.record(
             "speech.stream.cancelled",
-            actor_id=payload.cancelled_by,
+            actor_id=principal.user_id,
+            workspace_id=principal.org_id,
             target_id=stream_id,
-            metadata={"reason": payload.reason, "sequence": event["sequence"]},
+            metadata={
+                "reason": payload.reason,
+                "cancelled_by": payload.cancelled_by,
+                "sequence": event["sequence"],
+            },
         )
         return event
 
@@ -210,6 +223,7 @@ def create_router(context: AppContext) -> APIRouter:
         stream_id: str,
         payload: CompleteSpeechStreamRequest,
         resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
+        principal: Principal = Depends(require_principal),
     ):
         event = _call(
             lambda: broker.complete(
@@ -221,6 +235,8 @@ def create_router(context: AppContext) -> APIRouter:
         )
         context.voice_audit_log.record(
             "speech.stream.completed",
+            actor_id=principal.user_id,
+            workspace_id=principal.org_id,
             target_id=stream_id,
             metadata={"reason": payload.reason, "sequence": event["sequence"]},
         )
@@ -242,6 +258,12 @@ def _call(operation: Callable[[], dict]) -> dict:
         raise
     except StreamNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except StreamCapacityExceeded as exc:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            str(exc),
+            headers={"Retry-After": "60"},
+        ) from exc
     except InvalidResumeToken as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
     except ReplayGap as exc:

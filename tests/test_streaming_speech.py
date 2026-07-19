@@ -12,6 +12,8 @@ from engine.streaming_speech import (
     ReplayGap,
     SpeechStreamBroker,
     SpeechStreamError,
+    StreamCapacityExceeded,
+    StreamNotFound,
     StreamTerminal,
 )
 
@@ -156,6 +158,51 @@ def test_resume_tokens_are_stream_scoped_and_replay_gaps_fail_closed():
     assert exc.value.earliest_sequence == 2
 
 
+def test_stream_capacity_fails_closed_until_terminal_retention_expires():
+    clock = FakeMonotonicClock()
+    broker = SpeechStreamBroker(
+        max_streams=1,
+        terminal_retention_ms=10,
+        clock_ms=clock,
+    )
+    first = broker.create_stream()
+
+    with pytest.raises(StreamCapacityExceeded):
+        broker.create_stream()
+
+    broker.complete(
+        first["streamId"],
+        first["resumeToken"],
+        reason="done",
+        idempotency_key="complete-first",
+    )
+    clock.value += 20
+    second = broker.create_stream()
+
+    assert second["streamId"] != first["streamId"]
+    with pytest.raises(StreamNotFound, match="not found"):
+        broker.replay(first["streamId"], first["resumeToken"])
+
+
+def test_eviction_bounds_segment_revision_state_with_replay_window():
+    broker = SpeechStreamBroker(max_events_per_stream=3, clock_ms=FakeMonotonicClock())
+    created = broker.create_stream()
+
+    for index in range(5):
+        broker.publish_transcript(
+            created["streamId"],
+            created["resumeToken"],
+            event_type="transcript.final",
+            idempotency_key=f"bounded-{index}",
+            **transcript_payload(index),
+        )
+
+    stream = broker._streams[created["streamId"]]
+    assert len(stream.events) == 3
+    assert len(stream.revisions) <= 3
+    assert len(stream.finalized_segments) <= 3
+
+
 def test_declared_long_audio_flow_has_no_sequence_or_segment_loss():
     segment_count = 3_600
     broker = SpeechStreamBroker(
@@ -269,3 +316,27 @@ def test_http_contract_requires_resume_token_and_preserves_reconnect_cursor(tmp_
         )
         assert cancelled.status_code == 200
         assert cancelled.json()["type"] == "stream.cancelled"
+        audit = context.voice_audit_log.list_events()
+        cancelled_audit = next(
+            event for event in audit if event["action"] == "speech.stream.cancelled"
+        )
+        assert cancelled_audit["actorId"] == "local-admin"
+        assert cancelled_audit["metadata"]["cancelled_by"] == "local-user"
+
+
+def test_http_stream_capacity_returns_retryable_rate_limit(tmp_path):
+    context = create_app_context(
+        data_dir=tmp_path,
+        voice_memory_db=None,
+        use_terminal_bridge=False,
+        bootstrap_admin_token=None,
+    )
+    context.speech_stream_broker = SpeechStreamBroker(max_streams=1)
+
+    with TestClient(create_app(context)) as client:
+        first = client.post("/v1/speech/streams", json={})
+        blocked = client.post("/v1/speech/streams", json={})
+
+    assert first.status_code == 201
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"] == "60"

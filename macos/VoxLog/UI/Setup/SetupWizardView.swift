@@ -144,8 +144,8 @@ struct SetupWizardView: View {
 
                 if !hasAccessibility {
                     Text(L(
-                        "请在系统设置中找到 VoxLog 并打开开关。如已开启但快捷键仍无效，请重启 App。",
-                        "Find VoxLog in System Settings and toggle it ON. If hotkeys still don't work after enabling, please restart the app."
+                        "请在系统设置中找到 Vox Agent 并打开开关。如已开启但快捷键仍无效，请重启 App。",
+                        "Find Vox Agent in System Settings and toggle it ON. If hotkeys still don't work after enabling, please restart the app."
                     ))
                     .font(.caption)
                     .foregroundStyle(.secondary)

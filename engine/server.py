@@ -6,9 +6,10 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import __version__
 from .api.admin import router as admin_router
 from .api.core import create_router as create_core_router
 from .api.integrations import create_router as create_integrations_router
@@ -17,6 +18,7 @@ from .api.org import create_router as create_org_router
 from .api.speech import create_router as create_speech_router
 from .api.tasks import create_router as create_tasks_router
 from .app_context import AppContext, create_app_context
+from .auth import require_admin, require_principal
 from .middleware import RequestLoggingMiddleware
 
 logger = logging.getLogger(__name__)
@@ -70,8 +72,8 @@ def create_app(context: AppContext | None = None) -> FastAPI:
             app_context.close()
 
     application = FastAPI(
-        title="Vox Agents Engine",
-        version="0.1.0",
+        title="Vox Agent Engine",
+        version=__version__,
         lifespan=lifespan,
     )
     application.state.context = app_context
@@ -86,14 +88,37 @@ def create_app(context: AppContext | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
+    @application.get("/health", tags=["health"])
+    async def health():
+        return {
+            "status": "ok",
+            "active_tasks": len(app_context.agent_engine._processes),
+        }
+
     # Route order is intentional: specific memory paths precede the legacy
     # /v1/memory/{agent_id} catch-all inside the memory router.
-    application.include_router(create_core_router(app_context))
-    application.include_router(create_memory_router(app_context))
-    application.include_router(create_tasks_router(app_context))
-    application.include_router(create_integrations_router(app_context))
+    admin_dependencies = [Depends(require_admin)]
+    application.include_router(
+        create_core_router(app_context),
+        dependencies=admin_dependencies,
+    )
+    application.include_router(
+        create_memory_router(app_context),
+        dependencies=admin_dependencies,
+    )
+    application.include_router(
+        create_tasks_router(app_context),
+        dependencies=admin_dependencies,
+    )
+    application.include_router(
+        create_integrations_router(app_context),
+        dependencies=admin_dependencies,
+    )
     application.include_router(create_org_router(app_context))
-    application.include_router(create_speech_router(app_context))
+    application.include_router(
+        create_speech_router(app_context),
+        dependencies=[Depends(require_principal)],
+    )
     application.include_router(admin_router)
     return application
 

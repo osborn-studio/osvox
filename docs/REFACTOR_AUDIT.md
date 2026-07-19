@@ -10,10 +10,10 @@ Every claim below was verified by reading source or running the tooling.
 
 > **2026-07-18 closure update:** the singleton/schema/retry/security findings
 > below are retained as historical context. The application now uses an
-> isolated `AppContext` + `create_app()` factory, `engine/server.py` is 115
+> isolated `AppContext` + `create_app()` factory, `engine/server.py` is 139
 > lines, 152 HTTP operations live in context-bound domain routers,
 > `rebind_store` is deleted, and `StoreManager` owns a versioned schema. The
-> deterministic Python gate passes 1,122 tests with 4 skips. V1 convergence,
+> deterministic Python gate passes 1,130 tests with 2 skips. V1 convergence,
 > Swift 6 cleanup, principal-bound org mainline, and the pinned Rust advisory
 > gate have landed.
 
@@ -30,7 +30,7 @@ after the V1 retirement:
 
 | Generation | Dirs | Role | Status |
 |---|---|---|---|
-| **Agent Engine** | `engine/` (117 Python files, 19.0k LOC) | Task scheduling, agent execution, permissions, org policy, memory, speech events, observability | **Active / canonical** |
+| **Agent Engine** | `engine/` (117 Python files, 19.2k LOC) | Task scheduling, agent execution, permissions, org policy, memory, speech events, observability | **Active / canonical** |
 | **V2 — Voice pipeline** | `runtime/`, `memory/`, `integrations/`, `apps/desktop` | Fast/Slow path STT → correct → polish → archive | Active (feeds the engine) |
 | **V1 — Legacy voice-log** | `core/`, `server/`, `server_main.py` | Original single-path ASR+polish server | **Removed 2026-07-17** |
 | **Native macOS** | `macos/VoxLog/` (138 production Swift files) | SwiftUI agent cockpit, voice HUD, permission/timeline/operations surfaces | Active |
@@ -132,7 +132,7 @@ across managers. This also removes the schema-replay hack inside `rebind_store`.
 
 ### P1 — Concurrency correctness (Swift) — **landed 2026-07-17**
 Timer/main-actor and continuation capture fixes are Swift 6 clean. The current
-native suite has 214 passing tests with no project-owned concurrency warning.
+native suite has 215 passing tests with warnings treated as errors.
 
 ### P2 — Test speed — **landed 2026-07-17**
 Retry backoff uses an injected sleep function in tests and is wired into the

@@ -53,7 +53,7 @@ Python engine，不依赖仓库或本机 Python 环境。
 | --- | --- | --- | --- |
 | Native macOS | `macos/VoxLog/` | Agent timeline, voice HUD/input, permissions, inspector, local ASR | Active; release target |
 | Windows/cross-platform | `apps/desktop-tauri/` | Canonical Tauri shell, typed Rust bridge, secure settings | Active; physical Windows qualification pending |
-| Agent engine | `engine/` | Execution, tools, memory, org policy, retention, speech events | Active; 115-line composition root |
+| Agent engine | `engine/` | Execution, tools, memory, org policy, retention, speech events | Active; 139-line composition root |
 | Gateway/contracts | `services/api-ts/`, `packages/contracts/` | Split legacy/Agent upstreams and validated wire schemas | Active |
 | Web console | `apps/web-console/` | Sessions, memory, agents, devices, authenticated admin | Active |
 | Mobile companion | `mobile/voxagent-companion/` | Capture, upload, pairing and device flows | Active; physical iOS/Android qualification pending |
@@ -107,7 +107,7 @@ vox-engine stats
 ## Verification
 
 ```bash
-# Python (current deterministic baseline: 1,122 passed / 4 skipped)
+# Python (current deterministic baseline: 1,130 passed / 2 skipped)
 .venv/bin/python -m pytest -q
 .venv/bin/ruff check .
 
