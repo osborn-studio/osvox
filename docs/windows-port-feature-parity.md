@@ -15,7 +15,7 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | Area | macOS source | Windows target | Status |
 |---|---|---|---|
 | First-run setup | `macos/VoxLog/UI/Setup` | Tauri onboarding and Windows diagnostics | Implemented; Windows validation pending |
-| Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Not started |
+| Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Implemented with real native RMS/peak levels; Windows validation pending |
 | Agent Cockpit | `macos/VoxLog/UI/Chat` plus Python `engine/**` | Three-pane task timeline, real Agent commands, authenticated engine events and inline approvals | Implemented in Tauri; Windows hardware validation pending |
 | Settings | `macos/VoxLog/UI/Settings` | React settings tabs with matching ASR, LLM, modes, sync, history | In progress |
 | History | `HistoryStore.swift`, `/v1/history*` | React history UI plus Python archive APIs | In progress |
@@ -37,6 +37,27 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | File/folder open | Open logs, vocab files, exports | Tauri shell opener with Windows paths | Existing-path command implemented; Windows path validation pending |
 | Process supervision | Start/stop Python engine and local ASR sidecars | Rust sidecar manager | Engine lifecycle, health, persistent DB and logs implemented; bundled sidecar validation pending |
 | Installer/update | Clean install, update, uninstall | Tauri MSI/NSIS plus signing | MSI/NSIS config and Windows CI added; signing/update pending |
+
+### Global voice HUD implementation evidence
+
+The Tauri shell declares a second `voice-hud` window that is hidden at rest,
+always on top, excluded from the taskbar, and non-focusable. The Rust owner
+positions and shows it without calling `set_focus`, validates every update, and
+hides it after completion, cancellation, or failure. The cockpit drives the
+explicit `preparing`, `listening`, `processing`, `sent`, and `error` phases.
+
+The listening meters use RMS and peak values calculated from the most recent
+native `cpal` capture samples. Browser fallback capture reports zero instead of
+inventing waveform motion. The HUD always names the target Agent and displays
+release-to-send and ESC-to-cancel instructions; reduced-motion users do not get
+the listening pulse.
+
+Automated evidence covers the Tauri window contract, every phase transition,
+stale-poll suppression, Rust payload validation, audio level math, no fake
+random/WebAudio animation, and the 520×104 browser layout with a clean console
+and no overflow. A physical Windows run is still required to qualify
+WASAPI levels, monitor placement, focus preservation, global release-to-send,
+and ESC cancellation; this document does not claim that hardware gate is done.
 
 ## Provider Parity
 
