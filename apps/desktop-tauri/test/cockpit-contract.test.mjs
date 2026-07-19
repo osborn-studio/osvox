@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const html = readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
+const javascript = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
+const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+
+function matches(source, pattern) {
+  return [...source.matchAll(pattern)].map((match) => match[1]);
+}
+
+test("every desktop bridge selector resolves to exactly one DOM element", () => {
+  const selectorIds = new Set(matches(javascript, /querySelector\("#([^"\n]+)"\)/g));
+  const htmlIds = matches(html, /\bid="([^"\n]+)"/g);
+  const counts = new Map();
+  for (const id of htmlIds) {
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+
+  assert.deepEqual(
+    [...selectorIds].filter((id) => counts.get(id) !== 1),
+    [],
+    "a main.js selector is missing or duplicated in index.html",
+  );
+  assert.deepEqual(
+    [...counts].filter(([, count]) => count !== 1),
+    [],
+    "index.html contains duplicate ids",
+  );
+});
+
+test("the Vox Agent cockpit exposes the four canonical workspace views", () => {
+  const views = matches(html, /\bdata-view="([^"\n]+)"/g).sort();
+  const targets = matches(html, /\bdata-view-target="([^"\n]+)"/g).sort();
+  const expected = ["command", "history", "sessions", "settings"];
+
+  assert.deepEqual(views, expected);
+  assert.deepEqual(targets, expected);
+  assert.match(html, /class="cockpit"/);
+  assert.match(html, /class="voice-stage"/);
+  assert.match(html, /class="inline-card permission-card hidden"/);
+});
+
+test("desktop invoke calls do not regress to snake_case top-level arguments", () => {
+  const formerlyBroken = [
+    ["preview_output_policy", "target_app"],
+    ["preview_local_transcript", "duration_ms"],
+    ["get_project_digest", "project_key"],
+    ["get_session_digest", "session_id"],
+    ["set_backend_base_url", "backend_base_url"],
+    ["dismiss_recent_utterance", "utterance_id"],
+    ["undo_output", "output_id"],
+    ["retry_recent_utterance", "utterance_id"],
+    ["set_recent_mode", "utterance_id"],
+    ["add_recent_dictionary_term", "utterance_id"],
+    ["upload_voice", "audio_base64"],
+    ["start_native_capture", "device_name"],
+  ];
+
+  for (const [command, key] of formerlyBroken) {
+    const pattern = new RegExp(`invoke\\("${command}",\\s*\\{\\s*${key}\\b`);
+    assert.doesNotMatch(javascript, pattern, `${command} must use Tauri's camelCase argument contract`);
+  }
+});
+
+test("the cross-platform design contract stays explicit", () => {
+  assert.doesNotMatch(styles, /(?:linear|radial)-gradient\s*\(/);
+  assert.match(styles, /@keyframes voice-breathe/);
+  assert.equal(matches(styles, /@keyframes\s+([\w-]+)/g).length, 1, "only voice surfaces may animate");
+  assert.match(html, /id="approval-count"[^>]*>0<\/b> awaiting approval/);
+  assert.match(html, /id="policy-preview-send"[^>]*>Approve &amp; send<\/button>/);
+});
