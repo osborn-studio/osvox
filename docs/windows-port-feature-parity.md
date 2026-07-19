@@ -18,7 +18,7 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | First-run setup | `macos/VoxLog/UI/Setup` | Tauri onboarding and Windows diagnostics | Implemented; Windows validation pending |
 | Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Implemented with real native RMS/peak levels; Windows validation pending |
 | Agent Cockpit | `macos/VoxLog/UI/Chat` plus Python `engine/**` | Three-pane task timeline, real Agent commands, authenticated engine events and inline approvals | Implemented in Tauri; Windows hardware validation pending |
-| Settings | `macos/VoxLog/UI/Settings` | Vox Agent settings workspace for ASR, LLM policy, modes, diagnostics, sync, and history | Model policy, engine diagnostics, named modes, and Obsidian archive sync implemented; provider qualification (WIN-4) and Notion/Git migration (WIN-5) pending |
+| Settings | `macos/VoxLog/UI/Settings` | Vox Agent settings workspace for ASR, LLM policy, modes, diagnostics, sync, and history | Model policy, engine diagnostics, named modes, Obsidian archive sync, and versioned provider qualification matrix implemented; provider adapters (WIN-4B/C) and Notion/Git migration (WIN-5) pending |
 | History | `HistoryStore.swift`, `/v1/history*` | Tauri history UI plus Python archive APIs | Search, session replay, text/ID copy, and Markdown/JSON export implemented; Windows validation pending |
 | Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | Tauri vocabulary workspace plus shared dictionary contract | Corrections and protected-term display implemented in Tauri; Windows validation pending |
 | Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Persistent named target/risk/privacy modes and per-mode global hotkeys implemented; Windows validation pending |
@@ -64,13 +64,23 @@ and ESC cancellation; this document does not claim that hardware gate is done.
 
 | Provider family | Current source | Windows target | Status |
 |---|---|---|---|
-| OpenAI-compatible LLM | `macos/VoxLog/LLM`, engine provider adapters | Shared backend contract and Vox Agent settings | Contract needed |
-| Doubao/Volc LLM | Swift clients/tests | Backend or TypeScript-compatible client | Contract needed |
-| Bailian/Qwen LLM | Swift clients/tests, engine provider adapters | Backend or TypeScript-compatible client | Contract needed |
-| OpenAI Whisper ASR | Swift client, maintained runtime adapters | Backend upload path | Partially available |
-| Qwen cloud ASR | Swift clients, maintained runtime adapters | Backend upload path | Contract needed |
-| Local Qwen/SenseVoice | macOS local servers | Windows sidecar or installable module | High risk |
-| Deepgram/Soniox/AssemblyAI/Baidu/Volc | Swift clients/tests | Prefer backend provider consolidation | Contract needed |
+| OpenAI-compatible LLM | `macos/VoxLog/LLM`, engine provider adapters | Shared backend contract and Vox Agent settings | OpenAI route implemented; custom-compatible consolidation tracked by WIN-4B; live probe not yet run |
+| Doubao/Volc LLM | Swift clients/tests | Backend-compatible adapter | Explicitly reported deferred; WIN-4B pending |
+| Bailian/Qwen LLM | Swift clients/tests, engine provider adapters | Backend-compatible adapter | Qwen polish/chat route implemented; credentialed live probe not yet run |
+| OpenAI Whisper ASR | Swift client, maintained runtime adapters | Backend upload path | Implemented and reported configured/unverified until a live probe passes |
+| Qwen cloud ASR | Swift clients, maintained runtime adapters | Backend upload path | US/CN adapters implemented and separately qualified; live probe not yet run |
+| Local Qwen/SenseVoice | macOS local servers, engine sherpa adapter | Windows installable runtime | Runtime and model discovery reported explicitly; Windows packaging and audio smoke tracked by WIN-4C |
+| Deepgram/Soniox/AssemblyAI/Baidu/Volc | Swift clients/tests | Prefer backend provider consolidation | Grouped as deferred instead of being falsely advertised; WIN-4C decision pending |
+
+### Provider qualification evidence
+
+`GET /v1/settings/provider-qualifications` is validated by the shared TypeScript
+schema and the Rust desktop bridge. It reports provider implementation support,
+credential presence, local runtime discovery, active main/fallback roles, and
+live-probe status as separate fields. It never returns credential values and a
+static refresh never contacts a provider. Cloud routes remain
+`configured_unverified` until explicit credentialed evidence is captured on the
+release platform.
 
 ## Data and Migration
 

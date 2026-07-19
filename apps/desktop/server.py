@@ -43,6 +43,7 @@ from integrations.obsidian import (
     voice_log_dir,
 )
 from runtime.models.config import VoxLogConfig, get_config
+from runtime.provider_qualification import build_provider_qualification
 from runtime.models.events import (
     ArchiveStatus,
     ExportStatus,
@@ -220,7 +221,7 @@ def _provider_connectivity_payload() -> dict:
             "key": "backend",
             "label": "Backend Bridge",
             "status": "ok",
-            "message": "TS service can reach the configured backend.",
+            "message": "The compatibility runtime is responding behind the gateway.",
         }
     ]
 
@@ -716,6 +717,12 @@ async def get_provider_settings(_auth: None = Depends(verify_token)):
 @app.get("/v1/settings/providers/test")
 async def test_provider_settings(_auth: None = Depends(verify_token)):
     return _provider_connectivity_payload()
+
+
+@app.get("/v1/settings/provider-qualifications")
+async def get_provider_qualifications(_auth: None = Depends(verify_token)):
+    assert _config
+    return build_provider_qualification(_config)
 
 
 @app.post("/v1/settings/providers")

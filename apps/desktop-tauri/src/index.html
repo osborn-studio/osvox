@@ -376,7 +376,7 @@
                 <span id="active-profile-label" class="badge neutral">Profile</span>
               </div>
               <form id="provider-settings-form">
-              <div id="provider-recommendation" class="inline-note">Connection test will recommend the best STT route for this profile.</div>
+              <div id="provider-recommendation" class="inline-note">Readiness check will show the configured STT route for this profile.</div>
               <div class="form-grid two">
                 <label class="field"><span>Backend API token</span><input id="backend-api-token" type="password" autocomplete="off" placeholder="optional bearer token" /></label>
                 <label class="field"><span>Agent Engine admin token</span><input id="engine-api-token" type="password" autocomplete="off" placeholder="personal mode needs no token" /></label>
@@ -392,10 +392,25 @@
               <div class="stored-secret-row"><span>Stored credentials</span><div id="provider-flags" class="meta-chips"></div></div>
               <div class="actions">
                 <button id="save-settings" class="button" type="button">Save securely</button>
-                <button id="test-settings" class="button quiet" type="button">Test connection</button>
+                <button id="test-settings" class="button quiet" type="button">Check routing</button>
               </div>
               <div id="settings-checks" class="settings-checks hidden"></div>
               </form>
+            </section>
+
+            <section class="surface-card settings-section">
+              <div class="card-heading">
+                <div>
+                  <h2>Provider qualification</h2>
+                  <p class="secondary-copy">Separate implementation, credential, local runtime, and live-probe evidence. Configured does not mean verified.</p>
+                </div>
+                <span id="provider-qualification-status" class="badge neutral" role="status" aria-live="polite">Not checked</span>
+              </div>
+              <div id="provider-qualification-summary" class="inline-note">Load the versioned readiness matrix for the active profile.</div>
+              <div id="provider-qualification-list" class="provider-qualification-list" aria-live="polite"></div>
+              <div class="actions">
+                <button id="refresh-provider-qualification" class="button quiet" type="button">Refresh qualification</button>
+              </div>
             </section>
 
             <section class="surface-card settings-section">

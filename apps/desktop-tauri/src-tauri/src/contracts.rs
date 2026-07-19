@@ -515,6 +515,181 @@ pub struct ProviderConnectivityResponse {
     pub checks: Vec<ProviderConnectivityCheck>,
 }
 
+pub const PROVIDER_QUALIFICATION_CONTRACT_VERSION: &str = "2026-07-19.1";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderPlatform {
+    Windows,
+    Macos,
+    Linux,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderQualificationKind {
+    Stt,
+    Llm,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderTransport {
+    Cloud,
+    Local,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderSupport {
+    Supported,
+    InstallRequired,
+    Deferred,
+    PlatformUnavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderReadiness {
+    Ready,
+    ConfiguredUnverified,
+    MissingCredential,
+    MissingRuntime,
+    NotImplemented,
+    PlatformUnavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderProbeStatus {
+    NotRun,
+    Passed,
+    Failed,
+    NotApplicable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderActiveRole {
+    SttMain,
+    SttFallback,
+    LlmMain,
+    LlmFallback,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProviderQualificationEntry {
+    pub id: String,
+    pub label: String,
+    pub kind: ProviderQualificationKind,
+    pub transport: ProviderTransport,
+    pub capabilities: Vec<String>,
+    pub support: ProviderSupport,
+    pub readiness: ProviderReadiness,
+    pub configured: bool,
+    pub runtime_available: Option<bool>,
+    pub probe_status: ProviderProbeStatus,
+    pub active_roles: Vec<ProviderActiveRole>,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProviderQualificationSummary {
+    pub qualified_count: usize,
+    pub configured_count: usize,
+    pub action_required_count: usize,
+    pub active_routes_configured: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProviderQualificationResponse {
+    pub contract_version: String,
+    pub platform: ProviderPlatform,
+    pub active_profile: String,
+    pub summary: ProviderQualificationSummary,
+    pub providers: Vec<ProviderQualificationEntry>,
+}
+
+impl ProviderQualificationResponse {
+    pub fn ensure_compatible(self) -> Result<Self, String> {
+        if self.contract_version != PROVIDER_QUALIFICATION_CONTRACT_VERSION {
+            return Err(format!(
+                "provider qualification contract mismatch: expected {}, got {}",
+                PROVIDER_QUALIFICATION_CONTRACT_VERSION, self.contract_version
+            ));
+        }
+        if self.active_profile.is_empty() || self.active_profile.chars().count() > 120 {
+            return Err("provider qualification active profile is invalid".to_string());
+        }
+        if self.providers.len() > 100 {
+            return Err("provider qualification exceeds the 100 provider limit".to_string());
+        }
+
+        let mut ids = std::collections::HashSet::new();
+        for provider in &self.providers {
+            if provider.id.is_empty()
+                || provider.id.chars().count() > 120
+                || provider.label.is_empty()
+                || provider.label.chars().count() > 160
+                || provider.capabilities.len() > 20
+                || provider
+                    .capabilities
+                    .iter()
+                    .any(|capability| capability.is_empty() || capability.chars().count() > 80)
+                || provider.active_roles.len() > 4
+                || provider.action.is_empty()
+                || provider.action.chars().count() > 500
+                || !ids.insert(provider.id.as_str())
+            {
+                return Err("provider qualification contains invalid provider metadata".to_string());
+            }
+            match provider.transport {
+                ProviderTransport::Local if provider.runtime_available.is_none() => {
+                    return Err(
+                        "local provider qualification must report runtime availability".to_string(),
+                    );
+                }
+                ProviderTransport::Cloud if provider.runtime_available.is_some() => {
+                    return Err(
+                        "cloud provider qualification cannot report a local runtime".to_string()
+                    );
+                }
+                _ => {}
+            }
+        }
+
+        let configured_count = self.providers.iter().filter(|item| item.configured).count();
+        let qualified_count = self
+            .providers
+            .iter()
+            .filter(|item| {
+                item.readiness == ProviderReadiness::Ready
+                    || item.probe_status == ProviderProbeStatus::Passed
+            })
+            .count();
+        let active: Vec<_> = self
+            .providers
+            .iter()
+            .filter(|item| !item.active_roles.is_empty())
+            .collect();
+        let action_required_count = active
+            .iter()
+            .filter(|item| item.readiness != ProviderReadiness::Ready)
+            .count();
+        let active_routes_configured =
+            !active.is_empty() && active.iter().all(|item| item.configured);
+        if self.summary.configured_count != configured_count
+            || self.summary.qualified_count != qualified_count
+            || self.summary.action_required_count != action_required_count
+            || self.summary.active_routes_configured != active_routes_configured
+        {
+            return Err("provider qualification summary is inconsistent".to_string());
+        }
+        Ok(self)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderSettingsProviders {
     pub dashscope_us: ProviderConfigured,
@@ -787,5 +962,54 @@ mod tests {
         let mut oversized = input;
         oversized.session_id = "x".repeat(201);
         assert!(oversized.normalized().is_err());
+    }
+
+    #[test]
+    fn provider_qualification_requires_the_versioned_secret_free_shape() {
+        let response: ProviderQualificationResponse = serde_json::from_value(serde_json::json!({
+            "contract_version": "2026-07-19.1",
+            "platform": "windows",
+            "active_profile": "home",
+            "summary": {
+                "qualified_count": 1,
+                "configured_count": 1,
+                "action_required_count": 0,
+                "active_routes_configured": true
+            },
+            "providers": [{
+                "id": "whispercpp-local",
+                "label": "whisper.cpp Local",
+                "kind": "stt",
+                "transport": "local",
+                "capabilities": ["batch", "offline"],
+                "support": "install_required",
+                "readiness": "ready",
+                "configured": true,
+                "runtime_available": true,
+                "probe_status": "not_applicable",
+                "active_roles": ["stt_main"],
+                "action": "Run a real audio smoke before release."
+            }]
+        }))
+        .expect("valid qualification response");
+
+        assert_eq!(response.platform, ProviderPlatform::Windows);
+        assert_eq!(response.providers[0].kind, ProviderQualificationKind::Stt);
+        response.ensure_compatible().expect("compatible contract");
+
+        let mismatch: ProviderQualificationResponse = serde_json::from_value(serde_json::json!({
+            "contract_version": "legacy",
+            "platform": "windows",
+            "active_profile": "home",
+            "summary": {
+                "qualified_count": 0,
+                "configured_count": 0,
+                "action_required_count": 0,
+                "active_routes_configured": false
+            },
+            "providers": []
+        }))
+        .expect("shape still deserializes");
+        assert!(mismatch.ensure_compatible().is_err());
     }
 }

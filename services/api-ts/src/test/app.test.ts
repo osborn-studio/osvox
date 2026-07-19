@@ -174,6 +174,35 @@ function createMockClient(): BackendClient {
           ]
         } as T;
       }
+      if (path === "/v1/settings/provider-qualifications") {
+        return {
+          contract_version: "2026-07-19.1",
+          platform: "windows",
+          active_profile: "home",
+          summary: {
+            qualified_count: 1,
+            configured_count: 1,
+            action_required_count: 0,
+            active_routes_configured: false
+          },
+          providers: [
+            {
+              id: "whispercpp-local",
+              label: "whisper.cpp Local",
+              kind: "stt",
+              transport: "local",
+              capabilities: ["batch"],
+              support: "install_required",
+              readiness: "ready",
+              configured: true,
+              runtime_available: true,
+              probe_status: "not_applicable",
+              active_roles: [],
+              action: "Local runtime is available."
+            }
+          ]
+        } as T;
+      }
       if (path === "/v1/stats") {
         return {
           count: 42,
@@ -781,6 +810,22 @@ test("GET /v1/settings/providers/test returns provider connectivity", async () =
   assert.equal(response.json().ready, true);
   assert.equal(response.json().configured_provider_count, 2);
   assert.equal(response.json().checks[0].key, "backend");
+
+  await app.close();
+});
+
+test("GET /v1/settings/provider-qualifications returns a validated readiness matrix", async () => {
+  const app = await createApp(createMockClient());
+  const response = await app.inject({
+    method: "GET",
+    url: "/v1/settings/provider-qualifications"
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().contract_version, "2026-07-19.1");
+  assert.equal(response.json().platform, "windows");
+  assert.equal(response.json().providers[0].id, "whispercpp-local");
+  assert.equal(response.json().providers[0].runtime_available, true);
 
   await app.close();
 });

@@ -1272,6 +1272,21 @@ textarea::placeholder {
   margin: 12px 0;
 }
 
+.provider-qualification-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.provider-qualification-card {
+  align-self: stretch;
+}
+
+.provider-qualification-card .meta-chips {
+  margin-top: 8px;
+}
+
 .settings-check p {
   margin-top: 6px;
   color: var(--secondary-label);
