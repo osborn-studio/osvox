@@ -40,26 +40,46 @@ const storage = {
 };
 
 const STORAGE_KEYS = {
-  backendUrl: "voxlog2.backendUrl",
-  hotkeyAccelerator: "voxlog2.hotkeyAccelerator",
+  backendUrl: "voxagent.backendUrl",
+  hotkeyAccelerator: "voxagent.hotkeyAccelerator",
   hotkeyBehavior: "voxagent.hotkeyBehavior",
-  hotkeyEnabled: "voxlog2.hotkeyEnabled",
-  targetApp: "voxlog2.targetApp",
-  targetRisk: "voxlog2.targetRisk",
-  sessionId: "voxlog2.sessionId",
-  recordMode: "voxlog2.recordMode",
-  retryProvider: "voxlog2.retryProvider",
-  historyQuery: "voxlog2.historyQuery",
-  historyAgent: "voxlog2.historyAgent",
-  historySession: "voxlog2.historySession",
-  historyCurrentOnly: "voxlog2.historyCurrentOnly",
+  hotkeyEnabled: "voxagent.hotkeyEnabled",
+  targetApp: "voxagent.targetApp",
+  targetRisk: "voxagent.targetRisk",
+  sessionId: "voxagent.sessionId",
+  recordMode: "voxagent.recordMode",
+  retryProvider: "voxagent.retryProvider",
+  historyQuery: "voxagent.historyQuery",
+  historyAgent: "voxagent.historyAgent",
+  historySession: "voxagent.historySession",
+  historyCurrentOnly: "voxagent.historyCurrentOnly",
 };
+
+const LEGACY_STORAGE_KEYS = Object.fromEntries(
+  Object.entries(STORAGE_KEYS).map(([name, key]) => [name, key.replace("voxagent.", "voxlog2.")]),
+);
+
+function migrateLegacyPreferences() {
+  try {
+    for (const name of Object.keys(STORAGE_KEYS)) {
+      const currentKey = STORAGE_KEYS[name];
+      const legacyKey = LEGACY_STORAGE_KEYS[name];
+      if (window.localStorage.getItem(currentKey) === null) {
+        const legacyValue = window.localStorage.getItem(legacyKey);
+        if (legacyValue !== null) {
+          window.localStorage.setItem(currentKey, legacyValue);
+        }
+      }
+    }
+  } catch {
+    // Preferences are optional; secure credentials never use Web storage.
+  }
+}
 
 const elements = {
   backendUrl: document.querySelector("#backend-url"),
   saveBackend: document.querySelector("#save-backend"),
   saveSettings: document.querySelector("#save-settings"),
-  syncSettings: document.querySelector("#sync-settings"),
   testSettings: document.querySelector("#test-settings"),
   rebuildDigest: document.querySelector("#rebuild-digest"),
   exportObsidian: document.querySelector("#export-obsidian"),
@@ -128,6 +148,25 @@ const elements = {
   digestEnhancementProvider: document.querySelector("#digest-enhancement-provider"),
   obsidianVaultDir: document.querySelector("#obsidian-vault-dir"),
   aiMateMemoryDir: document.querySelector("#ai-mate-memory-dir"),
+  modelPolicyStatus: document.querySelector("#model-policy-status"),
+  modelAnswerer: document.querySelector("#model-answerer"),
+  modelAsrAdapter: document.querySelector("#model-asr-adapter"),
+  modelPolicySummary: document.querySelector("#model-policy-summary"),
+  applyModelPolicy: document.querySelector("#apply-model-policy"),
+  refreshModelPolicy: document.querySelector("#refresh-model-policy"),
+  engineDiagnosticsStatus: document.querySelector("#engine-diagnostics-status"),
+  engineProcessState: document.querySelector("#engine-process-state"),
+  engineServiceState: document.querySelector("#engine-service-state"),
+  engineVersionState: document.querySelector("#engine-version-state"),
+  backendServiceState: document.querySelector("#backend-service-state"),
+  engineLogPath: document.querySelector("#engine-log-path"),
+  refreshEngineDiagnostics: document.querySelector("#refresh-engine-diagnostics"),
+  startSettingsEngine: document.querySelector("#start-settings-engine"),
+  stopSettingsEngine: document.querySelector("#stop-settings-engine"),
+  obsidianSyncDays: document.querySelector("#obsidian-sync-days"),
+  obsidianSyncStatus: document.querySelector("#obsidian-sync-status"),
+  obsidianSyncSummary: document.querySelector("#obsidian-sync-summary"),
+  runObsidianSync: document.querySelector("#run-obsidian-sync"),
   sessionId: document.querySelector("#session-id"),
   recordMode: document.querySelector("#record-mode"),
   retryProvider: document.querySelector("#retry-provider"),
@@ -1473,6 +1512,201 @@ function renderAppSettings(snapshot) {
   renderOnboardingChecks(snapshot, null);
 }
 
+function renderModelOptions(select, values, selectedValue) {
+  const defaultOption = document.createElement("option");
+  defaultOption.value = "";
+  defaultOption.textContent = "Environment default";
+  const options = [defaultOption];
+  for (const value of values || []) {
+    const option = document.createElement("option");
+    option.value = String(value);
+    option.textContent = String(value);
+    options.push(option);
+  }
+  select.replaceChildren(...options);
+  select.value = selectedValue || "";
+}
+
+function renderModelPolicy(policy) {
+  renderModelOptions(elements.modelAnswerer, policy.availableAnswerers, policy.answererOverride);
+  renderModelOptions(elements.modelAsrAdapter, policy.availableAsrAdapters, policy.asrAdapterOverride);
+  const llm = policy.llmConfigured
+    ? `configured${policy.llmModel ? ` (${policy.llmModel})` : ""}`
+    : "not configured";
+  elements.modelPolicySummary.textContent =
+    `Effective answer: ${policy.answerer} · speech: ${policy.asrAdapter} · LLM: ${llm}`;
+}
+
+async function refreshModelPolicy(options = {}) {
+  if (!isTauri) return null;
+  setBadge(elements.modelPolicyStatus, "Loading", "neutral");
+  try {
+    const policy = await invoke("get_engine_model_policy");
+    renderModelPolicy(policy);
+    setBadge(elements.modelPolicyStatus, "Policy loaded", "live");
+    if (!options.silent) {
+      log("Loaded Agent Engine model policy.", {
+        answerer: policy.answerer,
+        asr_adapter: policy.asrAdapter,
+        llm_configured: policy.llmConfigured,
+      });
+    }
+    return policy;
+  } catch (error) {
+    setBadge(elements.modelPolicyStatus, "Unavailable", "danger");
+    elements.modelPolicySummary.textContent = "Start the Agent Engine and verify the admin credential.";
+    if (!options.silent) {
+      log("Failed to load Agent Engine model policy.", { error: String(error) });
+    }
+    return null;
+  }
+}
+
+async function applyModelPolicy() {
+  if (!isTauri) return;
+  setBadge(elements.modelPolicyStatus, "Applying", "neutral");
+  elements.applyModelPolicy.disabled = true;
+  try {
+    const policy = await invoke("update_engine_model_policy", {
+      input: {
+        answerer: elements.modelAnswerer.value || null,
+        asrAdapter: elements.modelAsrAdapter.value || null,
+      },
+    });
+    renderModelPolicy(policy);
+    setBadge(elements.modelPolicyStatus, "Policy applied", "live");
+    log("Applied persistent Agent Engine model policy.", {
+      answerer_override: policy.answererOverride,
+      asr_adapter_override: policy.asrAdapterOverride,
+    });
+  } catch (error) {
+    setBadge(elements.modelPolicyStatus, "Apply failed", "danger");
+    log("Failed to apply Agent Engine model policy.", { error: String(error) });
+  } finally {
+    elements.applyModelPolicy.disabled = false;
+  }
+}
+
+async function refreshEngineDiagnostics(options = {}) {
+  if (!isTauri) return;
+  setBadge(elements.engineDiagnosticsStatus, "Checking", "neutral");
+  const [processResult, healthResult, backendResult] = await Promise.allSettled([
+    invoke("get_agent_engine_process"),
+    invoke("get_agent_engine_health"),
+    invoke("get_backend_health"),
+  ]);
+
+  const process = processResult.status === "fulfilled" ? processResult.value : null;
+  const health = healthResult.status === "fulfilled" ? healthResult.value : null;
+  const backend = backendResult.status === "fulfilled" ? backendResult.value : null;
+  elements.engineProcessState.textContent = process
+    ? `${process.state}${process.pid ? ` · PID ${process.pid}` : ""}`
+    : "Unavailable";
+  elements.engineServiceState.textContent = health
+    ? health.reachable
+      ? health.serviceStatus || "reachable"
+      : health.error || "not reachable"
+    : "Unavailable";
+  elements.engineVersionState.textContent = health?.version || "Not reported";
+  elements.backendServiceState.textContent = backend
+    ? `${backend.service || "backend"} · ${backend.version || backend.profile || backend.status}`
+    : "Unavailable";
+  elements.engineLogPath.textContent = process?.logPath || "Not reported";
+
+  if (health?.reachable && backend) {
+    setBadge(elements.engineDiagnosticsStatus, "All services ready", "live");
+  } else if (process?.state === "stopped" && backend) {
+    setBadge(elements.engineDiagnosticsStatus, "Engine stopped", "neutral");
+  } else {
+    setBadge(elements.engineDiagnosticsStatus, "Service unavailable", "danger");
+  }
+  if (!options.silent) {
+    log("Refreshed local runtime diagnostics.", {
+      process: process?.state || "unavailable",
+      engine_reachable: Boolean(health?.reachable),
+      backend_reachable: Boolean(backend),
+    });
+  }
+}
+
+async function startSettingsEngine() {
+  if (!isTauri) return;
+  setBadge(elements.engineDiagnosticsStatus, "Starting", "neutral");
+  try {
+    await invoke("start_agent_engine");
+    await waitFor(500);
+    await ensureAgentEngine();
+    await refreshEngineDiagnostics();
+    await refreshModelPolicy({ silent: true });
+  } catch (error) {
+    setBadge(elements.engineDiagnosticsStatus, "Start failed", "danger");
+    log("Failed to start the local Agent Engine.", { error: String(error) });
+  }
+}
+
+async function stopSettingsEngine() {
+  if (!isTauri) return;
+  setBadge(elements.engineDiagnosticsStatus, "Stopping", "neutral");
+  try {
+    await invoke("stop_engine_event_stream");
+    await invoke("stop_agent_engine");
+    agentEngineReady = false;
+    elements.askAgent.disabled = true;
+    setBadge(elements.engineStreamStatus, "Stopped", "neutral");
+    setBadge(elements.contractStatus, "Agent Engine Stopped", "neutral");
+    await refreshEngineDiagnostics();
+    setBadge(elements.modelPolicyStatus, "Engine stopped", "neutral");
+  } catch (error) {
+    setBadge(elements.engineDiagnosticsStatus, "Stop failed", "danger");
+    log("Failed to stop the local Agent Engine.", { error: String(error) });
+  }
+}
+
+async function runObsidianSync() {
+  if (!isTauri) return;
+  const vaultDir = elements.obsidianVaultDir.value.trim();
+  const days = Number(elements.obsidianSyncDays.value);
+  if (!vaultDir) {
+    setBadge(elements.obsidianSyncStatus, "Vault required", "warn");
+    elements.obsidianSyncSummary.textContent = "Choose an absolute Obsidian vault path before syncing.";
+    return;
+  }
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
+    setBadge(elements.obsidianSyncStatus, "Window required", "warn");
+    elements.obsidianSyncSummary.textContent = "Archive window must be a whole number from 1 through 365.";
+    return;
+  }
+
+  setBadge(elements.obsidianSyncStatus, "Syncing", "neutral");
+  elements.runObsidianSync.disabled = true;
+  try {
+    const result = await invoke("sync_obsidian_archive", {
+      input: { vault_dir: vaultDir, days },
+    });
+    const dateSummary = result.dates.length ? ` · ${result.dates.join(", ")}` : " · no new notes";
+    elements.obsidianSyncSummary.textContent = `${result.output_dir}${dateSummary}`;
+    setBadge(
+      elements.obsidianSyncStatus,
+      `${result.exported} ${result.exported === 1 ? "day" : "days"} written`,
+      "live",
+    );
+    log("Synced normal-mode voice history to the selected Obsidian vault.", result);
+  } catch (error) {
+    setBadge(elements.obsidianSyncStatus, "Sync failed", "danger");
+    elements.obsidianSyncSummary.textContent = String(error);
+    log("Failed to sync voice history to Obsidian.", { error: String(error) });
+  } finally {
+    elements.runObsidianSync.disabled = false;
+  }
+}
+
+async function refreshSettingsControlPlane() {
+  await Promise.all([
+    refreshModelPolicy({ silent: true }),
+    refreshEngineDiagnostics({ silent: true }),
+  ]);
+}
+
 async function testProviderSettings(options = {}) {
   if (!isTauri) {
     return null;
@@ -1586,7 +1820,7 @@ function waitFor(delayMs) {
 async function ensureAgentEngine() {
   let health = await invoke("get_agent_engine_health");
   if (!health.reachable) {
-    setBadge(elements.engineStreamStatus, "Starting engine", "warn");
+    setBadge(elements.engineStreamStatus, "Starting engine", "neutral");
     await invoke("start_agent_engine");
     for (let attempt = 0; attempt < 16; attempt += 1) {
       await waitFor(250);
@@ -1634,6 +1868,7 @@ async function initializeEngineOperations() {
 }
 
 async function bootstrap() {
+  migrateLegacyPreferences();
   hydratePreferences();
   renderTranscriptPreview(null);
   renderOutputPolicy(null);
@@ -1745,6 +1980,7 @@ async function bootstrap() {
   await refreshHistory({ silent: true });
   await refreshDictionary({ silent: true });
   await refreshNamedModes({ silent: true });
+  await refreshSettingsControlPlane();
   startPolling();
 }
 
@@ -2742,6 +2978,9 @@ for (const item of elements.workspaceNav) {
     if (viewName === "modes") {
       refreshNamedModes({ silent: true });
     }
+    if (viewName === "settings") {
+      refreshSettingsControlPlane();
+    }
   });
 }
 
@@ -2768,6 +3007,9 @@ window.addEventListener("keydown", (event) => {
   if (viewName === "modes") {
     refreshNamedModes({ silent: true });
   }
+  if (viewName === "settings") {
+    refreshSettingsControlPlane();
+  }
 });
 
 window.addEventListener("keydown", (event) => {
@@ -2793,8 +3035,13 @@ window.addEventListener("keyup", (event) => {
 
 elements.saveBackend.addEventListener("click", saveBackendUrl);
 elements.saveSettings.addEventListener("click", () => saveAppSettings({ completeOnboarding: false }));
-elements.syncSettings.addEventListener("click", () => saveAppSettings({ completeOnboarding: false }));
 elements.testSettings.addEventListener("click", () => testProviderSettings());
+elements.applyModelPolicy.addEventListener("click", applyModelPolicy);
+elements.refreshModelPolicy.addEventListener("click", () => refreshModelPolicy());
+elements.refreshEngineDiagnostics.addEventListener("click", () => refreshEngineDiagnostics());
+elements.startSettingsEngine.addEventListener("click", startSettingsEngine);
+elements.stopSettingsEngine.addEventListener("click", stopSettingsEngine);
+elements.runObsidianSync.addEventListener("click", runObsidianSync);
 elements.rebuildDigest.addEventListener("click", rebuildDigest);
 elements.exportObsidian.addEventListener("click", exportDigestToObsidian);
 elements.exportAiMateMemory.addEventListener("click", exportDigestToAiMateMemory);

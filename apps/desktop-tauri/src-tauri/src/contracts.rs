@@ -553,6 +553,19 @@ pub struct ObsidianExportResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ObsidianSyncInput {
+    pub vault_dir: String,
+    pub days: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ObsidianSyncResponse {
+    pub exported: usize,
+    pub dates: Vec<String>,
+    pub output_dir: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AIMateMemoryExportInput {
     pub scope: String,
     pub base_dir: String,

@@ -1,4 +1,4 @@
-"""VoxLog v2 Desktop Server — Fast Path + Slow Path architecture.
+"""Vox Agent desktop compatibility server — Fast Path + Slow Path architecture.
 
 Fast path: STT + correction → return immediately
 Slow path: polish + archive + index (background)
@@ -36,7 +36,12 @@ from runtime.fastpath.pipeline import fast_path
 from runtime.fastpath.recent import RecentUtteranceStore
 from runtime.fastpath.stt import STTError
 from integrations.ai_mate_memory import AIMateMemorySink
-# from integrations.obsidian import ObsidianSink  # replaced by sync_recent
+from integrations.obsidian import (
+    DEFAULT_OBSIDIAN_VAULT,
+    ObsidianSink,
+    sync_recent,
+    voice_log_dir,
+)
 from runtime.models.config import VoxLogConfig, get_config
 from runtime.models.events import (
     ArchiveStatus,
@@ -109,7 +114,7 @@ async def lifespan(app: FastAPI):
     logger.info("server.stopped")
 
 
-app = FastAPI(title="VoxLog2", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="Vox Agent Desktop Bridge", version="4.0.0", lifespan=lifespan)
 
 from fastapi.middleware.cors import CORSMiddleware
 app.add_middleware(
@@ -425,7 +430,12 @@ def _recent_payload(item) -> dict:
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "version": "2.0.0", "profile": _config.active_profile if _config else "unknown"}
+    return {
+        "status": "ok",
+        "service": "vox-agent-desktop",
+        "version": "4.0.0",
+        "profile": _config.active_profile if _config else "unknown",
+    }
 
 
 # === FAST PATH ===
@@ -764,23 +774,75 @@ async def export_digest_endpoint(
 @app.post("/v1/integrations/obsidian/export")
 async def export_obsidian_endpoint(request: Request, _auth: None = Depends(verify_token)):
     body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(400, "request body must be a JSON object")
     scope = str(body.get("scope", "")).strip().lower()
     vault_dir = str(body.get("vault_dir", "")).strip()
     if not vault_dir:
         raise HTTPException(400, "vault_dir required")
+    if len(vault_dir) > 4096:
+        raise HTTPException(400, "vault_dir is too long")
+    vault_path = Path(vault_dir).expanduser()
+    if not vault_path.is_absolute():
+        raise HTTPException(400, "vault_dir must be an absolute path")
+    session_id = str(body.get("session_id", "")).strip()
+    digest_date = str(body.get("date", "")).strip()
+    project_key = str(body.get("project_key", "")).strip()
     markdown = await _export_digest_markdown(
         scope,
-        session_id=str(body.get("session_id", "")).strip(),
-        digest_date=str(body.get("date", "")).strip(),
-        project_key=str(body.get("project_key", "")).strip(),
+        session_id=session_id,
+        digest_date=digest_date,
+        project_key=project_key,
     )
-    # Simple Obsidian export (ObsidianSink not available)
-    vault_path = Path(vault_dir) / "06-osborn" / "voice-logs"
-    vault_path.mkdir(parents=True, exist_ok=True)
-    filename = f"{scope}-export.md"
-    out = vault_path / filename
-    out.write_text(markdown, encoding="utf-8")
-    return {"ok": True, "vault_path": str(vault_path), "note_path": str(out), "bytes_written": len(markdown)}
+    result = await asyncio.get_event_loop().run_in_executor(
+        None,
+        lambda: ObsidianSink(vault_path).export_digest(
+            scope=scope,
+            content=markdown,
+            session_id=session_id,
+            digest_date=digest_date,
+            project_key=project_key,
+        ),
+    )
+    return {
+        "ok": True,
+        "vault_path": result.vault_path,
+        "note_path": result.note_path,
+        "bytes_written": result.bytes_written,
+    }
+
+
+@app.post("/v1/integrations/obsidian/sync")
+async def sync_obsidian_archive_endpoint(
+    request: Request,
+    _auth: None = Depends(verify_token),
+) -> dict:
+    """Archive recent normal-mode voice events into a user-selected vault."""
+
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(400, "request body must be a JSON object")
+    vault_dir = str(body.get("vault_dir", "")).strip()
+    if not vault_dir:
+        raise HTTPException(400, "vault_dir required")
+    if len(vault_dir) > 4096:
+        raise HTTPException(400, "vault_dir is too long")
+    vault_path = Path(vault_dir).expanduser()
+    if not vault_path.is_absolute():
+        raise HTTPException(400, "vault_dir must be an absolute path")
+    days = body.get("days", 7)
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 365:
+        raise HTTPException(400, "days must be an integer from 1 through 365")
+    assert _config
+    exported = await asyncio.get_event_loop().run_in_executor(
+        None,
+        lambda: sync_recent(_config.db_path, vault_path, days=days),
+    )
+    return {
+        "exported": len(exported),
+        "dates": exported,
+        "output_dir": str(voice_log_dir(vault_path)),
+    }
 
 
 
@@ -1131,12 +1193,11 @@ async def update_task_status_endpoint(task_id: str, request: Request, _auth: Non
 
 @app.post("/v1/sync-obsidian")
 async def sync_obsidian_endpoint(
-    days: int = Query(default=7),
+    days: int = Query(default=7, ge=1, le=365),
     _auth: None = Depends(verify_token),
 ) -> dict:
-    from integrations.obsidian import sync_recent
     assert _config
     exported = await asyncio.get_event_loop().run_in_executor(
-        None, sync_recent, _config.db_path, days
+        None, lambda: sync_recent(_config.db_path, DEFAULT_OBSIDIAN_VAULT, days=days)
     )
     return {"exported": len(exported), "dates": exported}

@@ -2,10 +2,9 @@
 """Auto-sync voice logs to Obsidian vault.
 
 Designed to run daily via cron/launchd:
-    0 2 * * * cd ~/voxlog && .venv/bin/python export_cron.py
+    0 2 * * * cd ~/vox-agents && .venv/bin/python export_cron.py
 
-Syncs past 7 days + today. Creates per-day markdown files with
-frontmatter and a VoxLog2-Index.md for navigation.
+Syncs the most recent 7 UTC days into the Vox Agent directory in the vault.
 """
 
 from __future__ import annotations
