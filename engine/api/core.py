@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..app_context import AppContext
 from ..models import ActivityEntry, TaskPriority
@@ -14,6 +14,12 @@ logger = logging.getLogger(__name__)
 
 
 class CreateTaskRequest(BaseModel):
+    task_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+    )
     agent_id: str
     title: str
     prompt: str
@@ -48,6 +54,17 @@ def create_router(context: AppContext) -> APIRouter:
 
     @router.post("/v1/tasks")
     async def create_task(req: CreateTaskRequest):
+        if req.task_id:
+            existing = context.store.get_task(req.task_id)
+            if existing:
+                same_request = (
+                    existing["agent_id"] == req.agent_id
+                    and existing["title"] == req.title
+                    and existing["prompt"] == req.prompt
+                )
+                if not same_request:
+                    raise HTTPException(409, "task_id already belongs to another task")
+                return {"task_id": req.task_id, "status": existing["status"]}
         task = await context.scheduler.create_task(
             agent_id=req.agent_id,
             title=req.title,
@@ -57,6 +74,7 @@ def create_router(context: AppContext) -> APIRouter:
             trigger_message_id=req.trigger_message_id,
             source_agent=req.source_agent,
             provider=req.provider,
+            task_id=req.task_id,
         )
         return {"task_id": task.id, "status": task.status.value}
 
@@ -76,6 +94,18 @@ def create_router(context: AppContext) -> APIRouter:
         if not await context.scheduler.cancel_task(task_id):
             raise HTTPException(400, "cannot cancel task")
         return {"status": "cancelled"}
+
+    @router.post("/v1/tasks/{task_id}/pause")
+    async def pause_task(task_id: str):
+        if not await context.scheduler.pause_task(task_id):
+            raise HTTPException(400, "cannot pause task")
+        return {"status": "blocked"}
+
+    @router.post("/v1/tasks/{task_id}/resume")
+    async def resume_task(task_id: str):
+        if not await context.scheduler.resume_task(task_id):
+            raise HTTPException(400, "cannot resume task")
+        return {"status": "running"}
 
     @router.get("/v1/tasks")
     async def list_tasks(agent_id: str | None = None, status: str | None = None):

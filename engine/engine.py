@@ -50,7 +50,9 @@ class AgentEngine:
     ) -> AsyncGenerator[EngineEvent, None]:
         """Execute a task, yielding streaming events."""
         if provider in ("claude", "codex", "opencode"):
-            async for event in self._run_cli(agent_id, prompt, provider):
+            async for event in self._run_cli(
+                agent_id, prompt, provider, task_id=task_id
+            ):
                 yield event
         else:
             loaded_skills = []
@@ -76,7 +78,7 @@ class AgentEngine:
     # -- Mode 1: CLI subprocess (Multica-style) ------------------------------
 
     async def _run_cli(
-        self, agent_id: str, prompt: str, provider: str
+        self, agent_id: str, prompt: str, provider: str, *, task_id: str = ""
     ) -> AsyncGenerator[EngineEvent, None]:
         cmd = self._build_cli_command(provider, prompt)
         logger.info("spawning CLI: %s", cmd[0])
@@ -86,7 +88,8 @@ class AgentEngine:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        self._processes[agent_id] = proc
+        process_key = task_id or agent_id
+        self._processes[process_key] = proc
 
         try:
             assert proc.stdout
@@ -107,7 +110,7 @@ class AgentEngine:
                     stderr = (await proc.stderr.read()).decode(errors="replace")
                 yield EngineEvent(type=EventType.ERROR, data=stderr)
         finally:
-            self._processes.pop(agent_id, None)
+            self._processes.pop(process_key, None)
 
     def _build_cli_command(self, provider: str, prompt: str) -> list[str]:
         if provider == "claude":

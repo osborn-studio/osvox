@@ -94,6 +94,52 @@ class TestSkillsAPI:
 
 class TestTasksAPI:
     @pytest.mark.asyncio
+    async def test_create_task_preserves_valid_client_task_id(self, client):
+        r = await client.post("/v1/tasks", json={
+            "task_id": "swift-task-123",
+            "agent_id": "claude-code",
+            "title": "Stable identity",
+            "prompt": "run",
+        })
+
+        assert r.status_code == 200
+        assert r.json()["task_id"] == "swift-task-123"
+
+    @pytest.mark.asyncio
+    async def test_create_task_rejects_unsafe_client_task_id(self, client):
+        r = await client.post("/v1/tasks", json={
+            "task_id": "../../unsafe id",
+            "agent_id": "claude-code",
+            "title": "Invalid identity",
+            "prompt": "run",
+        })
+
+        assert r.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_client_task_id_is_idempotent_and_rejects_conflicts(self, client):
+        payload = {
+            "task_id": "swift-idempotent-123",
+            "agent_id": "claude-code",
+            "title": "Stable identity",
+            "prompt": "run",
+            "provider": "noop",
+        }
+        first = await client.post("/v1/tasks", json=payload)
+        second = await client.post("/v1/tasks", json=payload)
+        conflict = await client.post("/v1/tasks", json={
+            **payload,
+            "title": "Different task",
+        })
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert second.json()["task_id"] == "swift-idempotent-123"
+        assert conflict.status_code == 409
+        tasks = await client.get("/v1/tasks")
+        assert [task["id"] for task in tasks.json()].count("swift-idempotent-123") == 1
+
+    @pytest.mark.asyncio
     async def test_create_task(self, client):
         r = await client.post("/v1/tasks", json={
             "agent_id": "claude-code",
@@ -175,6 +221,14 @@ class TestCancelAPI:
     async def test_cancel_nonexistent(self, client):
         r = await client.post("/v1/tasks/nope/cancel")
         assert r.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_pause_and_resume_nonexistent(self, client):
+        paused = await client.post("/v1/tasks/nope/pause")
+        resumed = await client.post("/v1/tasks/nope/resume")
+
+        assert paused.status_code == 400
+        assert resumed.status_code == 400
 
 
 # -- Permissions -------------------------------------------------------------

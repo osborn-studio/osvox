@@ -43,6 +43,8 @@ class TaskScheduler:
         self.retry_config = retry_config or RetryConfig()
         self.retry_sleep = retry_sleep
         self._msg_seq: dict[str, int] = {}  # task_id → next seq number
+        self._dispatch_tasks: dict[str, asyncio.Task[None]] = {}
+        self._pause_gates: dict[str, asyncio.Event] = {}
 
     async def create_task(
         self,
@@ -56,6 +58,7 @@ class TaskScheduler:
         source_agent: str | None = None,
         provider: str = "claude",
         auto_dispatch: bool = True,
+        task_id: str | None = None,
     ) -> Task:
         task = Task(
             agent_id=agent_id,
@@ -66,6 +69,8 @@ class TaskScheduler:
             trigger_message_id=trigger_message_id,
             source_agent=source_agent,
         )
+        if task_id is not None:
+            task.id = task_id
         self.store.insert_task(task)
         await self.event_bus.emit("task:created", task, actor_type="system")
 
@@ -79,7 +84,16 @@ class TaskScheduler:
         ))
 
         if auto_dispatch:
-            asyncio.create_task(self._dispatch(task, provider))
+            gate = asyncio.Event()
+            gate.set()
+            self._pause_gates[task.id] = gate
+            dispatch = asyncio.create_task(self._dispatch(task, provider))
+            self._dispatch_tasks[task.id] = dispatch
+            dispatch.add_done_callback(
+                lambda completed, dispatched_id=task.id: self._discard_dispatch(
+                    dispatched_id, completed
+                )
+            )
 
         return task
 
@@ -95,12 +109,48 @@ class TaskScheduler:
             return False
         await self._transition_task(task_id, TaskStatus.CANCELLED)
         await self.engine.stop(task_id)
+        dispatch = self._dispatch_tasks.get(task_id)
+        if dispatch is not None and dispatch is not asyncio.current_task():
+            dispatch.cancel()
         return True
+
+    async def pause_task(self, task_id: str) -> bool:
+        row = self.store.get_task(task_id)
+        if not row or TaskStatus(row["status"]) != TaskStatus.RUNNING:
+            return False
+        gate = self._pause_gates.get(task_id)
+        if gate is None:
+            return False
+        gate.clear()
+        await self._transition_task(task_id, TaskStatus.BLOCKED)
+        return True
+
+    async def resume_task(self, task_id: str) -> bool:
+        row = self.store.get_task(task_id)
+        if not row or TaskStatus(row["status"]) != TaskStatus.BLOCKED:
+            return False
+        gate = self._pause_gates.get(task_id)
+        if gate is None:
+            return False
+        await self._transition_task(task_id, TaskStatus.RUNNING)
+        gate.set()
+        return True
+
+    def _discard_dispatch(
+        self, task_id: str, completed: asyncio.Task[None]
+    ) -> None:
+        if self._dispatch_tasks.get(task_id) is completed:
+            self._dispatch_tasks.pop(task_id, None)
 
     # -- internal dispatch ---------------------------------------------------
 
     async def _dispatch(self, task: Task, provider: str) -> None:
         task_id = task.id
+        gate = self._pause_gates.get(task_id)
+        if gate is None:
+            gate = asyncio.Event()
+            gate.set()
+            self._pause_gates[task_id] = gate
         try:
             await self._transition_task(task_id, TaskStatus.ASSIGNED)
 
@@ -110,6 +160,7 @@ class TaskScheduler:
                     task_id, TaskStatus.RUNNING,
                     started_at=datetime.now(timezone.utc).isoformat(),
                 )
+                await gate.wait()
 
                 events, first_event = await with_retry(
                     self._start_engine,
@@ -123,17 +174,23 @@ class TaskScheduler:
                     ),
                     sleep_func=self.retry_sleep,
                 )
+                await gate.wait()
                 await self._handle_event(task_id, task.agent_id, first_event)
                 async for event in events:
+                    await gate.wait()
                     await self._handle_event(task_id, task.agent_id, event)
 
+            await gate.wait()
             await self._transition_task(
                 task_id, TaskStatus.COMPLETED,
                 completed_at=datetime.now(timezone.utc).isoformat(),
             )
 
         except asyncio.CancelledError:
-            await self._transition_task(task_id, TaskStatus.CANCELLED)
+            row = self.store.get_task(task_id)
+            if row and TaskStatus(row["status"]) != TaskStatus.CANCELLED:
+                await self._transition_task(task_id, TaskStatus.CANCELLED)
+            raise
         except Exception as e:
             logger.exception("task %s failed", task_id)
             await self._transition_task(
@@ -141,6 +198,8 @@ class TaskScheduler:
                 error=str(e),
                 completed_at=datetime.now(timezone.utc).isoformat(),
             )
+        finally:
+            self._pause_gates.pop(task_id, None)
 
     async def _start_engine(
         self,

@@ -17,6 +17,9 @@ final class ChatLayoutMetricsTests: XCTestCase {
     }
 
     func testExpandedSidebarsContributeToWindowMinimumWidth() {
+        XCTAssertEqual(ChatLayoutMetrics.leftSidebarMinWidth, 240)
+        XCTAssertEqual(ChatLayoutMetrics.conversationMinWidth, 480)
+        XCTAssertEqual(ChatLayoutMetrics.inspectorMinWidth, 300)
         XCTAssertEqual(
             ChatLayoutMetrics.windowMinWidth(leftSidebarVisible: true, inspectorVisible: true),
             max(
