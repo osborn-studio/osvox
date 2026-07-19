@@ -13,6 +13,7 @@ import json
 import logging
 import shutil
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -141,9 +142,9 @@ class BackupManager:
     def _snapshot_database(source: Path, destination: Path) -> None:
         """Use SQLite's online backup API so committed WAL pages are included."""
 
-        with sqlite3.connect(source, timeout=5) as source_db:
+        with closing(sqlite3.connect(source, timeout=5)) as source_db:
             source_db.execute("PRAGMA busy_timeout=5000")
-            with sqlite3.connect(destination, timeout=5) as destination_db:
+            with closing(sqlite3.connect(destination, timeout=5)) as destination_db:
                 source_db.backup(destination_db)
 
     def delete(self, backup_name: str) -> bool:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 
 from scripts.verify_windows_sqlite import build_evidence, run_lock_probe
 
@@ -37,3 +38,13 @@ def test_evidence_records_platform_without_paths_or_row_content() -> None:
     assert evidence["host_platform"] == "windows"
     assert "path" not in json.dumps(evidence).lower()
     assert "holder" not in json.dumps(evidence).lower()
+
+
+def test_lock_probe_releases_files_for_windows_cleanup(tmp_path) -> None:
+    root = tmp_path / "cleanup"
+    root.mkdir()
+
+    assert run_lock_probe(root / "data", hold_seconds=0.05)["status"] == "passed"
+    shutil.rmtree(root)
+
+    assert not root.exists()

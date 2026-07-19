@@ -11,6 +11,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -114,8 +115,14 @@ def run_lock_probe(data_dir: Path, *, hold_seconds: float = 0.25) -> dict[str, A
         except queue.Empty:
             break
     by_role = {report.get("role"): report for report in reports}
+    holder_exitcode = holder.exitcode
+    contender_exitcode = contender.exitcode
+    results.close()
+    results.join_thread()
+    holder.close()
+    contender.close()
 
-    with sqlite3.connect(data_dir / "tasks.db", timeout=5) as connection:
+    with closing(sqlite3.connect(data_dir / "tasks.db", timeout=5)) as connection:
         connection.execute("PRAGMA busy_timeout=5000")
         journal_mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
         busy_timeout = connection.execute("PRAGMA busy_timeout").fetchone()[0]
@@ -127,8 +134,8 @@ def run_lock_probe(data_dir: Path, *, hold_seconds: float = 0.25) -> dict[str, A
     contender_report = by_role.get("writer_b", {})
     passed = (
         not timed_out
-        and holder.exitcode == 0
-        and contender.exitcode == 0
+        and holder_exitcode == 0
+        and contender_exitcode == 0
         and by_role.get("writer_a", {}).get("status") == "passed"
         and contender_report.get("status") == "passed"
         and journal_mode == "wal"
