@@ -1,19 +1,48 @@
-"""VoxLog2 configuration — profiles, providers, routing."""
+"""Vox Agent configuration — profiles, providers, routing, and owned data paths."""
 
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-VOXLOG_DIR = Path.home() / ".voxlog2"
-VOXLOG_DIR.mkdir(parents=True, exist_ok=True)
 
-_env_path = VOXLOG_DIR / ".env"
-if _env_path.exists():
+def resolve_vox_agent_data_dir(
+    environ: Mapping[str, str] | None = None,
+    *,
+    home: Path | None = None,
+) -> Path:
+    """Resolve the canonical runtime directory without mutating the filesystem."""
+    values = os.environ if environ is None else environ
+    override = values.get("VOXAGENT_DATA_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return (home or Path.home()) / ".voxagent"
+
+
+def resolve_vox_agent_env(canonical: Path, legacy: Path) -> Path | None:
+    """Prefer Vox Agent configuration; use VoxLog only as read-only compatibility input."""
+    if canonical.is_file():
+        return canonical
+    if legacy.is_file():
+        return legacy
+    return None
+
+
+VOX_AGENT_DIR = resolve_vox_agent_data_dir()
+LEGACY_VOXLOG_DIR = Path.home() / ".voxlog2"
+
+_env_path = resolve_vox_agent_env(VOX_AGENT_DIR / ".env", LEGACY_VOXLOG_DIR / ".env")
+if _env_path is not None:
     load_dotenv(_env_path)
+
+
+def _configured_path(canonical_name: str, legacy_name: str, default: Path) -> Path:
+    value = os.getenv(canonical_name, "").strip() or os.getenv(legacy_name, "").strip()
+    return Path(value).expanduser() if value else default
 
 
 @dataclass
@@ -37,7 +66,11 @@ class Profile:
 
 
 @dataclass
-class VoxLogConfig:
+class VoxAgentConfig:
+    """Canonical Vox Agent runtime configuration."""
+
+    data_dir: Path = field(default_factory=resolve_vox_agent_data_dir)
+
     # API keys
     dashscope_key_us: str = field(default_factory=lambda: os.getenv("DASHSCOPE_API_KEY", ""))
     dashscope_key_cn: str = field(default_factory=lambda: os.getenv("DASHSCOPE_API_KEY_CN", ""))
@@ -83,17 +116,30 @@ class VoxLogConfig:
 
     # Paths
     db_path: Path = field(
-        default_factory=lambda: Path(os.getenv("VOXLOG_DB_PATH", str(VOXLOG_DIR / "history.db")))
+        default_factory=lambda: _configured_path(
+            "VOXAGENT_DB_PATH",
+            "VOXLOG_DB_PATH",
+            resolve_vox_agent_data_dir() / "history.db",
+        )
     )
     terms_dir: Path = field(
         default_factory=lambda: Path(
             os.getenv(
-                "VOXLOG_TERMS_DIR",
-                str(Path(__file__).parent.parent.parent / "dictionaries"),
+                "VOXAGENT_TERMS_DIR",
+                os.getenv(
+                    "VOXLOG_TERMS_DIR",
+                    str(Path(__file__).parent.parent.parent / "dictionaries"),
+                ),
             )
         )
     )
-    log_dir: Path = field(default_factory=lambda: VOXLOG_DIR / "logs")
+    log_dir: Path = field(
+        default_factory=lambda: _configured_path(
+            "VOXAGENT_LOG_DIR",
+            "VOXLOG_LOG_DIR",
+            resolve_vox_agent_data_dir() / "logs",
+        )
+    )
 
     # Limits
     max_audio_seconds: int = 600  # 10 minutes
@@ -151,5 +197,9 @@ class VoxLogConfig:
         return ""
 
 
-def get_config() -> VoxLogConfig:
-    return VoxLogConfig()
+# Import compatibility for older extensions. New code should use VoxAgentConfig.
+VoxLogConfig = VoxAgentConfig
+
+
+def get_config() -> VoxAgentConfig:
+    return VoxAgentConfig()

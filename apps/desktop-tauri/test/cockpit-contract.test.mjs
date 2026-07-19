@@ -209,6 +209,33 @@ test("settings exposes real model policy, engine diagnostics, and vault sync", (
   assert.match(html, />Run archive sync</);
 });
 
+test("settings exposes the Vox Agent portable migration and cross-platform sync contract", () => {
+  for (const id of [
+    "migration-status",
+    "migration-bundle-path",
+    "export-migration-bundle",
+    "import-migration-bundle",
+    "migration-summary",
+    "notion-sync-enabled",
+    "notion-token",
+    "notion-data-source-id",
+    "notion-sync-direction",
+    "notion-include-raw-text",
+    "git-sync-enabled",
+    "git-sync-repo-url",
+    "git-sync-local-path",
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+
+  assert.match(javascript, /invoke\("export_migration_bundle"/);
+  assert.match(javascript, /invoke\("import_migration_bundle"/);
+  assert.match(javascript, /notion_token:/);
+  assert.match(javascript, /git_sync_repo_url:/);
+  assert.match(javascript, /secrets_imported/);
+  assert.match(html, /Secrets are never written to the migration bundle/);
+});
+
 test("provider qualification distinguishes configured routes from verified evidence", () => {
   for (const id of [
     "provider-qualification-status",

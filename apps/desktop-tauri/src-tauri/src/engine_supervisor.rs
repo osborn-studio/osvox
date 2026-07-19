@@ -302,14 +302,7 @@ fn refresh_process(inner: &mut SupervisorInner) -> Result<(), String> {
 }
 
 fn default_data_dir() -> PathBuf {
-    if let Some(path) = std::env::var_os("VOXAGENT_DATA_DIR").filter(|value| !value.is_empty()) {
-        return PathBuf::from(path);
-    }
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".voxagent")
+    crate::state::vox_agent_data_dir()
 }
 
 fn engine_health_url() -> String {

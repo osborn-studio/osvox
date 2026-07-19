@@ -154,8 +154,12 @@ never silently counted as local passes.
 - Raw audio/transcript contents do not enter security audit logs.
 - Retention changes are authenticated, persisted, auditable, and support dry-run
   before destructive sweeps.
-- Tauri settings migrate by copy from `.voxlog2` to `.voxagent`; legacy data is
-  preserved for rollback.
+- Tauri settings migrate by copy from `.voxlog2` (and prior Windows
+  `.voxagent`) into the canonical product directory; legacy data is preserved
+  for rollback. Windows defaults to `%LOCALAPPDATA%\Vox Agent`.
+- Versioned `*.voxagent.json` migration bundles preserve history, vocabulary,
+  modes, provider choices, and non-secret sync settings across macOS/Windows.
+  They reject ephemeral history and never contain credentials.
 - Organization identity is derived from authenticated credentials, never trusted
   from body-supplied requester/role/tenant fields.
 

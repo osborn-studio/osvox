@@ -5,6 +5,7 @@ mod contracts;
 mod engine_operations;
 mod engine_supervisor;
 mod history_export;
+mod migration_bundle;
 mod secrets;
 mod state;
 mod system_integration;
@@ -159,6 +160,8 @@ pub fn run() {
             commands::get_history,
             commands::get_agent_history,
             commands::export_history,
+            commands::export_migration_bundle,
+            commands::import_migration_bundle,
             commands::get_agents,
             commands::get_dictionary,
             commands::mutate_dictionary,

@@ -95,13 +95,13 @@ audio or transcript content.
 
 | Data | Current source | Windows target | Status |
 |---|---|---|---|
-| History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Search plus app-owned Windows-safe Markdown/JSON exports implemented; device validation pending |
-| User settings | `UserDefaults` keys | JSON/SQLite settings contract | Atomic JSON settings, main hotkey behavior, and per-mode hotkey persistence implemented; broader macOS migration pending |
+| History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Bounded, secret-free Tauri export/import with stable-ID local-wins merge implemented; legacy Swift database inventory and device validation pending |
+| User settings | `UserDefaults` keys | JSON/SQLite settings contract | Atomic JSON settings, modes/hotkeys, provider routes, and non-secret sync settings are portable; legacy Swift `UserDefaults` inventory pending |
 | Secrets | macOS Keychain | Windows Credential Manager | Keyring storage and atomic legacy migration implemented; Windows validation pending |
-| Hotwords/snippets | User files plus `UserDefaults` migration | Shared dictionary API and user data directory | Correction CRUD and protected-term display implemented through shared API; file migration pending |
+| Hotwords/snippets | User files plus `UserDefaults` migration | Shared dictionary API and user data directory | Corrections and protected terms import idempotently with local-wins conflict handling; legacy Swift file inventory pending |
 | Obsidian sync | Swift/Python sync code | Windows path-safe sync | Authenticated, bounded, path-safe archive sync implemented; Windows filesystem validation pending |
-| Notion sync | Swift client/tests | Backend or Tauri command flow | Not started |
-| Git sync | `GitSyncEngine.swift` | Windows process/path-safe implementation | Not started |
+| Notion sync | Swift client/tests | Backend or Tauri command flow | Non-secret settings and secure-token field are shared and portable; live transport pending |
+| Git sync | `GitSyncEngine.swift` | Windows process/path-safe implementation | Repository/path settings are shared and portable without credentials; live Git transport pending |
 
 ## Definition of Full Function
 

@@ -7,6 +7,7 @@ Endpoints:
   POST /v1/voice       — fast path: audio → display_text (immediate)
   POST /v1/save        — save pasted text directly
   GET  /v1/history     — search/list by agent
+  GET/POST /v1/migration/* — bounded portable history/dictionary transfer
   GET  /v1/agents      — list agents
   DELETE /v1/history/{id} — recall (2 min window)
   POST /v1/asr/switch  — switch ASR model
@@ -43,7 +44,7 @@ from integrations.obsidian import (
     voice_log_dir,
 )
 from runtime.llm_provider import resolve_llm_provider
-from runtime.models.config import VoxLogConfig, get_config
+from runtime.models.config import VoxAgentConfig, get_config
 from runtime.provider_qualification import build_provider_qualification
 from runtime.provider_settings import STT_ROUTES, apply_provider_settings_update
 from runtime.models.events import (
@@ -65,7 +66,7 @@ from memory.sqlite_store import SQLiteStore
 logger = structlog.get_logger()
 
 # Singletons
-_config: VoxLogConfig | None = None
+_config: VoxAgentConfig | None = None
 _store: SQLiteStore | None = None
 _corrector: Corrector | None = None
 _polisher: Polisher | None = None
@@ -90,7 +91,7 @@ async def lifespan(app: FastAPI):
     # Corrector (load three dictionary layers)
     _corrector = Corrector()
     dict_dir = _config.terms_dir
-    personal = Path.home() / ".voxlog2" / "terms.json"
+    personal = _terms_path()
     _corrector.load(
         dict_dir / "base.json",
         dict_dir / "technical.json",
@@ -103,7 +104,7 @@ async def lifespan(app: FastAPI):
 
     # Auto-detect profile
     import os
-    if not os.getenv("VOXLOG_ENV"):
+    if not (os.getenv("VOXAGENT_PROFILE") or os.getenv("VOXLOG_ENV")):
         from runtime.routing.profiles import detect_profile
         await detect_profile(_config)
 
@@ -139,11 +140,16 @@ def verify_token(authorization: str | None = Header(None)) -> None:
 
 
 def _terms_path() -> Path:
-    path = Path.home() / ".voxlog2" / "terms.json"
-    if path.exists():
-        return path
     assert _config
-    return _config.terms_dir.parent / "terms.json"
+    canonical = _config.data_dir / "terms.json"
+    if canonical.exists():
+        return canonical
+    legacy = Path.home() / ".voxlog2" / "terms.json"
+    if legacy.exists():
+        canonical.parent.mkdir(parents=True, exist_ok=True)
+        canonical.write_bytes(legacy.read_bytes())
+        return canonical
+    return canonical
 
 
 def _load_terms() -> dict:
@@ -615,6 +621,112 @@ async def history_endpoint(
     if q:
         return await _store.search(q, limit)
     return []
+
+
+@app.get("/v1/migration/history")
+async def migration_history_endpoint(
+    offset: int = Query(0, ge=0, le=50_000),
+    limit: int = Query(500, ge=1, le=500),
+    _auth: None = Depends(verify_token),
+):
+    assert _store
+    try:
+        return await _store.list_portable_history(offset=offset, limit=limit)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@app.post("/v1/migration/history/import")
+async def migration_history_import_endpoint(
+    request: Request,
+    _auth: None = Depends(verify_token),
+):
+    assert _store
+    body = await request.json()
+    if not isinstance(body, dict) or set(body) != {"items"}:
+        raise HTTPException(400, "migration history body must contain only items")
+    items = body["items"]
+    if not isinstance(items, list) or len(items) > 200:
+        raise HTTPException(400, "migration history import accepts at most 200 items")
+    try:
+        return await _store.import_portable_history(items)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@app.post("/v1/migration/dictionary/import")
+async def migration_dictionary_import_endpoint(
+    request: Request,
+    _auth: None = Depends(verify_token),
+):
+    body = await request.json()
+    if not isinstance(body, dict) or not set(body).issubset(
+        {"version", "corrections", "preserve", "format_rules"}
+    ):
+        raise HTTPException(400, "migration dictionary contains unknown fields")
+    corrections = body.get("corrections", {})
+    preserve = body.get("preserve", [])
+    format_rules = body.get("format_rules")
+    version = body.get("version")
+    if (
+        (version is not None and (isinstance(version, bool) or not isinstance(version, int)))
+        or not isinstance(corrections, dict)
+        or len(corrections) > 10_000
+        or not isinstance(preserve, list)
+        or len(preserve) > 10_000
+        or (format_rules is not None and not isinstance(format_rules, dict))
+    ):
+        raise HTTPException(400, "migration dictionary has invalid fields")
+    if any(
+        not isinstance(wrong, str)
+        or not wrong.strip()
+        or len(wrong) > 200
+        or not isinstance(right, str)
+        or not right.strip()
+        or len(right) > 500
+        for wrong, right in corrections.items()
+    ) or any(
+        not isinstance(term, str) or not term.strip() or len(term) > 500
+        for term in preserve
+    ):
+        raise HTTPException(400, "migration dictionary contains invalid terms")
+    if format_rules is not None and (
+        not set(format_rules).issubset({"cn_en_space"})
+        or (
+            "cn_en_space" in format_rules
+            and not isinstance(format_rules["cn_en_space"], bool)
+        )
+    ):
+        raise HTTPException(400, "migration dictionary contains invalid format rules")
+
+    current = _load_terms()
+    current_corrections = current.setdefault("corrections", {})
+    imported_corrections = 0
+    skipped_corrections = 0
+    for wrong, right in corrections.items():
+        if wrong in current_corrections:
+            skipped_corrections += 1
+            continue
+        current_corrections[wrong] = right
+        imported_corrections += 1
+    current_preserve = current.setdefault("preserve", [])
+    existing_preserve = set(current_preserve)
+    imported_preserved_terms = 0
+    for term in preserve:
+        if term in existing_preserve:
+            continue
+        current_preserve.append(term)
+        existing_preserve.add(term)
+        imported_preserved_terms += 1
+    current.setdefault("version", version or 1)
+    current.setdefault("format_rules", format_rules or {"cn_en_space": True})
+    dictionary = _write_terms(current)
+    return {
+        "imported_corrections": imported_corrections,
+        "skipped_corrections": skipped_corrections,
+        "imported_preserved_terms": imported_preserved_terms,
+        "dictionary": dictionary,
+    }
 
 
 @app.delete("/v1/history/{record_id}")

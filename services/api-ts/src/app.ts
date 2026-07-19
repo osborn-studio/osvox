@@ -22,6 +22,7 @@ import { registerDictionaryRoutes } from "./routes/dictionary.js";
 import { registerDigestRoutes } from "./routes/digest.js";
 import { registerHistoryRoutes } from "./routes/history.js";
 import { registerMemoryRoutes } from "./routes/memory.js";
+import { registerMigrationRoutes } from "./routes/migration.js";
 import { registerRecentRoutes } from "./routes/recent.js";
 import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerSpeechRoutes } from "./routes/speech.js";
@@ -64,6 +65,7 @@ export async function createApp(
         "translation.realtime.v1",
         "voice.capture",
         "history.search",
+        "data.migration.v1",
         "settings.providers",
         "digest.export"
       ]
@@ -75,6 +77,7 @@ export async function createApp(
   await registerDictionaryRoutes(app, legacy);
   await registerDigestRoutes(app, legacy);
   await registerHistoryRoutes(app, legacy);
+  await registerMigrationRoutes(app, legacy);
   await registerVoiceRoutes(app, legacy);
   await registerCaptureRoutes(app, engine);
   await registerMemoryRoutes(app, engine);

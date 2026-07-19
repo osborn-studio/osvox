@@ -166,7 +166,7 @@ pub struct RecentDismissResponse {
     pub dismissed: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DictionaryPayload {
     pub version: Option<i32>,
     pub corrections: HashMap<String, String>,
@@ -275,6 +275,7 @@ pub struct HealthResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct HistoryItem {
     pub id: String,
     pub created_at: String,
@@ -504,6 +505,14 @@ pub struct AppSettingsSnapshot {
     pub digest_enhancement_provider: String,
     pub obsidian_vault_dir: String,
     pub ai_mate_memory_dir: String,
+    pub notion_sync_enabled: bool,
+    pub notion_data_source_id: String,
+    pub notion_include_raw_text: bool,
+    pub notion_sync_direction: String,
+    pub notion_token_present: bool,
+    pub git_sync_enabled: bool,
+    pub git_sync_repo_url: String,
+    pub git_sync_local_path: String,
     pub onboarding_completed: bool,
     pub hotkey_accelerator: String,
     pub hotkey_behavior: String,
@@ -525,6 +534,14 @@ pub struct AppSettingsInput {
     pub digest_enhancement_provider: String,
     pub obsidian_vault_dir: String,
     pub ai_mate_memory_dir: String,
+    pub notion_sync_enabled: bool,
+    pub notion_data_source_id: String,
+    pub notion_include_raw_text: bool,
+    pub notion_sync_direction: String,
+    pub notion_token: Option<String>,
+    pub git_sync_enabled: bool,
+    pub git_sync_repo_url: String,
+    pub git_sync_local_path: String,
     pub onboarding_completed: bool,
     pub hotkey_accelerator: String,
     pub hotkey_behavior: String,
@@ -898,6 +915,39 @@ pub struct ObsidianSyncResponse {
     pub exported: usize,
     pub dates: Vec<String>,
     pub output_dir: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct MigrationImportInput {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PortableHistoryImportResponse {
+    pub imported: usize,
+    pub skipped: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PortableDictionaryImportResponse {
+    pub imported_corrections: usize,
+    pub skipped_corrections: usize,
+    pub imported_preserved_terms: usize,
+    pub dictionary: DictionaryPayload,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MigrationImportResponse {
+    pub path: String,
+    pub history_imported: usize,
+    pub history_skipped: usize,
+    pub corrections_imported: usize,
+    pub corrections_skipped: usize,
+    pub preserved_terms_imported: usize,
+    pub settings_applied: bool,
+    pub secrets_imported: bool,
+    pub reentry_required: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

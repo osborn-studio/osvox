@@ -62,6 +62,32 @@ function createMockClient(): BackendClient {
       return new Response(JSON.stringify({}));
     },
     async getJsonFromPython<T = unknown>(path: string): Promise<T> {
+      if (path.startsWith("/v1/migration/history")) {
+        return [
+          {
+            id: "evt-migration",
+            created_at: "2026-04-03T00:00:00Z",
+            utterance_id: "utt-migration",
+            output_id: "out-migration",
+            session_id: "sess-migration",
+            raw_text: "portable raw",
+            display_text: "portable display",
+            polished_text: "portable display",
+            stt_provider: "sherpa-sensevoice",
+            stt_model: "sensevoice",
+            llm_provider: "openai-gpt",
+            latency_ms: 80,
+            target_app: "Cursor",
+            target_risk_level: "low",
+            role: "me",
+            recording_mode: "normal",
+            output_mode: "paste",
+            confidence: 0.9,
+            archive_status: "polished",
+            agent: "codex"
+          }
+        ] as T;
+      }
       if (path === "/v1/recent") {
         return {
           recent: {
@@ -353,6 +379,18 @@ function createMockClient(): BackendClient {
       return {} as T;
     },
     async postJsonToPython<T = unknown>(_path: string, body: unknown): Promise<T> {
+      if (_path === "/v1/migration/history/import") {
+        const payload = body as { items: unknown[] };
+        return { imported: payload.items.length, skipped: 0 } as T;
+      }
+      if (_path === "/v1/migration/dictionary/import") {
+        return {
+          imported_corrections: 1,
+          skipped_corrections: 0,
+          imported_preserved_terms: 1,
+          dictionary: body
+        } as T;
+      }
       if (_path === "/v1/agents/query") {
         const payload = body as { query: string };
         return {
@@ -549,6 +587,7 @@ test("GET /v1/desktop/contract advertises the Vox Agent desktop contract", async
       "translation.realtime.v1",
       "voice.capture",
       "history.search",
+      "data.migration.v1",
       "settings.providers",
       "digest.export"
     ]
@@ -662,6 +701,43 @@ test("GET /v1/history proxies query search", async () => {
 
   assert.equal(response.statusCode, 200);
   assert.equal(response.json()[0].display_text, "history display");
+
+  await app.close();
+});
+
+test("portable migration routes validate and proxy bounded data", async () => {
+  const app = await createApp(createMockClient());
+  const exported = await app.inject({
+    method: "GET",
+    url: "/v1/migration/history?offset=0&limit=100"
+  });
+  const imported = await app.inject({
+    method: "POST",
+    url: "/v1/migration/history/import",
+    payload: { items: exported.json() }
+  });
+  const dictionary = await app.inject({
+    method: "POST",
+    url: "/v1/migration/dictionary/import",
+    payload: {
+      version: 1,
+      corrections: { voxagent: "Vox Agent" },
+      preserve: ["Vox Agent"],
+      format_rules: { cn_en_space: true }
+    }
+  });
+  const oversized = await app.inject({
+    method: "POST",
+    url: "/v1/migration/history/import",
+    payload: { items: Array.from({ length: 201 }, () => ({})) }
+  });
+
+  assert.equal(exported.statusCode, 200);
+  assert.equal(imported.statusCode, 200);
+  assert.deepEqual(imported.json(), { imported: 1, skipped: 0 });
+  assert.equal(dictionary.statusCode, 200);
+  assert.equal(dictionary.json().imported_corrections, 1);
+  assert.equal(oversized.statusCode, 400);
 
   await app.close();
 });

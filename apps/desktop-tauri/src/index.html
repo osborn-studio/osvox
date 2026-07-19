@@ -497,6 +497,46 @@
                 <button id="run-obsidian-sync" class="button" type="button">Run archive sync</button>
               </div>
             </section>
+
+            <section class="surface-card settings-section">
+              <div class="card-heading">
+                <div>
+                  <h2>Cross-platform sync</h2>
+                  <p class="secondary-copy">Configure the shared Vox Agent sync contract once for macOS and Windows. Credentials stay in the operating-system secure store.</p>
+                </div>
+                <span id="cross-platform-sync-status" class="badge neutral" role="status" aria-live="polite">Not configured</span>
+              </div>
+              <div class="form-grid two">
+                <label class="check-control settings-check"><input id="notion-sync-enabled" type="checkbox" /><span>Enable Notion history sync</span></label>
+                <label class="check-control settings-check"><input id="notion-include-raw-text" type="checkbox" /><span>Include raw transcript</span></label>
+                <label class="field"><span>Notion token</span><input id="notion-token" type="password" autocomplete="off" placeholder="stored securely; leave blank to keep" /></label>
+                <label class="field"><span>Notion data source ID</span><input id="notion-data-source-id" type="text" maxlength="200" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /></label>
+                <label class="field"><span>Notion direction</span><select id="notion-sync-direction"><option value="bidirectional">Bidirectional</option><option value="upload_only">Upload only</option><option value="download_only">Download only</option></select></label>
+                <span></span>
+                <label class="check-control settings-check"><input id="git-sync-enabled" type="checkbox" /><span>Enable private Git sync</span></label>
+                <span></span>
+                <label class="field"><span>Git repository</span><input id="git-sync-repo-url" type="text" maxlength="2000" autocomplete="off" placeholder="https://github.com/you/vox-agent-sync.git" /></label>
+                <label class="field"><span>Git working directory</span><input id="git-sync-local-path" type="text" maxlength="2000" autocomplete="off" placeholder="C:\Users\you\Documents\Vox Agent Sync" /></label>
+              </div>
+              <p class="inline-note">Git authentication uses the system credential helper or SSH agent; Vox Agent does not write a Git token to settings.</p>
+            </section>
+
+            <section class="surface-card settings-section">
+              <div class="card-heading">
+                <div>
+                  <h2>Move this workspace</h2>
+                  <p class="secondary-copy">Export history, vocabulary, modes, provider choices, and non-secret sync settings for another Vox Agent installation.</p>
+                </div>
+                <span id="migration-status" class="badge neutral" role="status" aria-live="polite">Ready</span>
+              </div>
+              <label class="field"><span>Migration bundle</span><input id="migration-bundle-path" type="text" maxlength="4000" autocomplete="off" placeholder="Select or paste a .voxagent.json path" /></label>
+              <p id="migration-summary" class="inline-note">Secrets are never written to the migration bundle. Re-enter provider and Notion credentials on the destination device.</p>
+              <div class="actions">
+                <button id="export-migration-bundle" class="button" type="button">Export Vox Agent bundle</button>
+                <button id="import-migration-bundle" class="button quiet" type="button">Import bundle</button>
+                <button id="open-migration-directory" class="button quiet" type="button" disabled>Open bundle folder</button>
+              </div>
+            </section>
           </section>
         </div>
 
