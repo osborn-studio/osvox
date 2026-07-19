@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .store import DEFAULT_DATA_DIR
+from .org_schema import migrate_org_schema, open_org_database
 
 
 def _new_id() -> str:
@@ -42,7 +43,7 @@ class AccessAuditStore:
         self._db: sqlite3.Connection | None = None
 
     def connect(self) -> None:
-        self._db = self._open(self.data_dir / "access_audit.db")
+        self._db = open_org_database(self.data_dir)
         self._migrate()
 
     def close(self) -> None:
@@ -87,35 +88,9 @@ class AccessAuditStore:
             records.append(record)
         return records
 
-    @staticmethod
-    def _open(path: Path) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(path), check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=5000")
-        return conn
-
     def _ensure_connected(self) -> None:
         if self._db is None:
             self.connect()
 
     def _migrate(self) -> None:
-        self._db.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS access_audit (
-                id TEXT PRIMARY KEY,
-                org_id TEXT NOT NULL,
-                requester_user_id TEXT NOT NULL,
-                target_actor_id TEXT NOT NULL,
-                target_scope TEXT NOT NULL,
-                decision TEXT NOT NULL,
-                reason TEXT NOT NULL,
-                source_ids TEXT NOT NULL DEFAULT '[]',
-                created_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_access_audit_org_created
-                ON access_audit(org_id, created_at);
-            CREATE INDEX IF NOT EXISTS idx_access_audit_requester
-                ON access_audit(requester_user_id, decision, created_at);
-            """
-        )
+        migrate_org_schema(self._db)

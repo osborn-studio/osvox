@@ -6,8 +6,9 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from .store import DEFAULT_DATA_DIR
 from .org_models import AgentIdentity, Organization, Team, TeamMember, User
+from .org_schema import migrate_org_schema, open_org_database
+from .store import DEFAULT_DATA_DIR
 
 
 class OrgStore:
@@ -19,7 +20,7 @@ class OrgStore:
         self._db: sqlite3.Connection | None = None
 
     def connect(self) -> None:
-        self._db = self._open(self.data_dir / "org.db")
+        self._db = open_org_database(self.data_dir)
         self._migrate()
 
     def close(self) -> None:
@@ -276,84 +277,9 @@ class OrgStore:
         self._db.commit()
         return cursor.rowcount > 0
 
-    @staticmethod
-    def _open(path: Path) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(path), check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=5000")
-        conn.execute("PRAGMA foreign_keys=ON")
-        return conn
-
     def _ensure_connected(self) -> None:
         if self._db is None:
             self.connect()
 
     def _migrate(self) -> None:
-        self._db.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS organization (
-                id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS user (
-                id TEXT PRIMARY KEY,
-                org_id TEXT NOT NULL REFERENCES organization(id),
-                email TEXT NOT NULL,
-                display_name TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'member',
-                status TEXT NOT NULL DEFAULT 'active',
-                created_at TEXT NOT NULL,
-                UNIQUE(org_id, email)
-            );
-            CREATE INDEX IF NOT EXISTS idx_user_org_role
-                ON user(org_id, role, status);
-
-            CREATE TABLE IF NOT EXISTS team (
-                id TEXT PRIMARY KEY,
-                org_id TEXT NOT NULL REFERENCES organization(id),
-                name TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                UNIQUE(org_id, name)
-            );
-            CREATE INDEX IF NOT EXISTS idx_team_org ON team(org_id);
-
-            CREATE TABLE IF NOT EXISTS team_member (
-                team_id TEXT NOT NULL REFERENCES team(id),
-                user_id TEXT NOT NULL REFERENCES user(id),
-                role TEXT NOT NULL DEFAULT 'member',
-                created_at TEXT NOT NULL,
-                PRIMARY KEY(team_id, user_id)
-            );
-            CREATE INDEX IF NOT EXISTS idx_team_member_user
-                ON team_member(user_id, team_id);
-
-            CREATE TABLE IF NOT EXISTS agent_identity (
-                id TEXT PRIMARY KEY,
-                org_id TEXT NOT NULL REFERENCES organization(id),
-                provider TEXT NOT NULL,
-                display_name TEXT NOT NULL,
-                owner_user_id TEXT REFERENCES user(id),
-                visibility_scope TEXT NOT NULL DEFAULT 'team',
-                created_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_agent_identity_org
-                ON agent_identity(org_id, visibility_scope);
-
-            CREATE TABLE IF NOT EXISTS api_credential (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL REFERENCES user(id),
-                name TEXT NOT NULL,
-                salt TEXT NOT NULL,
-                secret_hash TEXT NOT NULL,
-                last_used_at TEXT,
-                created_at TEXT NOT NULL,
-                revoked_at TEXT,
-                UNIQUE(user_id, name)
-            );
-            CREATE INDEX IF NOT EXISTS idx_api_credential_user_active
-                ON api_credential(user_id, revoked_at);
-            """
-        )
+        migrate_org_schema(self._db)

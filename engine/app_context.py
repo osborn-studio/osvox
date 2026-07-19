@@ -19,6 +19,7 @@ from .hooks import HookChain
 from .intent import IntentParser
 from .model_policy import ModelPolicy
 from .orchestrator import Orchestrator
+from .org_migration import migrate_org_pilot_data
 from .org_store import OrgStore
 from .permissioned_retrieval import PermissionedRetriever
 from .permissions import PermissionManager
@@ -68,6 +69,7 @@ class AppContext:
     org_access_audit_store: AccessAuditStore
     org_policy: PolicyEngine
     org_retriever: PermissionedRetriever
+    org_migration_result: dict[str, Any]
     auth_service: AuthService
     model_policy: ModelPolicy
     retention_policy: RetentionPolicy
@@ -156,6 +158,7 @@ def create_app_context(
         use_terminal_bridge=use_terminal_bridge,
     )
     voice_audit_log = VoiceAuditLog(store.data_dir / "admin_audit.db")
+    org_migration_result = migrate_org_pilot_data(store.data_dir, dry_run=False)
     org_store = OrgStore(store.data_dir)
     org_event_store = WorkEventStore(store.data_dir)
     org_access_audit_store = AccessAuditStore(store.data_dir)
@@ -215,6 +218,7 @@ def create_app_context(
         org_access_audit_store=org_access_audit_store,
         org_policy=org_policy,
         org_retriever=org_retriever,
+        org_migration_result=org_migration_result,
         auth_service=auth_service,
         model_policy=model_policy,
         retention_policy=retention_policy,
