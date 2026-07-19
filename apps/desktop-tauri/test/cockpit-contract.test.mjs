@@ -90,3 +90,25 @@ test("Agent commands and approvals use the authenticated engine bridge", () => {
   assert.doesNotMatch(javascript, /storage\.(?:set|get)\([^\n]*engine[_-](?:admin[_-])?token/i);
   assert.match(html, /id="engine-api-token"[^>]*type="password"/);
 });
+
+test("history renders backend-controlled fields without an HTML injection sink", () => {
+  const start = javascript.indexOf("function createTextElement");
+  const end = javascript.indexOf("function setRecordingState", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const renderHistory = javascript.slice(start, end);
+
+  assert.doesNotMatch(renderHistory, /innerHTML\s*=/);
+  assert.match(renderHistory, /element\.textContent\s*=\s*String\(text \?\? ""\)/);
+  for (const field of [
+    "item.target_app",
+    "item.agent",
+    "item.recording_mode",
+    "item.stt_provider",
+    "item.display_text",
+    "item.created_at",
+    "item.utterance_id",
+  ]) {
+    assert.match(renderHistory, new RegExp(field.replace(".", "\\.")));
+  }
+});

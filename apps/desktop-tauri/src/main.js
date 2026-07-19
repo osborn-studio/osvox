@@ -595,8 +595,31 @@ function renderRecent(recent) {
   );
 }
 
+function createTextElement(tagName, className, text) {
+  const element = document.createElement(tagName);
+  if (className) element.className = className;
+  element.textContent = String(text ?? "");
+  return element;
+}
+
+function createHistoryMeta(values) {
+  const metadata = document.createElement("div");
+  metadata.className = "history-item-meta";
+  for (const value of values) {
+    metadata.append(createTextElement("span", "", value));
+  }
+  return metadata;
+}
+
+function createHistoryAction(action, label) {
+  const button = createTextElement("button", "button mini secondary", label);
+  button.type = "button";
+  button.dataset.action = action;
+  return button;
+}
+
 function renderHistory(items) {
-  elements.historyList.innerHTML = "";
+  elements.historyList.replaceChildren();
   if (!items.length) {
     elements.historyEmpty.classList.remove("hidden");
     elements.historyList.classList.add("hidden");
@@ -611,27 +634,27 @@ function renderHistory(items) {
   for (const item of items) {
     const card = document.createElement("article");
     card.className = "history-item";
-    card.innerHTML = `
-      <div class="history-item-header">
-        <strong>${item.target_app || "Unknown"}</strong>
-        <div class="history-item-meta">
-          <span>${item.agent || "no-agent"}</span>
-          <span>${item.recording_mode}</span>
-          <span>${item.stt_provider}</span>
-          <span>${item.confidence.toFixed(2)}</span>
-        </div>
-      </div>
-      <div class="history-item-text">${item.display_text || "(empty)"}</div>
-      <div class="history-item-meta">
-        <span>${item.created_at}</span>
-        <span>${item.utterance_id}</span>
-      </div>
-      <div class="history-item-actions">
-        <button class="button mini secondary" data-action="load">Load</button>
-        <button class="button mini secondary" data-action="session">Use Session</button>
-        <button class="button mini secondary" data-action="copy">Copy IDs</button>
-      </div>
-    `;
+    const header = document.createElement("div");
+    header.className = "history-item-header";
+    header.append(
+      createTextElement("strong", "", item.target_app || "Unknown"),
+      createHistoryMeta([
+        item.agent || "no-agent",
+        item.recording_mode,
+        item.stt_provider,
+        item.confidence.toFixed(2),
+      ]),
+    );
+    const text = createTextElement("div", "history-item-text", item.display_text || "(empty)");
+    const identifiers = createHistoryMeta([item.created_at, item.utterance_id]);
+    const actions = document.createElement("div");
+    actions.className = "history-item-actions";
+    actions.append(
+      createHistoryAction("load", "Load"),
+      createHistoryAction("session", "Use Session"),
+      createHistoryAction("copy", "Copy IDs"),
+    );
+    card.append(header, text, identifiers, actions);
     card.addEventListener("click", (event) => {
       const action = event.target?.dataset?.action;
       if (!action) {
