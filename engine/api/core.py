@@ -27,6 +27,7 @@ class CreateTaskRequest(BaseModel):
 class ApproveRequest(BaseModel):
     approval_id: str
     approved: bool
+    remember_scope: bool = False
 
 
 class MessageRequest(BaseModel):
@@ -117,6 +118,7 @@ def create_router(context: AppContext) -> APIRouter:
         if not context.permission_manager.resolve_approval(
             req.approval_id,
             req.approved,
+            remember_scope=req.remember_scope,
         ):
             raise HTTPException(404, "approval request not found or expired")
         decision = "approved" if req.approved else "denied"
@@ -126,7 +128,10 @@ def create_router(context: AppContext) -> APIRouter:
             action=f"permission:{decision}",
             target_type="permission",
             target_id=req.approval_id,
-            details={"decision": decision},
+            details={
+                "decision": decision,
+                "remember_scope": req.remember_scope,
+            },
         ))
         return {"ok": True, "decision": decision}
 

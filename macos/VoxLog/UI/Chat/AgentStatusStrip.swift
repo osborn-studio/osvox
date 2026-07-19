@@ -19,6 +19,15 @@ struct AgentStatusStrip: View {
 
 struct StatusCountsRow: View {
     let snapshot: AgentStatusSnapshot
+    var onAwaitingApproval: (() -> Void)?
+
+    init(
+        snapshot: AgentStatusSnapshot,
+        onAwaitingApproval: (() -> Void)? = nil
+    ) {
+        self.snapshot = snapshot
+        self.onAwaitingApproval = onAwaitingApproval
+    }
 
     var body: some View {
         HStack(spacing: TF.spacingSM) {
@@ -32,17 +41,29 @@ struct StatusCountsRow: View {
                 count: snapshot.queuedCount,
                 label: L("队列中", "queued")
             )
-            StatusCountLabel(
-                status: .awaitingApproval,
-                count: snapshot.awaitingApprovalCount,
-                label: L("待批准", "awaiting")
-            )
+            if snapshot.awaitingApprovalCount > 0, let onAwaitingApproval {
+                Button(action: onAwaitingApproval) {
+                    awaitingApprovalLabel
+                }
+                .buttonStyle(.plain)
+                .help(L("定位到待批准权限", "Show pending permission"))
+            } else {
+                awaitingApprovalLabel
+            }
             StatusCountLabel(
                 status: .failed,
                 count: snapshot.failedCount,
                 label: L("失败", "failed")
             )
         }
+    }
+
+    private var awaitingApprovalLabel: some View {
+        StatusCountLabel(
+            status: .awaitingApproval,
+            count: snapshot.awaitingApprovalCount,
+            label: L("待批准", "awaiting")
+        )
     }
 }
 

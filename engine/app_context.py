@@ -114,7 +114,10 @@ def create_app_context(
     async def publish_permission_request(request) -> None:
         await event_bus.emit("permission:request", request)
 
-    permission_manager = PermissionManager(on_request=publish_permission_request)
+    permission_manager = PermissionManager(
+        on_request=publish_permission_request,
+        rules_path=store.data_dir / "permission_rules.json",
+    )
     hook_chain = HookChain()
     skill_loader = SkillLoader()
 

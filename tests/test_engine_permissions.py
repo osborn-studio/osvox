@@ -144,6 +144,49 @@ class TestApprovalResolution:
         assert manager.resolve_approval("missing", True) is False
 
     @pytest.mark.asyncio
+    async def test_always_for_file_persists_an_exact_tool_and_path_rule(self, tmp_path):
+        requests = []
+        rules_path = tmp_path / "permission_rules.json"
+
+        async def notify(request):
+            requests.append(request)
+            assert manager.resolve_approval(
+                request.approval_id,
+                True,
+                remember_scope=True,
+            )
+
+        manager = PermissionManager(
+            PermissionConfig(mode=PermissionMode.DEFAULT),
+            on_request=notify,
+            rules_path=rules_path,
+        )
+
+        assert await manager.check(ToolCall(
+            tool="write",
+            input={"file_path": "/tmp/report.md", "content": "first"},
+        ))
+        assert rules_path.exists()
+
+        restarted = PermissionManager(
+            PermissionConfig(mode=PermissionMode.DEFAULT),
+            rules_path=rules_path,
+        )
+        assert await restarted.check(ToolCall(
+            tool="write",
+            input={"file_path": "/tmp/report.md", "content": "second"},
+        ))
+        assert not await restarted.check(ToolCall(
+            tool="write",
+            input={"file_path": "/tmp/other.md", "content": "second"},
+        ))
+        assert not await restarted.check(ToolCall(
+            tool="edit",
+            input={"file_path": "/tmp/report.md", "content": "second"},
+        ))
+        assert len(requests) == 1
+
+    @pytest.mark.asyncio
     async def test_resolve_approval(self):
         mgr = PermissionManager(PermissionConfig(mode=PermissionMode.DEFAULT))
         import asyncio

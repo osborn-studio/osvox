@@ -5,7 +5,7 @@ import Foundation
 /// Converts raw EngineEvent payloads into:
 /// - Chat messages (added to ChatArea)
 /// - Task status updates (reflected in TaskBar)
-/// - Permission approval requests (presented as dialogs)
+/// - Permission approval requests (rendered inline in the conversation)
 ///
 /// Data flow:
 /// ```
@@ -27,8 +27,12 @@ final class EngineEventHandler {
     /// Active task progress: taskId → (current step, total steps, summary)
     private(set) var taskProgress: [String: TaskProgressInfo] = [:]
 
-    /// Pending permission approval requests.
-    private(set) var pendingApprovals: [PermissionApproval] = []
+    /// Permission requests stay in the timeline after a decision as audit records.
+    private(set) var permissionRequests: [PermissionApproval] = []
+
+    var pendingApprovals: [PermissionApproval] {
+        permissionRequests.filter { $0.isPending && $0.expiresAt > Date() }
+    }
 
     /// Latest notification (for toast display). Settable so UI can dismiss.
     var latestNotification: AgentNotification?
@@ -36,7 +40,7 @@ final class EngineEventHandler {
     // MARK: - Dependencies
 
     var taskStore: TaskStore?
-    var websocket: EngineWebSocket?
+    var approvalSender: (any ApprovalDecisionSending)?
 
     // MARK: - Handle Events
 
@@ -84,10 +88,40 @@ final class EngineEventHandler {
         return msgs
     }
 
-    /// Resolve a permission approval.
-    func resolveApproval(id: String, approved: Bool) {
-        pendingApprovals.removeAll { $0.id == id }
-        websocket?.sendApproval(approvalId: id, approved: approved)
+    /// Resolve a permission request and retain it as an in-place audit record.
+    @discardableResult
+    func resolveApproval(
+        id: String,
+        approved: Bool,
+        rememberScope: Bool = false
+    ) async -> Bool {
+        guard permissionRequests.contains(where: { $0.id == id && $0.isPending }) else {
+            return false
+        }
+
+        do {
+            guard let approvalSender else {
+                throw ApprovalDecisionError.engineUnavailable
+            }
+            try await approvalSender.sendApproval(
+                approvalId: id,
+                approved: approved,
+                rememberScope: rememberScope
+            )
+            guard let index = permissionRequests.firstIndex(where: { $0.id == id }) else {
+                return false
+            }
+            permissionRequests[index].decision = approved ? .approved : .denied
+            permissionRequests[index].resolvedAt = Date()
+            permissionRequests[index].resolutionError = nil
+            return true
+        } catch {
+            guard let index = permissionRequests.firstIndex(where: { $0.id == id }) else {
+                return false
+            }
+            permissionRequests[index].resolutionError = error.localizedDescription
+            return false
+        }
     }
 
     // MARK: - Internal Handlers
@@ -177,12 +211,31 @@ final class EngineEventHandler {
     }
 
     private func handlePermissionRequest(_ p: EngineEventPayload) {
-        pendingApprovals.append(PermissionApproval(
-            id: p.taskId ?? UUID().uuidString,
+        guard let approvalId = p.approvalId,
+              !permissionRequests.contains(where: { $0.id == approvalId }) else {
+            return
+        }
+
+        let requestedAt = Self.parseTimestamp(p.requestedAt) ?? Date()
+        permissionRequests.append(PermissionApproval(
+            id: approvalId,
+            taskId: p.taskId ?? "",
+            agentId: p.agentId ?? "agent",
             tool: p.tool ?? "unknown",
-            description: p.content ?? "Agent wants to use \(p.tool ?? "a tool")",
-            timestamp: Date()
+            scope: p.scope ?? [:],
+            requestedAt: requestedAt,
+            expiresAt: Self.parseTimestamp(p.expiresAt) ?? requestedAt.addingTimeInterval(120)
         ))
+    }
+
+    private static func parseTimestamp(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: value) {
+            return date
+        }
+        return ISO8601DateFormatter().date(from: value)
     }
 }
 
@@ -223,11 +276,26 @@ struct TaskProgressInfo {
     }
 }
 
-struct PermissionApproval: Identifiable {
+struct PermissionApproval: Identifiable, Equatable {
+    enum Decision: String, Equatable {
+        case approved
+        case denied
+    }
+
     let id: String
+    let taskId: String
+    let agentId: String
     let tool: String
-    let description: String
-    let timestamp: Date
+    let scope: [String: String]
+    let requestedAt: Date
+    let expiresAt: Date
+    var decision: Decision?
+    var resolvedAt: Date?
+    var resolutionError: String?
+
+    var isPending: Bool {
+        decision == nil
+    }
 }
 
 struct AgentNotification: Identifiable {

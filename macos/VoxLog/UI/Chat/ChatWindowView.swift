@@ -18,6 +18,7 @@ struct ChatWindowView: View {
     @State private var engineMessageTimer: Timer?
     @State private var isLeftSidebarCollapsed = false
     @State private var isInspectorCollapsed = false
+    @State private var focusedApprovalID: String?
 
     @Environment(EngineCoordinator.self) private var engine: EngineCoordinator?
     @Environment(AgentStatusStore.self) private var agentStatusStore
@@ -52,22 +53,11 @@ struct ChatWindowView: View {
                 await loadCounts()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .focusPermissionApproval)) { note in
+            focusedApprovalID = note.object as? String
+        }
         .sheet(isPresented: $showAddAgent) {
             addAgentSheet
-        }
-        .sheet(item: Binding(
-            get: { engine?.eventHandler.pendingApprovals.first },
-            set: { _ in }
-        )) { approval in
-            PermissionApprovalSheet(
-                approval: approval,
-                onApprove: {
-                    engine?.eventHandler.resolveApproval(id: approval.id, approved: true)
-                },
-                onDeny: {
-                    engine?.eventHandler.resolveApproval(id: approval.id, approved: false)
-                }
-            )
         }
     }
 
@@ -213,6 +203,23 @@ struct ChatWindowView: View {
                             agentMessageBubble(msg)
                         }
 
+                        if let engine {
+                            ForEach(engine.eventHandler.permissionRequests) { approval in
+                                PermissionApprovalCard(
+                                    approval: approval,
+                                    agentName: agentDisplayName(for: approval.agentId),
+                                    onDecision: { approved, rememberScope in
+                                        await engine.eventHandler.resolveApproval(
+                                            id: approval.id,
+                                            approved: approved,
+                                            rememberScope: rememberScope
+                                        )
+                                    }
+                                )
+                                .padding(.horizontal, TF.spacingMD)
+                            }
+                        }
+
                         if let engine = engine {
                             ForEach(Array(engine.eventHandler.taskProgress), id: \.key) { _, progress in
                                 TaskProgressBar(progress: progress)
@@ -241,6 +248,10 @@ struct ChatWindowView: View {
                 }
                 .onChange(of: agentMessages.count) {
                     proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                }
+                .onChange(of: focusedApprovalID) {
+                    guard let focusedApprovalID else { return }
+                    proxy.scrollTo("permission-\(focusedApprovalID)", anchor: .center)
                 }
                 .onAppear {
                     proxy.scrollTo("conversation-bottom", anchor: .bottom)
@@ -293,6 +304,10 @@ struct ChatWindowView: View {
             agentEmoji: agentInfo?.emoji ?? "🤖",
             agentName: agentInfo?.name ?? msg.agentId
         )
+    }
+
+    private func agentDisplayName(for agentID: String) -> String {
+        agents.first(where: { $0.id == agentID })?.name ?? agentID
     }
 
     private func scrollToBottomButton(action: @escaping () -> Void) -> some View {

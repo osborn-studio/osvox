@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -72,6 +74,13 @@ class PermissionRequest:
 ApprovalNotifier = Callable[[PermissionRequest], Awaitable[None]]
 
 
+@dataclass(frozen=True)
+class FileScopeRule:
+    tool: str
+    scope_key: str
+    scope_value: str
+
+
 class PermissionManager:
     """Evaluates whether a tool call should be allowed."""
 
@@ -81,11 +90,15 @@ class PermissionManager:
         *,
         on_request: ApprovalNotifier | None = None,
         approval_timeout_seconds: float = 120.0,
+        rules_path: str | Path | None = None,
     ) -> None:
         self.config = config or PermissionConfig()
         self._on_request = on_request
         self._approval_timeout_seconds = approval_timeout_seconds
         self._pending_approvals: dict[str, asyncio.Future[bool]] = {}
+        self._pending_requests: dict[str, PermissionRequest] = {}
+        self._rules_path = Path(rules_path) if rules_path else None
+        self._file_scope_rules = self._load_file_scope_rules()
 
     async def check(
         self,
@@ -110,6 +123,8 @@ class PermissionManager:
             return False
         if not self._check_command_deny(tool_call):
             return False
+        if self._matches_file_scope_rule(tool_call):
+            return True
 
         return await self._request_approval(
             tool_call,
@@ -170,6 +185,7 @@ class PermissionManager:
                 requested_at + timedelta(seconds=self._approval_timeout_seconds)
             ).isoformat(),
         )
+        self._pending_requests[approval_id] = request
         logger.info("awaiting user approval for %s", tool_call.tool)
         try:
             await self._on_request(request)
@@ -185,13 +201,89 @@ class PermissionManager:
             return False
         finally:
             self._pending_approvals.pop(approval_id, None)
+            self._pending_requests.pop(approval_id, None)
 
-    def resolve_approval(self, approval_id: str, approved: bool) -> bool:
+    def resolve_approval(
+        self,
+        approval_id: str,
+        approved: bool,
+        *,
+        remember_scope: bool = False,
+    ) -> bool:
         future = self._pending_approvals.get(approval_id)
         if future and not future.done():
+            if approved and remember_scope:
+                request = self._pending_requests.get(approval_id)
+                if request:
+                    self._remember_file_scope(request)
             future.set_result(approved)
             return True
         return False
+
+    def _matches_file_scope_rule(self, tool_call: ToolCall) -> bool:
+        for scope_key in ("file_path", "path"):
+            scope_value = tool_call.input.get(scope_key)
+            if not isinstance(scope_value, str):
+                continue
+            if FileScopeRule(tool_call.tool, scope_key, scope_value) in self._file_scope_rules:
+                return True
+        return False
+
+    def _remember_file_scope(self, request: PermissionRequest) -> None:
+        for scope_key in ("file_path", "path"):
+            scope_value = request.scope.get(scope_key)
+            if not scope_value:
+                continue
+            rule = FileScopeRule(request.tool, scope_key, scope_value)
+            if rule not in self._file_scope_rules:
+                self._file_scope_rules.append(rule)
+                self._persist_file_scope_rules()
+            return
+
+    def _load_file_scope_rules(self) -> list[FileScopeRule]:
+        if self._rules_path is None or not self._rules_path.exists():
+            return []
+        try:
+            payload = json.loads(self._rules_path.read_text(encoding="utf-8"))
+            rules = []
+            for item in payload.get("file_scope_rules", []):
+                if (
+                    isinstance(item, dict)
+                    and isinstance(item.get("tool"), str)
+                    and item.get("scope_key") in {"file_path", "path"}
+                    and isinstance(item.get("scope_value"), str)
+                ):
+                    rules.append(FileScopeRule(
+                        tool=item["tool"],
+                        scope_key=item["scope_key"],
+                        scope_value=item["scope_value"],
+                    ))
+            return rules
+        except (OSError, ValueError, TypeError):
+            logger.exception("failed to load permission rules from %s", self._rules_path)
+            return []
+
+    def _persist_file_scope_rules(self) -> None:
+        if self._rules_path is None:
+            return
+        self._rules_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self._rules_path.with_suffix(self._rules_path.suffix + ".tmp")
+        payload = {
+            "file_scope_rules": [
+                {
+                    "tool": rule.tool,
+                    "scope_key": rule.scope_key,
+                    "scope_value": rule.scope_value,
+                }
+                for rule in self._file_scope_rules
+            ],
+        }
+        temporary.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        os.chmod(temporary, 0o600)
+        temporary.replace(self._rules_path)
 
     @staticmethod
     def _display_scope(tool_input: dict[str, Any]) -> dict[str, str]:

@@ -42,6 +42,10 @@ final class EngineCoordinator {
     private let maxRestarts = 3
     private let healthInterval: TimeInterval = 5.0
 
+    init() {
+        eventHandler.approvalSender = websocket
+    }
+
     // MARK: - Lifecycle
 
     /// Start the Python engine process and connect WebSocket.

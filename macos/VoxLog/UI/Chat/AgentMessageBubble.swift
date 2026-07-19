@@ -185,39 +185,3 @@ struct TaskProgressBar: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
-
-// MARK: - PermissionApprovalSheet
-
-/// Modal sheet requesting user approval for a tool execution.
-struct PermissionApprovalSheet: View {
-    let approval: PermissionApproval
-    let onApprove: () -> Void
-    let onDeny: () -> Void
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "lock.shield")
-                .font(.largeTitle)
-                .foregroundStyle(.orange)
-
-            Text("Agent Permission Request")
-                .font(.headline)
-
-            Text(approval.description)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            HStack(spacing: 12) {
-                Button("Deny") { onDeny() }
-                    .keyboardShortcut(.cancelAction)
-
-                Button("Allow") { onApprove() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding(24)
-        .frame(width: 320)
-    }
-}

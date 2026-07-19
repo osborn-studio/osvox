@@ -10,6 +10,7 @@ struct VoxLogApp: App {
             MenuBarContent()
                 .environment(appDelegate.appState)
                 .environment(appDelegate.appUpdater)
+                .environment(appDelegate.engineCoordinator)
                 .environment(appDelegate.agentStatusStore)
         } label: {
             MenuBarStatusLabel()
@@ -781,6 +782,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MenuBarContent: View {
 
     @Environment(AppState.self) private var appState
+    @Environment(EngineCoordinator.self) private var engine
     @Environment(AgentStatusStore.self) private var agentStatusStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openWindow) private var openSettingsWindow
@@ -798,7 +800,10 @@ struct MenuBarContent: View {
                     .foregroundStyle(.secondary)
             }
 
-            StatusCountsRow(snapshot: agentStatusStore.snapshot)
+            StatusCountsRow(
+                snapshot: agentStatusStore.snapshot,
+                onAwaitingApproval: focusPendingApproval
+            )
             EngineStatusLabel(status: agentStatusStore.snapshot.engineStatus)
         }
         .padding(.horizontal, TF.spacingMD)
@@ -878,6 +883,18 @@ struct MenuBarContent: View {
         case .done: return TF.success
         case .error: return TF.danger
         case .hidden: return agentStatusStore.snapshot.primaryStatus.color
+        }
+    }
+
+    private func focusPendingApproval() {
+        guard let approval = engine.eventHandler.pendingApprovals.first else { return }
+        openSettingsWindow(id: "chat")
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(
+                name: .focusPermissionApproval,
+                object: approval.id
+            )
         }
     }
 
