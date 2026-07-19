@@ -8,6 +8,8 @@ DIST_DIR="$ROOT_DIR/dist"
 BUILD_DIR="$ROOT_DIR/build/voxagent-release"
 APP_NAME="Vox Agent"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
+PYINSTALLER_DIST_DIR="$BUILD_DIR/python-dist"
+PYTHON_BIN="${PYTHON_BIN:-python3}"
 
 VERSION="${VERSION:-}"
 if [ -z "$VERSION" ]; then
@@ -28,6 +30,13 @@ require_command() {
 require_command swift
 require_command hdiutil
 require_command rsync
+require_command "$PYTHON_BIN"
+
+if ! "$PYTHON_BIN" -c 'import PyInstaller' >/dev/null 2>&1; then
+  echo "missing Python build dependency: PyInstaller" >&2
+  echo "run: $PYTHON_BIN -m pip install . pyinstaller" >&2
+  exit 1
+fi
 
 rm -rf "$BUILD_DIR" "$DMG_PATH"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$DIST_DIR"
@@ -37,10 +46,32 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$DIST_DI
   swift build -c release
 )
 
+(
+  cd "$ROOT_DIR"
+  "$PYTHON_BIN" -m PyInstaller --clean --noconfirm --onefile \
+    --distpath "$PYINSTALLER_DIST_DIR" \
+    --workpath "$BUILD_DIR/pyinstaller-work" \
+    --specpath "$BUILD_DIR/pyinstaller-spec" \
+    --paths "$ROOT_DIR" \
+    --name voxagent-engine \
+    --collect-all fastapi \
+    --collect-all uvicorn \
+    --collect-all aiosqlite \
+    --collect-all httpx \
+    --collect-all structlog \
+    --collect-all dotenv \
+    --collect-all pydantic \
+    --collect-all multipart \
+    scripts/frozen_engine.py >/dev/null
+)
+
 cp "$MACOS_DIR/.build/release/VoxLog" "$APP_BUNDLE/Contents/MacOS/VoxLog"
 chmod +x "$APP_BUNDLE/Contents/MacOS/VoxLog"
 cp "$MACOS_DIR/VoxLog/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 cp "$MACOS_DIR/VoxLog/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+mkdir -p "$APP_BUNDLE/Contents/Resources/bin"
+cp "$PYINSTALLER_DIST_DIR/voxagent-engine" "$APP_BUNDLE/Contents/Resources/bin/voxagent-engine"
+chmod +x "$APP_BUNDLE/Contents/Resources/bin/voxagent-engine"
 
 if [ -d "$MACOS_DIR/VoxLog/Resources/Sounds" ]; then
   rsync -a "$MACOS_DIR/VoxLog/Resources/Sounds" "$APP_BUNDLE/Contents/Resources/"

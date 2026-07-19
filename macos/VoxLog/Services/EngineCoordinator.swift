@@ -61,42 +61,46 @@ final class EngineCoordinator {
             self?.eventHandler.handle(event)
         }
 
-        // Start Python process using venv python (has FastAPI installed)
-        let workDir = engineWorkingDirectory()
-        // Check multiple venv locations
-        let venvCandidates = [
-            workDir.appendingPathComponent(".venv/bin/python3"),
-            Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/.venv/bin/python3"),
-        ]
-        let venvPython = venvCandidates.first { FileManager.default.fileExists(atPath: $0.path) }
-            ?? workDir.appendingPathComponent(".venv/bin/python3")
-        let systemPython = URL(fileURLWithPath: "/usr/bin/env")
-
         let proc = Process()
-        if FileManager.default.fileExists(atPath: venvPython.path) {
-            // Use venv python directly
-            proc.executableURL = venvPython
+        let resourceURL = Bundle.main.resourceURL
+            ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Resources")
+
+        if let bundledEngine = Self.resolveBundledEngineExecutable(resourceURL: resourceURL) {
+            proc.executableURL = bundledEngine
             proc.arguments = [
-                "-m", "uvicorn",
-                "engine.server:app",
                 "--host", "127.0.0.1",
                 "--port", "\(port)",
                 "--log-level", "info",
             ]
-            NSLog("[VoxAgents] Using venv python: %@", venvPython.path)
+            proc.currentDirectoryURL = resourceURL
+            NSLog("[VoxAgents] Using bundled engine: %@", bundledEngine.path)
+        } else if let workDir = engineWorkingDirectory() {
+            let venvPython = workDir.appendingPathComponent(".venv/bin/python3")
+            if FileManager.default.isExecutableFile(atPath: venvPython.path) {
+                proc.executableURL = venvPython
+                proc.arguments = [
+                    "-m", "uvicorn", "engine.server:app",
+                    "--host", "127.0.0.1",
+                    "--port", "\(port)",
+                    "--log-level", "info",
+                ]
+                NSLog("[VoxAgents] Using repository venv: %@", venvPython.path)
+            } else {
+                proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                proc.arguments = [
+                    "python3", "-m", "uvicorn", "engine.server:app",
+                    "--host", "127.0.0.1",
+                    "--port", "\(port)",
+                    "--log-level", "info",
+                ]
+                NSLog("[VoxAgents] Using system Python for source checkout")
+            }
+            proc.currentDirectoryURL = workDir
         } else {
-            // Fallback to system python
-            proc.executableURL = systemPython
-            proc.arguments = [
-                "python3", "-m", "uvicorn",
-                "engine.server:app",
-                "--host", "127.0.0.1",
-                "--port", "\(port)",
-                "--log-level", "info",
-            ]
-            NSLog("[VoxAgents] Using system python (venv not found)")
+            state = .error
+            lastError = "Vox Agent engine runtime is missing. Reinstall the application."
+            return
         }
-        proc.currentDirectoryURL = workDir
         proc.environment = ProcessInfo.processInfo.environment
 
         // Capture stderr for debugging
@@ -224,23 +228,47 @@ final class EngineCoordinator {
         return 18900
     }
 
-    private func engineWorkingDirectory() -> URL {
-        // Look for engine/ module in these locations (in priority order):
-        let candidates = [
-            // 1. App bundle Resources (packaged .app)
-            Bundle.main.bundleURL.appendingPathComponent("Contents/Resources"),
-            // 2. Development directory
+    private func engineWorkingDirectory() -> URL? {
+        let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let sourceRepositoryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        var candidates: [URL] = []
+        if let override = ProcessInfo.processInfo.environment["VOXAGENT_ENGINE_DIR"] {
+            candidates.append(URL(fileURLWithPath: override).standardizedFileURL)
+        }
+        candidates.append(contentsOf: [
+            currentDirectory,
+            currentDirectory.deletingLastPathComponent(),
+            sourceRepositoryRoot,
             URL(fileURLWithPath: NSHomeDirectory())
                 .appendingPathComponent("Developer/ClaudeCode/01_active/voxAgent"),
-        ]
+        ])
+
+        guard let resolved = Self.resolveEngineWorkingDirectory(candidates: candidates) else {
+            NSLog("[VoxAgents] Engine source checkout not found")
+            return nil
+        }
+        NSLog("[VoxAgents] Engine source dir: %@", resolved.path)
+        return resolved
+    }
+
+    static func resolveEngineWorkingDirectory(candidates: [URL]) -> URL? {
         for candidate in candidates {
             let engineInit = candidate.appendingPathComponent("engine/__init__.py")
             if FileManager.default.fileExists(atPath: engineInit.path) {
-                NSLog("[VoxAgents] Engine dir: %@", candidate.path)
                 return candidate
             }
         }
-        NSLog("[VoxAgents] Engine not found in any candidate path")
-        return URL(fileURLWithPath: NSHomeDirectory())
+        return nil
+    }
+
+    static func resolveBundledEngineExecutable(resourceURL: URL) -> URL? {
+        let executable = resourceURL.appendingPathComponent("bin/voxagent-engine")
+        return FileManager.default.isExecutableFile(atPath: executable.path)
+            ? executable
+            : nil
     }
 }
