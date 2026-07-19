@@ -179,7 +179,10 @@ class RetentionScheduler:
         self._stop.set()
         if self._task is None:
             return
-        await self._task
+        try:
+            await self._task
+        except asyncio.CancelledError:
+            pass
         self._task = None
 
     async def _run(self) -> None:

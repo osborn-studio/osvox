@@ -34,6 +34,7 @@ final class EngineCoordinator {
 
     let websocket = EngineWebSocket()
     let eventHandler = EngineEventHandler()
+    private let operationsClient = EngineOperationsClient()
 
     // MARK: - Private
 
@@ -167,22 +168,29 @@ final class EngineCoordinator {
         restartCount = 0
     }
 
-    /// Send a task to the engine.
-    func createTask(
-        agentId: String,
-        title: String,
-        prompt: String,
-        priority: Int = 1,
+    /// Fetch the server-authoritative Agent roster, tasks, and pending approvals.
+    func fetchOperations() async throws -> EngineOperationsSnapshot {
+        guard state == .running, port > 0 else {
+            throw EngineOperationsClientError.engineUnavailable
+        }
+        return try await operationsClient.fetchSnapshot(port: port)
+    }
+
+    /// Route a user command through the canonical engine orchestrator.
+    func sendCommand(
+        text: String,
+        agentId: String?,
         provider: String = "claude"
-    ) {
-        let request = TaskRequest(
+    ) async throws -> EngineCommandResponse {
+        guard state == .running, port > 0 else {
+            throw EngineOperationsClientError.engineUnavailable
+        }
+        return try await operationsClient.sendCommand(
+            port: port,
+            text: text,
             agentId: agentId,
-            title: title,
-            prompt: prompt,
-            priority: priority,
             provider: provider
         )
-        websocket.sendTaskRequest(request)
     }
 
     // MARK: - Health Check

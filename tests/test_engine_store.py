@@ -21,12 +21,17 @@ def store():
 
 class TestTaskCRUD:
     def test_insert_and_get(self, store):
-        t = Task(agent_id="claude", title="write tests")
+        t = Task(
+            agent_id="claude",
+            title="write tests",
+            source_agent="osborn",
+        )
         store.insert_task(t)
         row = store.get_task(t.id)
         assert row is not None
         assert row["title"] == "write tests"
         assert row["status"] == "draft"
+        assert row["source_agent"] == "osborn"
 
     def test_get_nonexistent(self, store):
         assert store.get_task("nope") is None
@@ -153,7 +158,7 @@ class TestSchemaMigrations:
             "task_dependency",
             "task_history",
         } <= tables
-        assert {"favorite", "tags"} <= columns
+        assert {"favorite", "tags", "source_agent"} <= columns
         assert store._tasks_db.execute("PRAGMA user_version").fetchone()[0] == TASKS_SCHEMA_VERSION
         assert (
             store._activity_db.execute("PRAGMA user_version").fetchone()[0]
@@ -194,6 +199,7 @@ class TestSchemaMigrations:
         assert row["title"] == "keep me"
         assert row["favorite"] == 0
         assert row["tags"] == ""
+        assert row["source_agent"] is None
         assert store._tasks_db.execute("PRAGMA user_version").fetchone()[0] == TASKS_SCHEMA_VERSION
         store.close()
 

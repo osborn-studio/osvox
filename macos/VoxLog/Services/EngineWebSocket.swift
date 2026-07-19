@@ -79,23 +79,6 @@ final class EngineWebSocket {
         state = .disconnected
     }
 
-    // MARK: - Send (Swift → Python)
-
-    /// Send a task creation request to the engine.
-    func sendTaskRequest(_ request: TaskRequest) {
-        guard let task = task else { return }
-        do {
-            let data = try JSONEncoder().encode(request)
-            task.send(.data(data)) { [weak self] error in
-                if let error = error {
-                    self?.lastError = error.localizedDescription
-                }
-            }
-        } catch {
-            lastError = "encode error: \(error.localizedDescription)"
-        }
-    }
-
     /// Resolve a permission request through the engine's decision endpoint.
     /// The WebSocket is server-to-client only and never carries decisions.
     func sendApproval(
@@ -297,25 +280,5 @@ struct EngineEventPayload: Codable {
         case requestedAt = "requested_at"
         case expiresAt = "expires_at"
         case step, total, summary, error, result
-    }
-}
-
-/// Outgoing task request to the Python engine.
-struct TaskRequest: Codable {
-    let agentId: String
-    let title: String
-    let prompt: String
-    var description: String = ""
-    var priority: Int = 1
-    var triggerMessageId: String?
-    var sourceAgent: String?
-    var provider: String = "claude"
-
-    enum CodingKeys: String, CodingKey {
-        case agentId = "agent_id"
-        case title, prompt, description, priority
-        case triggerMessageId = "trigger_message_id"
-        case sourceAgent = "source_agent"
-        case provider
     }
 }

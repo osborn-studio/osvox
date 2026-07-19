@@ -13,7 +13,7 @@ from .models import Task, TaskMessage, ActivityEntry, TaskStatus
 logger = logging.getLogger(__name__)
 
 DEFAULT_DATA_DIR = Path.home() / "Library" / "Application Support" / "VoxLog"
-TASKS_SCHEMA_VERSION = 2
+TASKS_SCHEMA_VERSION = 3
 ACTIVITY_SCHEMA_VERSION = 1
 
 
@@ -56,11 +56,11 @@ class StoreManager:
         self._ensure_connected()
         self._tasks_db.execute(
             """INSERT INTO task
-               (id, agent_id, trigger_message_id, status, priority,
+               (id, agent_id, trigger_message_id, source_agent, status, priority,
                 title, description, prompt, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
-                task.id, task.agent_id, task.trigger_message_id,
+                task.id, task.agent_id, task.trigger_message_id, task.source_agent,
                 task.status.value, task.priority.value,
                 task.title, task.description, task.prompt, task.created_at,
             ),
@@ -167,6 +167,7 @@ class StoreManager:
         migrations = {
             1: self._migrate_tasks_v1,
             2: self._migrate_tasks_v2,
+            3: self._migrate_tasks_v3,
         }
         for version in range(current + 1, TASKS_SCHEMA_VERSION + 1):
             migrations[version]()
@@ -259,6 +260,13 @@ class StoreManager:
             CREATE INDEX IF NOT EXISTS idx_history_task
                 ON task_history(task_id, timestamp);
         """)
+
+    def _migrate_tasks_v3(self) -> None:
+        columns = {
+            row[1] for row in self._tasks_db.execute("PRAGMA table_info(task)")
+        }
+        if "source_agent" not in columns:
+            self._tasks_db.execute("ALTER TABLE task ADD COLUMN source_agent TEXT")
 
     def _migrate_activity(self) -> None:
         # called from connect(), do not call _ensure_connected here
