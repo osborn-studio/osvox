@@ -1,6 +1,7 @@
 # Vox Agent Windows Feature Parity Checklist
 
 Date: 2026-06-15
+Last verified: 2026-07-19
 Owner: osstack card `card_05d6635c`
 
 Canonical shell: `apps/desktop-tauri` (ADR:
@@ -18,9 +19,9 @@ This checklist tracks which proven capabilities must migrate from the macOS `Vox
 | Floating capture bar | `macos/VoxLog/UI/FloatingBar` | Tauri always-on-top capture window | Implemented with real native RMS/peak levels; Windows validation pending |
 | Agent Cockpit | `macos/VoxLog/UI/Chat` plus Python `engine/**` | Three-pane task timeline, real Agent commands, authenticated engine events and inline approvals | Implemented in Tauri; Windows hardware validation pending |
 | Settings | `macos/VoxLog/UI/Settings` | React settings tabs with matching ASR, LLM, modes, sync, history | In progress |
-| History | `HistoryStore.swift`, `/v1/history*` | React history UI plus Python archive APIs | In progress |
+| History | `HistoryStore.swift`, `/v1/history*` | Tauri history UI plus Python archive APIs | Search, session replay, text/ID copy, and Markdown/JSON export implemented; Windows validation pending |
 | Vocabulary | `HotwordStorage.swift`, `SnippetStorage.swift`, dictionary APIs | Tauri vocabulary workspace plus shared dictionary contract | Corrections and protected-term display implemented in Tauri; Windows validation pending |
-| Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Basic record modes implemented |
+| Modes | `ModeStorage.swift`, `RecognitionSession.swift` | Shared mode schema and Windows hotkey bindings | Persistent named target/risk/privacy modes implemented; per-mode hotkeys and Windows validation pending |
 | Agent command center | Python `engine/**`, React org/team views | WebSocket event stream and task APIs | Implemented in Tauri; Windows hardware validation pending |
 
 ## Windows Platform Capabilities
@@ -75,8 +76,8 @@ and ESC cancellation; this document does not claim that hardware gate is done.
 
 | Data | Current source | Windows target | Status |
 |---|---|---|---|
-| History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Partially available |
-| User settings | `UserDefaults` keys | JSON/SQLite settings contract | Contract needed |
+| History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Search plus app-owned Windows-safe Markdown/JSON exports implemented; device validation pending |
+| User settings | `UserDefaults` keys | JSON/SQLite settings contract | Atomic JSON settings and named-mode persistence implemented; broader macOS migration pending |
 | Secrets | macOS Keychain | Windows Credential Manager | Keyring storage and atomic legacy migration implemented; Windows validation pending |
 | Hotwords/snippets | User files plus `UserDefaults` migration | Shared dictionary API and user data directory | Correction CRUD and protected-term display implemented through shared API; file migration pending |
 | Obsidian sync | Swift/Python sync code | Windows path-safe sync | Not started |

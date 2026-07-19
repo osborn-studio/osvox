@@ -56,7 +56,7 @@ pub struct AgentAnswer {
     pub context_node_ids: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecordMode {
     Normal,
@@ -64,7 +64,7 @@ pub enum RecordMode {
     Ephemeral,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TargetRiskLevel {
     Low,
@@ -296,6 +296,88 @@ pub struct HistoryItem {
     pub confidence: f32,
     pub archive_status: String,
     pub agent: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct NamedMode {
+    pub id: String,
+    pub name: String,
+    pub target_app: String,
+    pub target_risk_level: TargetRiskLevel,
+    pub recording_mode: RecordMode,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NamedModeInput {
+    pub name: String,
+    pub target_app: String,
+    pub target_risk_level: TargetRiskLevel,
+    pub recording_mode: RecordMode,
+}
+
+impl NamedModeInput {
+    pub fn normalized(mut self) -> Result<Self, String> {
+        self.name = self.name.trim().to_string();
+        self.target_app = self.target_app.trim().to_string();
+
+        if self.name.is_empty() {
+            return Err("mode name is required".to_string());
+        }
+        if self.name.chars().count() > 80 {
+            return Err("mode name exceeds 80 characters".to_string());
+        }
+        if self.target_app.is_empty() {
+            return Err("target application is required".to_string());
+        }
+        if self.target_app.chars().count() > 200 {
+            return Err("target application exceeds 200 characters".to_string());
+        }
+        Ok(self)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct HistoryExportInput {
+    pub q: String,
+    pub agent: String,
+    pub session_id: String,
+    pub format: String,
+}
+
+impl HistoryExportInput {
+    pub fn normalized(mut self) -> Result<Self, String> {
+        self.q = self.q.trim().to_string();
+        self.agent = self.agent.trim().to_string();
+        self.session_id = self.session_id.trim().to_string();
+        self.format = self.format.trim().to_ascii_lowercase();
+
+        if self.q.chars().count() > 500 {
+            return Err("history query exceeds 500 characters".to_string());
+        }
+        if self.agent.chars().count() > 200 {
+            return Err("history agent exceeds 200 characters".to_string());
+        }
+        if self.session_id.chars().count() > 200 {
+            return Err("history session exceeds 200 characters".to_string());
+        }
+        if !matches!(self.format.as_str(), "markdown" | "json") {
+            return Err("history export format must be markdown or json".to_string());
+        }
+        Ok(self)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryExportResponse {
+    pub path: String,
+    pub directory: String,
+    pub format: String,
+    pub item_count: usize,
+    pub bytes_written: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -591,5 +673,55 @@ mod tests {
             }))
             .is_err()
         );
+    }
+
+    #[test]
+    fn named_mode_inputs_are_normalized_and_bounded() {
+        let input = NamedModeInput {
+            name: "  Focus writing  ".to_string(),
+            target_app: "  Cursor  ".to_string(),
+            target_risk_level: TargetRiskLevel::Medium,
+            recording_mode: RecordMode::Private,
+        }
+        .normalized()
+        .expect("valid named mode");
+
+        assert_eq!(input.name, "Focus writing");
+        assert_eq!(input.target_app, "Cursor");
+        assert_eq!(input.target_risk_level, TargetRiskLevel::Medium);
+        assert_eq!(input.recording_mode, RecordMode::Private);
+
+        let mut invalid = input.clone();
+        invalid.name = " ".to_string();
+        assert!(invalid.normalized().is_err());
+
+        let mut oversized = input;
+        oversized.target_app = "x".repeat(201);
+        assert!(oversized.normalized().is_err());
+    }
+
+    #[test]
+    fn history_export_inputs_reject_unsafe_or_unbounded_filters() {
+        let input = HistoryExportInput {
+            q: " agent plan ".to_string(),
+            agent: " claude-code ".to_string(),
+            session_id: " session-1 ".to_string(),
+            format: " MARKDOWN ".to_string(),
+        }
+        .normalized()
+        .expect("valid history export");
+
+        assert_eq!(input.q, "agent plan");
+        assert_eq!(input.agent, "claude-code");
+        assert_eq!(input.session_id, "session-1");
+        assert_eq!(input.format, "markdown");
+
+        let mut invalid = input.clone();
+        invalid.format = "html".to_string();
+        assert!(invalid.normalized().is_err());
+
+        let mut oversized = input;
+        oversized.session_id = "x".repeat(201);
+        assert!(oversized.normalized().is_err());
     }
 }

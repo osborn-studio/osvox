@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
+
+use crate::contracts::NamedMode;
 
 #[derive(Debug, Clone)]
 pub struct AppConfig {
@@ -38,6 +41,7 @@ pub struct StoredSettings {
     pub never_archive_apps: Vec<String>,
     pub fast_path_only_apps: Vec<String>,
     pub disable_direct_typing_apps: Vec<String>,
+    pub named_modes: Vec<NamedMode>,
 }
 
 impl Default for StoredSettings {
@@ -60,6 +64,7 @@ impl Default for StoredSettings {
                 "iterm".to_string(),
                 "warp".to_string(),
             ],
+            named_modes: Vec::new(),
         }
     }
 }
@@ -125,11 +130,15 @@ impl Default for AppState {
 }
 
 pub fn settings_file_path() -> PathBuf {
+    vox_agent_data_dir().join("desktop-settings.json")
+}
+
+pub fn vox_agent_data_dir() -> PathBuf {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    home.join(".voxagent").join("desktop-settings.json")
+    home.join(".voxagent")
 }
 
 fn legacy_settings_file_path() -> PathBuf {
@@ -169,11 +178,29 @@ fn load_settings_at(path: &std::path::Path) -> Result<StoredSettings, String> {
 }
 
 fn save_settings_at(path: &std::path::Path, settings: &StoredSettings) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
-    }
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("settings path has no parent: {}", path.display()))?;
+    fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     let text = serde_json::to_string_pretty(settings).map_err(|err| err.to_string())?;
-    fs::write(path, text).map_err(|err| err.to_string())
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|error| format!("failed to create settings file: {error}"))?;
+    temporary
+        .write_all(text.as_bytes())
+        .and_then(|()| temporary.as_file().sync_all())
+        .map_err(|error| format!("failed to write settings file: {error}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        temporary
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|error| format!("failed to secure settings file: {error}"))?;
+    }
+    temporary
+        .persist(path)
+        .map_err(|error| format!("failed to replace {}: {}", path.display(), error.error))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -204,5 +231,34 @@ mod tests {
         assert_eq!(normalize_hotkey_behavior("").unwrap(), "hold");
         assert_eq!(normalize_hotkey_behavior("toggle").unwrap(), "toggle");
         assert!(normalize_hotkey_behavior("repeat").is_err());
+    }
+
+    #[test]
+    fn named_modes_survive_atomic_settings_replacement() {
+        use crate::contracts::{NamedMode, RecordMode, TargetRiskLevel};
+
+        let root = tempfile::tempdir().expect("tempdir");
+        let path = root.path().join(".voxagent/desktop-settings.json");
+        let mut settings = StoredSettings::default();
+        save_settings_at(&path, &settings).expect("initial settings");
+        settings.named_modes.push(NamedMode {
+            id: "mode-focus".to_string(),
+            name: "Focus writing".to_string(),
+            target_app: "Cursor".to_string(),
+            target_risk_level: TargetRiskLevel::Medium,
+            recording_mode: RecordMode::Private,
+        });
+        save_settings_at(&path, &settings).expect("replace settings");
+
+        let loaded = load_settings_at(&path).expect("load settings");
+        assert_eq!(loaded.named_modes, settings.named_modes);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
     }
 }

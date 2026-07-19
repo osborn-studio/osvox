@@ -4,6 +4,7 @@ mod commands;
 mod contracts;
 mod engine_operations;
 mod engine_supervisor;
+mod history_export;
 mod secrets;
 mod state;
 mod system_integration;
@@ -115,6 +116,7 @@ pub fn run() {
             commands::stop_native_capture,
             commands::set_capture_abort_hotkey,
             commands::inject_text,
+            commands::copy_text,
             commands::start_agent_engine,
             commands::get_agent_engine_process,
             commands::get_agent_engine_health,
@@ -146,8 +148,12 @@ pub fn run() {
             commands::get_backend_health,
             commands::get_desktop_contract,
             commands::query_agent,
+            commands::get_named_modes,
+            commands::create_named_mode,
+            commands::delete_named_mode,
             commands::get_history,
             commands::get_agent_history,
+            commands::export_history,
             commands::get_agents,
             commands::get_dictionary,
             commands::mutate_dictionary,

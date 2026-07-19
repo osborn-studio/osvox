@@ -33,7 +33,7 @@ test("every desktop bridge selector resolves to exactly one DOM element", () => 
 test("the Vox Agent cockpit exposes the canonical workspace views", () => {
   const views = matches(html, /\bdata-view="([^"\n]+)"/g).sort();
   const targets = matches(html, /\bdata-view-target="([^"\n]+)"/g).sort();
-  const expected = ["command", "history", "sessions", "settings", "vocabulary"];
+  const expected = ["command", "history", "modes", "sessions", "settings", "vocabulary"];
 
   assert.deepEqual(views, expected);
   assert.deepEqual(targets, expected);
@@ -43,6 +43,26 @@ test("the Vox Agent cockpit exposes the canonical workspace views", () => {
   assert.match(html, /id="engine-task-timeline"/);
   assert.match(html, /id="engine-permission-list"/);
   assert.match(html, /id="engine-stream-status"/);
+});
+
+test("named modes drive real capture and output controls", () => {
+  for (const id of [
+    "named-mode-form",
+    "named-mode-name",
+    "named-mode-target-app",
+    "named-mode-risk",
+    "named-mode-recording",
+    "named-mode-list",
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+
+  for (const command of ["get_named_modes", "create_named_mode", "delete_named_mode"]) {
+    assert.match(javascript, new RegExp(`invoke\\("${command}"`));
+  }
+  assert.match(javascript, /elements\.recordMode\.value = mode\.recording_mode/);
+  assert.match(javascript, /elements\.targetRisk\.value = mode\.target_risk_level/);
+  assert.match(javascript, /elements\.targetApp\.value = mode\.target_app/);
 });
 
 test("the vocabulary workspace manages real corrections without an HTML sink", () => {
@@ -97,6 +117,9 @@ test("the cross-platform design contract stays explicit", () => {
   assert.equal(matches(styles, /@keyframes\s+([\w-]+)/g).length, 1, "only voice surfaces may animate");
   assert.match(html, /id="approval-count"[^>]*>0<\/b> awaiting approval/);
   assert.match(html, /id="policy-preview-send"[^>]*>Approve &amp; send<\/button>/);
+  for (const id of ["history-result-count", "dictionary-preserve-count", "named-mode-count"]) {
+    assert.match(html, new RegExp(`id="${id}" class="count-label"`));
+  }
 });
 
 test("Agent commands and approvals use the authenticated engine bridge", () => {
@@ -135,4 +158,10 @@ test("history renders backend-controlled fields without an HTML injection sink",
   ]) {
     assert.match(renderHistory, new RegExp(field.replace(".", "\\.")));
   }
+
+  assert.match(javascript, /invoke\("export_history"/);
+  assert.match(javascript, /invoke\("copy_text"/);
+  assert.match(html, /id="export-history-markdown"/);
+  assert.match(html, /id="export-history-json"/);
+  assert.match(html, /id="open-history-exports"/);
 });

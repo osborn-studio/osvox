@@ -45,6 +45,11 @@
             Vocabulary
             <kbd>⌘5</kbd>
           </button>
+          <button class="nav-item" data-view-target="modes">
+            <span class="nav-glyph" aria-hidden="true">◇</span>
+            Modes
+            <kbd>⌘6</kbd>
+          </button>
         </nav>
 
         <section class="agent-roster" aria-labelledby="agents-label">
@@ -236,7 +241,13 @@
             <section class="surface-card history-panel">
               <div class="card-heading">
                 <h2>History</h2>
-                <span id="history-status" class="badge neutral">Idle</span>
+                <div class="actions compact-actions history-export-actions">
+                  <span id="history-result-count" class="count-label">0 items</span>
+                  <span id="history-status" class="badge neutral">Idle</span>
+                  <button id="export-history-markdown" class="button quiet" type="button">Export .md</button>
+                  <button id="export-history-json" class="button quiet" type="button">Export .json</button>
+                  <button id="open-history-exports" class="button quiet" type="button" disabled>Open exports</button>
+                </div>
               </div>
               <div class="compact-controls">
                 <label class="field grow"><span>Search</span><input id="history-query" type="search" placeholder="Search transcript or agent output" /></label>
@@ -246,8 +257,9 @@
                 <label class="check-control"><input id="history-current-only" type="checkbox" /><span>Current only</span></label>
                 <button id="refresh-history" class="button">Search</button>
               </div>
+              <p id="history-export-status" class="inline-note" role="status" aria-live="polite">Exports are written to the private Vox Agent data directory.</p>
               <div id="history-empty" class="empty-state">No history results yet.</div>
-              <div id="history-list" class="history-list hidden"></div>
+              <div id="history-list" class="history-list hidden" role="list"></div>
             </section>
           </section>
 
@@ -285,10 +297,52 @@
                     <h2>Protected vocabulary</h2>
                     <p class="secondary-copy">Preferred correction values retained by the recognition pipeline.</p>
                   </div>
-                  <span id="dictionary-preserve-count" class="badge neutral">0 terms</span>
+                  <span id="dictionary-preserve-count" class="count-label">0 terms</span>
                 </div>
                 <p id="dictionary-preserve-empty" class="empty-state">No protected terms yet.</p>
                 <div id="dictionary-preserve" class="term-chip-list hidden" role="list" aria-live="polite"></div>
+              </section>
+            </div>
+          </section>
+
+          <section class="workspace-view" data-view="modes" aria-label="Named capture and output modes" hidden>
+            <div class="view-intro">
+              <p class="eyebrow">Capture routing</p>
+              <h2>Save the way you want Vox Agent to work.</h2>
+              <p>Named modes bind a target application, privacy policy, and output risk. Applying one changes the controls used by the next voice capture without executing anything.</p>
+            </div>
+
+            <div class="mode-layout">
+              <section class="surface-card mode-card">
+                <div class="card-heading">
+                  <div>
+                    <h2>Create named mode</h2>
+                    <p class="secondary-copy">Every field maps to a real capture or output-policy control.</p>
+                  </div>
+                  <span id="named-mode-status" class="badge neutral" role="status" aria-live="polite">Idle</span>
+                </div>
+                <form id="named-mode-form" class="named-mode-form">
+                  <label class="field"><span>Name</span><input id="named-mode-name" type="text" maxlength="80" autocomplete="off" placeholder="Focus writing" required /></label>
+                  <label class="field"><span>Target application</span><input id="named-mode-target-app" type="text" maxlength="200" autocomplete="off" placeholder="Cursor" required /></label>
+                  <label class="field"><span>Risk</span><select id="named-mode-risk"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
+                  <label class="field"><span>Recording policy</span><select id="named-mode-recording"><option value="normal">normal</option><option value="private">private</option><option value="ephemeral">ephemeral</option></select></label>
+                  <div class="actions">
+                    <button id="save-named-mode" class="button" type="submit">Save mode</button>
+                    <button id="refresh-named-modes" class="button quiet" type="button">Refresh</button>
+                  </div>
+                </form>
+              </section>
+
+              <section class="surface-card mode-card">
+                <div class="card-heading">
+                  <div>
+                    <h2>Saved modes</h2>
+                    <p class="secondary-copy">Apply restores the target, risk, and recording policy in Command.</p>
+                  </div>
+                  <span id="named-mode-count" class="count-label">0 modes</span>
+                </div>
+                <p id="named-mode-empty" class="empty-state">No named modes yet.</p>
+                <div id="named-mode-list" class="mode-list hidden" role="list" aria-live="polite"></div>
               </section>
             </div>
           </section>

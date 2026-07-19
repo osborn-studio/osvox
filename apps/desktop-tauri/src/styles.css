@@ -1037,7 +1037,6 @@ textarea::placeholder {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  cursor: pointer;
 }
 
 .history-item:hover {
@@ -1073,6 +1072,55 @@ textarea::placeholder {
 
 .history-item-text {
   line-height: 1.5;
+}
+
+.history-export-actions {
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.mode-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr);
+  gap: 16px;
+}
+
+.named-mode-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.named-mode-form .actions {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+
+.mode-list {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.named-mode-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 10px;
+  background: var(--surface);
+}
+
+.named-mode-item + .named-mode-item {
+  border-top: 1px solid var(--line);
+}
+
+.named-mode-copy {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
 }
 
 .vocabulary-layout {
@@ -1545,7 +1593,8 @@ details p {
     padding-inline: 20px;
   }
 
-  .vocabulary-layout {
+  .vocabulary-layout,
+  .mode-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }

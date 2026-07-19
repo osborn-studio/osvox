@@ -15,6 +15,8 @@ grounded Agent commands cannot silently fall back to a recorder-only backend. Th
 - Desktop/backend contract version handshake with fail-closed Agent commands
 - Grounded Agent command entry point backed by `/v1/agents/query`
 - Dedicated recognition vocabulary workspace backed by the shared dictionary API
+- Persistent named capture/output modes that apply real target, risk, and privacy controls
+- History replay, native clipboard fallback, and Windows-safe Markdown/JSON exports
 - Browser/WebView audio capture and upload lifecycle
 - Native cpal/WASAPI capture normalized to 16 kHz mono WAV, with WebView fallback
 - Hold/toggle global hotkey behavior and capture-scoped Escape cancellation
@@ -46,8 +48,8 @@ npm run build  # creates the platform bundle; MSI/NSIS requires Windows
 
 ```text
 apps/desktop-tauri/
-├── package.json          # frontend shell placeholder
-├── src/                  # frontend placeholder
+├── package.json          # desktop scripts and Tauri CLI dependency
+├── src/                  # production cockpit HTML, CSS, and JavaScript
 └── src-tauri/
     ├── Cargo.toml
     ├── tauri.conf.json
@@ -55,6 +57,7 @@ apps/desktop-tauri/
         ├── commands.rs
         ├── contracts.rs
         ├── bridge.rs
+        ├── history_export.rs
         ├── secrets.rs
         ├── state.rs
         ├── lib.rs
@@ -74,6 +77,9 @@ Opening Settings rehydrates the running local backend from the credential store;
 the backend does not need to persist those values itself.
 
 Non-secret desktop settings now live at `~/.voxagent/desktop-settings.json`.
+Updates use an atomic replace and the file is owner-only on Unix. Named modes are
+stored in this same non-secret settings contract. History exports are generated
+under `~/.voxagent/exports` with application-owned, Windows-safe filenames.
 On first launch, an existing `~/.voxlog2/desktop-settings.json` is copied to the
 new location while the original is preserved for rollback. Credentials are
 likewise migrated lazily from the legacy keyring service to the Vox Agent service.
