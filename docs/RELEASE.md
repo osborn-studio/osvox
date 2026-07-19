@@ -8,7 +8,7 @@ This document describes the current production deployment path for the SwiftUI V
 
 - App: `Vox Agent.app`
 - Bundle ID: `com.osborn.voxagent`
-- Version: `3.4.0`
+- Version: `3.5.0`
 - Local install path: `/Applications/Vox Agent.app`
 - Source of truth: `main` on `gilosbornhello/vox-agents`
 
@@ -88,7 +88,7 @@ cd macos
 swift test
 swift build -c release
 
-git tag v3.4.0
+git tag v3.5.0
 git push origin main --tags
 ```
 
@@ -99,6 +99,20 @@ The current live source revision for the sidebar-toggle release is:
 ```text
 Use `git log -1 --oneline` after each verified push.
 ```
+
+## Vox Agent 3.5.0 Canonical Agent Operations
+
+Version 3.5.0 makes the shipping SwiftUI Cockpit and the cross-platform Tauri
+Cockpit clients of the same Python Agent Engine control plane. Agent rosters,
+task IDs and lifecycle state, and pending approvals now reconcile from engine
+snapshots. WebSocket events trigger low-latency refresh, with periodic snapshot
+reconciliation after disconnects or missed events.
+
+The SwiftUI `tasks.json` file is now an offline compatibility cache rather than
+the authority. Typed commands use `/v1/message`, render the typed response, and
+retain the canonical server `task_id`. The obsolete client-to-server WebSocket
+task facade was removed. The task database also persists `source_agent` so the
+origin survives reconciliation.
 
 ## Vox Agent 3.4.0 Cited Realtime Translation
 

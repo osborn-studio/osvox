@@ -32,12 +32,16 @@ actor TaskStore {
     private let fileURL: URL
     private let logger = Logger(subsystem: "com.voxlog.tasks", category: "TaskStore")
 
-    init() {
-        let appSupport = FileManager.default.urls(
+    init(fileURL: URL? = nil) {
+        let defaultDirectory = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask
         ).first!.appendingPathComponent("VoxLog", isDirectory: true)
-        try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
-        fileURL = appSupport.appendingPathComponent("tasks.json")
+        let resolvedFileURL = fileURL ?? defaultDirectory.appendingPathComponent("tasks.json")
+        try? FileManager.default.createDirectory(
+            at: resolvedFileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        self.fileURL = resolvedFileURL
         load()
     }
 
@@ -55,6 +59,12 @@ actor TaskStore {
 
     func task(byId id: String) -> VoxTask? {
         tasks.first { $0.id == id }
+    }
+
+    /// Replace the local compatibility cache with the server-authoritative task set.
+    func reconcileEngineTasks(_ canonicalTasks: [VoxTask]) {
+        tasks = canonicalTasks
+        save()
     }
 
     // MARK: - Create

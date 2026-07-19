@@ -30,6 +30,9 @@ final class EngineEventHandler {
     /// Permission requests stay in the timeline after a decision as audit records.
     private(set) var permissionRequests: [PermissionApproval] = []
 
+    /// Monotonic signal used by snapshot consumers to reconcile after any engine event.
+    private(set) var revision: UInt64 = 0
+
     var pendingApprovals: [PermissionApproval] {
         permissionRequests.filter { $0.isPending && $0.expiresAt > Date() }
     }
@@ -45,6 +48,7 @@ final class EngineEventHandler {
     // MARK: - Handle Events
 
     func handle(_ event: EngineEvent) {
+        revision &+= 1
         switch event.type {
         case "task:message":
             handleTaskMessage(event.payload)
@@ -86,6 +90,12 @@ final class EngineEventHandler {
         let msgs = pendingMessages
         pendingMessages.removeAll()
         return msgs
+    }
+
+    /// Rebuild pending approvals from the authoritative HTTP snapshot after reconnect.
+    func reconcilePendingApprovals(_ snapshots: [EnginePermissionSnapshot]) {
+        let resolvedAudit = permissionRequests.filter { !$0.isPending }
+        permissionRequests = resolvedAudit + snapshots.map(\.approval)
     }
 
     /// Resolve a permission request and retain it as an in-place audit record.

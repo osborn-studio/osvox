@@ -41,6 +41,8 @@ struct ChatWindowView: View {
     @State private var isLeftSidebarCollapsed = false
     @State private var isInspectorCollapsed = false
     @State private var focusedApprovalID: String?
+    @State private var lastEngineRevision: UInt64 = 0
+    @State private var isReconcilingEngine = false
 
     @Environment(EngineCoordinator.self) private var engine: EngineCoordinator?
     @Environment(AgentStatusStore.self) private var agentStatusStore
@@ -58,6 +60,11 @@ struct ChatWindowView: View {
             await loadData()
             syncVoiceTarget()
             startEngineMessagePolling()
+            await runEngineReconciliationLoop()
+        }
+        .onDisappear {
+            engineMessageTimer?.invalidate()
+            engineMessageTimer = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
             // Sync when chat window hides to background (red X button)
@@ -452,6 +459,47 @@ struct ChatWindowView: View {
         activeTasks = allTasks.filter { $0.assignedTo == selectedAgent && $0.isActive }
     }
 
+    private func refreshEngineOperations() async {
+        guard !isReconcilingEngine,
+              let engine,
+              engine.state == .running else { return }
+        isReconcilingEngine = true
+        defer { isReconcilingEngine = false }
+
+        do {
+            let snapshot = try await engine.fetchOperations()
+            let canonicalTasks = snapshot.tasks.map(\.voxTask)
+            await taskStore.reconcileEngineTasks(canonicalTasks)
+            allTasks = canonicalTasks
+            activeTasks = canonicalTasks.filter {
+                $0.assignedTo == selectedAgent && $0.isActive
+            }
+            engine.eventHandler.reconcilePendingApprovals(snapshot.pendingApprovals)
+
+            let canonicalAgents = snapshot.agents.map(\.agent)
+            if !canonicalAgents.isEmpty {
+                agents = canonicalAgents
+                if !canonicalAgents.contains(where: { $0.id == selectedAgent }) {
+                    selectedAgent = canonicalAgents.first(where: { $0.id == "osborn" })?.id
+                        ?? canonicalAgents[0].id
+                }
+            }
+        } catch {
+            DebugFileLogger.log("Agent operations reconciliation failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func runEngineReconciliationLoop() async {
+        while !Task.isCancelled {
+            await refreshEngineOperations()
+            do {
+                try await Task.sleep(for: .seconds(5))
+            } catch {
+                return
+            }
+        }
+    }
+
     private func controlTask(_ task: VoxTask, action: EngineTaskAction) async throws {
         guard let engine, engine.state == .running else {
             throw TaskStoreError.engineUnavailable
@@ -465,7 +513,7 @@ struct ChatWindowView: View {
                 enginePort: engine.port
             )
         }
-        await loadTasks()
+        await refreshEngineOperations()
     }
 
     private func loadAgents() async {
@@ -536,47 +584,35 @@ struct ChatWindowView: View {
 
     private func createTask(from msg: VoiceMessage, assignTo agentId: String) {
         Task {
-            // Try intent recognition first
-            if let intent = await IntentRecognizer.shared.parseIntent(
+            let intent = await IntentRecognizer.shared.parseIntent(
                 message: msg.text, targetAgent: agentId
-            ) {
-                let task = await taskStore.createTask(
-                    title: intent.title,
-                    assignedTo: agentId,
-                    description: intent.description,
-                    priority: intent.priority,
-                    sourceMessageId: msg.id,
-                    sourceAgent: msg.agent
-                )
+            )
+            let task = await taskStore.createTask(
+                title: intent?.title ?? String(msg.text.prefix(80)),
+                assignedTo: agentId,
+                description: intent?.description ?? msg.text,
+                priority: intent?.priority ?? .medium,
+                sourceMessageId: msg.id,
+                sourceAgent: msg.agent
+            )
 
-                // Dispatch priority: Engine → OpenClaw → local only
-                if let engine = engine, engine.state == .running {
-                    // Try Vox Agents Engine first
-                    let dispatched = await taskStore.dispatchToEngine(
-                        task: task, enginePort: engine.port
-                    )
-                    if dispatched {
-                        await taskStore.updateStatus(id: task.id, to: .running)
-                    }
-                } else if await OpenClawBridge.shared.isBound(agentId) {
-                    // Fallback to OpenClaw
-                    let dispatched = await OpenClawBridge.shared.dispatch(task: task)
-                    if dispatched {
-                        await taskStore.updateStatus(id: task.id, to: .running)
-                    }
-                }
-            } else {
-                // No command intent, just create a simple task
-                let _ = await taskStore.createTask(
-                    title: String(msg.text.prefix(50)),
-                    assignedTo: agentId,
-                    description: msg.text,
-                    sourceMessageId: msg.id,
-                    sourceAgent: msg.agent
+            // Dispatch priority: canonical Agent Engine → OpenClaw → explicit local fallback.
+            if let engine = engine, engine.state == .running {
+                let dispatched = await taskStore.dispatchToEngine(
+                    task: task, enginePort: engine.port
                 )
+                if dispatched {
+                    await taskStore.updateStatus(id: task.id, to: .running)
+                    await refreshEngineOperations()
+                }
+            } else if await OpenClawBridge.shared.isBound(agentId) {
+                let dispatched = await OpenClawBridge.shared.dispatch(task: task)
+                if dispatched {
+                    await taskStore.updateStatus(id: task.id, to: .running)
+                }
             }
             await loadTasks()
-            NSLog("[VoxLog] Task created from message → %@", agentId)
+            NSLog("[VoxAgent] Task created from message → %@", agentId)
         }
     }
 
@@ -621,6 +657,10 @@ struct ChatWindowView: View {
         // Poll engine event handler for new agent messages every 200ms
         engineMessageTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
             guard let engine = engine else { return }
+            if engine.eventHandler.revision != lastEngineRevision {
+                lastEngineRevision = engine.eventHandler.revision
+                Task { await refreshEngineOperations() }
+            }
             let newMessages = engine.eventHandler.consumeMessages()
             if !newMessages.isEmpty {
                 // Filter to current agent
@@ -656,47 +696,37 @@ struct ChatWindowView: View {
 
             // Send to engine orchestrator for intent classification + agent routing
             if let engine = engine, engine.state == .running {
-                print("[VoxLog] Sending to orchestrator: agent=\(selectedAgent) port=\(engine.port) text=\(text.prefix(50))")
-                await sendToOrchestrator(text: text, agentId: selectedAgent, port: engine.port)
-            } else {
-                print("[VoxLog] Engine not running (state=\(engine?.state.rawValue ?? "nil")), message saved locally only")
-            }
-        }
-    }
-
-    /// Send message to the Python engine orchestrator for intent-based routing.
-    private func sendToOrchestrator(text: String, agentId: String, port: Int) async {
-        guard let url = URL(string: "http://127.0.0.1:\(port)/v1/message") else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 10
-
-        let body: [String: Any] = [
-            "text": text,
-            "agent_id": agentId,
-            "provider": "claude",
-        ]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-
-        do {
-            let (data, _) = try await URLSession.shared.data(for: request)
-            if let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let action = result["action"] as? String {
-                print("[VoxLog] ✅ Orchestrator: \(text.prefix(30)) → \(action)")
-                if let taskData = result["data"] as? [String: Any] {
-                    print("[VoxLog]    Data: \(taskData)")
-                }
-                if let msg = result["message"] as? String {
-                    print("[VoxLog]    Message: \(msg)")
+                do {
+                    let result = try await engine.sendCommand(
+                        text: text,
+                        agentId: selectedAgent
+                    )
+                    if !result.message.isEmpty {
+                        agentMessages.append(AgentChatMessage(
+                            taskId: result.taskId ?? "",
+                            agentId: selectedAgent,
+                            type: .text,
+                            content: result.message,
+                            seq: 0,
+                            timestamp: Date()
+                        ))
+                    }
+                    await refreshEngineOperations()
+                } catch {
+                    agentMessages.append(AgentChatMessage(
+                        taskId: "",
+                        agentId: "system",
+                        type: .error,
+                        content: error.localizedDescription,
+                        seq: 0,
+                        timestamp: Date()
+                    ))
                 }
             } else {
-                let responseStr = String(data: data, encoding: .utf8) ?? "nil"
-                print("[VoxLog] ⚠️ Orchestrator response: \(responseStr.prefix(200))")
+                DebugFileLogger.log(
+                    "Agent command saved locally because Engine state is \(engine?.state.rawValue ?? "nil")"
+                )
             }
-        } catch {
-            print("[VoxLog] ❌ Orchestrator request failed: \(error.localizedDescription)")
         }
     }
 }

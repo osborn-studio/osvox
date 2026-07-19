@@ -188,3 +188,17 @@ async def test_scheduler_runs_enabled_policy_and_stops_cleanly():
     await scheduler.stop()
 
     assert sweeper.calls == [(False, "system:retention-scheduler")]
+
+
+async def test_scheduler_stop_tolerates_runtime_cancelling_background_task():
+    class FakeSweeper:
+        policy = RetentionPolicy(auto_delete_enabled=False)
+        audit_log = VoiceAuditLog()
+
+    scheduler = RetentionScheduler(FakeSweeper())
+    scheduler.start()
+    scheduler._task.cancel()
+
+    await scheduler.stop()
+
+    assert scheduler._task is None
