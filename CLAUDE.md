@@ -31,16 +31,16 @@ opposite mirror direction.
 
 ## Current verified inventory (2026-07-18)
 
-- Python engine: 117 modules / 19,168 lines; `engine/server.py` is a 139-line
-  composition root with 152 HTTP operations mounted through domain routers.
+- Python engine: 121 modules / 20,466 lines; `engine/server.py` is a 145-line
+  composition root with 153 HTTP operations mounted through domain routers.
 - Native macOS: 138 production Swift files plus 48 Swift test files.
 - Cross-platform Rust: 10 source files across the canonical Tauri shell and two
   native crates; the current Rust suite has 7 tests.
-- Shared/contracts: 20 TypeScript contract modules; the API gateway has 21 source
-  files and 59 tests.
-- Web/mobile: 11 Web source files / 17 tests and 6 Mobile source files / 6 tests.
-- Python verification: 114 `test_*.py` files; the deterministic suite is the
-  authority for the current passing test count.
+- Shared/contracts: 21 TypeScript contract modules; the API gateway has 23
+  TypeScript files and 63 tests.
+- Web/mobile: 11 Web source files / 17 tests and 8 Mobile source files / 8 tests.
+- Python verification: 117 `test_*.py` files; the deterministic suite currently
+  passes 1,153 with four explicit environment skips.
 - Repository agent skills: 16 Markdown skill definitions under `skills/`.
 
 Counts are an orientation snapshot, not architecture. Refresh them from the

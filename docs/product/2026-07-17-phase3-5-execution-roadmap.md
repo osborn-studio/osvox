@@ -55,6 +55,12 @@ Phase 3 exit requires a signed multilingual quality/latency baseline, two
 physical-device passes per supported OS family, a privacy/deletion review, and
 evidence that subscription failures never destroy local user data.
 
+Implementation checkpoint (2026-07-18): P3.1 and P3.2 are shipped. P3.2's
+versioned cited contract, strict provider path, privacy/failure review, synthetic
+six-direction corpus, and 12/12 quality/latency report are linked from
+`docs/realtime-translation-contract.md`. P3.3 is the next dependency-unblocked
+milestone; its physical-device and QR evidence remains pending.
+
 ## Phase 4: Enterprise hardening
 
 The first foundation slice is complete in code: authenticated admin RBAC,
