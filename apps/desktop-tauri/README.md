@@ -15,6 +15,11 @@ grounded Agent commands cannot silently fall back to a recorder-only backend. Th
 - Desktop/backend contract version handshake with fail-closed Agent commands
 - Grounded Agent command entry point backed by `/v1/agents/query`
 - Browser/WebView audio capture and upload lifecycle
+- Native cpal/WASAPI capture normalized to 16 kHz mono WAV, with WebView fallback
+- Hold/toggle global hotkey behavior and capture-scoped Escape cancellation
+- Windows SendInput output with clipboard fallback
+- Managed local Agent engine lifecycle, health, persistent database, and logs
+- Tray actions, notifications, autostart, and safe existing-path opener
 - Recent utterance contract bridge
 - Output/undo command bridge
 - Event contract types shared with the Python runtime
@@ -22,8 +27,8 @@ grounded Agent commands cannot silently fall back to a recorder-only backend. Th
 ## Remaining Windows hardware work
 
 - WASAPI hardware evidence and long-session capture tests
-- SendInput text injection with clipboard fallback
-- Tray, notification, and autostart UX
+- SendInput/clipboard validation across Notepad, browsers, VS Code, and elevated targets
+- Installed tray, notification, autostart, and bundled-engine validation
 - Bundled Python/local-ASR sidecar and signed updater channel
 
 The checked-in MSI/NSIS configuration and Windows CI compile gate validate the
@@ -72,6 +77,6 @@ On first launch, an existing `~/.voxlog2/desktop-settings.json` is copied to the
 new location while the original is preserved for rollback. Credentials are
 likewise migrated lazily from the legacy keyring service to the Vox Agent service.
 
-The macOS alpha installer also imports or generates the backend service token
+The legacy macOS alpha installer also imports or generates the backend service token
 directly in Keychain. Its generated launch scripts retrieve that token at
 process start, so the token no longer needs a plaintext `.env` assignment.

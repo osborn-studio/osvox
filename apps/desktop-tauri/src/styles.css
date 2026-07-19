@@ -272,6 +272,10 @@ kbd {
   gap: 12px;
 }
 
+#policy-preview-card.hidden {
+  display: none;
+}
+
 .compact-empty {
   margin-top: 18px;
   padding: 14px 16px;

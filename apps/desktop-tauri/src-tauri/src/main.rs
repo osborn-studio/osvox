@@ -1,3 +1,3 @@
 fn main() {
-    voxlog2_desktop_tauri_lib::run();
+    vox_agent_desktop_tauri_lib::run();
 }

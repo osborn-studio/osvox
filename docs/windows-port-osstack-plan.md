@@ -1,18 +1,18 @@
-# VoxLog Windows Port Plan
+# Vox Agent Windows Port Plan
 
 Date: 2026-06-15
 Project manager: osstack
-Scope: full-feature Windows version based on the current VoxLog/Vox Agent codebase
+Scope: full-feature Windows version of Vox Agent, using the legacy VoxLog macOS implementation only as a migration and parity baseline
 
 ## Objective
 
-Ship a Windows desktop version of VoxLog with feature parity to the current macOS app:
+Ship a Windows desktop version of Vox Agent that preserves the proven macOS capabilities while exposing the upgraded Agent workflows:
 
 - Voice-first capture, streaming ASR, polishing, history, dictionary, sync, and export.
 - LLM provider configuration and runtime calls.
 - Agent engine integration over the existing local Python/WebSocket backend.
 - Windows-native system behavior: tray, notifications, startup, hotkeys, microphone permissions, secure credential storage, file associations, installer, and update path.
-- UI that preserves the current VoxLog system-level style while using cross-platform implementation primitives.
+- UI that follows the repository `DESIGN.md` Vox Agent contract while using cross-platform implementation primitives.
 
 ## Recommended Architecture
 
@@ -107,7 +107,7 @@ Acceptance criteria:
 
 ### Phase 3: Feature Parity UI
 
-Move the macOS surface into the React/Tauri shell while preserving VoxLog visual language.
+Move the useful macOS capabilities into the React/Tauri shell while implementing the Vox Agent visual and interaction language.
 
 Tasks:
 - Chat window: sidebar, center chat, inspector/preview, input bar, streaming events.
@@ -120,7 +120,7 @@ Tasks:
 Acceptance criteria:
 - Every current macOS settings tab has a Windows equivalent.
 - Existing provider selection and credential flows are available.
-- The system style is recognizably VoxLog, not a generic web dashboard.
+- The system style is recognizably Vox Agent, not a renamed VoxLog dashboard or a generic web admin console.
 
 ### Phase 4: ASR/LLM Providers
 
@@ -164,7 +164,7 @@ Tasks:
 - Release checklist and rollback plan.
 
 Acceptance criteria:
-- Clean Windows machine can install and run VoxLog.
+- Clean Windows machine can install and run Vox Agent.
 - App survives reboot/startup and can update.
 - Logs are discoverable from the UI.
 
@@ -172,13 +172,13 @@ Acceptance criteria:
 
 Create or maintain these top-level cards:
 
-1. `VoxLog Windows Port: architecture and parity spec`
-2. `VoxLog Windows Port: Tauri shell and backend contracts`
-3. `VoxLog Windows Port: Windows platform layer`
-4. `VoxLog Windows Port: feature parity UI`
-5. `VoxLog Windows Port: ASR and LLM providers`
-6. `VoxLog Windows Port: data migration and sync`
-7. `VoxLog Windows Port: installer, signing, and release`
+1. `Vox Agent Windows Port: architecture and parity spec`
+2. `Vox Agent Windows Port: Tauri shell and backend contracts`
+3. `Vox Agent Windows Port: Windows platform layer`
+4. `Vox Agent Windows Port: feature parity UI`
+5. `Vox Agent Windows Port: ASR and LLM providers`
+6. `Vox Agent Windows Port: data migration and sync`
+7. `Vox Agent Windows Port: installer, signing, and release`
 
 Each card should move through:
 

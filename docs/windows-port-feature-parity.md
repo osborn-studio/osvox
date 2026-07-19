@@ -1,4 +1,4 @@
-# VoxLog Windows Feature Parity Checklist
+# Vox Agent Windows Feature Parity Checklist
 
 Date: 2026-06-15
 Owner: osstack card `card_05d6635c`
@@ -8,7 +8,7 @@ Canonical shell: `apps/desktop-tauri` (ADR:
 separate implemented code from Windows hardware validation; they are not a
 claim that the full port has shipped.
 
-This checklist tracks what the Windows Tauri shell must match from the current macOS VoxLog app before it can be called a full-function port.
+This checklist tracks which proven capabilities must migrate from the macOS `VoxLog` source module into the upgraded Vox Agent product. Matching the legacy UI by itself is not completion.
 
 ## Product Surface
 
@@ -27,15 +27,15 @@ This checklist tracks what the Windows Tauri shell must match from the current m
 
 | Capability | Required behavior | Windows implementation target | Status |
 |---|---|---|---|
-| Microphone capture | Record low-latency mono audio for ASR | Rust `cpal` over WASAPI | Spike needed |
-| Global hotkeys | Hold-to-talk, toggle, ESC abort, per-mode bindings | Tauri global shortcut or native hook | Hold-to-talk implemented; Windows validation pending |
-| Text injection | Insert polished text into active app | SendInput with clipboard fallback | Spike needed |
+| Microphone capture | Record low-latency mono audio for ASR | Rust `cpal` over WASAPI | Implemented with 16 kHz mono WAV normalization; Windows hardware validation pending |
+| Global hotkeys | Hold-to-talk, toggle, ESC abort, per-mode bindings | Tauri global shortcut or native hook | Hold/toggle and capture-scoped ESC implemented; Windows validation pending |
+| Text injection | Insert polished text into active app | SendInput with clipboard fallback | Implemented with UIPI-aware fallback; Windows app-matrix validation pending |
 | Secure secrets | Store ASR, LLM, Notion, sync credentials securely | Windows Credential Manager | Keyring implementation and migration complete; Windows validation pending |
-| Tray | Show app status and quick actions | Tauri tray/menu | Not started |
-| Notifications | Task and capture completion toasts | Windows toast via Tauri plugin | Not started |
-| Startup | Optional launch at login | Tauri autostart or Startup folder/registry | Not started |
-| File/folder open | Open logs, vocab files, exports | Tauri shell opener with Windows paths | Not started |
-| Process supervision | Start/stop Python engine and local ASR sidecars | Rust sidecar manager | Not started |
+| Tray | Show app status and quick actions | Tauri tray/menu | Engine start/stop and window actions implemented; Windows validation pending |
+| Notifications | Task and capture completion toasts | Windows toast via Tauri plugin | Implemented; Windows notification permission validation pending |
+| Startup | Optional launch at login | Tauri autostart or Startup folder/registry | Implemented; installed-app validation pending |
+| File/folder open | Open logs, vocab files, exports | Tauri shell opener with Windows paths | Existing-path command implemented; Windows path validation pending |
+| Process supervision | Start/stop Python engine and local ASR sidecars | Rust sidecar manager | Engine lifecycle, health, persistent DB and logs implemented; bundled sidecar validation pending |
 | Installer/update | Clean install, update, uninstall | Tauri MSI/NSIS plus signing | MSI/NSIS config and Windows CI added; signing/update pending |
 
 ## Provider Parity
@@ -56,7 +56,7 @@ This checklist tracks what the Windows Tauri shell must match from the current m
 |---|---|---|---|
 | History archive | SQLite via Python runtime and Swift store | Shared SQLite/archive APIs | Partially available |
 | User settings | `UserDefaults` keys | JSON/SQLite settings contract | Contract needed |
-| Secrets | macOS Keychain | Windows Credential Manager | Not started |
+| Secrets | macOS Keychain | Windows Credential Manager | Keyring storage and atomic legacy migration implemented; Windows validation pending |
 | Hotwords/snippets | User files plus `UserDefaults` migration | Shared user data directory | Contract needed |
 | Obsidian sync | Swift/Python sync code | Windows path-safe sync | Not started |
 | Notion sync | Swift client/tests | Backend or Tauri command flow | Not started |
@@ -64,7 +64,7 @@ This checklist tracks what the Windows Tauri shell must match from the current m
 
 ## Definition of Full Function
 
-- A Windows user can install VoxLog on a clean machine and complete setup.
+- A Windows user can install Vox Agent on a clean machine and complete setup.
 - The app can record audio, transcribe it, polish it with the selected LLM, and inject or copy the result into another Windows app.
 - All ASR/LLM settings visible on macOS have an equivalent Windows path, even if a high-risk local provider is behind an explicit install step.
 - History, vocabulary, modes, sync, agent tasks, and exports work with Windows paths.
