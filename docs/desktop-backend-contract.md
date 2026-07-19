@@ -1,0 +1,64 @@
+# Vox Agent desktop/backend contract
+
+The canonical Windows shell (`apps/desktop-tauri`) talks to the TypeScript API
+gateway on `http://127.0.0.1:7901`. The gateway deliberately separates two
+upstreams: the compatibility voice runtime on port `7902`, and the Vox Agent
+engine on port `7878`. Agent, memory, capture, device, token, and admin routes go
+only to the engine; voice, recent, history, provider, dictionary, and digest
+routes go only to the compatibility runtime. It must complete the contract
+handshake before enabling Agent commands. Recording-only backends and stale
+VoxLog-era services do not qualify as compatible Vox Agent backends.
+
+## Compatibility handshake
+
+`GET /v1/desktop/contract` returns:
+
+```json
+{
+  "api_version": "2026-07-18",
+  "product": "Vox Agent",
+  "capabilities": [
+    "agent.query",
+    "voice.capture",
+    "history.search",
+    "settings.providers",
+    "digest.export"
+  ]
+}
+```
+
+The Rust bridge requires the exact `api_version`, the `Vox Agent` product name,
+and the `agent.query` capability. A mismatch disables Agent commands and is shown
+as a contract error in the desktop UI. Additive response fields remain compatible;
+renaming or removing fields requires a new dated contract version and coordinated
+TypeScript, Rust, and UI changes.
+
+## Stable surface
+
+| Capability | HTTP surface | Rust command | Shared schema |
+| --- | --- | --- | --- |
+| Contract | `GET /v1/desktop/contract` | `get_desktop_contract` | `desktopContractSchema` / `DesktopContract` |
+| Agent query | `POST /v1/agents/query` | `query_agent` | `agentQueryRequestSchema`, `agentAnswerSchema` / `AgentQueryInput`, `AgentAnswer` |
+| Voice | `POST /v1/voice` | `upload_voice` | `fastPathResponseSchema` / `FastPathResponse` |
+| History | `GET /v1/history*` | `get_history`, `get_agent_history` | `historyItemSchema` / `HistoryItem` |
+| Providers | `GET/POST /v1/settings/providers*` | settings commands | provider schemas / provider structs |
+| Digests | `GET/POST /v1/digests*` | digest commands | digest schemas / `SessionDigest` |
+
+The TypeScript gateway validates Agent requests before forwarding them. The Rust
+bridge trims queries, rejects empty or over-8,000-character input, bounds context
+results to 1–50, and deserializes the shared camel-case response contract.
+
+Set `VOXLOG_PY_BACKEND_URL` for the compatibility runtime and
+`VOXAGENT_ENGINE_BASE_URL` for the new engine. Their credentials are separately
+configurable through `VOXLOG_PY_BACKEND_API_TOKEN` and
+`VOXAGENT_ENGINE_API_TOKEN`; end-user authorization headers on admin routes are
+never replaced by a service credential.
+
+## Compatibility migrations
+
+- The canonical app identifier is `com.osborn.voxagent.desktop`.
+- Global shortcut events use `vox-agent://global-hotkey`; one legacy event is
+  emitted during the compatibility release for already-running WebViews.
+- Non-secret settings migrate recoverably from `~/.voxlog2` to `~/.voxagent`.
+- Keyring reads fall back to `com.voxlog2.desktop` and copy recovered credentials
+  into `com.osborn.voxagent.desktop`.

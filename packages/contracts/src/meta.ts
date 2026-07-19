@@ -27,7 +27,8 @@ export const healthResponseSchema = z.object({
   service: z.string().optional(),
   version: z.string().optional(),
   profile: z.string().optional(),
-  python_backend_base_url: z.string().optional()
+  python_backend_base_url: z.string().optional(),
+  vox_agent_engine_base_url: z.string().optional()
 });
 
 export type RecentModeResponse = z.infer<typeof recentModeResponseSchema>;

@@ -1,10 +1,19 @@
 import formbody from "@fastify/formbody";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance } from "fastify";
-import { healthResponseSchema } from "@voxlog/contracts";
+import {
+  DESKTOP_CONTRACT_VERSION,
+  DESKTOP_PRODUCT_NAME,
+  desktopContractSchema,
+  healthResponseSchema
+} from "@voxlog/contracts";
 
 import { config } from "./config.js";
-import { pythonBackendClient, type BackendClient } from "./lib/backend-client.js";
+import {
+  pythonBackendClient,
+  voxAgentEngineClient,
+  type BackendClient
+} from "./lib/backend-client.js";
 import { registerAdminRoutes } from "./routes/admin.js";
 import { registerAgentQueryRoutes } from "./routes/agents-query.js";
 import { registerCaptureRoutes } from "./routes/capture.js";
@@ -18,7 +27,15 @@ import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerTokenRoutes } from "./routes/tokens.js";
 import { registerVoiceRoutes } from "./routes/voice.js";
 
-export async function createApp(client: BackendClient = pythonBackendClient): Promise<FastifyInstance> {
+export async function createApp(
+  client?: BackendClient,
+  engineClient?: BackendClient
+): Promise<FastifyInstance> {
+  // A single injected client keeps unit tests concise. Production intentionally
+  // uses separate upstreams so Agent routes cannot fall back to the legacy
+  // recorder backend.
+  const legacy = client || pythonBackendClient;
+  const engine = engineClient || (client ? client : voxAgentEngineClient);
   const app = Fastify({
     logger: true
   });
@@ -30,22 +47,37 @@ export async function createApp(client: BackendClient = pythonBackendClient): Pr
     return healthResponseSchema.parse({
       status: "ok",
       service: "api-ts",
-      python_backend_base_url: config.pythonBackendBaseUrl
+      python_backend_base_url: config.pythonBackendBaseUrl,
+      vox_agent_engine_base_url: config.voxAgentEngineBaseUrl
     });
   });
 
-  await registerRecentRoutes(app, client);
-  await registerSettingsRoutes(app, client);
-  await registerDictionaryRoutes(app, client);
-  await registerDigestRoutes(app, client);
-  await registerHistoryRoutes(app, client);
-  await registerVoiceRoutes(app, client);
-  await registerCaptureRoutes(app, client);
-  await registerMemoryRoutes(app, client);
-  await registerDeviceRoutes(app, client);
-  await registerTokenRoutes(app, client);
-  await registerAgentQueryRoutes(app, client);
-  await registerAdminRoutes(app, client);
+  app.get("/v1/desktop/contract", async () => {
+    return desktopContractSchema.parse({
+      api_version: DESKTOP_CONTRACT_VERSION,
+      product: DESKTOP_PRODUCT_NAME,
+      capabilities: [
+        "agent.query",
+        "voice.capture",
+        "history.search",
+        "settings.providers",
+        "digest.export"
+      ]
+    });
+  });
+
+  await registerRecentRoutes(app, legacy);
+  await registerSettingsRoutes(app, legacy);
+  await registerDictionaryRoutes(app, legacy);
+  await registerDigestRoutes(app, legacy);
+  await registerHistoryRoutes(app, legacy);
+  await registerVoiceRoutes(app, legacy);
+  await registerCaptureRoutes(app, engine);
+  await registerMemoryRoutes(app, engine);
+  await registerDeviceRoutes(app, engine);
+  await registerTokenRoutes(app, engine);
+  await registerAgentQueryRoutes(app, engine);
+  await registerAdminRoutes(app, engine);
 
   return app;
 }

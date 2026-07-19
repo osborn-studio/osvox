@@ -303,6 +303,16 @@ function createMockClient(): BackendClient {
       return {} as T;
     },
     async postJsonToPython<T = unknown>(_path: string, body: unknown): Promise<T> {
+      if (_path === "/v1/agents/query") {
+        const payload = body as { query: string };
+        return {
+          query: payload.query,
+          answer: "The active project is ready for review.",
+          answerer: "vox-agent",
+          citations: [],
+          contextNodeIds: ["node-1"]
+        } as T;
+      }
       const mutation = body as { action: string; wrong: string; right?: string };
       if (_path === "/v1/settings/providers") {
         const payload = body as {
@@ -450,6 +460,92 @@ test("GET /health returns service metadata", async () => {
   assert.equal(response.json().status, "ok");
   assert.equal(response.json().service, "api-ts");
 
+  await app.close();
+});
+
+test("GET /v1/desktop/contract advertises the Vox Agent desktop contract", async () => {
+  const app = await createApp(createMockClient());
+  const response = await app.inject({
+    method: "GET",
+    url: "/v1/desktop/contract"
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json(), {
+    api_version: "2026-07-18",
+    product: "Vox Agent",
+    capabilities: [
+      "agent.query",
+      "voice.capture",
+      "history.search",
+      "settings.providers",
+      "digest.export"
+    ]
+  });
+
+  await app.close();
+});
+
+test("POST /v1/agents/query validates and proxies a basic Agent message", async () => {
+  const app = await createApp(createMockClient());
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/agents/query",
+    payload: { query: "Summarize the active project", limit: 4 }
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json(), {
+    query: "Summarize the active project",
+    answer: "The active project is ready for review.",
+    answerer: "vox-agent",
+    citations: [],
+    contextNodeIds: ["node-1"]
+  });
+
+  const invalid = await app.inject({
+    method: "POST",
+    url: "/v1/agents/query",
+    payload: { query: "" }
+  });
+  assert.equal(invalid.statusCode, 400);
+
+  await app.close();
+});
+
+test("Vox Agent routes use the engine upstream instead of the legacy voice backend", async () => {
+  let legacyAgentCalls = 0;
+  let engineAgentCalls = 0;
+  const legacy = createMockClient();
+  const engine = createMockClient();
+  legacy.postJsonToPython = async () => {
+    legacyAgentCalls += 1;
+    throw new Error("legacy voice backend must not receive Agent queries");
+  };
+  engine.postJsonToPython = async <T = unknown>(path: string, body: unknown): Promise<T> => {
+    engineAgentCalls += 1;
+    const payload = body as { query: string };
+    assert.equal(path, "/v1/agents/query");
+    return {
+      query: payload.query,
+      answer: "Engine-routed answer",
+      answerer: "vox-agent",
+      citations: [],
+      contextNodeIds: []
+    } as T;
+  };
+
+  const app = await createApp(legacy, engine);
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/agents/query",
+    payload: { query: "Use the engine" }
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().answer, "Engine-routed answer");
+  assert.equal(legacyAgentCalls, 0);
+  assert.equal(engineAgentCalls, 1);
   await app.close();
 });
 

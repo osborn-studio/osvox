@@ -3,10 +3,11 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::bridge;
 use crate::contracts::{
-    AIMateMemoryExportInput, AIMateMemoryExportResponse, AgentSummary, AppRuleSet,
-    AppSettingsInput, AppSettingsSnapshot, DigestRebuildInput, FastPathResponse, HealthResponse,
-    HistoryItem, HotkeyConfig, LocalTranscriptPreview, ObsidianExportInput, ObsidianExportResponse,
-    OutputPolicyPreview, ProviderConnectivityResponse, ProviderFlags, ProviderSettingsResponse,
+    AIMateMemoryExportInput, AIMateMemoryExportResponse, AgentAnswer, AgentQueryInput,
+    AgentSummary, AppRuleSet, AppSettingsInput, AppSettingsSnapshot, DesktopContract,
+    DigestRebuildInput, FastPathResponse, HealthResponse, HistoryItem, HotkeyConfig,
+    LocalTranscriptPreview, ObsidianExportInput, ObsidianExportResponse, OutputPolicyPreview,
+    ProviderConnectivityResponse, ProviderFlags, ProviderSettingsResponse,
     RecentDictionaryResponse, RecentDismissResponse, RecentEnvelope, RecentModeResponse,
     RecentRetryResponse, SessionDigest, UndoOutputResponse,
 };
@@ -513,6 +514,44 @@ pub async fn get_backend_health(state: State<'_, AppState>) -> Result<HealthResp
         .map_err(|_| "state lock failed".to_string())?
         .clone();
     bridge::get_json(&config, "/health")
+        .await
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn get_desktop_contract(state: State<'_, AppState>) -> Result<DesktopContract, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    let contract: DesktopContract = bridge::get_json(&config, "/v1/desktop/contract")
+        .await
+        .map_err(|err| err.to_string())?;
+    contract.ensure_compatible()?;
+    Ok(contract)
+}
+
+#[tauri::command]
+pub async fn query_agent(
+    mut input: AgentQueryInput,
+    state: State<'_, AppState>,
+) -> Result<AgentAnswer, String> {
+    input.query = input.query.trim().to_string();
+    if input.query.is_empty() {
+        return Err("Agent query must not be empty".to_string());
+    }
+    if input.query.chars().count() > 8_000 {
+        return Err("Agent query exceeds the 8,000 character limit".to_string());
+    }
+    input.limit = input.limit.map(|limit| limit.clamp(1, 50));
+
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "state lock failed".to_string())?
+        .clone();
+    bridge::post_json(&config, "/v1/agents/query", &input)
         .await
         .map_err(|err| err.to_string())
 }

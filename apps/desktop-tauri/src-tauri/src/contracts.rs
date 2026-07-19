@@ -1,6 +1,61 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+pub const DESKTOP_CONTRACT_VERSION: &str = "2026-07-18";
+pub const DESKTOP_PRODUCT_NAME: &str = "Vox Agent";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DesktopContract {
+    pub api_version: String,
+    pub product: String,
+    pub capabilities: Vec<String>,
+}
+
+impl DesktopContract {
+    pub fn ensure_compatible(&self) -> Result<(), String> {
+        if self.api_version != DESKTOP_CONTRACT_VERSION {
+            return Err(format!(
+                "incompatible desktop API: expected {}, received {}",
+                DESKTOP_CONTRACT_VERSION, self.api_version
+            ));
+        }
+        if self.product != DESKTOP_PRODUCT_NAME {
+            return Err(format!("unexpected backend product: {}", self.product));
+        }
+        if !self.capabilities.iter().any(|item| item == "agent.query") {
+            return Err("backend is missing required capability: agent.query".to_string());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentQueryInput {
+    pub query: String,
+    pub node_ids: Option<Vec<String>>,
+    pub limit: Option<i32>,
+    pub answerer: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentCitation {
+    pub id: String,
+    pub title: Option<String>,
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentAnswer {
+    pub query: String,
+    pub answer: String,
+    pub answerer: String,
+    pub citations: Vec<AgentCitation>,
+    pub context_node_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecordMode {
@@ -174,6 +229,7 @@ pub struct HealthResponse {
     pub version: Option<String>,
     pub profile: Option<String>,
     pub python_backend_base_url: Option<String>,
+    pub vox_agent_engine_base_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -382,4 +438,46 @@ pub struct AIMateMemoryExportResponse {
     pub base_path: String,
     pub record_path: String,
     pub bytes_written: i32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_contract_requires_matching_version_product_and_agent_query() {
+        let compatible = DesktopContract {
+            api_version: DESKTOP_CONTRACT_VERSION.to_string(),
+            product: DESKTOP_PRODUCT_NAME.to_string(),
+            capabilities: vec!["agent.query".to_string(), "voice.capture".to_string()],
+        };
+        assert!(compatible.ensure_compatible().is_ok());
+
+        let stale = DesktopContract {
+            api_version: "2026-01-01".to_string(),
+            ..compatible.clone()
+        };
+        assert!(stale.ensure_compatible().is_err());
+
+        let recorder_only = DesktopContract {
+            capabilities: vec!["voice.capture".to_string()],
+            ..compatible
+        };
+        assert!(recorder_only.ensure_compatible().is_err());
+    }
+
+    #[test]
+    fn agent_answer_deserializes_shared_camel_case_contract() {
+        let answer: AgentAnswer = serde_json::from_value(serde_json::json!({
+            "query": "What changed?",
+            "answer": "The Agent timeline shipped.",
+            "answerer": "vox-agent",
+            "citations": [{"id": "node-1", "title": "Release", "type": "note"}],
+            "contextNodeIds": ["node-1"]
+        }))
+        .expect("shared Agent response should deserialize");
+
+        assert_eq!(answer.context_node_ids, vec!["node-1"]);
+        assert_eq!(answer.citations[0].kind.as_deref(), Some("note"));
+    }
 }

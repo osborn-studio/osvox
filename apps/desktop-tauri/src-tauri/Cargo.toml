@@ -2,7 +2,7 @@
 name = "voxlog2-desktop-tauri"
 version = "0.1.0"
 edition = "2021"
-description = "Phase 0 Tauri shell for VoxLog2 Desktop"
+description = "Cross-platform desktop shell for Vox Agent"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
