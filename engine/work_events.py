@@ -82,6 +82,7 @@ class WorkEventStore:
     def close(self) -> None:
         if self._db:
             self._db.close()
+            self._db = None
 
     def insert_work_event(self, event: WorkEvent) -> None:
         self._ensure_connected()
@@ -157,7 +158,7 @@ class WorkEventStore:
 
     @staticmethod
     def _open(path: Path) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(path))
+        conn = sqlite3.connect(str(path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=5000")

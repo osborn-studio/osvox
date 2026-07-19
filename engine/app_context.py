@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from .agent_config import AgentConfigScanner
 from .agent_memory import AgentMemory
+from .access_audit import AccessAuditStore
 from .auth import AuthService
 from .builtin_hooks import register_builtin_hooks
 from .device_simulator import DeviceSimulatorRepository
@@ -19,7 +20,9 @@ from .intent import IntentParser
 from .model_policy import ModelPolicy
 from .orchestrator import Orchestrator
 from .org_store import OrgStore
+from .permissioned_retrieval import PermissionedRetriever
 from .permissions import PermissionManager
+from .policy import PolicyEngine
 from .policy_store import PolicyStore
 from .retention import RetentionScheduler, RetentionSweeper
 from .retention_policy import RetentionPolicy
@@ -32,6 +35,7 @@ from .tools.shell_tools import register_shell_tools
 from .tools.web_tools import register_web_tools
 from .voice_audit import VoiceAuditLog
 from .voice_memory import TokenLedger, VoiceMemoryRepository
+from .work_events import WorkEventStore
 
 _FROM_ENV = object()
 
@@ -60,6 +64,10 @@ class AppContext:
     token_ledger: TokenLedger
     voice_audit_log: VoiceAuditLog
     org_store: OrgStore
+    org_event_store: WorkEventStore
+    org_access_audit_store: AccessAuditStore
+    org_policy: PolicyEngine
+    org_retriever: PermissionedRetriever
     auth_service: AuthService
     model_policy: ModelPolicy
     retention_policy: RetentionPolicy
@@ -73,6 +81,8 @@ class AppContext:
         if callable(close_voice_repo):
             close_voice_repo()
         self.voice_audit_log.close()
+        self.org_access_audit_store.close()
+        self.org_event_store.close()
         self.org_store.close()
         self.policy_store.close()
         self.store.close()
@@ -147,6 +157,16 @@ def create_app_context(
     )
     voice_audit_log = VoiceAuditLog(store.data_dir / "admin_audit.db")
     org_store = OrgStore(store.data_dir)
+    org_event_store = WorkEventStore(store.data_dir)
+    org_access_audit_store = AccessAuditStore(store.data_dir)
+    org_policy = PolicyEngine(
+        org_store=org_store,
+        audit_store=org_access_audit_store,
+    )
+    org_retriever = PermissionedRetriever(
+        event_store=org_event_store,
+        policy=org_policy,
+    )
     resolved_token = (
         os.environ.get("VOXAGENT_BOOTSTRAP_ADMIN_TOKEN")
         if bootstrap_admin_token is _FROM_ENV
@@ -191,6 +211,10 @@ def create_app_context(
         token_ledger=TokenLedger(),
         voice_audit_log=voice_audit_log,
         org_store=org_store,
+        org_event_store=org_event_store,
+        org_access_audit_store=org_access_audit_store,
+        org_policy=org_policy,
+        org_retriever=org_retriever,
         auth_service=auth_service,
         model_policy=model_policy,
         retention_policy=retention_policy,

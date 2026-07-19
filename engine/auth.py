@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from uuid import uuid4
 
-from fastapi import Header, HTTPException, Request, status
+from fastapi import Depends, Header, HTTPException, Request, status
 
 from .org_models import Organization, OrgRole, User
 from .org_store import OrgStore
@@ -230,11 +230,11 @@ def _secret_hash(token: str, encoded_salt: str) -> str:
     return base64.urlsafe_b64encode(digest).decode("ascii")
 
 
-def require_admin(
+def require_principal(
     request: Request,
     authorization: str | None = Header(default=None),
 ) -> Principal:
-    """Resolve an authenticated administrator for an admin route."""
+    """Resolve the verified principal for any authenticated product route."""
 
     context = getattr(request.app.state, "context", None)
     auth_service = getattr(context, "auth_service", None)
@@ -264,7 +264,17 @@ def require_admin(
             detail={"code": "INVALID_CREDENTIAL", "message": "Invalid bearer credential"},
             headers={"WWW-Authenticate": "Bearer"},
         )
+    return principal
+
+
+def require_admin(
+    request: Request,
+    principal: Principal = Depends(require_principal),
+) -> Principal:
+    """Require the verified principal to have the administrator role."""
+
     if principal.role != OrgRole.ADMIN.value:
+        context = request.app.state.context
         context.voice_audit_log.record(
             "admin.authorization.denied",
             actor_id=principal.user_id,

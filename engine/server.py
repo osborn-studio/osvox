@@ -13,6 +13,7 @@ from .api.admin import router as admin_router
 from .api.core import create_router as create_core_router
 from .api.integrations import create_router as create_integrations_router
 from .api.memory import create_router as create_memory_router
+from .api.org import create_router as create_org_router
 from .api.tasks import create_router as create_tasks_router
 from .app_context import AppContext, create_app_context
 from .middleware import RequestLoggingMiddleware
@@ -90,6 +91,7 @@ def create_app(context: AppContext | None = None) -> FastAPI:
     application.include_router(create_memory_router(app_context))
     application.include_router(create_tasks_router(app_context))
     application.include_router(create_integrations_router(app_context))
+    application.include_router(create_org_router(app_context))
     application.include_router(admin_router)
     return application
 
