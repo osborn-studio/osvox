@@ -81,4 +81,23 @@ final class EngineCoordinatorTests: XCTestCase {
             binary
         )
     }
+
+    func testEngineEnvironmentBridgesKeychainLLMConfigToTranslationProvider() {
+        let environment = EngineCoordinator.engineEnvironment(
+            base: ["PATH": "/usr/bin"],
+            translationConfig: LLMConfig(
+                apiKey: "test-key-never-logged",
+                model: "test-model",
+                baseURL: "https://example.invalid/v1"
+            )
+        )
+
+        XCTAssertEqual(environment["PATH"], "/usr/bin")
+        XCTAssertEqual(environment["VOXAGENT_TRANSLATION_API_KEY"], "test-key-never-logged")
+        XCTAssertEqual(environment["VOXAGENT_TRANSLATION_MODEL"], "test-model")
+        XCTAssertEqual(
+            environment["VOXAGENT_TRANSLATION_BASE_URL"],
+            "https://example.invalid/v1"
+        )
+    }
 }

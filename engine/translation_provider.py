@@ -75,7 +75,6 @@ class OpenAICompatibleTranslator:
             name
             for name, value in (
                 ("VOXAGENT_TRANSLATION_BASE_URL", self.base_url),
-                ("VOXAGENT_TRANSLATION_API_KEY", self.api_key),
                 ("VOXAGENT_TRANSLATION_MODEL", self.model if self.model != "unconfigured" else None),
             )
             if not value
@@ -93,12 +92,12 @@ class OpenAICompatibleTranslator:
 
         try:
             with httpx.Client(timeout=30.0) as client:
+                headers = {"content-type": "application/json"}
+                if self.api_key:
+                    headers["Authorization"] = f"Bearer {self.api_key}"
                 response = client.post(
                     f"{self.base_url.rstrip('/')}/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "content-type": "application/json",
-                    },
+                    headers=headers,
                     json={
                         "model": self.model,
                         "messages": messages,

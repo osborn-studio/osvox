@@ -103,7 +103,13 @@ final class EngineCoordinator {
             lastError = "Vox Agent engine runtime is missing. Reinstall the application."
             return
         }
-        proc.environment = ProcessInfo.processInfo.environment
+        let translationConfig = KeychainService.selectedLLMProvider == .claude
+            ? nil
+            : KeychainService.loadLLMConfig()
+        proc.environment = Self.engineEnvironment(
+            base: ProcessInfo.processInfo.environment,
+            translationConfig: translationConfig
+        )
 
         // Capture stderr for debugging
         let errPipe = Pipe()
@@ -321,5 +327,21 @@ final class EngineCoordinator {
         return FileManager.default.isExecutableFile(atPath: executable.path)
             ? executable
             : nil
+    }
+
+    static func engineEnvironment(
+        base: [String: String],
+        translationConfig: LLMConfig?
+    ) -> [String: String] {
+        guard let translationConfig,
+              !translationConfig.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !translationConfig.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return base }
+
+        var environment = base
+        environment["VOXAGENT_TRANSLATION_BASE_URL"] = translationConfig.baseURL
+        environment["VOXAGENT_TRANSLATION_MODEL"] = translationConfig.model
+        environment["VOXAGENT_TRANSLATION_API_KEY"] = translationConfig.apiKey
+        return environment
     }
 }
