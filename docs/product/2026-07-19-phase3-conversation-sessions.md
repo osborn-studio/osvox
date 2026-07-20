@@ -176,7 +176,7 @@ event IDs are idempotent; reuse with different content is a conflict.
 - [x] P3.3A: broker and versioned engine contract
   - Acceptance: expiry/replay/citation/idempotency/adversarial suite passes.
   - Files: broker, router, AppContext, engine tests.
-- [ ] P3.3B: shared Zod contract and limited gateway routes
+- [x] P3.3B: shared Zod contract and limited gateway routes
   - Acceptance: strict validation and header forwarding tests pass; desktop
     capability advertises `conversation.session.v1`.
   - Files: contracts, gateway route/app/tests.

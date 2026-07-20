@@ -3,21 +3,21 @@ import { z } from "zod";
 export const SPEECH_EVENT_SCHEMA = "voxagent.speech.event" as const;
 export const SPEECH_EVENT_SCHEMA_VERSION = 1 as const;
 
-const languageCodeSchema = z
+export const speechLanguageCodeSchema = z
   .string()
   .min(2)
   .max(35)
   .regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/, "language must be a BCP 47 tag");
 
 export const speechLanguageSchema = z.object({
-  code: languageCodeSchema,
+  code: speechLanguageCodeSchema,
   confidence: z.number().min(0).max(1)
-});
+}).strict();
 
 export const speechSpeakerSchema = z.object({
   id: z.string().min(1).max(128),
   label: z.string().min(1).max(128).nullable()
-});
+}).strict();
 
 const speechTranscriptPayloadObjectSchema = z.object({
   segmentId: z.string().min(1).max(128),
@@ -28,7 +28,7 @@ const speechTranscriptPayloadObjectSchema = z.object({
   audioStartMs: z.number().int().nonnegative(),
   audioEndMs: z.number().int().nonnegative(),
   confidence: z.number().min(0).max(1)
-});
+}).strict();
 
 export const speechTranscriptPayloadSchema = speechTranscriptPayloadObjectSchema.refine(
   (payload) => payload.audioEndMs >= payload.audioStartMs,
@@ -47,12 +47,12 @@ const speechEventBaseSchema = z.object({
   sequence: z.number().int().positive(),
   monotonicMs: z.number().int().nonnegative(),
   emittedAt: z.string().datetime({ offset: true })
-});
+}).strict();
 
 const speechStreamStartedEventSchema = speechEventBaseSchema.extend({
   type: z.literal("stream.started"),
   payload: z.object({
-    languageHints: z.array(languageCodeSchema).max(8)
+    languageHints: z.array(speechLanguageCodeSchema).max(8)
   })
 });
 
@@ -61,7 +61,7 @@ const speechPartialEventSchema = speechEventBaseSchema.extend({
   payload: speechTranscriptPayloadSchema
 });
 
-const speechFinalEventSchema = speechEventBaseSchema.extend({
+export const speechFinalEventSchema = speechEventBaseSchema.extend({
   type: z.literal("transcript.final"),
   payload: speechTranscriptPayloadSchema
 });
@@ -117,7 +117,7 @@ export const speechReplaySchema = z.object({
 export const createSpeechStreamRequestSchema = z
   .object({
     sessionId: z.string().min(1).max(128).nullable().optional(),
-    languageHints: z.array(languageCodeSchema).max(8).default([])
+    languageHints: z.array(speechLanguageCodeSchema).max(8).default([])
   })
   .strict();
 

@@ -1,12 +1,13 @@
 import { z } from "zod";
 
-export const DESKTOP_CONTRACT_VERSION = "2026-07-18.1" as const;
+export const DESKTOP_CONTRACT_VERSION = "2026-07-19.1" as const;
 export const DESKTOP_PRODUCT_NAME = "Vox Agent" as const;
 
 export const desktopCapabilitySchema = z.enum([
   "agent.query",
   "speech.stream.v1",
   "translation.realtime.v1",
+  "conversation.session.v1",
   "voice.capture",
   "history.search",
   "data.migration.v1",
