@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import __version__
 from .api.admin import router as admin_router
 from .api.core import create_router as create_core_router
+from .api.conversation_sessions import create_router as create_conversation_router
 from .api.integrations import create_router as create_integrations_router
 from .api.memory import create_router as create_memory_router
 from .api.org import create_router as create_org_router
@@ -124,6 +125,9 @@ def create_app(context: AppContext | None = None) -> FastAPI:
         create_translation_router(app_context),
         dependencies=[Depends(require_principal)],
     )
+    # Host routes declare principal dependencies internally; the three public
+    # routes authenticate only with short-lived, session-scoped capabilities.
+    application.include_router(create_conversation_router(app_context))
     application.include_router(admin_router)
     return application
 
