@@ -14,6 +14,7 @@ from .agent_memory import AgentMemory
 from .access_audit import AccessAuditStore
 from .auth import AuthService
 from .builtin_hooks import register_builtin_hooks
+from .conversation_sessions import ConversationSessionBroker
 from .device_simulator import DeviceSimulatorRepository
 from .engine import AgentEngine
 from .events import EventBus
@@ -82,6 +83,7 @@ class AppContext:
     retention_sweeper: RetentionSweeper
     retention_scheduler: RetentionScheduler
     speech_stream_broker: SpeechStreamBroker
+    conversation_session_broker: ConversationSessionBroker
     translation_pipeline: TranslationPipeline
     api: ApiServices = field(init=False)
 
@@ -238,6 +240,7 @@ def create_app_context(
             interval_seconds=_retention_interval_seconds(),
         ),
         speech_stream_broker=SpeechStreamBroker(),
+        conversation_session_broker=ConversationSessionBroker(),
         translation_pipeline=TranslationPipeline(get_translator()),
     )
     from .api.services import create_api_services

@@ -26,24 +26,43 @@ const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
  * Credentials, paths, query parameters, and non-HTTP schemes are rejected so
  * a copied URL cannot accidentally bundle a token into the application.
  */
-export function resolveBaseUrl(
-  configured: string | undefined = process.env.EXPO_PUBLIC_VOX_ENGINE_URL
-): string {
-  if (!configured?.trim()) return DEFAULT_BASE_URL;
+function parseHttpOrigin(configured: string | undefined): string | null {
+  if (!configured?.trim()) return null;
   try {
     const url = new URL(configured.trim());
     const hasUnsafeParts =
       (url.protocol !== "http:" && url.protocol !== "https:") ||
       Boolean(url.username || url.password || url.search || url.hash) ||
       (url.pathname !== "" && url.pathname !== "/");
-    if (hasUnsafeParts) return DEFAULT_BASE_URL;
+    if (hasUnsafeParts) return null;
     return url.origin;
   } catch {
-    return DEFAULT_BASE_URL;
+    return null;
   }
 }
 
+export function resolveBaseUrl(
+  configured: string | undefined = process.env.EXPO_PUBLIC_VOX_ENGINE_URL
+): string {
+  return parseHttpOrigin(configured) ?? DEFAULT_BASE_URL;
+}
+
 export const BASE_URL = resolveBaseUrl();
+
+/**
+ * Public guest operations may use a separately allowlisted ingress. The QR
+ * never carries this origin: it is fixed by the signed app/build. Missing or
+ * invalid configuration safely falls back to the private engine origin for a
+ * trusted-LAN development build.
+ */
+export function resolveConversationBaseUrl(
+  configured: string | undefined = process.env.EXPO_PUBLIC_VOX_CONVERSATION_URL,
+  engineBaseUrl: string = BASE_URL
+): string {
+  return parseHttpOrigin(configured) ?? engineBaseUrl;
+}
+
+export const CONVERSATION_BASE_URL = resolveConversationBaseUrl();
 
 // ---------------------------------------------------------------------------
 // Types (mirrors @voxlog/contracts field names, camelCase)
@@ -231,6 +250,95 @@ export interface TranslationClientFailedEvent {
 
 export type TranslationClientEvent = TranslationEvent | TranslationClientFailedEvent;
 
+export type ConversationMode = "FACE_TO_FACE" | "REMOTE_QR";
+export type ConversationStatus = "WAITING" | "ACTIVE" | "ENDED";
+export type ConversationParticipantRole = "HOST" | "GUEST";
+
+export interface ConversationSession {
+  schema: "voxagent.conversation.session";
+  schemaVersion: 1;
+  id: string;
+  mode: ConversationMode;
+  status: ConversationStatus;
+  hostLanguage: string;
+  guestLanguage: string;
+  participantCount: number;
+  createdAt: string;
+  expiresAt: string;
+  nextSequence: number;
+}
+
+export interface ConversationInvite {
+  inviteToken: string;
+  qrPayload: string;
+  expiresAt: string;
+}
+
+export interface ConversationSessionCreated {
+  session: ConversationSession;
+  hostAccessToken: string;
+  localGuestAccessToken: string | null;
+  invite: ConversationInvite | null;
+}
+
+export interface ConversationInviteClaimed {
+  session: ConversationSession;
+  participantRole: "GUEST";
+  accessToken: string;
+}
+
+export interface SpeechFinalEvent {
+  schema: "voxagent.speech.event";
+  schemaVersion: 1;
+  eventId: string;
+  type: "transcript.final";
+  streamId: string;
+  sessionId: string;
+  sequence: number;
+  monotonicMs: number;
+  emittedAt: string;
+  payload: {
+    segmentId: string;
+    revision: number;
+    text: string;
+    language: { code: string; confidence: number };
+    speaker: { id: string; label: string | null };
+    audioStartMs: number;
+    audioEndMs: number;
+    confidence: number;
+  };
+}
+
+export interface ConversationTurn {
+  schema: "voxagent.conversation.turn";
+  schemaVersion: 1;
+  type: "conversation.turn";
+  eventId: string;
+  sessionId: string;
+  sequence: number;
+  participantRole: ConversationParticipantRole;
+  clientEventId: string;
+  speechEvent: SpeechFinalEvent;
+  translationEvent: TranslationFinalEvent;
+  createdAt: string;
+}
+
+export interface ConversationReplay {
+  sessionId: string;
+  turns: ConversationTurn[];
+  nextSequence: number;
+  status: "WAITING" | "ACTIVE";
+}
+
+export type ConversationResult<T> =
+  | { ok: true; offline: false; data: T }
+  | {
+      ok: false;
+      offline: boolean;
+      status?: number;
+      code: "ENGINE_OFFLINE" | "REQUEST_REJECTED" | "INVALID_RESPONSE";
+    };
+
 // ---------------------------------------------------------------------------
 // Mock / seed fallback data
 // ---------------------------------------------------------------------------
@@ -407,6 +515,47 @@ async function safeFetchResult<T>(
     return { ok: true, offline: false, data: (await res.json()) as T };
   } catch {
     return { ok: false, offline: true, data: fallback() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function conversationFetch<T>(
+  input: string,
+  init?: RequestInit,
+  baseUrl: string = BASE_URL
+): Promise<ConversationResult<T>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const headers = new Headers(init?.headers);
+    if (init?.body !== undefined && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    const response = await fetch(`${baseUrl}${input}`, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        offline: false,
+        status: response.status,
+        code: "REQUEST_REJECTED",
+      };
+    }
+    try {
+      return {
+        ok: true,
+        offline: false,
+        data: (await response.json()) as T,
+      };
+    } catch {
+      return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+    }
+  } catch {
+    return { ok: false, offline: true, code: "ENGINE_OFFLINE" };
   } finally {
     clearTimeout(timer);
   }
@@ -613,5 +762,113 @@ export async function getTokenLedger(): Promise<TokenLedgerEntry[]> {
     "/v1/tokens/ledger",
     undefined,
     () => []
+  );
+}
+
+export interface CreateConversationSessionInput {
+  mode: ConversationMode;
+  hostLanguage: string;
+  guestLanguage: string;
+  /** Transient caller credential. Callers must not persist it in AsyncStorage. */
+  hostAuthorization?: string;
+}
+
+export async function createConversationSession(
+  input: CreateConversationSessionInput
+): Promise<ConversationResult<ConversationSessionCreated>> {
+  const headers = new Headers();
+  if (input.hostAuthorization?.trim()) {
+    headers.set("Authorization", input.hostAuthorization.trim());
+  }
+  return conversationFetch<ConversationSessionCreated>(
+    "/v1/conversation-sessions",
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        mode: input.mode,
+        hostLanguage: input.hostLanguage,
+        guestLanguage: input.guestLanguage,
+      }),
+    }
+  );
+}
+
+export async function claimConversationInvite(
+  inviteToken: string
+): Promise<ConversationResult<ConversationInviteClaimed>> {
+  return conversationFetch<ConversationInviteClaimed>(
+    "/public/v1/conversation-sessions/claim",
+    {
+      method: "POST",
+      body: JSON.stringify({ inviteToken }),
+    },
+    CONVERSATION_BASE_URL
+  );
+}
+
+export async function replayConversationTurns(
+  sessionId: string,
+  accessToken: string,
+  afterSequence: number
+): Promise<ConversationResult<ConversationReplay>> {
+  if (
+    !Number.isSafeInteger(afterSequence) ||
+    afterSequence < 0 ||
+    afterSequence > Number.MAX_SAFE_INTEGER
+  ) {
+    return {
+      ok: false,
+      offline: false,
+      code: "REQUEST_REJECTED",
+    };
+  }
+  return conversationFetch<ConversationReplay>(
+    `/public/v1/conversation-sessions/${encodeURIComponent(sessionId)}/turns?afterSequence=${encodeURIComponent(String(afterSequence))}`,
+    {
+      headers: {
+        "X-VoxAgent-Conversation-Token": accessToken,
+      },
+    },
+    CONVERSATION_BASE_URL
+  );
+}
+
+export async function publishConversationTurn(
+  sessionId: string,
+  accessToken: string,
+  input: {
+    clientEventId: string;
+    speechEvent: SpeechFinalEvent;
+    translationEvent: TranslationFinalEvent;
+  }
+): Promise<ConversationResult<ConversationTurn>> {
+  return conversationFetch<ConversationTurn>(
+    `/public/v1/conversation-sessions/${encodeURIComponent(sessionId)}/turns`,
+    {
+      method: "POST",
+      headers: {
+        "X-VoxAgent-Conversation-Token": accessToken,
+      },
+      body: JSON.stringify(input),
+    },
+    CONVERSATION_BASE_URL
+  );
+}
+
+export async function endConversationSession(
+  sessionId: string,
+  hostAccessToken: string,
+  hostAuthorization?: string
+): Promise<ConversationResult<ConversationSession>> {
+  const headers = new Headers({
+    "X-VoxAgent-Conversation-Token": hostAccessToken,
+  });
+  if (hostAuthorization?.trim()) {
+    headers.set("Authorization", hostAuthorization.trim());
+  }
+  return conversationFetch<ConversationSession>(
+    `/v1/conversation-sessions/${encodeURIComponent(sessionId)}/end`,
+    { method: "POST", headers }
   );
 }

@@ -14,12 +14,17 @@
   "dependencies": {
     "expo": "~57.0.2",
     "expo-audio": "^57.0.0",
+    "expo-camera": "~57.0.3",
+    "expo-linking": "~57.0.3",
     "expo-status-bar": "~57.0.0",
     "react": "19.2.3",
-    "react-native": "0.86.0"
+    "react-native": "0.86.0",
+    "react-native-qrcode-svg": "^6.3.21",
+    "react-native-svg": "15.15.4"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
+    "test-renderer": "^1.2.0",
     "typescript": "~5.9.2",
     "vitest": "^4.1.10"
   }

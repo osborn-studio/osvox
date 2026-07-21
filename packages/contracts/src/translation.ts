@@ -62,7 +62,7 @@ const translationContextSchema = {
   sourceSegments: z.array(translationSourceCitationSchema).min(1).max(8)
 };
 
-const translationFinalEventSchema = translationEventBaseSchema.extend({
+export const translationFinalEventSchema = translationEventBaseSchema.extend({
   type: z.literal("translation.final"),
   payload: z
     .object({

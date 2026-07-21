@@ -56,6 +56,36 @@
       "method": "POST",
       "path": "/v1/translations",
       "owner": "engine/api/translation"
+    },
+    {
+      "id": "conversation-session-create",
+      "method": "POST",
+      "path": "/v1/conversation-sessions",
+      "owner": "engine/api/conversation_sessions"
+    },
+    {
+      "id": "conversation-session-end",
+      "method": "POST",
+      "path": "/v1/conversation-sessions/:id/end",
+      "owner": "engine/api/conversation_sessions"
+    },
+    {
+      "id": "conversation-invite-claim",
+      "method": "POST",
+      "path": "/public/v1/conversation-sessions/claim",
+      "owner": "engine/api/conversation_sessions"
+    },
+    {
+      "id": "conversation-turn-replay",
+      "method": "GET",
+      "path": "/public/v1/conversation-sessions/:id/turns",
+      "owner": "engine/api/conversation_sessions"
+    },
+    {
+      "id": "conversation-turn-publish",
+      "method": "POST",
+      "path": "/public/v1/conversation-sessions/:id/turns",
+      "owner": "engine/api/conversation_sessions"
     }
   ]
 }
