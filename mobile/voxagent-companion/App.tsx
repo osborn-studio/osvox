@@ -3,25 +3,28 @@ import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-na
 import { StatusBar } from "expo-status-bar";
 
 import CaptureScreen from "./src/screens/CaptureScreen";
+import ConversationScreen from "./src/screens/ConversationScreen";
 import MemoryScreen from "./src/screens/MemoryScreen";
 import AgentsScreen from "./src/screens/AgentsScreen";
 import { colors, spacing, typography } from "./src/theme";
 
-type TabKey = "Capture" | "Memory" | "Agents";
+type TabKey = "Converse" | "Capture" | "Memory" | "Agents";
 
 const TABS: { key: TabKey; label: string; icon: string }[] = [
+  { key: "Converse", label: "Converse", icon: "◎" },
   { key: "Capture", label: "Capture", icon: "●" },
   { key: "Memory", label: "Memory", icon: "⌘" },
   { key: "Agents", label: "Agents", icon: "✦" },
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabKey>("Capture");
+  const [activeTab, setActiveTab] = useState<TabKey>("Converse");
 
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar style="dark" />
       <View style={styles.screenArea}>
+        {activeTab === "Converse" && <ConversationScreen />}
         {activeTab === "Capture" && <CaptureScreen />}
         {activeTab === "Memory" && <MemoryScreen />}
         {activeTab === "Agents" && <AgentsScreen />}

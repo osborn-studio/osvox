@@ -1,9 +1,10 @@
 {
   "expo": {
-    "name": "VOXAGENT Companion",
+    "name": "Vox Agent",
     "slug": "voxagent-companion",
     "version": "0.1.0",
     "orientation": "portrait",
+    "scheme": "voxagent",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
@@ -25,6 +26,14 @@
         "expo-audio",
         {
           "microphonePermission": "VOXAGENT records audio to capture meetings and notes."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Vox Agent uses the camera only to scan a one-time conversation invite.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
         }
       ]
     ]

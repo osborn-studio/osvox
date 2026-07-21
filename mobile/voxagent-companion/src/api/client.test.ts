@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resolveBaseUrl, translateSegments, uploadAudio } from "./client";
+import {
+  claimConversationInvite,
+  createConversationSession,
+  publishConversationTurn,
+  replayConversationTurns,
+  resolveBaseUrl,
+  resolveConversationBaseUrl,
+  translateSegments,
+  uploadAudio,
+} from "./client";
 
 // React Native's FormData accepts a { uri, name, type } file descriptor;
 // Node/undici's built-in FormData rejects non-Blob values, so we stub a
@@ -16,6 +25,8 @@ class FakeFormData {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.resetModules();
 });
 
 describe("resolveBaseUrl", () => {
@@ -31,6 +42,52 @@ describe("resolveBaseUrl", () => {
     );
     expect(resolveBaseUrl("file:///tmp/engine.sock")).toBe(
       "http://127.0.0.1:18900"
+    );
+  });
+
+  it("keeps the public conversation ingress separate from the private engine origin", () => {
+    expect(
+      resolveConversationBaseUrl(
+        "https://conversation.example.test/",
+        "http://192.168.1.23:18900"
+      )
+    ).toBe("https://conversation.example.test");
+    expect(
+      resolveConversationBaseUrl(
+        "https://guest:secret@conversation.example.test",
+        "http://192.168.1.23:18900"
+      )
+    ).toBe("http://192.168.1.23:18900");
+  });
+
+  it("routes host creation privately and guest claim through the allowlisted origin", async () => {
+    vi.stubEnv("EXPO_PUBLIC_VOX_ENGINE_URL", "https://private.example.test");
+    vi.stubEnv(
+      "EXPO_PUBLIC_VOX_CONVERSATION_URL",
+      "https://conversation.example.test"
+    );
+    vi.resetModules();
+    const isolatedClient = await import("./client");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ created: true }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ claimed: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await isolatedClient.createConversationSession({
+      mode: "REMOTE_QR",
+      hostLanguage: "en",
+      guestLanguage: "zh-CN",
+    });
+    await isolatedClient.claimConversationInvite(
+      "invite-token-with-enough-entropy-123"
+    );
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://private.example.test/v1/conversation-sessions"
+    );
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      "https://conversation.example.test/public/v1/conversation-sessions/claim"
     );
   });
 });
@@ -203,5 +260,233 @@ describe("translateSegments", () => {
     expect(result.data.type).toBe("translation.client.failed");
     expect("text" in result.data.payload).toBe(false);
     expect(JSON.stringify(result.data)).not.toContain("sourceText");
+  });
+});
+
+describe("conversation sessions", () => {
+  const session = {
+    schema: "voxagent.conversation.session" as const,
+    schemaVersion: 1 as const,
+    id: "conv_123",
+    mode: "REMOTE_QR" as const,
+    status: "WAITING" as const,
+    hostLanguage: "en",
+    guestLanguage: "zh-CN",
+    participantCount: 1,
+    createdAt: "2026-07-19T12:00:00Z",
+    expiresAt: "2026-07-19T13:00:00Z",
+    nextSequence: 1,
+  };
+
+  it("creates from authenticated product fields without body-trusted owner IDs", async () => {
+    const created = {
+      session,
+      hostAccessToken: "host-token-with-enough-entropy-123",
+      localGuestAccessToken: null,
+      invite: {
+        inviteToken: "invite-token-with-enough-entropy-123",
+        qrPayload:
+          "voxagent://conversation/join#v=1&token=invite-token-with-enough-entropy-123",
+        expiresAt: "2026-07-19T12:05:00Z",
+      },
+    };
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify(created), { status: 201 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await createConversationSession({
+      mode: "REMOTE_QR",
+      hostLanguage: "en",
+      guestLanguage: "zh-CN",
+      hostAuthorization: "Bearer verified-host",
+    });
+
+    expect(result.ok).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://127.0.0.1:18900/v1/conversation-sessions");
+    expect(new Headers(init.headers).get("Authorization")).toBe(
+      "Bearer verified-host"
+    );
+    const body = JSON.parse(init.body as string);
+    expect(body).toEqual({
+      mode: "REMOTE_QR",
+      hostLanguage: "en",
+      guestLanguage: "zh-CN",
+    });
+    expect(body.ownerUserId).toBeUndefined();
+    expect(body.workspaceId).toBeUndefined();
+  });
+
+  it("claims an invite in the body and replays with an in-memory header capability", async () => {
+    const guestToken = "guest-token-with-enough-entropy-123";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            session: { ...session, status: "ACTIVE", participantCount: 2 },
+            participantRole: "GUEST",
+            accessToken: guestToken,
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            sessionId: "conv_123",
+            turns: [],
+            nextSequence: 1,
+            status: "ACTIVE",
+          }),
+          { status: 200 }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const claimed = await claimConversationInvite(
+      "invite-token-with-enough-entropy-123"
+    );
+    const replay = await replayConversationTurns("conv/123", guestToken, 0);
+
+    expect(claimed.ok).toBe(true);
+    expect(replay.ok).toBe(true);
+    const [claimUrl, claimInit] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(claimUrl).not.toContain("invite-token");
+    expect(JSON.parse(claimInit.body as string).inviteToken).toBe(
+      "invite-token-with-enough-entropy-123"
+    );
+    const [replayUrl, replayInit] = fetchMock.mock.calls[1] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(replayUrl).toBe(
+      "http://127.0.0.1:18900/public/v1/conversation-sessions/conv%2F123/turns?afterSequence=0"
+    );
+    expect(replayUrl).not.toContain(guestToken);
+    expect(
+      new Headers(replayInit.headers).get("X-VoxAgent-Conversation-Token")
+    ).toBe(guestToken);
+    expect(new Headers(replayInit.headers).get("Authorization")).toBeNull();
+  });
+
+  it("fails explicitly without fabricating a conversation or secret", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("network offline");
+      })
+    );
+
+    const result = await claimConversationInvite(
+      "invite-token-with-enough-entropy-123"
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      offline: true,
+      code: "ENGINE_OFFLINE",
+    });
+    expect(JSON.stringify(result)).not.toContain("invite-token");
+  });
+
+  it("publishes one final speech and cited translation pair with only the participant capability", async () => {
+    const participantToken = "participant-token-with-enough-entropy-123";
+    const speechEvent = {
+      schema: "voxagent.speech.event" as const,
+      schemaVersion: 1 as const,
+      eventId: "speech-event-1",
+      type: "transcript.final" as const,
+      streamId: "speech-stream-1",
+      sessionId: session.id,
+      sequence: 2,
+      monotonicMs: 1_200,
+      emittedAt: "2026-07-19T12:00:01Z",
+      payload: {
+        segmentId: "segment-1",
+        revision: 1,
+        text: "Hello",
+        language: { code: "en", confidence: 0.98 },
+        speaker: { id: "speaker-host", label: null },
+        audioStartMs: 100,
+        audioEndMs: 900,
+        confidence: 0.96,
+      },
+    };
+    const translationEvent = {
+      schema: "voxagent.translation.event" as const,
+      schemaVersion: 1 as const,
+      eventId: "translation-event-1",
+      translationId: "translation-1",
+      type: "translation.final" as const,
+      emittedAt: "2026-07-19T12:00:02Z",
+      latencyMs: 80,
+      payload: {
+        sourceLanguage: "en",
+        targetLanguage: "zh-CN",
+        text: "你好",
+        confidence: 0.95,
+        provider: "local",
+        model: "translation-model",
+        sourceSegments: [
+          {
+            streamId: speechEvent.streamId,
+            segmentId: speechEvent.payload.segmentId,
+            revision: speechEvent.payload.revision,
+            audioStartMs: speechEvent.payload.audioStartMs,
+            audioEndMs: speechEvent.payload.audioEndMs,
+          },
+        ],
+        glossaryHits: [],
+      },
+    };
+    const turn = {
+      schema: "voxagent.conversation.turn",
+      schemaVersion: 1,
+      type: "conversation.turn",
+      eventId: "conversation-turn-1",
+      sessionId: session.id,
+      sequence: 1,
+      participantRole: "HOST",
+      clientEventId: "mobile-turn-1",
+      speechEvent,
+      translationEvent,
+      createdAt: "2026-07-19T12:00:03Z",
+    };
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify(turn), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await publishConversationTurn(session.id, participantToken, {
+      clientEventId: "mobile-turn-1",
+      speechEvent,
+      translationEvent,
+    });
+
+    expect(result.ok).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(
+      "http://127.0.0.1:18900/public/v1/conversation-sessions/conv_123/turns"
+    );
+    expect(url).not.toContain(participantToken);
+    const headers = new Headers(init.headers);
+    expect(headers.get("X-VoxAgent-Conversation-Token")).toBe(participantToken);
+    expect(headers.get("Authorization")).toBeNull();
+    const body = JSON.parse(init.body as string);
+    expect(body.speechEvent.type).toBe("transcript.final");
+    expect(body.translationEvent.payload.sourceSegments).toEqual([
+      {
+        streamId: speechEvent.streamId,
+        segmentId: speechEvent.payload.segmentId,
+        revision: speechEvent.payload.revision,
+        audioStartMs: speechEvent.payload.audioStartMs,
+        audioEndMs: speechEvent.payload.audioEndMs,
+      },
+    ]);
   });
 });
