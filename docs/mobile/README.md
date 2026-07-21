@@ -1,7 +1,8 @@
 # VOXAGENT Mobile Companion
 
-A functional Expo/React Native shell for the VOXAGENT mobile companion:
-`Capture`, `Memory`, and `Agents` tabs. This is a **shell**, not production
+A functional Expo/React Native client for Vox Agent with `Converse`, `Capture`,
+`Memory`, and `Agents` tabs. Capture/Memory/Agents retain shell-era mock
+fallbacks; `Converse` is the P3.3 ephemeral two-person surface. This is not production
 audio capture and not a marketing page — see `CLAUDE_BUILD_INSTRUCTIONS.md`
 §10 for the scope this satisfies.
 
@@ -48,10 +49,26 @@ URL accepts only an HTTP(S) origin: credentials, paths, query parameters, and
 fragments are rejected. Use a trusted LAN; do not expose the development port
 to the public Internet.
 
+For an approved remote-conversation deployment, keep private host traffic and
+the three allowlisted guest operations on separate origins:
+
+```bash
+EXPO_PUBLIC_VOX_ENGINE_URL=https://private-engine.example.test \
+EXPO_PUBLIC_VOX_CONVERSATION_URL=https://conversation.example.test \
+npm run start -- --clear
+```
+
+The public origin is used only by claim/replay/publish. Host create/end keeps
+using the private engine origin. Missing `EXPO_PUBLIC_VOX_CONVERSATION_URL`
+falls back to the engine origin for trusted-LAN development. See the
+[P3.3 ingress contract](../security/p3.3-conversation-ingress.md).
+
 ## What's mocked vs. live
 
 | Feature | Behavior |
 | --- | --- |
+| Converse (`FACE_TO_FACE`) | Creates one in-memory session with local host/guest capabilities, shows stable language panes, and replays versioned final speech/cited translation turns. No local mock success is fabricated. |
+| Converse (`REMOTE_QR`) | Creates/scans a single-use five-minute invite, keeps capabilities in memory-only refs, clears the QR on claim, and replays after background/network interruption. No token is persisted. |
 | Capture session creation | Calls `POST /v1/capture/sessions`; falls back to a locally generated mock session (`mock_cap_...`, status `RECORDING`) if the engine is unreachable. |
 | Device pairing code | Calls `POST /v1/devices/pairing-codes`; falls back to a static `MOCK42` code + `voxagent://pair/MOCK42` payload. |
 | Memory search | Calls `GET /v1/memory/search`; falls back to filtering an in-app seed list of memory nodes (summary, decision, action items, note). |
@@ -80,6 +97,16 @@ These gates verify types and request behavior, not native hardware. Follow the
 backgrounding, network recovery, pairing, and MCP hardware flows. Device-only
 rows remain release-blocking `PENDING` until a named operator verifies the
 exact device and build.
+
+For P3.3 conversations, use the dedicated
+[conversation runbook](CONVERSATION_DEVICE_RUNBOOK.md),
+[conversation evidence template](CONVERSATION_EVIDENCE_TEMPLATE.md), and
+secret-free preflight:
+
+```bash
+uv run python scripts/verify_conversation_session.py \
+  --evidence build/p3.3-evidence/preflight.md
+```
 
 ## CLI equivalents
 
@@ -127,7 +154,7 @@ mobile/voxagent-companion/
       AgentsScreen.tsx         Query input, suggested prompts, agent list, recent-context preview, MCP status
 ```
 
-No navigation library is used on purpose — three tabs are cheap to hand-roll
+No navigation library is used on purpose — four tabs are cheap to hand-roll
 with `useState` and avoids pulling in `react-navigation` for a shell this
 small.
 

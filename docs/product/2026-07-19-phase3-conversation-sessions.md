@@ -180,13 +180,22 @@ event IDs are idempotent; reuse with different content is a conflict.
   - Acceptance: strict validation and header forwarding tests pass; desktop
     capability advertises `conversation.session.v1`.
   - Files: contracts, gateway route/app/tests.
-- [ ] P3.3C: mobile face-to-face and remote join surface
+- [x] P3.3C: mobile face-to-face and remote join surface
   - Acceptance: two language panes, expiry/reconnect states, no stored token,
     typecheck and component tests pass.
   - Files: mobile client/screens/tests.
-- [ ] P3.3D: security/ops evidence and physical-device handoff
+- [x] P3.3D: security/ops evidence and physical-device handoff
   - Acceptance: ingress allowlist/runbook, QR abuse matrix, and secret-free
     evidence script exist; unrun physical rows remain `PENDING`.
+
+Implementation checkpoint (2026-07-20): all deterministic P3.3 A-D deliverables
+are implemented. Mobile uses a separate origin-only public conversation ingress
+for claim/replay/publish while host operations stay on the private engine
+origin. The security ingress contract, abuse matrix, evidence generator, and
+physical-device runbook are present. iOS/Android camera, deep-link, background,
+adverse-network, and expiry rows remain explicitly `PENDING` until named
+operators execute the exact release build; this is the intended P3.3D handoff,
+not a claimed physical pass.
 
 ## Success Criteria
 
