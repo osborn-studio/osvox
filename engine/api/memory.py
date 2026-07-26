@@ -5,12 +5,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from ..agent_answerer import get_answerer
 from ..app_context import AppContext
 from ..asr import get_asr_adapter
+from ..auth import Principal, require_principal
 from ..voice_memory import now_iso
 
 
@@ -143,8 +144,17 @@ def create_router(context: AppContext) -> APIRouter:
         }
 
     @router.post("/v1/capture/sessions")
-    async def create_capture_session(payload: dict):
-        session = repo.create_session(payload)
+    async def create_capture_session(
+        payload: dict,
+        principal: Principal = Depends(require_principal),
+    ):
+        trusted_payload = {
+            **payload,
+            "workspaceId": principal.org_id,
+            "ownerUserId": principal.user_id,
+            "edition": context.auth_service.edition.value.upper(),
+        }
+        session = repo.create_session(trusted_payload)
         audit.record(
             "capture.session.created",
             actor_id=session.get("ownerUserId"),

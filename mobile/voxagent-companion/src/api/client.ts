@@ -610,16 +610,12 @@ export interface CreateCaptureSessionInput {
   mode: CaptureMode;
   languageHints?: string[];
   source?: CaptureSource;
-  workspaceId?: string;
-  ownerUserId?: string;
 }
 
 export async function createCaptureSession(
   input: CreateCaptureSessionInput
 ): Promise<WriteResult<CaptureSession>> {
   const payload = {
-    workspaceId: input.workspaceId ?? "ws_demo",
-    ownerUserId: input.ownerUserId ?? "user_demo",
     source: input.source ?? "MOBILE",
     mode: input.mode,
     languageHints: input.languageHints ?? ["auto"],

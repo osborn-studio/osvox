@@ -173,3 +173,56 @@ def test_personal_control_plane_remains_local_without_bearer(tmp_path):
             pass
 
     assert response.status_code == 200
+
+
+def test_capture_creation_ignores_spoofed_identity_in_personal_edition(tmp_path):
+    context = create_app_context(
+        data_dir=tmp_path,
+        voice_memory_db=None,
+        use_terminal_bridge=False,
+        edition="personal",
+        bootstrap_admin_token=None,
+    )
+
+    with TestClient(create_app(context)) as client:
+        response = client.post(
+            "/v1/capture/sessions",
+            json={
+                "workspaceId": "spoofed-workspace",
+                "ownerUserId": "spoofed-user",
+                "source": "MOBILE",
+                "mode": "MEETING",
+                "privacyLevel": "PERSONAL",
+                "consentState": "UNKNOWN",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["workspaceId"] == "local-org"
+    assert response.json()["ownerUserId"] == "local-admin"
+    assert response.json()["edition"] == "PERSONAL"
+
+
+def test_capture_creation_uses_authenticated_enterprise_principal(tmp_path):
+    context, _member, _member_token, client = _enterprise_client(tmp_path)
+
+    with client:
+        response = client.post(
+            "/v1/capture/sessions",
+            headers=_bearer(ADMIN_TOKEN),
+            json={
+                "workspaceId": "spoofed-workspace",
+                "ownerUserId": "spoofed-user",
+                "edition": "PERSONAL",
+                "source": "MOBILE",
+                "mode": "MEETING",
+                "privacyLevel": "PERSONAL",
+                "consentState": "UNKNOWN",
+            },
+        )
+
+    principal = context.auth_service.authenticate(ADMIN_TOKEN)
+    assert response.status_code == 200
+    assert response.json()["workspaceId"] == principal.org_id
+    assert response.json()["ownerUserId"] == principal.user_id
+    assert response.json()["edition"] == "ENTERPRISE"

@@ -312,6 +312,32 @@ describe("release data boundary", () => {
     expect(result.offline).toBe(false);
     expect(result.data.id).toBe("demo-engine-capture");
   });
+
+  it("creates capture sessions without client-supplied workspace or owner identity", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(CAPTURE_SESSION_RESPONSE, 201)
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await createCaptureSession({
+      mode: "MEETING",
+      languageHints: ["en"],
+    });
+
+    expect(result.ok).toBe(true);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    const body = JSON.parse(init.body as string);
+    expect(body.workspaceId).toBeUndefined();
+    expect(body.ownerUserId).toBeUndefined();
+    expect(body).toMatchObject({
+      source: "MOBILE",
+      mode: "MEETING",
+      languageHints: ["en"],
+    });
+  });
 });
 
 describe("runtime response validation", () => {
