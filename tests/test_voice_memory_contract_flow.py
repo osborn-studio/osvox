@@ -904,7 +904,7 @@ class TestAuditEndpoint:
         events = client.get("/v1/admin/audit-events").json()
         created = [e for e in events if e["action"] == "capture.session.created"]
         assert created and created[0]["targetId"] == session["id"]
-        assert created[0]["workspaceId"] == SESSION_PAYLOAD["workspaceId"]
+        assert created[0]["workspaceId"] == session["workspaceId"]
 
 
 class TestModelPolicy:
