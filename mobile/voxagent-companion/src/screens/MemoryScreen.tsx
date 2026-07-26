@@ -27,11 +27,26 @@ import { colors, radius, spacing, typography } from "../theme";
 type Segment = "Today" | "Inbox";
 
 const NODE_TYPE_ORDER: MemoryNodeType[] = [
+  "SESSION",
   "SUMMARY",
   "DECISION",
   "ACTION_ITEM",
-  "NOTE",
-  "TRANSCRIPT",
+  "PROMISE",
+  "TASK",
+  "PROJECT",
+  "CUSTOMER",
+  "PERSON",
+  "ORGANIZATION",
+  "TOPIC",
+  "TERM",
+  "TRANSLATION_NOTE",
+  "FACT",
+  "PREFERENCE",
+  "VOCABULARY",
+  "QUOTE",
+  "RISK",
+  "DOCUMENT",
+  "DEVICE_EVENT",
 ];
 
 export default function MemoryScreen() {

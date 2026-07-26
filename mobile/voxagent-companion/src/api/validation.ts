@@ -1,0 +1,611 @@
+import type {
+  AgentAnswer,
+  AgentCitation,
+  AudioUploadResult,
+  CaptureSession,
+  ConversationInvite,
+  ConversationInviteClaimed,
+  ConversationReplay,
+  ConversationSession,
+  ConversationSessionCreated,
+  ConversationTurn,
+  MemoryNode,
+  MemorySearchResponse,
+  PairingCode,
+  SpeechFinalEvent,
+  TokenBalance,
+  TokenLedgerEntry,
+  TranslationEvent,
+  TranslationFailedEvent,
+  TranslationFinalEvent,
+  TranslationGlossaryEntry,
+  TranslationSourceCitation,
+} from "./client";
+
+export type Validator<T> = (value: unknown) => value is T;
+
+type JsonRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isSizedString(
+  value: unknown,
+  minimum: number,
+  maximum = Number.MAX_SAFE_INTEGER
+): value is string {
+  return isString(value) && value.length >= minimum && value.length <= maximum;
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return isSizedString(value, 1);
+}
+
+function isSizedTrimmedString(
+  value: unknown,
+  minimum: number,
+  maximum: number
+): value is string {
+  return isString(value) && isSizedString(value.trim(), minimum, maximum);
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || isString(value);
+}
+
+function isNullableSizedString(
+  value: unknown,
+  minimum: number,
+  maximum = Number.MAX_SAFE_INTEGER
+): value is string | null {
+  return value === null || isSizedString(value, minimum, maximum);
+}
+
+function isOptionalNonEmptyString(value: unknown): value is string | undefined {
+  return value === undefined || isNonEmptyString(value);
+}
+
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === "boolean";
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value);
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return isInteger(value) && value >= 0;
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return isInteger(value) && value > 0;
+}
+
+function isConfidence(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0 && value <= 1;
+}
+
+function isDateTimeWithOffset(value: unknown): value is string {
+  return (
+    isNonEmptyString(value) &&
+    /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    !Number.isNaN(Date.parse(value))
+  );
+}
+
+function isLanguageCode(value: unknown): value is string {
+  return (
+    isSizedString(value, 2, 35) &&
+    /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(value)
+  );
+}
+
+function isOneOf<const T extends readonly string[]>(
+  value: unknown,
+  allowed: T
+): value is T[number] {
+  return isString(value) && allowed.includes(value);
+}
+
+function isArrayOf<T>(
+  value: unknown,
+  validator: Validator<T>
+): value is T[] {
+  return Array.isArray(value) && value.every(validator);
+}
+
+function isBoundedArrayOf<T>(
+  value: unknown,
+  validator: Validator<T>,
+  minimum: number,
+  maximum: number
+): value is T[] {
+  return (
+    Array.isArray(value) &&
+    value.length >= minimum &&
+    value.length <= maximum &&
+    value.every(validator)
+  );
+}
+
+const isStringArray: Validator<string[]> = (value): value is string[] =>
+  isArrayOf(value, isString);
+
+const isNonEmptyStringArray: Validator<string[]> = (
+  value
+): value is string[] => isArrayOf(value, isNonEmptyString);
+
+export const isCaptureSession: Validator<CaptureSession> = (
+  value
+): value is CaptureSession =>
+  isRecord(value) &&
+  isNonEmptyString(value.id) &&
+  isNonEmptyString(value.workspaceId) &&
+  isNonEmptyString(value.ownerUserId) &&
+  isOneOf(value.edition, ["PERSONAL", "ENTERPRISE"] as const) &&
+  isOneOf(
+    value.source,
+    [
+      "MOBILE",
+      "DESKTOP",
+      "WEB",
+      "HARDWARE",
+      "UPLOAD",
+      "PHONE",
+      "MEETING",
+      "CLI",
+    ] as const
+  ) &&
+  isOneOf(
+    value.mode,
+    [
+      "MEETING",
+      "INTERVIEW",
+      "TRANSLATION",
+      "FACE_TO_FACE",
+      "REMOTE_QR",
+      "LECTURE",
+      "IDEA",
+      "FIELD_NOTE",
+      "AGENT_COMMAND",
+      "LEARNING",
+      "LIFE_LOG",
+    ] as const
+  ) &&
+  isNullableString(value.title) &&
+  isNonEmptyString(value.startedAt) &&
+  isNullableString(value.endedAt) &&
+  isNonEmptyStringArray(value.languageHints) &&
+  isNonEmptyStringArray(value.detectedLanguages) &&
+  isOneOf(
+    value.privacyLevel,
+    ["PERSONAL", "TEAM", "RESTRICTED", "REGULATED"] as const
+  ) &&
+  isOneOf(
+    value.consentState,
+    ["UNKNOWN", "REQUESTED", "GRANTED", "DENIED"] as const
+  ) &&
+  isNonEmptyStringArray(value.deviceIds) &&
+  isBoolean(value.localOnlyUntilSync) &&
+  isOneOf(
+    value.status,
+    ["RECORDING", "PROCESSING", "READY", "FAILED", "ARCHIVED"] as const
+  ) &&
+  isOptionalNonEmptyString(value.createdAt) &&
+  isOptionalNonEmptyString(value.updatedAt);
+
+export const isCaptureSessionArray: Validator<CaptureSession[]> = (
+  value
+): value is CaptureSession[] => isArrayOf(value, isCaptureSession);
+
+export const isMemoryNode: Validator<MemoryNode> = (
+  value
+): value is MemoryNode =>
+  isRecord(value) &&
+  isNonEmptyString(value.id) &&
+  isNonEmptyString(value.workspaceId) &&
+  isNullableString(value.ownerUserId) &&
+  isNullableString(value.sourceSessionId) &&
+  isOneOf(
+    value.type,
+    [
+      "SESSION",
+      "SUMMARY",
+      "DECISION",
+      "ACTION_ITEM",
+      "PROMISE",
+      "PERSON",
+      "ORGANIZATION",
+      "PROJECT",
+      "CUSTOMER",
+      "TOPIC",
+      "TERM",
+      "TRANSLATION_NOTE",
+      "TASK",
+      "FACT",
+      "PREFERENCE",
+      "VOCABULARY",
+      "QUOTE",
+      "RISK",
+      "DOCUMENT",
+      "DEVICE_EVENT",
+    ] as const
+  ) &&
+  isNonEmptyString(value.title) &&
+  isString(value.body) &&
+  isNullableString(value.language) &&
+  isOneOf(
+    value.importance,
+    ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const
+  ) &&
+  isOneOf(
+    value.visibility,
+    ["PRIVATE", "WORKSPACE", "RESTRICTED"] as const
+  ) &&
+  isNonEmptyStringArray(value.tags) &&
+  isRecord(value.metadata) &&
+  isConfidence(value.confidence) &&
+  isNonEmptyString(value.createdAt) &&
+  isNonEmptyString(value.updatedAt);
+
+export const isMemoryNodeArray: Validator<MemoryNode[]> = (
+  value
+): value is MemoryNode[] => isArrayOf(value, isMemoryNode);
+
+export const isMemorySearchResponse: Validator<MemorySearchResponse> = (
+  value
+): value is MemorySearchResponse =>
+  isRecord(value) &&
+  isString(value.query) &&
+  isArrayOf(
+    value.results,
+    (result): result is MemorySearchResponse["results"][number] =>
+      isRecord(result) &&
+      isMemoryNode(result.node) &&
+      isFiniteNumber(result.score) &&
+      result.score >= 0 &&
+      isStringArray(result.highlights)
+  );
+
+export const isPairingCode: Validator<PairingCode> = (
+  value
+): value is PairingCode =>
+  isRecord(value) &&
+  isSizedString(value.code, 6) &&
+  isNonEmptyString(value.qrPayload) &&
+  isNonEmptyString(value.expiresAt);
+
+const isAgentCitation: Validator<AgentCitation> = (
+  value
+): value is AgentCitation =>
+  isRecord(value) &&
+  isNonEmptyString(value.id) &&
+  isNullableString(value.title) &&
+  isNullableString(value.type);
+
+export const isAgentAnswer: Validator<AgentAnswer> = (
+  value
+): value is AgentAnswer =>
+  isRecord(value) &&
+  isString(value.query) &&
+  isString(value.answer) &&
+  isNonEmptyString(value.answerer) &&
+  isArrayOf(value.citations, isAgentCitation) &&
+  isNonEmptyStringArray(value.contextNodeIds);
+
+const isTranslationGlossaryEntry: Validator<TranslationGlossaryEntry> = (
+  value
+): value is TranslationGlossaryEntry =>
+  isRecord(value) &&
+  isSizedTrimmedString(value.sourceText, 1, 256) &&
+  isSizedTrimmedString(value.targetText, 1, 256);
+
+const isTranslationSourceCitation: Validator<TranslationSourceCitation> = (
+  value
+): value is TranslationSourceCitation =>
+  isRecord(value) &&
+  isSizedString(value.streamId, 1, 128) &&
+  isSizedString(value.segmentId, 1, 128) &&
+  isPositiveInteger(value.revision) &&
+  isNonNegativeInteger(value.audioStartMs) &&
+  isNonNegativeInteger(value.audioEndMs) &&
+  value.audioEndMs >= value.audioStartMs;
+
+function hasTranslationBase(value: JsonRecord): boolean {
+  return (
+    value.schema === "voxagent.translation.event" &&
+    value.schemaVersion === 1 &&
+    isNonEmptyString(value.eventId) &&
+    isNonEmptyString(value.translationId) &&
+    isDateTimeWithOffset(value.emittedAt) &&
+    isNonNegativeInteger(value.latencyMs)
+  );
+}
+
+const isTranslationFinalEvent: Validator<TranslationFinalEvent> = (
+  value
+): value is TranslationFinalEvent => {
+  if (
+    !isRecord(value) ||
+    !hasTranslationBase(value) ||
+    value.type !== "translation.final"
+  ) {
+    return false;
+  }
+  const payload = value.payload;
+  return (
+    isRecord(payload) &&
+    isLanguageCode(payload.sourceLanguage) &&
+    isLanguageCode(payload.targetLanguage) &&
+    isSizedString(payload.text, 1, 32_000) &&
+    isConfidence(payload.confidence) &&
+    isSizedString(payload.provider, 1, 128) &&
+    isSizedString(payload.model, 1, 256) &&
+    isBoundedArrayOf(
+      payload.sourceSegments,
+      isTranslationSourceCitation,
+      1,
+      8
+    ) &&
+    isBoundedArrayOf(
+      payload.glossaryHits,
+      isTranslationGlossaryEntry,
+      0,
+      128
+    )
+  );
+};
+
+const isTranslationFailedEvent: Validator<TranslationFailedEvent> = (
+  value
+): value is TranslationFailedEvent => {
+  if (
+    !isRecord(value) ||
+    !hasTranslationBase(value) ||
+    value.type !== "translation.failed"
+  ) {
+    return false;
+  }
+  const payload = value.payload;
+  return (
+    isRecord(payload) &&
+    isLanguageCode(payload.sourceLanguage) &&
+    isLanguageCode(payload.targetLanguage) &&
+    isOneOf(
+      payload.code,
+      [
+        "REMOTE_DISABLED",
+        "PROVIDER_UNAVAILABLE",
+        "PROVIDER_TIMEOUT",
+        "INVALID_RESPONSE",
+      ] as const
+    ) &&
+    isSizedString(payload.message, 1, 512) &&
+    isBoolean(payload.retriable) &&
+    isBoundedArrayOf(
+      payload.sourceSegments,
+      isTranslationSourceCitation,
+      1,
+      8
+    )
+  );
+};
+
+export const isTranslationEvent: Validator<TranslationEvent> = (
+  value
+): value is TranslationEvent =>
+  isTranslationFinalEvent(value) || isTranslationFailedEvent(value);
+
+export const isAudioUploadResult: Validator<AudioUploadResult> = (
+  value
+): value is AudioUploadResult =>
+  isRecord(value) &&
+  isNonEmptyString(value.sessionId) &&
+  isString(value.audioPath) &&
+  isNonNegativeInteger(value.bytes);
+
+export const isTokenBalance: Validator<TokenBalance> = (
+  value
+): value is TokenBalance =>
+  isRecord(value) &&
+  isNonEmptyString(value.scopeId) &&
+  isOneOf(value.scopeType, ["USER", "WORKSPACE"] as const) &&
+  isInteger(value.balance) &&
+  value.currency === "TOKENS" &&
+  isNonEmptyString(value.updatedAt);
+
+const isTokenLedgerEntry: Validator<TokenLedgerEntry> = (
+  value
+): value is TokenLedgerEntry =>
+  isRecord(value) &&
+  isNonEmptyString(value.id) &&
+  isNonEmptyString(value.scopeId) &&
+  isOneOf(value.scopeType, ["USER", "WORKSPACE"] as const) &&
+  isNullableString(value.sessionId) &&
+  isOneOf(
+    value.spendType,
+    [
+      "ASR",
+      "TRANSLATION",
+      "SUMMARY",
+      "AGENT_REASONING",
+      "AGENT_QUERY",
+      "EXPORT",
+      "PURCHASE",
+      "REFUND",
+      "MANUAL_ADJUSTMENT",
+      "ADMIN_ADJUSTMENT",
+    ] as const
+  ) &&
+  isInteger(value.delta) &&
+  isInteger(value.balanceAfter) &&
+  isString(value.description) &&
+  isNonEmptyString(value.createdAt);
+
+export const isTokenLedger: Validator<TokenLedgerEntry[]> = (
+  value
+): value is TokenLedgerEntry[] => isArrayOf(value, isTokenLedgerEntry);
+
+export const isConversationSession: Validator<ConversationSession> = (
+  value
+): value is ConversationSession =>
+  isRecord(value) &&
+  value.schema === "voxagent.conversation.session" &&
+  value.schemaVersion === 1 &&
+  isSizedString(value.id, 1, 160) &&
+  isOneOf(value.mode, ["FACE_TO_FACE", "REMOTE_QR"] as const) &&
+  isOneOf(value.status, ["WAITING", "ACTIVE", "ENDED"] as const) &&
+  isLanguageCode(value.hostLanguage) &&
+  isLanguageCode(value.guestLanguage) &&
+  value.hostLanguage !== value.guestLanguage &&
+  isInteger(value.participantCount) &&
+  value.participantCount >= 1 &&
+  value.participantCount <= 2 &&
+  isDateTimeWithOffset(value.createdAt) &&
+  isDateTimeWithOffset(value.expiresAt) &&
+  isPositiveInteger(value.nextSequence);
+
+const isConversationInvite: Validator<ConversationInvite> = (
+  value
+): value is ConversationInvite =>
+  isRecord(value) &&
+  isSizedString(value.inviteToken, 20, 512) &&
+  isSizedString(value.qrPayload, 1, 1_024) &&
+  value.qrPayload ===
+    `voxagent://conversation/join#v=1&token=${encodeURIComponent(
+      value.inviteToken
+    )}` &&
+  isDateTimeWithOffset(value.expiresAt);
+
+export const isConversationSessionCreated: Validator<ConversationSessionCreated> = (
+  value
+): value is ConversationSessionCreated => {
+  if (
+    !isRecord(value) ||
+    !isConversationSession(value.session) ||
+    !isSizedString(value.hostAccessToken, 20, 512) ||
+    !isNullableSizedString(value.localGuestAccessToken, 20, 512) ||
+    !(value.invite === null || isConversationInvite(value.invite))
+  ) {
+    return false;
+  }
+  if (value.session.mode === "REMOTE_QR") {
+    return (
+      value.session.status === "WAITING" &&
+      value.session.participantCount === 1 &&
+      value.localGuestAccessToken === null &&
+      value.invite !== null
+    );
+  }
+  return (
+    value.session.status === "ACTIVE" &&
+    value.session.participantCount === 2 &&
+    value.localGuestAccessToken !== null &&
+    value.invite === null
+  );
+};
+
+export const isConversationInviteClaimed: Validator<ConversationInviteClaimed> = (
+  value
+): value is ConversationInviteClaimed =>
+  isRecord(value) &&
+  isConversationSession(value.session) &&
+  value.session.status === "ACTIVE" &&
+  value.session.participantCount === 2 &&
+  value.participantRole === "GUEST" &&
+  isSizedString(value.accessToken, 20, 512);
+
+const isSpeechFinalEvent: Validator<SpeechFinalEvent> = (
+  value
+): value is SpeechFinalEvent => {
+  if (
+    !isRecord(value) ||
+    value.schema !== "voxagent.speech.event" ||
+    value.schemaVersion !== 1 ||
+    value.type !== "transcript.final"
+  ) {
+    return false;
+  }
+  const payload = value.payload;
+  return (
+    isNonEmptyString(value.eventId) &&
+    isNonEmptyString(value.streamId) &&
+    isSizedString(value.sessionId, 1, 160) &&
+    isPositiveInteger(value.sequence) &&
+    isNonNegativeInteger(value.monotonicMs) &&
+    isDateTimeWithOffset(value.emittedAt) &&
+    isRecord(payload) &&
+    isSizedString(payload.segmentId, 1, 128) &&
+    isPositiveInteger(payload.revision) &&
+    isSizedString(payload.text, 1, 32_000) &&
+    isRecord(payload.language) &&
+    isLanguageCode(payload.language.code) &&
+    isConfidence(payload.language.confidence) &&
+    isRecord(payload.speaker) &&
+    isSizedString(payload.speaker.id, 1, 128) &&
+    isNullableSizedString(payload.speaker.label, 1, 128) &&
+    isNonNegativeInteger(payload.audioStartMs) &&
+    isNonNegativeInteger(payload.audioEndMs) &&
+    payload.audioEndMs >= payload.audioStartMs &&
+    isConfidence(payload.confidence)
+  );
+};
+
+function translationMatchesSpeech(
+  speech: SpeechFinalEvent,
+  translation: TranslationFinalEvent
+): boolean {
+  if (translation.payload.sourceSegments.length !== 1) return false;
+  const citation = translation.payload.sourceSegments[0];
+  return (
+    translation.payload.sourceLanguage === speech.payload.language.code &&
+    citation.streamId === speech.streamId &&
+    citation.segmentId === speech.payload.segmentId &&
+    citation.revision === speech.payload.revision &&
+    citation.audioStartMs === speech.payload.audioStartMs &&
+    citation.audioEndMs === speech.payload.audioEndMs
+  );
+}
+
+export const isConversationTurn: Validator<ConversationTurn> = (
+  value
+): value is ConversationTurn => {
+  if (
+    !isRecord(value) ||
+    value.schema !== "voxagent.conversation.turn" ||
+    value.schemaVersion !== 1 ||
+    value.type !== "conversation.turn" ||
+    !isSizedString(value.eventId, 1, 128) ||
+    !isSizedString(value.sessionId, 1, 160) ||
+    !isPositiveInteger(value.sequence) ||
+    !isOneOf(value.participantRole, ["HOST", "GUEST"] as const) ||
+    !isSizedString(value.clientEventId, 1, 160) ||
+    !isSpeechFinalEvent(value.speechEvent) ||
+    !isTranslationFinalEvent(value.translationEvent) ||
+    !isDateTimeWithOffset(value.createdAt)
+  ) {
+    return false;
+  }
+  return (
+    value.speechEvent.sessionId === value.sessionId &&
+    translationMatchesSpeech(value.speechEvent, value.translationEvent)
+  );
+};
+
+export const isConversationReplay: Validator<ConversationReplay> = (
+  value
+): value is ConversationReplay =>
+  isRecord(value) &&
+  isSizedString(value.sessionId, 1, 160) &&
+  isBoundedArrayOf(value.turns, isConversationTurn, 0, 1_000) &&
+  isPositiveInteger(value.nextSequence) &&
+  isOneOf(value.status, ["WAITING", "ACTIVE"] as const);

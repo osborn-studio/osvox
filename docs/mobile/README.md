@@ -34,7 +34,9 @@ python -m engine.cli start
 
 If the engine is not reachable, `src/api/client.ts` returns an explicit
 `ENGINE_OFFLINE` result. Mutations never carry fallback `data`; reads show an
-offline/unavailable state with empty content.
+offline/unavailable state with empty content. Every 2xx JSON body is also
+checked by a zero-dependency runtime validator before it reaches a screen.
+Malformed or contract-drifted data returns `INVALID_RESPONSE` with no `data`.
 
 An intentional demo build may point at a dedicated, seeded demo engine:
 
@@ -99,7 +101,10 @@ interfaces in `src/api/client.ts` (`CaptureSession`, `MemoryNode`,
 `MemorySearchResponse`, `Device`, `TokenBalance`, `PairingCode`, ...)
 duplicate the camelCase field names from `packages/contracts/src` so the
 Expo app stays dependency-self-contained. If the contracts package changes
-shape, update `src/api/client.ts` by hand.
+shape, update both `src/api/client.ts` and `src/api/validation.ts`, then add a
+contract fixture to the Mobile tests. Validators check required known fields
+while permitting additive response fields, so compatible server additions do
+not break older signed builds.
 
 ## Automated and real-device verification
 
@@ -165,6 +170,7 @@ mobile/voxagent-companion/
   src/
     theme.ts                  Colors, spacing, radius, typography tokens
     api/client.ts             Typed fail-closed client + explicit demo-only read boundary
+    api/validation.ts         Zero-dependency runtime response validators
     components/
       ConnectionBanner.tsx    Text-and-shape live/demo/offline/unavailable status
     screens/
@@ -188,9 +194,9 @@ uploaded / failed` — and distinguishes failure causes (permission denied,
 recorder unavailable, upload failed, offline, server error).
 
 **Verified locally:** `tsc --noEmit` (the whole screen + client), and
-`vitest` unit tests for `uploadAudio` (`src/api/client.test.ts`) covering the
-multipart request shape, URL/session-id encoding, and the live / server-error
-/ offline `WriteResult` branches.
+`vitest` unit tests covering the multipart request shape, URL/session-id
+encoding, live / server-error / offline branches, malformed 2xx rejection,
+and response-contract validation.
 
 **Requires a real device or simulator to verify** (not exercised here): the
 actual microphone capture, the OS permission prompt, the real recorded-file
