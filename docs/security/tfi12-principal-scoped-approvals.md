@@ -25,7 +25,10 @@ matches the caller. `POST /v1/permissions/approve` checks the same pair before
 resolution. Wrong-principal, unknown, duplicate, and expired decisions all
 return `404 approval request not found or expired`; this prevents approval-ID
 enumeration. A successful decision records the authenticated user, workspace,
-auth method, decision, and remember-scope flag in the activity log.
+auth method, decision, and remember-scope flag in the activity log. Remembered
+file-scope rules are persisted with that exact user and workspace pair; they
+never authorize another principal or workspace. Legacy unowned rules remain
+usable only by unowned local execution paths.
 
 The TypeScript gateway forwards the incoming `Authorization` header explicitly.
 An absent header is forwarded as an explicit empty value so the engine client
@@ -74,6 +77,7 @@ Automated tests cover:
 - same-user/same-workspace reconciliation;
 - wrong-user and wrong-workspace isolation;
 - duplicate and expired resolution;
+- principal and workspace isolation for persisted remembered file scopes;
 - explicit Personal compatibility for unowned requests;
 - task database migration without row loss;
 - task → scheduler → engine → permission ownership propagation;

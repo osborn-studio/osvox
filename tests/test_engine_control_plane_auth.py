@@ -109,6 +109,20 @@ def test_permission_decision_accepts_request_owner_and_records_verified_actor(tm
             headers=_bearer(member_token),
             json={"approval_id": "approval-1", "approved": True},
         )
+        coerced = client.post(
+            "/v1/permissions/approve",
+            headers=_bearer(member_token),
+            json={"approval_id": "approval-2", "approved": "true"},
+        )
+        hidden = client.post(
+            "/v1/permissions/approve",
+            headers=_bearer(member_token),
+            json={
+                "approval_id": "approval-3",
+                "approved": False,
+                "unexpected": "value",
+            },
+        )
     with sqlite3.connect(tmp_path / "activity.db") as connection:
         connection.row_factory = sqlite3.Row
         row = connection.execute(
@@ -120,6 +134,9 @@ def test_permission_decision_accepts_request_owner_and_records_verified_actor(tm
     assert missing.status_code == 401
     assert missing.json()["detail"]["code"] == "AUTH_REQUIRED"
     assert approved.status_code == 200
+    assert coerced.status_code == 422
+    assert hidden.status_code == 422
+    assert len(resolved) == 1
     assert resolved[0][1]["requester_user_id"] == member["id"]
     assert resolved[0][1]["workspace_id"] == "default-org"
     assert row["actor_id"] == member["id"]

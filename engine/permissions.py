@@ -109,6 +109,8 @@ ApprovalNotifier = Callable[[PermissionRequest], Awaitable[None]]
 
 @dataclass(frozen=True)
 class FileScopeRule:
+    requester_user_id: str
+    workspace_id: str
     tool: str
     scope_key: str
     scope_value: str
@@ -159,7 +161,11 @@ class PermissionManager:
             return False
         if not self._check_command_deny(tool_call):
             return False
-        if self._matches_file_scope_rule(tool_call):
+        if self._matches_file_scope_rule(
+            tool_call,
+            requester_user_id=requester_user_id,
+            workspace_id=workspace_id,
+        ):
             return True
 
         return await self._request_approval(
@@ -260,7 +266,12 @@ class PermissionManager:
             if approved and remember_scope:
                 request = self._pending_requests.get(approval_id)
                 if request:
-                    self._remember_file_scope(request)
+                    owner = self._pending_principals.get(approval_id, ("", ""))
+                    self._remember_file_scope(
+                        request,
+                        requester_user_id=owner[0],
+                        workspace_id=owner[1],
+                    )
             future.set_result(approved)
             return True
         return False
@@ -319,21 +330,46 @@ class PermissionManager:
             remember_scope=remember_scope,
         )
 
-    def _matches_file_scope_rule(self, tool_call: ToolCall) -> bool:
+    def _matches_file_scope_rule(
+        self,
+        tool_call: ToolCall,
+        *,
+        requester_user_id: str,
+        workspace_id: str,
+    ) -> bool:
         for scope_key in ("file_path", "path"):
             scope_value = tool_call.input.get(scope_key)
             if not isinstance(scope_value, str):
                 continue
-            if FileScopeRule(tool_call.tool, scope_key, scope_value) in self._file_scope_rules:
+            rule = FileScopeRule(
+                requester_user_id=requester_user_id,
+                workspace_id=workspace_id,
+                tool=tool_call.tool,
+                scope_key=scope_key,
+                scope_value=scope_value,
+            )
+            if rule in self._file_scope_rules:
                 return True
         return False
 
-    def _remember_file_scope(self, request: PermissionRequest) -> None:
+    def _remember_file_scope(
+        self,
+        request: PermissionRequest,
+        *,
+        requester_user_id: str,
+        workspace_id: str,
+    ) -> None:
         for scope_key in ("file_path", "path"):
             scope_value = request.scope.get(scope_key)
             if not scope_value:
                 continue
-            rule = FileScopeRule(request.tool, scope_key, scope_value)
+            rule = FileScopeRule(
+                requester_user_id=requester_user_id,
+                workspace_id=workspace_id,
+                tool=request.tool,
+                scope_key=scope_key,
+                scope_value=scope_value,
+            )
             if rule not in self._file_scope_rules:
                 self._file_scope_rules.append(rule)
                 self._persist_file_scope_rules()
@@ -351,8 +387,12 @@ class PermissionManager:
                     and isinstance(item.get("tool"), str)
                     and item.get("scope_key") in {"file_path", "path"}
                     and isinstance(item.get("scope_value"), str)
+                    and isinstance(item.get("requester_user_id", ""), str)
+                    and isinstance(item.get("workspace_id", ""), str)
                 ):
                     rules.append(FileScopeRule(
+                        requester_user_id=item.get("requester_user_id", ""),
+                        workspace_id=item.get("workspace_id", ""),
                         tool=item["tool"],
                         scope_key=item["scope_key"],
                         scope_value=item["scope_value"],
@@ -370,6 +410,8 @@ class PermissionManager:
         payload = {
             "file_scope_rules": [
                 {
+                    "requester_user_id": rule.requester_user_id,
+                    "workspace_id": rule.workspace_id,
                     "tool": rule.tool,
                     "scope_key": rule.scope_key,
                     "scope_value": rule.scope_value,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..app_context import AppContext
 from ..auth import Edition, Principal, require_principal
@@ -11,9 +11,11 @@ from ..models import ActivityEntry
 
 
 class ApproveRequest(BaseModel):
-    approval_id: str
-    approved: bool
-    remember_scope: bool = False
+    model_config = ConfigDict(extra="forbid")
+
+    approval_id: str = Field(min_length=1, max_length=160)
+    approved: StrictBool
+    remember_scope: StrictBool = False
 
 
 def create_router(context: AppContext) -> APIRouter:

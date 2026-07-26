@@ -368,6 +368,61 @@ class TestApprovalResolution:
         assert len(requests) == 1
 
     @pytest.mark.asyncio
+    async def test_remembered_file_rule_is_bound_to_requester_and_workspace(
+        self,
+        tmp_path,
+    ):
+        requests = []
+        rules_path = tmp_path / "permission_rules.json"
+
+        async def notify(request):
+            requests.append(request)
+            assert manager.resolve_approval_for_principal(
+                request.approval_id,
+                True,
+                requester_user_id="user-a",
+                workspace_id="workspace-a",
+                remember_scope=True,
+            )
+
+        manager = PermissionManager(
+            PermissionConfig(mode=PermissionMode.DEFAULT),
+            on_request=notify,
+            rules_path=rules_path,
+        )
+        tool_call = ToolCall(
+            tool="write",
+            input={"file_path": "/tmp/scoped-report.md", "content": "first"},
+        )
+
+        assert await manager.check(
+            tool_call,
+            requester_user_id="user-a",
+            workspace_id="workspace-a",
+        )
+        assert len(requests) == 1
+
+        restarted = PermissionManager(
+            PermissionConfig(mode=PermissionMode.DEFAULT),
+            rules_path=rules_path,
+        )
+        assert await restarted.check(
+            tool_call,
+            requester_user_id="user-a",
+            workspace_id="workspace-a",
+        )
+        assert not await restarted.check(
+            tool_call,
+            requester_user_id="user-b",
+            workspace_id="workspace-a",
+        )
+        assert not await restarted.check(
+            tool_call,
+            requester_user_id="user-a",
+            workspace_id="workspace-b",
+        )
+
+    @pytest.mark.asyncio
     async def test_resolve_approval(self):
         mgr = PermissionManager(PermissionConfig(mode=PermissionMode.DEFAULT))
         import asyncio
