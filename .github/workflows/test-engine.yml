@@ -116,6 +116,7 @@ jobs:
 
       - name: Typecheck and test mobile companion
         run: |
+          npm run fixtures:check
           npm run typecheck
           npm test
 

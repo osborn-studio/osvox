@@ -90,6 +90,13 @@ export const captureSummarySchema = z.object({
   decisions: memoryNodeListSchema
 });
 
+export const audioUploadResultSchema = z.object({
+  sessionId: z.string().min(1),
+  audioPath: z.string(),
+  bytes: z.number().int().nonnegative()
+});
+
 export type CaptureSession = z.infer<typeof captureSessionSchema>;
 export type TranscriptSegment = z.infer<typeof transcriptSegmentSchema>;
 export type CaptureSummary = z.infer<typeof captureSummarySchema>;
+export type AudioUploadResult = z.infer<typeof audioUploadResultSchema>;

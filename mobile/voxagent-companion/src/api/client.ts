@@ -264,6 +264,22 @@ export interface AgentAnswer {
   contextNodeIds: string[];
 }
 
+/** Current engine control-plane wire shape; TFI-12 will principal-scope it. */
+export interface PermissionRequest {
+  approval_id: string;
+  task_id: string;
+  agent_id: string;
+  tool: string;
+  scope: Record<string, string>;
+  requested_at: string;
+  expires_at: string;
+}
+
+export interface PermissionDecision {
+  ok: true;
+  decision: "approved" | "denied";
+}
+
 export interface TokenLedgerEntry {
   id: string;
   scopeId: string;

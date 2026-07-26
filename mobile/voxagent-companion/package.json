@@ -8,6 +8,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "fixtures:check": "node ../../scripts/mobile_contract_fixtures.mjs --check",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
