@@ -31,13 +31,15 @@ def test_engine_url_is_origin_only_and_never_accepts_credentials() -> None:
             normalize_engine_url(unsafe)
 
 
-def test_gateway_exposes_exactly_the_three_approved_public_operations() -> None:
+def test_gateway_exposes_exactly_the_five_approved_public_operations() -> None:
     result = check_public_ingress_contract(REPO_ROOT)
 
     assert result.status == "PASS"
     assert PUBLIC_INGRESS_ROUTES == frozenset(
         {
             ("POST", "/public/v1/conversation-sessions/claim"),
+            ("GET", "/public/v1/conversation-sessions/:id/live"),
+            ("POST", "/public/v1/conversation-sessions/:id/live"),
             ("GET", "/public/v1/conversation-sessions/:id/turns"),
             ("POST", "/public/v1/conversation-sessions/:id/turns"),
         }
