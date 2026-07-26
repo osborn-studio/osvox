@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   claimConversationInvite,
+  createCaptureSession,
   createConversationSession,
   getRecent,
   publishConversationTurn,
@@ -9,6 +10,7 @@ import {
   resolveBaseUrl,
   resolveConversationBaseUrl,
   resolveDemoMode,
+  searchMemory,
   translateSegments,
   uploadAudio,
 } from "./client";
@@ -29,6 +31,45 @@ const OFFLINE_FAILURE = {
   offline: true,
   code: "ENGINE_OFFLINE",
 } as const;
+
+const CAPTURE_SESSION_RESPONSE = {
+  id: "cap_fixture",
+  workspaceId: "ws_fixture",
+  ownerUserId: "user_fixture",
+  edition: "PERSONAL",
+  source: "MOBILE",
+  mode: "MEETING",
+  title: null,
+  startedAt: "2026-07-26T12:00:00Z",
+  endedAt: null,
+  languageHints: ["en"],
+  detectedLanguages: ["en"],
+  privacyLevel: "PERSONAL",
+  consentState: "GRANTED",
+  deviceIds: [],
+  localOnlyUntilSync: false,
+  status: "READY",
+  createdAt: "2026-07-26T12:00:00Z",
+  updatedAt: "2026-07-26T12:00:00Z",
+};
+
+const MEMORY_NODE_RESPONSE = {
+  id: "mem_fixture",
+  workspaceId: "ws_fixture",
+  ownerUserId: "user_fixture",
+  sourceSessionId: "cap_fixture",
+  type: "SUMMARY",
+  title: "Validated summary",
+  body: "Loaded from the engine.",
+  language: "en",
+  importance: "MEDIUM",
+  visibility: "PRIVATE",
+  tags: [],
+  metadata: {},
+  confidence: 1,
+  createdAt: "2026-07-26T12:00:00Z",
+  updatedAt: "2026-07-26T12:00:00Z",
+};
 
 function stubOfflineFetch() {
   vi.stubGlobal(
@@ -150,8 +191,14 @@ describe("release data boundary", () => {
     const isolatedClient = await import("./client");
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse([{ id: "demo-engine-session" }]))
-      .mockResolvedValueOnce(jsonResponse([{ id: "demo-engine-memory" }]));
+      .mockResolvedValueOnce(
+        jsonResponse([
+          { ...CAPTURE_SESSION_RESPONSE, id: "demo-engine-session" },
+        ])
+      )
+      .mockResolvedValueOnce(
+        jsonResponse([{ ...MEMORY_NODE_RESPONSE, id: "demo-engine-memory" }])
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     const recent = await isolatedClient.getRecent();
@@ -200,10 +247,10 @@ describe("release data boundary", () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        jsonResponse([{ id: "cap_live" }])
+        jsonResponse([{ ...CAPTURE_SESSION_RESPONSE, id: "cap_live" }])
       )
       .mockResolvedValueOnce(
-        jsonResponse([{ id: "mem_live" }])
+        jsonResponse([{ ...MEMORY_NODE_RESPONSE, id: "mem_live" }])
       );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -247,7 +294,12 @@ describe("release data boundary", () => {
     const isolatedClient = await import("./client");
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => jsonResponse({ id: "demo-engine-capture" }, 201))
+      vi.fn(async () =>
+        jsonResponse(
+          { ...CAPTURE_SESSION_RESPONSE, id: "demo-engine-capture" },
+          201
+        )
+      )
     );
 
     const result = await isolatedClient.createCaptureSession({
@@ -259,6 +311,52 @@ describe("release data boundary", () => {
     expect(result.source).toBe("demo");
     expect(result.offline).toBe(false);
     expect(result.data.id).toBe("demo-engine-capture");
+  });
+});
+
+describe("runtime response validation", () => {
+  it("rejects shape-invalid 2xx data across every transport helper", async () => {
+    vi.stubGlobal("FormData", FakeFormData);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          results: [{ node: { id: "partial" }, score: "not-a-number" }],
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ id: "capture-only" }, 201))
+      .mockResolvedValueOnce(
+        jsonResponse({ sessionId: "cap_1", audioPath: "/x", bytes: "42" })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          session: {},
+          hostAccessToken: 42,
+          localGuestAccessToken: null,
+          invite: null,
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = [
+      await searchMemory("invalid"),
+      await createCaptureSession({ mode: "MEETING" }),
+      await uploadAudio("cap_1", "file:///tmp/rec.m4a"),
+      await createConversationSession({
+        mode: "FACE_TO_FACE",
+        hostLanguage: "en",
+        guestLanguage: "zh-CN",
+      }),
+    ];
+
+    for (const result of results) {
+      expect(result).toEqual({
+        ok: false,
+        offline: false,
+        code: "INVALID_RESPONSE",
+      });
+      expect("data" in result).toBe(false);
+    }
   });
 });
 

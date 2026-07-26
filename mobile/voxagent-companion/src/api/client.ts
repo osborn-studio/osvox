@@ -18,6 +18,25 @@
  * configured demo engine as source: "demo"; no seed entities are bundled.
  */
 
+import {
+  type Validator,
+  isAgentAnswer,
+  isAudioUploadResult,
+  isCaptureSession,
+  isCaptureSessionArray,
+  isConversationInviteClaimed,
+  isConversationReplay,
+  isConversationSession,
+  isConversationSessionCreated,
+  isConversationTurn,
+  isMemoryNodeArray,
+  isMemorySearchResponse,
+  isPairingCode,
+  isTokenBalance,
+  isTokenLedger,
+  isTranslationEvent,
+} from "./validation";
+
 const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
 
 /**
@@ -78,8 +97,27 @@ export const DEMO_MODE = resolveDemoMode();
 // Types (mirrors @voxlog/contracts field names, camelCase)
 // ---------------------------------------------------------------------------
 
-export type CaptureMode = "MEETING" | "TRANSLATION" | "INTERVIEW" | "IDEA";
-export type CaptureSource = "MOBILE" | "HARDWARE" | "DESKTOP";
+export type CaptureMode =
+  | "MEETING"
+  | "INTERVIEW"
+  | "TRANSLATION"
+  | "FACE_TO_FACE"
+  | "REMOTE_QR"
+  | "LECTURE"
+  | "IDEA"
+  | "FIELD_NOTE"
+  | "AGENT_COMMAND"
+  | "LEARNING"
+  | "LIFE_LOG";
+export type CaptureSource =
+  | "MOBILE"
+  | "DESKTOP"
+  | "WEB"
+  | "HARDWARE"
+  | "UPLOAD"
+  | "PHONE"
+  | "MEETING"
+  | "CLI";
 export type SessionStatus = "RECORDING" | "PROCESSING" | "READY" | "FAILED" | "ARCHIVED";
 export type PrivacyLevel = "PERSONAL" | "TEAM" | "RESTRICTED" | "REGULATED";
 export type ConsentState = "UNKNOWN" | "REQUESTED" | "GRANTED" | "DENIED";
@@ -88,33 +126,58 @@ export interface CaptureSession {
   id: string;
   workspaceId: string;
   ownerUserId: string;
+  edition: "PERSONAL" | "ENTERPRISE";
   source: CaptureSource;
   mode: CaptureMode;
+  title: string | null;
   startedAt: string;
   endedAt: string | null;
   languageHints: string[];
+  detectedLanguages: string[];
   privacyLevel: PrivacyLevel;
   consentState: ConsentState;
   deviceIds: string[];
   localOnlyUntilSync: boolean;
   status: SessionStatus;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type MemoryNodeType =
+  | "SESSION"
   | "SUMMARY"
   | "DECISION"
   | "ACTION_ITEM"
-  | "NOTE"
-  | "TRANSCRIPT";
+  | "PROMISE"
+  | "PERSON"
+  | "ORGANIZATION"
+  | "PROJECT"
+  | "CUSTOMER"
+  | "TOPIC"
+  | "TERM"
+  | "TRANSLATION_NOTE"
+  | "TASK"
+  | "FACT"
+  | "PREFERENCE"
+  | "VOCABULARY"
+  | "QUOTE"
+  | "RISK"
+  | "DOCUMENT"
+  | "DEVICE_EVENT";
 
 export interface MemoryNode {
   id: string;
   workspaceId: string;
+  ownerUserId: string | null;
   sourceSessionId: string | null;
   type: MemoryNodeType;
   title: string;
   body: string;
+  language: string | null;
+  importance: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  visibility: "PRIVATE" | "WORKSPACE" | "RESTRICTED";
   tags: string[];
+  metadata: Record<string, unknown>;
   confidence: number;
   createdAt: string;
   updatedAt: string;
@@ -123,14 +186,38 @@ export interface MemoryNode {
 export interface MemorySearchResult {
   node: MemoryNode;
   score: number;
+  highlights: string[];
 }
 
 export interface MemorySearchResponse {
+  query: string;
   results: MemorySearchResult[];
 }
 
-export type DeviceKind = "VOXPIN" | "PHONE";
-export type DeviceStatus = "CONNECTED" | "DISCONNECTED" | "PAIRING";
+export type DeviceKind =
+  | "SIMULATOR"
+  | "SIMULATED_RECORDER"
+  | "VOXPIN"
+  | "VOXNOTE"
+  | "RING"
+  | "WATCH"
+  | "PHONE_WIDGET"
+  | "MOBILE"
+  | "DESKTOP"
+  | "ROOM_RECORDER"
+  | "CUSTOM_HARDWARE";
+export type DeviceStatus =
+  | "PAIRING"
+  | "PAIRED"
+  | "UNPAIRED"
+  | "CONNECTED"
+  | "DISCONNECTED"
+  | "ONLINE"
+  | "OFFLINE"
+  | "LOW_BATTERY"
+  | "LOCKED"
+  | "WIPED"
+  | "REVOKED";
 
 export interface Device {
   id: string;
@@ -139,10 +226,10 @@ export interface Device {
   kind: DeviceKind;
   displayName: string;
   status: DeviceStatus;
-  batteryPercent: number;
-  firmwareVersion: string;
-  pairedAt: string;
-  lastSeenAt: string;
+  batteryPercent: number | null;
+  firmwareVersion: string | null;
+  pairedAt: string | null;
+  lastSeenAt: string | null;
 }
 
 export interface PairingCode {
@@ -152,8 +239,11 @@ export interface PairingCode {
 }
 
 export interface TokenBalance {
+  scopeId: string;
+  scopeType: "USER" | "WORKSPACE";
   balance: number;
   currency: "TOKENS";
+  updatedAt: string;
 }
 
 export interface AgentCitation {
@@ -172,8 +262,23 @@ export interface AgentAnswer {
 
 export interface TokenLedgerEntry {
   id: string;
+  scopeId: string;
+  scopeType: "USER" | "WORKSPACE";
+  sessionId: string | null;
+  spendType:
+    | "ASR"
+    | "TRANSLATION"
+    | "SUMMARY"
+    | "AGENT_REASONING"
+    | "AGENT_QUERY"
+    | "EXPORT"
+    | "PURCHASE"
+    | "REFUND"
+    | "MANUAL_ADJUSTMENT"
+    | "ADMIN_ADJUSTMENT";
   delta: number;
-  reason: string;
+  balanceAfter: number;
+  description: string;
   createdAt: string;
 }
 
@@ -361,6 +466,7 @@ const FETCH_TIMEOUT_MS = 4000;
 
 async function safeRead<T>(
   input: string,
+  validator: Validator<T>,
   init?: RequestInit
 ): Promise<ReadResult<T>> {
   const controller = new AbortController();
@@ -380,11 +486,15 @@ async function safeRead<T>(
       };
     }
     try {
+      const data: unknown = await res.json();
+      if (!validator(data)) {
+        return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+      }
       return {
         ok: true,
         offline: false,
         source: DEMO_MODE ? "demo" : "live",
-        data: (await res.json()) as T,
+        data,
       };
     } catch {
       return { ok: false, offline: false, code: "INVALID_RESPONSE" };
@@ -402,6 +512,7 @@ async function safeRead<T>(
  */
 async function safeWrite<T>(
   input: string,
+  validator: Validator<T>,
   init?: RequestInit
 ): Promise<WriteResult<T>> {
   const controller = new AbortController();
@@ -425,11 +536,15 @@ async function safeWrite<T>(
       };
     }
     try {
+      const data: unknown = await res.json();
+      if (!validator(data)) {
+        return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+      }
       return {
         ok: true,
         offline: false,
         source: DEMO_MODE ? "demo" : "live",
-        data: (await res.json()) as T,
+        data,
       };
     } catch {
       return { ok: false, offline: false, code: "INVALID_RESPONSE" };
@@ -443,6 +558,7 @@ async function safeWrite<T>(
 
 async function conversationFetch<T>(
   input: string,
+  validator: Validator<T>,
   init?: RequestInit,
   baseUrl: string = BASE_URL
 ): Promise<ConversationResult<T>> {
@@ -467,10 +583,14 @@ async function conversationFetch<T>(
       };
     }
     try {
+      const data: unknown = await response.json();
+      if (!validator(data)) {
+        return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+      }
       return {
         ok: true,
         offline: false,
-        data: (await response.json()) as T,
+        data,
       };
     } catch {
       return { ok: false, offline: false, code: "INVALID_RESPONSE" };
@@ -510,6 +630,7 @@ export async function createCaptureSession(
   };
   return safeWrite<CaptureSession>(
     "/v1/capture/sessions",
+    isCaptureSession,
     { method: "POST", body: JSON.stringify(payload) }
   );
 }
@@ -561,11 +682,15 @@ export async function uploadAudio(
       };
     }
     try {
+      const data: unknown = await res.json();
+      if (!isAudioUploadResult(data)) {
+        return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+      }
       return {
         ok: true,
         offline: false,
         source: DEMO_MODE ? "demo" : "live",
-        data: (await res.json()) as AudioUploadResult,
+        data,
       };
     } catch {
       return { ok: false, offline: false, code: "INVALID_RESPONSE" };
@@ -581,7 +706,8 @@ export async function searchMemory(
   query: string
 ): Promise<ReadResult<MemorySearchResponse>> {
   return safeRead<MemorySearchResponse>(
-    `/v1/memory/search?q=${encodeURIComponent(query)}`
+    `/v1/memory/search?q=${encodeURIComponent(query)}`,
+    isMemorySearchResponse
   );
 }
 
@@ -592,8 +718,11 @@ export interface RecentContext {
 
 export async function getRecent(): Promise<ReadResult<RecentContext>> {
   const [sessionsResult, nodesResult] = await Promise.all([
-    safeRead<CaptureSession[]>("/v1/capture/sessions?limit=50"),
-    safeRead<MemoryNode[]>("/v1/memory/recent"),
+    safeRead<CaptureSession[]>(
+      "/v1/capture/sessions?limit=50",
+      isCaptureSessionArray
+    ),
+    safeRead<MemoryNode[]>("/v1/memory/recent", isMemoryNodeArray),
   ]);
   if (!sessionsResult.ok) return sessionsResult;
   if (!nodesResult.ok) return nodesResult;
@@ -609,12 +738,13 @@ export async function getRecent(): Promise<ReadResult<RecentContext>> {
 }
 
 export async function getActionItems(): Promise<ReadResult<MemoryNode[]>> {
-  return safeRead<MemoryNode[]>("/v1/memory/action-items");
+  return safeRead<MemoryNode[]>("/v1/memory/action-items", isMemoryNodeArray);
 }
 
 export async function createPairingCode(): Promise<WriteResult<PairingCode>> {
   return safeWrite<PairingCode>(
     "/v1/devices/pairing-codes",
+    isPairingCode,
     { method: "POST" }
   );
 }
@@ -622,6 +752,7 @@ export async function createPairingCode(): Promise<WriteResult<PairingCode>> {
 export async function askAgent(query: string): Promise<WriteResult<AgentAnswer>> {
   return safeWrite<AgentAnswer>(
     "/v1/agents/query",
+    isAgentAnswer,
     { method: "POST", body: JSON.stringify({ query }) }
   );
 }
@@ -632,6 +763,7 @@ export async function translateSegments(
 ): Promise<WriteResult<TranslationEvent>> {
   return safeWrite<TranslationEvent>(
     "/v1/translations",
+    isTranslationEvent,
     {
       method: "POST",
       headers: {
@@ -644,11 +776,11 @@ export async function translateSegments(
 }
 
 export async function getTokenBalance(): Promise<ReadResult<TokenBalance>> {
-  return safeRead<TokenBalance>("/v1/tokens/balance");
+  return safeRead<TokenBalance>("/v1/tokens/balance", isTokenBalance);
 }
 
 export async function getTokenLedger(): Promise<ReadResult<TokenLedgerEntry[]>> {
-  return safeRead<TokenLedgerEntry[]>("/v1/tokens/ledger");
+  return safeRead<TokenLedgerEntry[]>("/v1/tokens/ledger", isTokenLedger);
 }
 
 export interface CreateConversationSessionInput {
@@ -668,6 +800,7 @@ export async function createConversationSession(
   }
   return conversationFetch<ConversationSessionCreated>(
     "/v1/conversation-sessions",
+    isConversationSessionCreated,
     {
       method: "POST",
       headers,
@@ -685,6 +818,7 @@ export async function claimConversationInvite(
 ): Promise<ConversationResult<ConversationInviteClaimed>> {
   return conversationFetch<ConversationInviteClaimed>(
     "/public/v1/conversation-sessions/claim",
+    isConversationInviteClaimed,
     {
       method: "POST",
       body: JSON.stringify({ inviteToken }),
@@ -711,6 +845,7 @@ export async function replayConversationTurns(
   }
   return conversationFetch<ConversationReplay>(
     `/public/v1/conversation-sessions/${encodeURIComponent(sessionId)}/turns?afterSequence=${encodeURIComponent(String(afterSequence))}`,
+    isConversationReplay,
     {
       headers: {
         "X-VoxAgent-Conversation-Token": accessToken,
@@ -731,6 +866,7 @@ export async function publishConversationTurn(
 ): Promise<ConversationResult<ConversationTurn>> {
   return conversationFetch<ConversationTurn>(
     `/public/v1/conversation-sessions/${encodeURIComponent(sessionId)}/turns`,
+    isConversationTurn,
     {
       method: "POST",
       headers: {
@@ -755,6 +891,7 @@ export async function endConversationSession(
   }
   return conversationFetch<ConversationSession>(
     `/v1/conversation-sessions/${encodeURIComponent(sessionId)}/end`,
+    isConversationSession,
     { method: "POST", headers }
   );
 }
