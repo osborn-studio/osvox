@@ -1,6 +1,33 @@
 import XCTest
+@testable import VoxLog
 
 final class UpdateCheckerSourceTests: XCTestCase {
+    func testUpdateManifestAcceptsThe410ReleaseAndResolvesItsAsset() throws {
+        let data = Data(
+            """
+            {
+              "latest": "4.1.0",
+              "releases": [
+                {
+                  "version": "4.1.0",
+                  "date": "2026-07-26",
+                  "notes": "Vox Agent 4.1.0"
+                }
+              ]
+            }
+            """.utf8
+        )
+
+        let manifest = try JSONDecoder().decode(UpdateManifest.self, from: data)
+
+        XCTAssertEqual(manifest.latest, "4.1.0")
+        XCTAssertEqual(manifest.releases.map(\.version), ["4.1.0"])
+        XCTAssertEqual(
+            manifest.releases[0].resolvedDmgURL.absoluteString,
+            "https://github.com/gilosbornhello/vox-agents/releases/download/v4.1.0/VoxAgent-v4.1.0-cloud.dmg"
+        )
+    }
+
     func testUpdateCheckerUsesVoxAgentsGitHubReleaseManifest() throws {
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
