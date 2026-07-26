@@ -89,6 +89,24 @@ def _speech_event(session_id: str, *, text: str = "hello", segment_id: str = "se
     }
 
 
+def _partial_speech_event(
+    session_id: str,
+    *,
+    text: str = "hel",
+    segment_id: str = "seg-1",
+    revision: int = 1,
+    language: str = "en",
+    stream_id: str = "speech-stream-1",
+) -> dict:
+    event = _speech_event(session_id, text=text, segment_id=segment_id)
+    event["eventId"] = f"partial-{segment_id}-{revision}"
+    event["type"] = "transcript.partial"
+    event["streamId"] = stream_id
+    event["payload"]["revision"] = revision
+    event["payload"]["language"]["code"] = language
+    return event
+
+
 def _translation_event(*, text: str = "你好", segment_id: str = "seg-1") -> dict:
     return {
         "schema": "voxagent.translation.event",
@@ -314,6 +332,222 @@ def test_turn_idempotency_returns_same_event_and_rejects_reuse(protocol) -> None
             speech_event=_speech_event(session_id, text="different"),
             translation_event=_translation_event(text="不同"),
         )
+
+
+def test_live_draft_is_bounded_current_state_not_final_replay(protocol) -> None:
+    broker, _clock = protocol
+    created = _create_remote(broker)
+    guest = _claim_remote(broker, created)
+    session_id = created["session"]["id"]
+
+    draft = broker.publish_live(
+        session_id,
+        created["hostAccessToken"],
+        speech_event=_partial_speech_event(session_id),
+    )
+    host_snapshot = broker.read_live(session_id, created["hostAccessToken"])
+    guest_snapshot = broker.read_live(session_id, guest["accessToken"])
+    replay = broker.replay_turns(
+        session_id,
+        guest["accessToken"],
+        after_sequence=0,
+    )
+
+    assert draft["schema"] == "voxagent.conversation.live"
+    assert draft["schemaVersion"] == 1
+    assert draft["type"] == "conversation.live"
+    assert draft["sessionId"] == session_id
+    assert draft["participantRole"] == "HOST"
+    assert draft["streamId"] == "speech-stream-1"
+    assert draft["segmentId"] == "seg-1"
+    assert draft["revision"] == 1
+    assert host_snapshot == guest_snapshot
+    assert host_snapshot == {
+        "sessionId": session_id,
+        "host": draft,
+        "guest": None,
+        "status": "ACTIVE",
+    }
+    assert replay["turns"] == []
+    assert replay["nextSequence"] == 1
+    assert len(broker._sessions[session_id].live_drafts) == 1
+
+
+def test_live_revision_is_strict_monotonic_and_bool_is_not_an_integer(protocol) -> None:
+    broker, _clock = protocol
+    created = _create_remote(broker)
+    _claim_remote(broker, created)
+    session_id = created["session"]["id"]
+    first_event = _partial_speech_event(session_id)
+
+    first = broker.publish_live(
+        session_id,
+        created["hostAccessToken"],
+        speech_event=first_event,
+    )
+    duplicate = broker.publish_live(
+        session_id,
+        created["hostAccessToken"],
+        speech_event=first_event,
+    )
+    second = broker.publish_live(
+        session_id,
+        created["hostAccessToken"],
+        speech_event=_partial_speech_event(
+            session_id,
+            text="hello",
+            revision=2,
+        ),
+    )
+
+    assert duplicate == first
+    assert second["revision"] == 2
+    with pytest.raises(InvalidConversationTurn):
+        broker.publish_live(
+            session_id,
+            created["hostAccessToken"],
+            speech_event=_partial_speech_event(
+                session_id,
+                text="changed at same revision",
+                revision=2,
+            ),
+        )
+    with pytest.raises(InvalidConversationTurn):
+        broker.publish_live(
+            session_id,
+            created["hostAccessToken"],
+            speech_event=_partial_speech_event(session_id, revision=1),
+        )
+    with pytest.raises(InvalidConversationTurn):
+        broker.publish_live(
+            session_id,
+            created["hostAccessToken"],
+            speech_event=_partial_speech_event(session_id, revision=True),
+        )
+
+
+def test_live_drafts_are_role_scoped_and_require_active_session(protocol) -> None:
+    broker, _clock = protocol
+    waiting = _create_remote(broker)
+    with pytest.raises(InvalidConversationTurn):
+        broker.publish_live(
+            waiting["session"]["id"],
+            waiting["hostAccessToken"],
+            speech_event=_partial_speech_event(waiting["session"]["id"]),
+        )
+
+    guest = _claim_remote(broker, waiting)
+    session_id = waiting["session"]["id"]
+    with pytest.raises(InvalidConversationTurn):
+        broker.publish_live(
+            session_id,
+            guest["accessToken"],
+            speech_event=_partial_speech_event(session_id),
+        )
+
+    guest_draft = broker.publish_live(
+        session_id,
+        guest["accessToken"],
+        speech_event=_partial_speech_event(
+            session_id,
+            text="你好",
+            language="zh-CN",
+            stream_id="guest-stream",
+        ),
+    )
+    host_draft = broker.publish_live(
+        session_id,
+        waiting["hostAccessToken"],
+        speech_event=_partial_speech_event(session_id),
+    )
+    snapshot = broker.read_live(session_id, waiting["hostAccessToken"])
+
+    assert guest_draft["participantRole"] == "GUEST"
+    assert host_draft["participantRole"] == "HOST"
+    assert snapshot["guest"] == guest_draft
+    assert snapshot["host"] == host_draft
+    assert len(broker._sessions[session_id].live_drafts) == 2
+
+    other = _create_remote(broker)
+    with pytest.raises(InvalidConversationToken):
+        broker.read_live(other["session"]["id"], guest["accessToken"])
+
+
+def test_matching_final_clears_only_its_live_draft(protocol) -> None:
+    broker, _clock = protocol
+    created = _create_remote(broker)
+    _claim_remote(broker, created)
+    session_id = created["session"]["id"]
+
+    broker.publish_live(
+        session_id,
+        created["hostAccessToken"],
+        speech_event=_partial_speech_event(session_id, segment_id="seg-1"),
+    )
+    broker.publish_turn(
+        session_id,
+        created["hostAccessToken"],
+        client_event_id="host-final-1",
+        speech_event=_speech_event(session_id, segment_id="seg-1"),
+        translation_event=_translation_event(segment_id="seg-1"),
+    )
+    assert broker.read_live(session_id, created["hostAccessToken"])["host"] is None
+    with pytest.raises(InvalidConversationTurn):
+        broker.publish_live(
+            session_id,
+            created["hostAccessToken"],
+            speech_event=_partial_speech_event(
+                session_id,
+                text="late partial",
+                segment_id="seg-1",
+                revision=2,
+            ),
+        )
+
+    current = broker.publish_live(
+        session_id,
+        created["hostAccessToken"],
+        speech_event=_partial_speech_event(session_id, segment_id="seg-2"),
+    )
+    broker.publish_turn(
+        session_id,
+        created["hostAccessToken"],
+        client_event_id="host-final-old",
+        speech_event=_speech_event(session_id, segment_id="seg-1"),
+        translation_event=_translation_event(segment_id="seg-1"),
+    )
+    assert broker.read_live(session_id, created["hostAccessToken"])["host"] == current
+
+
+def test_live_draft_rejects_hidden_or_oversized_content_and_expires(protocol) -> None:
+    broker, clock = protocol
+    created = _create_remote(broker)
+    guest = _claim_remote(broker, created)
+    session_id = created["session"]["id"]
+
+    hidden = _partial_speech_event(session_id)
+    hidden["payload"]["hidden"] = "not allowed"
+    with pytest.raises(InvalidConversationTurn):
+        broker.publish_live(
+            session_id,
+            created["hostAccessToken"],
+            speech_event=hidden,
+        )
+    with pytest.raises(InvalidConversationTurn):
+        broker.publish_live(
+            session_id,
+            created["hostAccessToken"],
+            speech_event=_partial_speech_event(session_id, text="x" * 32_001),
+        )
+
+    broker.publish_live(
+        session_id,
+        created["hostAccessToken"],
+        speech_event=_partial_speech_event(session_id),
+    )
+    clock.advance(3_601)
+    with pytest.raises(ConversationNotFound):
+        broker.read_live(session_id, guest["accessToken"])
 
 
 def test_bounded_replay_reports_gap(protocol) -> None:

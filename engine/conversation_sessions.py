@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import re
 import secrets
 import time
@@ -26,6 +27,8 @@ CONVERSATION_SESSION_SCHEMA = "voxagent.conversation.session"
 CONVERSATION_SESSION_SCHEMA_VERSION = 1
 CONVERSATION_TURN_SCHEMA = "voxagent.conversation.turn"
 CONVERSATION_TURN_SCHEMA_VERSION = 1
+CONVERSATION_LIVE_SCHEMA = "voxagent.conversation.live"
+CONVERSATION_LIVE_SCHEMA_VERSION = 1
 
 _LANGUAGE_RE = re.compile(r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
 _MODES = {"FACE_TO_FACE", "REMOTE_QR"}
@@ -107,6 +110,10 @@ class _ConversationSession:
     participants: dict[str, _Participant] = field(default_factory=dict, repr=False)
     turns: deque[dict] = field(default_factory=deque)
     idempotency: OrderedDict[tuple[str, str], tuple[str, dict]] = field(
+        default_factory=OrderedDict, repr=False
+    )
+    live_drafts: dict[str, dict] = field(default_factory=dict, repr=False)
+    finalized_segments: OrderedDict[tuple[str, str, str], None] = field(
         default_factory=OrderedDict, repr=False
     )
     next_sequence: int = 1
@@ -312,6 +319,11 @@ class ConversationSessionBroker:
                         "client_event_id was already used for different content"
                     )
                 session.idempotency.move_to_end(idempotency_key)
+                self._record_final_segment_locked(
+                    session,
+                    participant.role,
+                    normalized_speech,
+                )
                 return deepcopy(existing_turn)
 
             turn = {
@@ -329,6 +341,11 @@ class ConversationSessionBroker:
             }
             session.next_sequence += 1
             session.turns.append(turn)
+            self._record_final_segment_locked(
+                session,
+                participant.role,
+                normalized_speech,
+            )
             session.idempotency[idempotency_key] = (fingerprint, turn)
             session.idempotency.move_to_end(idempotency_key)
             while len(session.turns) > self.max_turns_per_session:
@@ -336,6 +353,81 @@ class ConversationSessionBroker:
                 evicted_key = (evicted["participantRole"], evicted["clientEventId"])
                 session.idempotency.pop(evicted_key, None)
             return deepcopy(turn)
+
+    def publish_live(
+        self,
+        session_id: str,
+        access_token: str,
+        *,
+        speech_event: dict,
+    ) -> dict:
+        with self._lock:
+            session = self._active_session_locked(session_id)
+            participant = self._authenticated_participant_locked(session, access_token)
+            if session.status != "ACTIVE":
+                raise InvalidConversationTurn("conversation session is not active")
+            speech = _validated_speech_direction(
+                session=session,
+                role=participant.role,
+                speech_event=speech_event,
+                expected_type="transcript.partial",
+            )
+            stream_id = speech["streamId"]
+            segment_id = speech["payload"]["segmentId"]
+            revision = speech["payload"]["revision"]
+            segment_key = (participant.role, stream_id, segment_id)
+            if segment_key in session.finalized_segments:
+                raise InvalidConversationTurn(
+                    "live draft cannot replace a finalized segment"
+                )
+
+            existing = session.live_drafts.get(participant.role)
+            if (
+                existing is not None
+                and existing["streamId"] == stream_id
+                and existing["segmentId"] == segment_id
+            ):
+                if revision < existing["revision"]:
+                    raise InvalidConversationTurn(
+                        "live draft revision must increase monotonically"
+                    )
+                if revision == existing["revision"]:
+                    if hmac.compare_digest(
+                        _fingerprint(speech),
+                        _fingerprint(existing["speechEvent"]),
+                    ):
+                        return deepcopy(existing)
+                    raise InvalidConversationTurn(
+                        "live draft revision was reused for different content"
+                    )
+
+            draft = {
+                "schema": CONVERSATION_LIVE_SCHEMA,
+                "schemaVersion": CONVERSATION_LIVE_SCHEMA_VERSION,
+                "type": "conversation.live",
+                "sessionId": session.session_id,
+                "participantRole": participant.role,
+                "streamId": stream_id,
+                "segmentId": segment_id,
+                "revision": revision,
+                "speechEvent": speech,
+                "updatedAt": _isoformat(_aware_utc(self._utcnow())),
+            }
+            session.live_drafts[participant.role] = draft
+            return deepcopy(draft)
+
+    def read_live(self, session_id: str, access_token: str) -> dict:
+        with self._lock:
+            session = self._active_session_locked(session_id)
+            self._authenticated_participant_locked(session, access_token)
+            if session.status != "ACTIVE":
+                raise InvalidConversationTurn("conversation session is not active")
+            return {
+                "sessionId": session.session_id,
+                "host": deepcopy(session.live_drafts.get("HOST")),
+                "guest": deepcopy(session.live_drafts.get("GUEST")),
+                "status": session.status,
+            }
 
     def replay_turns(
         self,
@@ -433,6 +525,30 @@ class ConversationSessionBroker:
     def _new_token(self) -> str:
         return _required_text(self._token_factory(), "generated token", max_length=512)
 
+    def _record_final_segment_locked(
+        self,
+        session: _ConversationSession,
+        role: str,
+        speech_event: dict,
+    ) -> None:
+        segment_key = (
+            role,
+            speech_event["streamId"],
+            speech_event["payload"]["segmentId"],
+        )
+        session.finalized_segments[segment_key] = None
+        session.finalized_segments.move_to_end(segment_key)
+        while len(session.finalized_segments) > self.max_turns_per_session:
+            session.finalized_segments.popitem(last=False)
+
+        draft = session.live_drafts.get(role)
+        if (
+            draft is not None
+            and draft["streamId"] == segment_key[1]
+            and draft["segmentId"] == segment_key[2]
+        ):
+            del session.live_drafts[role]
+
     def _prune_expired_locked(self, now_clock: float) -> None:
         expired = [
             session_id
@@ -471,26 +587,15 @@ def _validated_turn_events(
     speech_event: object,
     translation_event: object,
 ) -> tuple[dict, dict]:
-    if not isinstance(speech_event, dict) or not isinstance(translation_event, dict):
+    if not isinstance(translation_event, dict):
         raise InvalidConversationTurn("conversation turn events must be objects")
-    speech = deepcopy(speech_event)
-    translation = deepcopy(translation_event)
-    _expect_keys(
-        speech,
-        {
-            "schema",
-            "schemaVersion",
-            "eventId",
-            "type",
-            "streamId",
-            "sessionId",
-            "sequence",
-            "monotonicMs",
-            "emittedAt",
-            "payload",
-        },
-        "speech event",
+    speech = _validated_speech_direction(
+        session=session,
+        role=role,
+        speech_event=speech_event,
+        expected_type="transcript.final",
     )
+    translation = deepcopy(translation_event)
     _expect_keys(
         translation,
         {
@@ -510,39 +615,7 @@ def _validated_turn_events(
         if role == "HOST"
         else (session.guest_language, session.host_language)
     )
-    if (
-        speech.get("schema") != "voxagent.speech.event"
-        or speech.get("schemaVersion") != 1
-        or speech.get("type") != "transcript.final"
-        or speech.get("sessionId") != session.session_id
-    ):
-        raise InvalidConversationTurn("speech event does not match the conversation")
     speech_payload = speech.get("payload")
-    if not isinstance(speech_payload, dict):
-        raise InvalidConversationTurn("speech event payload is invalid")
-    _expect_keys(
-        speech_payload,
-        {
-            "segmentId",
-            "revision",
-            "text",
-            "language",
-            "speaker",
-            "audioStartMs",
-            "audioEndMs",
-            "confidence",
-        },
-        "speech payload",
-    )
-    language = speech_payload.get("language")
-    if not isinstance(language, dict):
-        raise InvalidConversationTurn("speech language payload is invalid")
-    _expect_keys(language, {"code", "confidence"}, "speech language")
-    if language.get("code") != source_language:
-        raise InvalidConversationTurn("speech language does not match participant direction")
-    text = speech_payload.get("text")
-    if not isinstance(text, str) or not text or len(text) > 32_000:
-        raise InvalidConversationTurn("speech text is invalid")
 
     if (
         translation.get("schema") != "voxagent.translation.event"
@@ -602,6 +675,134 @@ def _validated_turn_events(
     if not all(references[0].get(key) == value for key, value in expected.items()):
         raise InvalidConversationTurn("translation citation does not match speech")
     return speech, translation
+
+
+def _validated_speech_direction(
+    *,
+    session: _ConversationSession,
+    role: str,
+    speech_event: object,
+    expected_type: str,
+) -> dict:
+    if not isinstance(speech_event, dict):
+        raise InvalidConversationTurn("speech event must be an object")
+    speech = deepcopy(speech_event)
+    _expect_keys(
+        speech,
+        {
+            "schema",
+            "schemaVersion",
+            "eventId",
+            "type",
+            "streamId",
+            "sessionId",
+            "sequence",
+            "monotonicMs",
+            "emittedAt",
+            "payload",
+        },
+        "speech event",
+    )
+    if (
+        speech.get("schema") != "voxagent.speech.event"
+        or type(speech.get("schemaVersion")) is not int
+        or speech.get("schemaVersion") != 1
+        or speech.get("type") != expected_type
+        or speech.get("sessionId") != session.session_id
+    ):
+        raise InvalidConversationTurn("speech event does not match the conversation")
+    _bounded_text(speech.get("eventId"), "speech event id", 128)
+    _bounded_text(speech.get("streamId"), "speech stream id", 128)
+    _strict_integer(speech.get("sequence"), "speech sequence", minimum=1)
+    _strict_integer(speech.get("monotonicMs"), "speech monotonic time", minimum=0)
+    _bounded_text(speech.get("emittedAt"), "speech emitted time", 64)
+
+    payload = speech.get("payload")
+    if not isinstance(payload, dict):
+        raise InvalidConversationTurn("speech event payload is invalid")
+    _expect_keys(
+        payload,
+        {
+            "segmentId",
+            "revision",
+            "text",
+            "language",
+            "speaker",
+            "audioStartMs",
+            "audioEndMs",
+            "confidence",
+        },
+        "speech payload",
+    )
+    _bounded_text(payload.get("segmentId"), "speech segment id", 128)
+    _strict_integer(payload.get("revision"), "speech revision", minimum=1)
+    _bounded_text(payload.get("text"), "speech text", 32_000)
+    audio_start = _strict_integer(
+        payload.get("audioStartMs"),
+        "speech audio start",
+        minimum=0,
+    )
+    audio_end = _strict_integer(
+        payload.get("audioEndMs"),
+        "speech audio end",
+        minimum=0,
+    )
+    if audio_end < audio_start:
+        raise InvalidConversationTurn("speech audio range is invalid")
+    _confidence(payload.get("confidence"), "speech confidence")
+
+    source_language = (
+        session.host_language if role == "HOST" else session.guest_language
+    )
+    language = payload.get("language")
+    if not isinstance(language, dict):
+        raise InvalidConversationTurn("speech language payload is invalid")
+    _expect_keys(language, {"code", "confidence"}, "speech language")
+    if language.get("code") != source_language:
+        raise InvalidConversationTurn(
+            "speech language does not match participant direction"
+        )
+    _confidence(language.get("confidence"), "speech language confidence")
+
+    speaker = payload.get("speaker")
+    if not isinstance(speaker, dict):
+        raise InvalidConversationTurn("speech speaker payload is invalid")
+    _expect_keys(speaker, {"id", "label"}, "speech speaker")
+    _bounded_text(speaker.get("id"), "speech speaker id", 128)
+    label = speaker.get("label")
+    if label is not None:
+        _bounded_text(label, "speech speaker label", 128)
+    return speech
+
+
+def _bounded_text(value: object, field_name: str, max_length: int) -> str:
+    if not isinstance(value, str) or not value or len(value) > max_length:
+        raise InvalidConversationTurn(
+            f"{field_name} must contain between 1 and {max_length} characters"
+        )
+    return value
+
+
+def _strict_integer(value: object, field_name: str, *, minimum: int) -> int:
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or value < minimum
+    ):
+        raise InvalidConversationTurn(f"{field_name} must be an integer >= {minimum}")
+    return value
+
+
+def _confidence(value: object, field_name: str) -> float | int:
+    if (
+        not isinstance(value, (int, float))
+        or isinstance(value, bool)
+        or (isinstance(value, float) and not math.isfinite(value))
+        or value < 0
+        or value > 1
+    ):
+        raise InvalidConversationTurn(f"{field_name} must be between 0 and 1")
+    return value
 
 
 def _expect_keys(value: dict, expected: set[str], field_name: str) -> None:
