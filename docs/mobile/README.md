@@ -106,9 +106,30 @@ contract fixture to the Mobile tests. Validators check required known fields
 while permitting additive response fields, so compatible server additions do
 not break older signed builds.
 
+The canonical conformance corpus is
+`packages/contracts/fixtures/mobile-wire-v1.json`. It covers capture, audio
+upload, memory, pairing, Agent answers, tokens, speech, translation,
+conversation, and the current permission-control wire responses. Shared Zod
+schemas and Mobile validators accept the same valid cases and reject the same
+required-field, enum, and citation mutations. Mobile consumes a generated
+local mirror so Expo remains workspace-independent:
+
+```bash
+npm run contracts:mobile-fixtures:sync
+npm run contracts:mobile-fixtures:check
+```
+
+Edit only the canonical JSON, then regenerate the file under
+`src/api/fixtures/`; CI rejects a stale generated mirror before running the
+Mobile tests. The permission fixtures intentionally describe the engine's
+current snake_case admin wire shape. TFI-12 owns principal scoping, gateway
+exposure, and the Mobile approval UI; any wire change there must be additive
+or versioned and update this corpus.
+
 ## Automated and real-device verification
 
 ```bash
+npm --prefix mobile/voxagent-companion run fixtures:check
 npm --prefix mobile/voxagent-companion run typecheck
 npm --prefix mobile/voxagent-companion test
 ```

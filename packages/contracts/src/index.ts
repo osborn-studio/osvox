@@ -15,6 +15,7 @@ export * from "./migration.js";
 export * from "./device.js";
 export * from "./token-ledger.js";
 export * from "./agent.js";
+export * from "./permission.js";
 export * from "./admin.js";
 export * from "./desktop.js";
 export * from "./streaming-speech.js";

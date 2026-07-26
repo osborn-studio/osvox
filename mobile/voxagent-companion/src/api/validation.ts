@@ -12,6 +12,8 @@ import type {
   MemoryNode,
   MemorySearchResponse,
   PairingCode,
+  PermissionDecision,
+  PermissionRequest,
   SpeechFinalEvent,
   TokenBalance,
   TokenLedgerEntry,
@@ -302,6 +304,30 @@ export const isAgentAnswer: Validator<AgentAnswer> = (
   isArrayOf(value.citations, isAgentCitation) &&
   isNonEmptyStringArray(value.contextNodeIds);
 
+export const isPermissionRequest: Validator<PermissionRequest> = (
+  value
+): value is PermissionRequest =>
+  isRecord(value) &&
+  isSizedString(value.approval_id, 1, 160) &&
+  isSizedString(value.task_id, 0, 160) &&
+  isSizedString(value.agent_id, 0, 160) &&
+  isSizedString(value.tool, 1, 128) &&
+  isRecord(value.scope) &&
+  Object.values(value.scope).every(isString) &&
+  isDateTimeWithOffset(value.requested_at) &&
+  isDateTimeWithOffset(value.expires_at);
+
+export const isPermissionRequestArray: Validator<PermissionRequest[]> = (
+  value
+): value is PermissionRequest[] => isArrayOf(value, isPermissionRequest);
+
+export const isPermissionDecision: Validator<PermissionDecision> = (
+  value
+): value is PermissionDecision =>
+  isRecord(value) &&
+  value.ok === true &&
+  isOneOf(value.decision, ["approved", "denied"] as const);
+
 const isTranslationGlossaryEntry: Validator<TranslationGlossaryEntry> = (
   value
 ): value is TranslationGlossaryEntry =>
@@ -524,7 +550,7 @@ export const isConversationInviteClaimed: Validator<ConversationInviteClaimed> =
   value.participantRole === "GUEST" &&
   isSizedString(value.accessToken, 20, 512);
 
-const isSpeechFinalEvent: Validator<SpeechFinalEvent> = (
+export const isSpeechFinalEvent: Validator<SpeechFinalEvent> = (
   value
 ): value is SpeechFinalEvent => {
   if (
