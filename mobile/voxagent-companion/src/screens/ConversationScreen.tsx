@@ -21,8 +21,10 @@ import {
   claimConversationInvite,
   createConversationSession,
   endConversationSession,
+  readConversationLive,
   replayConversationTurns,
   type ConversationInvite,
+  type ConversationLiveDraft,
   type ConversationMode,
   type ConversationParticipantRole,
   type ConversationSession,
@@ -42,6 +44,7 @@ const LANGUAGES = [
   { code: "ja", label: "日本語" },
   { code: "es", label: "Español" },
 ];
+const LIVE_REFRESH_INTERVAL_MS = 500;
 
 type VisibleInvite = Pick<ConversationInvite, "qrPayload" | "expiresAt">;
 
@@ -77,6 +80,7 @@ export default function ConversationScreen() {
   const handledIncomingInvite = useRef(false);
   const sessionRequestInFlight = useRef(false);
   const refreshInFlight = useRef(false);
+  const liveRefreshInFlight = useRef(false);
 
   const clearCapabilities = useCallback(() => {
     hostAccessToken.current = null;
@@ -182,7 +186,6 @@ export default function ConversationScreen() {
         token,
         Math.max(0, state.nextSequence - 1)
       );
-      refreshInFlight.current = false;
       if (result.ok) {
         dispatch({
           type: "REPLAYED",
@@ -202,9 +205,40 @@ export default function ConversationScreen() {
             : "Could not refresh this conversation.",
         });
       }
+      refreshInFlight.current = false;
     },
     [clearCapabilities, state.nextSequence, state.role, state.session]
   );
+
+  const refreshLive = useCallback(async () => {
+    if (
+      !state.session ||
+      state.connection !== "ACTIVE" ||
+      liveRefreshInFlight.current
+    ) {
+      return;
+    }
+    const token =
+      state.role === "HOST"
+        ? hostAccessToken.current
+        : guestAccessToken.current;
+    if (!token) return;
+    liveRefreshInFlight.current = true;
+    const result = await readConversationLive(state.session.id, token);
+    liveRefreshInFlight.current = false;
+    if (result.ok) {
+      dispatch({ type: "LIVE_RECEIVED", snapshot: result.data });
+    } else if (result.status === 401 || result.status === 404) {
+      clearCapabilities();
+      setInvite(null);
+      dispatch({ type: "EXPIRED" });
+    }
+  }, [
+    clearCapabilities,
+    state.connection,
+    state.role,
+    state.session,
+  ]);
 
   useEffect(() => {
     if (!state.session || !["WAITING", "ACTIVE", "RECONNECTING"].includes(state.connection)) {
@@ -213,6 +247,16 @@ export default function ConversationScreen() {
     const timer = setInterval(() => void refresh(false), 2_500);
     return () => clearInterval(timer);
   }, [refresh, state.connection, state.session]);
+
+  useEffect(() => {
+    if (!state.session || state.connection !== "ACTIVE") return;
+    void refreshLive();
+    const timer = setInterval(
+      () => void refreshLive(),
+      LIVE_REFRESH_INTERVAL_MS
+    );
+    return () => clearInterval(timer);
+  }, [refreshLive, state.connection, state.session]);
 
   useEffect(() => {
     setInvite((current) =>
@@ -400,7 +444,11 @@ export default function ConversationScreen() {
             state.connection !== "WAITING" &&
             state.connection !== "EXPIRED" &&
             state.connection !== "ENDED" && (
-              <ConversationPanes session={state.session} turns={state.turns} />
+              <ConversationPanes
+                session={state.session}
+                turns={state.turns}
+                liveDrafts={state.liveDrafts}
+              />
             )}
 
           {state.error && (
@@ -437,9 +485,14 @@ export default function ConversationScreen() {
 export function ConversationPanes({
   session,
   turns,
+  liveDrafts = { HOST: null, GUEST: null },
 }: {
   session: ConversationSession;
   turns: ConversationTurn[];
+  liveDrafts?: Record<
+    ConversationParticipantRole,
+    ConversationLiveDraft | null
+  >;
 }) {
   return (
     <View style={styles.panes}>
@@ -448,12 +501,14 @@ export function ConversationPanes({
         label="You"
         language={languageLabel(session.hostLanguage)}
         turns={turns}
+        draft={liveDrafts.HOST}
       />
       <Pane
         role="GUEST"
         label="Guest"
         language={languageLabel(session.guestLanguage)}
         turns={turns}
+        draft={liveDrafts.GUEST}
       />
     </View>
   );
@@ -464,11 +519,13 @@ function Pane({
   label,
   language,
   turns,
+  draft,
 }: {
   role: ConversationParticipantRole;
   label: string;
   language: string;
   turns: ConversationTurn[];
+  draft: ConversationLiveDraft | null;
 }) {
   return (
     <View style={styles.pane}>
@@ -476,17 +533,30 @@ function Pane({
         <Text style={styles.paneLabel}>{label}</Text>
         <Text style={styles.paneLanguage}>{language}</Text>
       </View>
-      {turns.length === 0 ? (
+      {turns.length === 0 && !draft ? (
         <Text style={styles.emptyPane}>Waiting for the first final phrase…</Text>
       ) : (
         turns.map((turn) => (
           <View key={`${role}-${turn.sequence}`} style={styles.turnBubble}>
             <Text style={styles.turnSpeaker}>
-              {turn.participantRole === role ? "Spoken" : "Translated"} · {turn.sequence}
+              ✓ Final · {turn.participantRole === role ? "Spoken" : "Translated"} · {turn.sequence}
             </Text>
             <Text style={styles.turnText}>{textForPane(turn, role)}</Text>
           </View>
         ))
+      )}
+      {draft && (
+        <View
+          style={styles.draftBubble}
+          accessible={true}
+          accessibilityRole="text"
+          accessibilityLabel={`Draft from ${label}: ${draft.speechEvent.payload.text}`}
+        >
+          <Text style={styles.draftLabel}>✎ Draft</Text>
+          <Text style={styles.draftText}>
+            {draft.speechEvent.payload.text}
+          </Text>
+        </View>
       )}
     </View>
   );
@@ -716,6 +786,22 @@ const styles = StyleSheet.create({
   turnBubble: { borderTopWidth: 1, borderTopColor: colors.border, paddingVertical: spacing.md },
   turnSpeaker: { ...typography.caption, color: colors.accent, marginBottom: spacing.xs },
   turnText: { ...typography.body, color: colors.textPrimary, lineHeight: 23 },
+  draftBubble: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingVertical: spacing.md,
+  },
+  draftLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
+  },
+  draftText: {
+    ...typography.body,
+    color: colors.textSecondary,
+    fontStyle: "italic",
+    lineHeight: 23,
+  },
   endedCard: {
     padding: spacing.lg,
     backgroundColor: colors.surface,

@@ -6,6 +6,8 @@ import type {
   CaptureSummary,
   ConversationInvite,
   ConversationInviteClaimed,
+  ConversationLiveDraft,
+  ConversationLiveSnapshot,
   ConversationReplay,
   ConversationSession,
   ConversationSessionCreated,
@@ -16,6 +18,7 @@ import type {
   PermissionDecision,
   PermissionRequest,
   SpeechFinalEvent,
+  SpeechPartialEvent,
   TokenBalance,
   TokenLedgerEntry,
   TranslationEvent,
@@ -31,6 +34,14 @@ type JsonRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasExactKeys(value: JsonRecord, keys: readonly string[]): boolean {
+  const actual = Object.keys(value);
+  return (
+    actual.length === keys.length &&
+    actual.every((key) => keys.includes(key))
+  );
 }
 
 function isString(value: unknown): value is string {
@@ -600,6 +611,70 @@ export const isSpeechFinalEvent: Validator<SpeechFinalEvent> = (
   );
 };
 
+const LIVE_SPEECH_EVENT_KEYS = [
+  "schema",
+  "schemaVersion",
+  "eventId",
+  "type",
+  "streamId",
+  "sessionId",
+  "sequence",
+  "monotonicMs",
+  "emittedAt",
+  "payload",
+] as const;
+
+const LIVE_SPEECH_PAYLOAD_KEYS = [
+  "segmentId",
+  "revision",
+  "text",
+  "language",
+  "speaker",
+  "audioStartMs",
+  "audioEndMs",
+  "confidence",
+] as const;
+
+export const isSpeechPartialEvent: Validator<SpeechPartialEvent> = (
+  value
+): value is SpeechPartialEvent => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, LIVE_SPEECH_EVENT_KEYS) ||
+    value.schema !== "voxagent.speech.event" ||
+    value.schemaVersion !== 1 ||
+    value.type !== "transcript.partial" ||
+    !isSizedString(value.eventId, 1, 128) ||
+    !isSizedString(value.streamId, 1, 128) ||
+    !isSizedString(value.sessionId, 1, 160) ||
+    !isPositiveInteger(value.sequence) ||
+    !isNonNegativeInteger(value.monotonicMs) ||
+    !isDateTimeWithOffset(value.emittedAt) ||
+    !isRecord(value.payload) ||
+    !hasExactKeys(value.payload, LIVE_SPEECH_PAYLOAD_KEYS)
+  ) {
+    return false;
+  }
+  const payload = value.payload;
+  return (
+    isSizedString(payload.segmentId, 1, 128) &&
+    isPositiveInteger(payload.revision) &&
+    isSizedString(payload.text, 1, 32_000) &&
+    isRecord(payload.language) &&
+    hasExactKeys(payload.language, ["code", "confidence"]) &&
+    isLanguageCode(payload.language.code) &&
+    isConfidence(payload.language.confidence) &&
+    isRecord(payload.speaker) &&
+    hasExactKeys(payload.speaker, ["id", "label"]) &&
+    isSizedString(payload.speaker.id, 1, 128) &&
+    isNullableSizedString(payload.speaker.label, 1, 128) &&
+    isNonNegativeInteger(payload.audioStartMs) &&
+    isNonNegativeInteger(payload.audioEndMs) &&
+    payload.audioEndMs >= payload.audioStartMs &&
+    isConfidence(payload.confidence)
+  );
+};
+
 function translationMatchesSpeech(
   speech: SpeechFinalEvent,
   translation: TranslationFinalEvent
@@ -649,3 +724,72 @@ export const isConversationReplay: Validator<ConversationReplay> = (
   isBoundedArrayOf(value.turns, isConversationTurn, 0, 1_000) &&
   isPositiveInteger(value.nextSequence) &&
   isOneOf(value.status, ["WAITING", "ACTIVE"] as const);
+
+const CONVERSATION_LIVE_DRAFT_KEYS = [
+  "schema",
+  "schemaVersion",
+  "type",
+  "sessionId",
+  "participantRole",
+  "streamId",
+  "segmentId",
+  "revision",
+  "sourceLanguage",
+  "targetLanguage",
+  "speechEvent",
+  "updatedAt",
+] as const;
+
+export const isConversationLiveDraft: Validator<ConversationLiveDraft> = (
+  value
+): value is ConversationLiveDraft => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, CONVERSATION_LIVE_DRAFT_KEYS) ||
+    value.schema !== "voxagent.conversation.live" ||
+    value.schemaVersion !== 1 ||
+    value.type !== "conversation.live" ||
+    !isSizedString(value.sessionId, 1, 160) ||
+    !isOneOf(value.participantRole, ["HOST", "GUEST"] as const) ||
+    !isSizedString(value.streamId, 1, 128) ||
+    !isSizedString(value.segmentId, 1, 128) ||
+    !isPositiveInteger(value.revision) ||
+    !isLanguageCode(value.sourceLanguage) ||
+    !isLanguageCode(value.targetLanguage) ||
+    value.sourceLanguage === value.targetLanguage ||
+    !isSpeechPartialEvent(value.speechEvent) ||
+    !isDateTimeWithOffset(value.updatedAt)
+  ) {
+    return false;
+  }
+  return (
+    value.speechEvent.sessionId === value.sessionId &&
+    value.speechEvent.streamId === value.streamId &&
+    value.speechEvent.payload.segmentId === value.segmentId &&
+    value.speechEvent.payload.revision === value.revision &&
+    value.speechEvent.payload.language.code === value.sourceLanguage
+  );
+};
+
+export const isConversationLiveSnapshot: Validator<ConversationLiveSnapshot> = (
+  value
+): value is ConversationLiveSnapshot => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["sessionId", "host", "guest", "status"]) ||
+    !isSizedString(value.sessionId, 1, 160) ||
+    !(value.host === null || isConversationLiveDraft(value.host)) ||
+    !(value.guest === null || isConversationLiveDraft(value.guest)) ||
+    value.status !== "ACTIVE"
+  ) {
+    return false;
+  }
+  return (
+    (value.host === null ||
+      (value.host.sessionId === value.sessionId &&
+        value.host.participantRole === "HOST")) &&
+    (value.guest === null ||
+      (value.guest.sessionId === value.sessionId &&
+        value.guest.participantRole === "GUEST"))
+  );
+};

@@ -60,10 +60,11 @@ Use a fresh session for each destructive/expiry scenario.
 | Flow | Procedure | Pass condition |
 | --- | --- | --- |
 | Face to face | Start `FACE_TO_FACE`; verify two fixed language panes and active state. Feed a synthetic final-speech/cited-translation pair through the existing P3.1/P3.2 producer. | Each pane preserves its chosen language identity and renders spoken/translated sides correctly. |
+| Live draft convergence | Publish revisions 1 and 2 for one synthetic partial segment, then publish its cited final turn. | The speaking role shows at most one `✎ Draft`; revision 2 replaces revision 1; the matching `✓ Final` replaces the draft without duplication. VoiceOver announces draft versus final. |
 | Remote camera claim | Host creates `REMOTE_QR`; guest scans once. | Host leaves waiting, both become active, QR disappears immediately. |
 | Remote deep link | Open a fresh `voxagent://conversation/join#v=1&token=...` directly on the guest. | One claim succeeds; a second open shows the bounded expired/used state. Do not capture the URL. |
-| App background | Background guest, publish synthetic turns, foreground guest. | Reconnecting state appears and missing sequences replay once in order. |
-| Adverse network | Disable the guest network during replay/publish, then restore it. | No fabricated turn; UI reconnects and replays without duplicates. |
+| App background | Background guest, publish a synthetic draft and final, then foreground guest. | Reconnecting state appears. The draft may be lost; the final replays once in order. |
+| Adverse network | Disable the guest network during live/replay/publish, then restore it. | No fabricated or stale draft; UI reconnects and final replay recovers without duplicates. |
 | Invite expiry | Leave an unclaimed invite for more than five minutes. | Countdown reaches zero; claim fails without revealing why or echoing input. |
 | Session expiry | Keep a session across its configured lifetime. | Both participants enter expired state and in-memory capabilities clear. |
 | Host end | Host selects `End for everyone`. | Both participants stop replay/publish; capabilities clear; QR remains absent. |
@@ -72,13 +73,16 @@ Use a fresh session for each destructive/expiry scenario.
 
 ## 5. Validate the edge and privacy boundary
 
-- From outside the private network, verify only the three approved public
+- From outside the private network, verify only the five approved public
   method/templates are reachable and all private/API documentation paths are
   denied before Fastify.
 - Inspect mobile, edge, gateway, engine, and audit output for the verification
   window. Record only pass/fail and redacted artifact references.
 - Confirm no stored mobile preference/database contains participant or invite
-  capabilities after background, end, expiry, and process restart.
+  capabilities or live drafts after background, end, expiry, and process
+  restart.
+- Confirm live text is absent from edge/gateway/engine audit metadata and no
+  live draft enters the final-turn replay sequence.
 - Confirm neither QR nor deep link includes an API origin, transcript,
   account/device identifier, or private engine credential.
 

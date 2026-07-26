@@ -26,6 +26,7 @@ import {
   isCaptureSessionArray,
   isCaptureSummary,
   isConversationInviteClaimed,
+  isConversationLiveSnapshot,
   isConversationReplay,
   isConversationSession,
   isConversationSessionCreated,
@@ -431,6 +432,11 @@ export interface SpeechFinalEvent {
   };
 }
 
+export interface SpeechPartialEvent
+  extends Omit<SpeechFinalEvent, "type"> {
+  type: "transcript.partial";
+}
+
 export interface ConversationTurn {
   schema: "voxagent.conversation.turn";
   schemaVersion: 1;
@@ -450,6 +456,28 @@ export interface ConversationReplay {
   turns: ConversationTurn[];
   nextSequence: number;
   status: "WAITING" | "ACTIVE";
+}
+
+export interface ConversationLiveDraft {
+  schema: "voxagent.conversation.live";
+  schemaVersion: 1;
+  type: "conversation.live";
+  sessionId: string;
+  participantRole: ConversationParticipantRole;
+  streamId: string;
+  segmentId: string;
+  revision: number;
+  sourceLanguage: string;
+  targetLanguage: string;
+  speechEvent: SpeechPartialEvent;
+  updatedAt: string;
+}
+
+export interface ConversationLiveSnapshot {
+  sessionId: string;
+  host: ConversationLiveDraft | null;
+  guest: ConversationLiveDraft | null;
+  status: "ACTIVE";
 }
 
 export type ApiFailureCode =
@@ -935,6 +963,22 @@ export async function replayConversationTurns(
   return conversationFetch<ConversationReplay>(
     `/public/v1/conversation-sessions/${encodeURIComponent(sessionId)}/turns?afterSequence=${encodeURIComponent(String(afterSequence))}`,
     isConversationReplay,
+    {
+      headers: {
+        "X-VoxAgent-Conversation-Token": accessToken,
+      },
+    },
+    CONVERSATION_BASE_URL
+  );
+}
+
+export async function readConversationLive(
+  sessionId: string,
+  accessToken: string
+): Promise<ConversationResult<ConversationLiveSnapshot>> {
+  return conversationFetch<ConversationLiveSnapshot>(
+    `/public/v1/conversation-sessions/${encodeURIComponent(sessionId)}/live`,
+    isConversationLiveSnapshot,
     {
       headers: {
         "X-VoxAgent-Conversation-Token": accessToken,

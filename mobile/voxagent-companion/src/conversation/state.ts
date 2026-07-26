@@ -1,5 +1,7 @@
 import type {
   ConversationParticipantRole,
+  ConversationLiveDraft,
+  ConversationLiveSnapshot,
   ConversationSession,
   ConversationTurn,
 } from "../api/client";
@@ -19,6 +21,10 @@ export interface ConversationClientState {
   role: ConversationParticipantRole | null;
   session: ConversationSession | null;
   turns: ConversationTurn[];
+  liveDrafts: Record<
+    ConversationParticipantRole,
+    ConversationLiveDraft | null
+  >;
   nextSequence: number;
   error: string | null;
 }
@@ -28,6 +34,7 @@ export const initialConversationState: ConversationClientState = {
   role: null,
   session: null,
   turns: [],
+  liveDrafts: { HOST: null, GUEST: null },
   nextSequence: 1,
   error: null,
 };
@@ -40,6 +47,7 @@ export type ConversationAction =
       session: ConversationSession;
     }
   | { type: "REPLAYING" }
+  | { type: "LIVE_RECEIVED"; snapshot: ConversationLiveSnapshot }
   | { type: "REPLAY_FAILED"; error: string }
   | {
       type: "REPLAYED";
@@ -67,6 +75,7 @@ export function conversationReducer(
         role: "HOST",
         session: action.session,
         turns: [],
+        liveDrafts: { HOST: null, GUEST: null },
         nextSequence: action.session.nextSequence,
         error: null,
       };
@@ -76,40 +85,146 @@ export function conversationReducer(
         role: "GUEST",
         session: action.session,
         turns: [],
+        liveDrafts: { HOST: null, GUEST: null },
         nextSequence: action.session.nextSequence,
         error: null,
       };
     case "REPLAYING":
       return state.session
-        ? { ...state, connection: "RECONNECTING", error: null }
+        ? {
+            ...state,
+            connection: "RECONNECTING",
+            liveDrafts: { HOST: null, GUEST: null },
+            error: null,
+          }
         : state;
     case "REPLAY_FAILED":
       return state.session
-        ? { ...state, connection: "RECONNECTING", error: action.error }
+        ? {
+            ...state,
+            connection: "RECONNECTING",
+            liveDrafts: { HOST: null, GUEST: null },
+            error: action.error,
+          }
         : state;
     case "REPLAYED": {
       const turns = new Map(state.turns.map((turn) => [turn.sequence, turn]));
       for (const turn of action.turns) turns.set(turn.sequence, turn);
+      const orderedTurns = [...turns.values()].sort(
+        (left, right) => left.sequence - right.sequence
+      );
       return {
         ...state,
         connection: action.status === "WAITING" ? "WAITING" : "ACTIVE",
         session: state.session
           ? { ...state.session, status: action.status, nextSequence: action.nextSequence }
           : null,
-        turns: [...turns.values()].sort((left, right) => left.sequence - right.sequence),
+        turns: orderedTurns,
+        liveDrafts:
+          action.status === "WAITING"
+            ? { HOST: null, GUEST: null }
+            : {
+                HOST: draftAfterFinals(
+                  state.liveDrafts.HOST,
+                  orderedTurns
+                ),
+                GUEST: draftAfterFinals(
+                  state.liveDrafts.GUEST,
+                  orderedTurns
+                ),
+              },
         nextSequence: action.nextSequence,
         error: null,
       };
     }
+    case "LIVE_RECEIVED":
+      if (
+        !state.session ||
+        action.snapshot.sessionId !== state.session.id
+      ) {
+        return state;
+      }
+      const hostDraft = mergeLiveDraft(
+        state.liveDrafts.HOST,
+        action.snapshot.host,
+        state.turns
+      );
+      const guestDraft = mergeLiveDraft(
+        state.liveDrafts.GUEST,
+        action.snapshot.guest,
+        state.turns
+      );
+      if (
+        hostDraft === state.liveDrafts.HOST &&
+        guestDraft === state.liveDrafts.GUEST
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        liveDrafts: {
+          HOST: hostDraft,
+          GUEST: guestDraft,
+        },
+      };
     case "EXPIRED":
-      return { ...state, connection: "EXPIRED", error: null };
+      return {
+        ...state,
+        connection: "EXPIRED",
+        liveDrafts: { HOST: null, GUEST: null },
+        error: null,
+      };
     case "ENDED":
-      return { ...state, connection: "ENDED", error: null };
+      return {
+        ...state,
+        connection: "ENDED",
+        liveDrafts: { HOST: null, GUEST: null },
+        error: null,
+      };
     case "OPERATION_FAILED":
       return state.session ? { ...state, error: action.error } : state;
     case "FAILED":
       return { ...state, connection: "ERROR", error: action.error };
   }
+}
+
+function matchesFinal(
+  draft: ConversationLiveDraft,
+  turn: ConversationTurn
+): boolean {
+  return (
+    turn.participantRole === draft.participantRole &&
+    turn.speechEvent.streamId === draft.streamId &&
+    turn.speechEvent.payload.segmentId === draft.segmentId
+  );
+}
+
+function draftAfterFinals(
+  draft: ConversationLiveDraft | null,
+  turns: ConversationTurn[]
+): ConversationLiveDraft | null {
+  return draft && turns.some((turn) => matchesFinal(draft, turn))
+    ? null
+    : draft;
+}
+
+function mergeLiveDraft(
+  current: ConversationLiveDraft | null,
+  incoming: ConversationLiveDraft | null,
+  turns: ConversationTurn[]
+): ConversationLiveDraft | null {
+  if (incoming === null || turns.some((turn) => matchesFinal(incoming, turn))) {
+    return null;
+  }
+  if (
+    current &&
+    current.streamId === incoming.streamId &&
+    current.segmentId === incoming.segmentId &&
+    incoming.revision <= current.revision
+  ) {
+    return current;
+  }
+  return incoming;
 }
 
 export function parseConversationInvite(payload: string): string | null {
