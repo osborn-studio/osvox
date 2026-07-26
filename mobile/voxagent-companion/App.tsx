@@ -18,6 +18,7 @@ import {
   clearCredential,
   subscribeCredentialRejected,
 } from "./src/auth/runtime";
+import { PersistentTabPanel } from "./src/components/PersistentTabPanel";
 import CaptureScreen from "./src/screens/CaptureScreen";
 import ConversationScreen from "./src/screens/ConversationScreen";
 import ConnectionScreen from "./src/screens/ConnectionScreen";
@@ -39,6 +40,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>("Converse");
   const [authState, setAuthState] = useState<AuthState>("restoring");
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [memorySessionId, setMemorySessionId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,6 +92,7 @@ export default function App() {
   const disconnect = async () => {
     setAuthState("signed-out");
     setAuthNotice(null);
+    setMemorySessionId(null);
     try {
       await signOutNativeCredential();
     } catch {
@@ -115,6 +118,7 @@ export default function App() {
           onConnected={() => {
             setAuthNotice(null);
             setActiveTab("Converse");
+            setMemorySessionId(null);
             setAuthState("signed-in");
           }}
         />
@@ -136,10 +140,23 @@ export default function App() {
         </TouchableOpacity>
       </View>
       <View style={styles.screenArea}>
-        {activeTab === "Converse" && <ConversationScreen />}
-        {activeTab === "Capture" && <CaptureScreen />}
-        {activeTab === "Memory" && <MemoryScreen />}
-        {activeTab === "Agents" && <AgentsScreen />}
+        <PersistentTabPanel active={activeTab === "Converse"}>
+          <ConversationScreen />
+        </PersistentTabPanel>
+        <PersistentTabPanel active={activeTab === "Capture"}>
+          <CaptureScreen
+            onOpenMemory={(sessionId) => {
+              setMemorySessionId(sessionId);
+              setActiveTab("Memory");
+            }}
+          />
+        </PersistentTabPanel>
+        <PersistentTabPanel active={activeTab === "Memory"}>
+          <MemoryScreen focusSessionId={memorySessionId} />
+        </PersistentTabPanel>
+        <PersistentTabPanel active={activeTab === "Agents"}>
+          <AgentsScreen />
+        </PersistentTabPanel>
       </View>
 
       <View style={styles.tabBar}>
