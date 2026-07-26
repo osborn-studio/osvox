@@ -36,6 +36,8 @@ class CheckResult:
 PUBLIC_INGRESS_ROUTES = frozenset(
     {
         ("POST", "/public/v1/conversation-sessions/claim"),
+        ("GET", "/public/v1/conversation-sessions/:id/live"),
+        ("POST", "/public/v1/conversation-sessions/:id/live"),
         ("GET", "/public/v1/conversation-sessions/:id/turns"),
         ("POST", "/public/v1/conversation-sessions/:id/turns"),
     }

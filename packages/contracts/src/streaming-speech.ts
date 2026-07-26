@@ -56,7 +56,7 @@ const speechStreamStartedEventSchema = speechEventBaseSchema.extend({
   })
 });
 
-const speechPartialEventSchema = speechEventBaseSchema.extend({
+export const speechPartialEventSchema = speechEventBaseSchema.extend({
   type: z.literal("transcript.partial"),
   payload: speechTranscriptPayloadSchema
 });

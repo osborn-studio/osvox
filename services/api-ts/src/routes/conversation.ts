@@ -2,11 +2,14 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   claimConversationInviteRequestSchema,
   conversationInviteClaimedSchema,
+  conversationLiveDraftSchema,
+  conversationLiveSnapshotSchema,
   conversationReplaySchema,
   conversationSessionCreatedSchema,
   conversationSessionSchema,
   conversationTurnSchema,
   createConversationSessionRequestSchema,
+  publishConversationLiveRequestSchema,
   publishConversationTurnRequestSchema
 } from "@voxlog/contracts";
 import type { z } from "zod";
@@ -106,6 +109,37 @@ export async function registerConversationRoutes(
       })
     );
     return conversationInviteClaimedSchema.parse(json);
+  });
+
+  app.get("/public/v1/conversation-sessions/:id/live", async (request) => {
+    const { id } = request.params as { id: string };
+    const json = await client.getJsonFromPython(
+      `/public/v1/conversation-sessions/${encodeURIComponent(id)}/live`,
+      conversationInit(request, {
+        includePrincipal: false,
+        includeConversationToken: true
+      })
+    );
+    return conversationLiveSnapshotSchema.parse(json);
+  });
+
+  app.post("/public/v1/conversation-sessions/:id/live", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = parseBody(
+      publishConversationLiveRequestSchema,
+      request.body,
+      reply
+    );
+    if (!body) return reply;
+    const json = await client.postJsonToPython(
+      `/public/v1/conversation-sessions/${encodeURIComponent(id)}/live`,
+      body,
+      conversationInit(request, {
+        includePrincipal: false,
+        includeConversationToken: true
+      })
+    );
+    return conversationLiveDraftSchema.parse(json);
   });
 
   app.get("/public/v1/conversation-sessions/:id/turns", async (request, reply) => {

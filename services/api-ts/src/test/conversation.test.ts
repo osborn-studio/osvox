@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  conversationLiveDraftSchema,
+  conversationLiveSnapshotSchema,
   conversationSessionCreatedSchema,
+  publishConversationLiveRequestSchema,
   publishConversationTurnRequestSchema
 } from "@voxlog/contracts";
 
@@ -87,6 +90,31 @@ const turn = {
   createdAt: "2026-07-19T12:00:03Z"
 } as const;
 
+const partialSpeechEvent = {
+  ...speechEvent,
+  eventId: "speech_partial_1",
+  type: "transcript.partial",
+  payload: {
+    ...speechEvent.payload,
+    text: "hel"
+  }
+} as const;
+
+const liveDraft = {
+  schema: "voxagent.conversation.live",
+  schemaVersion: 1,
+  type: "conversation.live",
+  sessionId: "conv_123",
+  participantRole: "HOST",
+  streamId: "speech_123",
+  segmentId: "segment-1",
+  revision: 1,
+  sourceLanguage: "en",
+  targetLanguage: "zh-CN",
+  speechEvent: partialSpeechEvent,
+  updatedAt: "2026-07-19T12:00:01Z"
+} as const;
+
 type Call = {
   method: "GET" | "POST";
   path: string;
@@ -120,6 +148,14 @@ function conversationEngineMock(calls: Call[]): BackendClient {
     },
     async getJsonFromPython<T = unknown>(path: string, init?: RequestInit): Promise<T> {
       record("GET", path, init);
+      if (path.endsWith("/live")) {
+        return {
+          sessionId: "conv_123",
+          host: liveDraft,
+          guest: null,
+          status: "ACTIVE"
+        } as T;
+      }
       return {
         sessionId: "conv_123",
         turns: [turn],
@@ -162,6 +198,9 @@ function conversationEngineMock(calls: Call[]): BackendClient {
       if (path.endsWith("/end")) {
         return { ...session, status: "ENDED" } as T;
       }
+      if (path.endsWith("/live")) {
+        return liveDraft as T;
+      }
       return turn as T;
     }
   };
@@ -186,6 +225,75 @@ test("conversation contract is versioned, strict, and mode-consistent", () => {
       clientEventId: "hidden-field",
       speechEvent: { ...speechEvent, hiddenCredential: "reject-me" },
       translationEvent
+    }).success,
+    false
+  );
+  assert.equal(
+    publishConversationLiveRequestSchema.safeParse({
+      speechEvent: partialSpeechEvent
+    }).success,
+    true
+  );
+  assert.equal(conversationLiveDraftSchema.parse(liveDraft).revision, 1);
+  assert.equal(
+    conversationLiveSnapshotSchema.parse({
+      sessionId: session.id,
+      host: liveDraft,
+      guest: null,
+      status: "ACTIVE"
+    }).host?.participantRole,
+    "HOST"
+  );
+  assert.equal(
+    conversationLiveDraftSchema.safeParse({
+      ...liveDraft,
+      revision: 2
+    }).success,
+    false
+  );
+  assert.equal(
+    conversationLiveDraftSchema.safeParse({
+      ...liveDraft,
+      sessionId: "conv_other"
+    }).success,
+    false
+  );
+  assert.equal(
+    conversationLiveDraftSchema.safeParse({
+      ...liveDraft,
+      targetLanguage: "en"
+    }).success,
+    false
+  );
+  assert.equal(
+    publishConversationLiveRequestSchema.safeParse({
+      speechEvent: {
+        ...partialSpeechEvent,
+        payload: { ...partialSpeechEvent.payload, revision: true }
+      }
+    }).success,
+    false
+  );
+  assert.equal(
+    publishConversationLiveRequestSchema.safeParse({
+      speechEvent: {
+        ...partialSpeechEvent,
+        payload: { ...partialSpeechEvent.payload, text: "x".repeat(32_001) }
+      }
+    }).success,
+    false
+  );
+  assert.equal(
+    publishConversationLiveRequestSchema.safeParse({
+      speechEvent: partialSpeechEvent,
+      hiddenCredential: "reject-me"
+    }).success,
+    false
+  );
+  assert.equal(
+    conversationLiveDraftSchema.safeParse({
+      ...liveDraft,
+      hiddenText: "reject-me"
     }).success,
     false
   );
@@ -250,6 +358,53 @@ test("gateway forwards conversation token only by header and encodes replay curs
   assert.equal(calls[0]?.authorization, "");
   assert.equal(calls[0]?.path.includes(accessToken), false);
   assert.equal(calls.length, 2);
+  await app.close();
+});
+
+test("gateway validates live drafts and forwards only the participant header", async () => {
+  const calls: Call[] = [];
+  const app = await createApp(undefined, conversationEngineMock(calls));
+  const accessToken = "guest-token-with-enough-entropy-123";
+
+  const published = await app.inject({
+    method: "POST",
+    url: "/public/v1/conversation-sessions/conv_123/live",
+    headers: {
+      authorization: "Bearer must-not-forward",
+      cookie: "must-not-forward=true",
+      "x-voxagent-conversation-token": accessToken
+    },
+    payload: { speechEvent: partialSpeechEvent }
+  });
+  const snapshot = await app.inject({
+    method: "GET",
+    url: "/public/v1/conversation-sessions/conv_123/live",
+    headers: {
+      authorization: "Bearer must-not-forward",
+      "x-voxagent-conversation-token": accessToken
+    }
+  });
+  const hidden = await app.inject({
+    method: "POST",
+    url: "/public/v1/conversation-sessions/conv_123/live",
+    headers: { "x-voxagent-conversation-token": accessToken },
+    payload: {
+      speechEvent: { ...partialSpeechEvent, hiddenCredential: "reject-me" }
+    }
+  });
+
+  assert.equal(published.statusCode, 200);
+  assert.equal(snapshot.statusCode, 200);
+  assert.equal(hidden.statusCode, 400);
+  assert.equal(published.json().type, "conversation.live");
+  assert.equal(snapshot.json().host.sessionId, "conv_123");
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0]?.path, "/public/v1/conversation-sessions/conv_123/live");
+  assert.equal(calls[0]?.authorization, "");
+  assert.equal(calls[0]?.conversationToken, accessToken);
+  assert.equal(JSON.stringify(calls[0]?.body).includes(accessToken), false);
+  assert.equal(calls[1]?.authorization, "");
+  assert.equal(calls[1]?.conversationToken, accessToken);
   await app.close();
 });
 

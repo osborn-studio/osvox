@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import {
   speechFinalEventSchema,
-  speechLanguageCodeSchema
+  speechLanguageCodeSchema,
+  speechPartialEventSchema
 } from "./streaming-speech.js";
 import {
   translationFinalEventSchema,
@@ -13,6 +14,8 @@ export const CONVERSATION_SESSION_SCHEMA = "voxagent.conversation.session" as co
 export const CONVERSATION_SESSION_SCHEMA_VERSION = 1 as const;
 export const CONVERSATION_TURN_SCHEMA = "voxagent.conversation.turn" as const;
 export const CONVERSATION_TURN_SCHEMA_VERSION = 1 as const;
+export const CONVERSATION_LIVE_SCHEMA = "voxagent.conversation.live" as const;
+export const CONVERSATION_LIVE_SCHEMA_VERSION = 1 as const;
 
 export const conversationModeSchema = z.enum(["FACE_TO_FACE", "REMOTE_QR"]);
 export const conversationStatusSchema = z.enum(["WAITING", "ACTIVE", "ENDED"]);
@@ -125,6 +128,10 @@ export const conversationSpeechFinalEventSchema = speechFinalEventSchema.extend(
   sessionId: z.string().min(1).max(160)
 });
 
+export const conversationSpeechPartialEventSchema = speechPartialEventSchema.extend({
+  sessionId: z.string().min(1).max(160)
+});
+
 export const conversationTranslationFinalEventSchema = translationFinalEventSchema.extend({
   payload: translationFinalEventSchema.shape.payload.extend({
     sourceSegments: z.array(translationSourceCitationSchema).length(1)
@@ -204,7 +211,85 @@ export const conversationReplaySchema = z
   })
   .strict();
 
+export const publishConversationLiveRequestSchema = z
+  .object({
+    speechEvent: conversationSpeechPartialEventSchema
+  })
+  .strict();
+
+export const conversationLiveDraftSchema = z
+  .object({
+    schema: z.literal(CONVERSATION_LIVE_SCHEMA),
+    schemaVersion: z.literal(CONVERSATION_LIVE_SCHEMA_VERSION),
+    type: z.literal("conversation.live"),
+    sessionId: z.string().min(1).max(160),
+    participantRole: conversationParticipantRoleSchema,
+    streamId: z.string().min(1).max(128),
+    segmentId: z.string().min(1).max(128),
+    revision: z.number().int().positive(),
+    sourceLanguage: speechLanguageCodeSchema,
+    targetLanguage: speechLanguageCodeSchema,
+    speechEvent: conversationSpeechPartialEventSchema,
+    updatedAt: z.string().datetime({ offset: true })
+  })
+  .strict()
+  .superRefine((draft, context) => {
+    const speech = draft.speechEvent;
+    if (
+      draft.sessionId !== speech.sessionId ||
+      draft.streamId !== speech.streamId ||
+      draft.segmentId !== speech.payload.segmentId ||
+      draft.revision !== speech.payload.revision ||
+      draft.sourceLanguage !== speech.payload.language.code
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "live draft metadata must match its partial speech event",
+        path: ["speechEvent"]
+      });
+    }
+    if (draft.sourceLanguage === draft.targetLanguage) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "live draft language direction must contain two languages",
+        path: ["targetLanguage"]
+      });
+    }
+  });
+
+export const conversationLiveSnapshotSchema = z
+  .object({
+    sessionId: z.string().min(1).max(160),
+    host: conversationLiveDraftSchema.nullable(),
+    guest: conversationLiveDraftSchema.nullable(),
+    status: z.literal("ACTIVE")
+  })
+  .strict()
+  .superRefine((snapshot, context) => {
+    for (const [field, role] of [
+      ["host", "HOST"],
+      ["guest", "GUEST"]
+    ] as const) {
+      const draft = snapshot[field];
+      if (
+        draft !== null &&
+        (draft.sessionId !== snapshot.sessionId ||
+          draft.participantRole !== role)
+      ) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `${field} draft must match snapshot session and role`,
+          path: [field]
+        });
+      }
+    }
+  });
+
 export type ConversationMode = z.infer<typeof conversationModeSchema>;
 export type ConversationSession = z.infer<typeof conversationSessionSchema>;
 export type ConversationTurn = z.infer<typeof conversationTurnSchema>;
 export type ConversationReplay = z.infer<typeof conversationReplaySchema>;
+export type ConversationLiveDraft = z.infer<typeof conversationLiveDraftSchema>;
+export type ConversationLiveSnapshot = z.infer<
+  typeof conversationLiveSnapshotSchema
+>;
