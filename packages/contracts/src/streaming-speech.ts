@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const SPEECH_EVENT_SCHEMA = "voxagent.speech.event" as const;
 export const SPEECH_EVENT_SCHEMA_VERSION = 1 as const;
+export const SPEECH_AUDIO_CHUNK_SCHEMA = "voxagent.speech.audio-chunk" as const;
+export const SPEECH_AUDIO_CHUNK_SCHEMA_VERSION = 1 as const;
 
 export const speechLanguageCodeSchema = z
   .string()
@@ -107,6 +109,35 @@ export const speechStreamCreatedSchema = z.object({
   nextSequence: z.number().int().positive()
 });
 
+export const speechAudioChunkAckSchema = z
+  .object({
+    schema: z.literal(SPEECH_AUDIO_CHUNK_SCHEMA),
+    schemaVersion: z.literal(SPEECH_AUDIO_CHUNK_SCHEMA_VERSION),
+    streamId: z.string().min(1).max(128),
+    chunkIndex: z.number().int().nonnegative(),
+    acceptedBytes: z.number().int().positive().max(256 * 1024),
+    totalBytes: z.number().int().positive().max(6 * 1024 * 1024),
+    durationMs: z.number().int().nonnegative().max(60_000),
+    nextChunkIndex: z.number().int().positive()
+  })
+  .strict()
+  .superRefine((ack, context) => {
+    if (ack.nextChunkIndex !== ack.chunkIndex + 1) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "nextChunkIndex must acknowledge exactly one ordered chunk",
+        path: ["nextChunkIndex"]
+      });
+    }
+    if (ack.totalBytes < ack.acceptedBytes) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "totalBytes must include acceptedBytes",
+        path: ["totalBytes"]
+      });
+    }
+  });
+
 export const speechReplaySchema = z.object({
   streamId: z.string().min(1),
   events: z.array(speechEventSchema),
@@ -151,4 +182,5 @@ export const completeSpeechStreamRequestSchema = z
 
 export type SpeechEvent = z.infer<typeof speechEventSchema>;
 export type SpeechStreamCreated = z.infer<typeof speechStreamCreatedSchema>;
+export type SpeechAudioChunkAck = z.infer<typeof speechAudioChunkAckSchema>;
 export type SpeechReplay = z.infer<typeof speechReplaySchema>;
