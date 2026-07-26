@@ -252,3 +252,25 @@ actual microphone capture, the OS permission prompt, the real recorded-file
 URI from `expo-audio`, and the end-to-end upload success against a running
 engine. `npm run test` runs in Node and stubs `fetch`/`FormData`, so it proves
 the request construction and error handling but not native audio capture.
+
+## Live speech PCM transport
+
+`src/speech/useSpeechAudioStream.ts` uses Expo SDK 57 `useAudioStream` with
+mono `int16` capture and forwards the native callback's actual sample rate.
+`src/speech/transport.ts` serializes callbacks into ordered chunks, splits at
+256 KiB PCM-frame boundaries, caps a stream at 6 MiB and 60 seconds, and
+retries a failed idempotent chunk at most once. Stop releases the microphone
+before completing the speech stream; cancel aborts the active network request,
+releases the microphone, and then sends the authenticated terminal action.
+
+Product-principal authorization and the stream-scoped capability are applied
+by the Mobile client. Responses are checked against the same canonical fixture
+corpus as the TypeScript gateway. PCM stays in transient memory and is never
+placed in conversation state, AsyncStorage, audit, analytics, diagnostics, or
+application logs.
+
+This module is a transport producer, not an end-to-end recognition claim. It
+is not yet bound to the conversation controls, and partial/final transcript
+events require the TFI-11A3 ASR consumer. Node tests prove ordering, retry,
+bounds, response drift rejection, network abort, and microphone cleanup; the
+native callback and OS permission path still require the named-device matrix.

@@ -34,6 +34,9 @@ import {
   isMemoryNodeArray,
   isMemorySearchResponse,
   isPairingCode,
+  isSpeechAudioChunkAck,
+  isSpeechStreamCreated,
+  isSpeechTerminalEvent,
   isTokenBalance,
   isTokenLedger,
   isTranslationEvent,
@@ -437,6 +440,46 @@ export interface SpeechPartialEvent
   type: "transcript.partial";
 }
 
+export interface SpeechStreamCreated {
+  streamId: string;
+  resumeToken: string;
+  schema: "voxagent.speech.event";
+  schemaVersion: 1;
+  nextSequence: number;
+}
+
+export interface SpeechAudioChunkAck {
+  schema: "voxagent.speech.audio-chunk";
+  schemaVersion: 1;
+  streamId: string;
+  chunkIndex: number;
+  acceptedBytes: number;
+  totalBytes: number;
+  durationMs: number;
+  nextChunkIndex: number;
+}
+
+interface SpeechTerminalEventBase {
+  schema: "voxagent.speech.event";
+  schemaVersion: 1;
+  eventId: string;
+  streamId: string;
+  sessionId: string | null;
+  sequence: number;
+  monotonicMs: number;
+  emittedAt: string;
+}
+
+export type SpeechTerminalEvent =
+  | (SpeechTerminalEventBase & {
+      type: "stream.completed";
+      payload: { reason: string };
+    })
+  | (SpeechTerminalEventBase & {
+      type: "stream.cancelled";
+      payload: { reason: string; cancelledBy: string };
+    });
+
 export interface ConversationTurn {
   schema: "voxagent.conversation.turn";
   schemaVersion: 1;
@@ -594,10 +637,17 @@ async function safeWrite<T>(
   input: string,
   validator: Validator<T>,
   init?: RequestInit,
-  timeoutMs: number = FETCH_TIMEOUT_MS
+  timeoutMs: number = FETCH_TIMEOUT_MS,
+  externalSignal?: AbortSignal
 ): Promise<WriteResult<T>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const abortFromCaller = () => controller.abort();
+  if (externalSignal?.aborted) {
+    controller.abort();
+  } else {
+    externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
+  }
   try {
     const headers = new Headers(init?.headers);
     if (init?.body !== undefined && !headers.has("Content-Type")) {
@@ -630,6 +680,7 @@ async function safeWrite<T>(
     return { ok: false, offline: true, code: "ENGINE_OFFLINE" };
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", abortFromCaller);
   }
 }
 
@@ -903,6 +954,156 @@ export async function getTokenBalance(): Promise<ReadResult<TokenBalance>> {
 
 export async function getTokenLedger(): Promise<ReadResult<TokenLedgerEntry[]>> {
   return safeRead<TokenLedgerEntry[]>("/v1/tokens/ledger", isTokenLedger);
+}
+
+export async function startSpeechStream(input: {
+  sessionId: string;
+  languageHints: string[];
+}): Promise<WriteResult<SpeechStreamCreated>> {
+  if (
+    !isBoundedClientText(input.sessionId, 1, 128) ||
+    input.languageHints.length > 8 ||
+    !input.languageHints.every((language) =>
+      /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language)
+    )
+  ) {
+    return rejectedClientWrite();
+  }
+  return safeWrite<SpeechStreamCreated>(
+    "/v1/speech/streams",
+    isSpeechStreamCreated,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        sessionId: input.sessionId,
+        languageHints: input.languageHints,
+      }),
+    }
+  );
+}
+
+export async function sendSpeechAudioChunk(input: {
+  streamId: string;
+  resumeToken: string;
+  chunkIndex: number;
+  sampleRate: number;
+  channels: 1;
+  audio: ArrayBuffer;
+  signal: AbortSignal;
+}): Promise<WriteResult<SpeechAudioChunkAck>> {
+  if (
+    !Number.isSafeInteger(input.chunkIndex) ||
+    input.chunkIndex < 0 ||
+    !Number.isSafeInteger(input.sampleRate) ||
+    input.sampleRate < 8_000 ||
+    input.sampleRate > 48_000 ||
+    input.channels !== 1 ||
+    input.audio.byteLength < 2 ||
+    input.audio.byteLength > 256 * 1024 ||
+    input.audio.byteLength % 2 !== 0 ||
+    !isBoundedClientText(input.streamId, 1, 128) ||
+    !isBoundedClientText(input.resumeToken, 20, 512)
+  ) {
+    return rejectedClientWrite();
+  }
+  return safeWrite<SpeechAudioChunkAck>(
+    `/v1/speech/streams/${encodeURIComponent(input.streamId)}/audio/chunks`,
+    (value): value is SpeechAudioChunkAck =>
+      isSpeechAudioChunkAck(value) &&
+      value.streamId === input.streamId &&
+      value.chunkIndex === input.chunkIndex,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-VoxAgent-Stream-Token": input.resumeToken,
+        "X-VoxAgent-Audio-Chunk-Index": String(input.chunkIndex),
+        "X-VoxAgent-Audio-Sample-Rate": String(input.sampleRate),
+        "X-VoxAgent-Audio-Channels": String(input.channels),
+        "X-VoxAgent-Audio-Encoding": "pcm_s16le",
+      },
+      body: input.audio,
+    },
+    FETCH_TIMEOUT_MS,
+    input.signal
+  );
+}
+
+export async function completeSpeechStream(
+  streamId: string,
+  resumeToken: string
+): Promise<WriteResult<SpeechTerminalEvent>> {
+  if (
+    !isBoundedClientText(streamId, 1, 128) ||
+    !isBoundedClientText(resumeToken, 20, 512)
+  ) {
+    return rejectedClientWrite();
+  }
+  return safeWrite<SpeechTerminalEvent>(
+    `/v1/speech/streams/${encodeURIComponent(streamId)}/complete`,
+    (value): value is SpeechTerminalEvent =>
+      isSpeechTerminalEvent(value) &&
+      value.streamId === streamId &&
+      value.type === "stream.completed",
+    {
+      method: "POST",
+      headers: { "X-VoxAgent-Stream-Token": resumeToken },
+      body: JSON.stringify({
+        reason: "input_finished",
+        idempotencyKey: `mobile-complete-${streamId}`,
+      }),
+    }
+  );
+}
+
+export async function cancelSpeechStream(
+  streamId: string,
+  resumeToken: string
+): Promise<WriteResult<SpeechTerminalEvent>> {
+  if (
+    !isBoundedClientText(streamId, 1, 128) ||
+    !isBoundedClientText(resumeToken, 20, 512)
+  ) {
+    return rejectedClientWrite();
+  }
+  return safeWrite<SpeechTerminalEvent>(
+    `/v1/speech/streams/${encodeURIComponent(streamId)}/cancel`,
+    (value): value is SpeechTerminalEvent =>
+      isSpeechTerminalEvent(value) &&
+      value.streamId === streamId &&
+      value.type === "stream.cancelled",
+    {
+      method: "POST",
+      headers: { "X-VoxAgent-Stream-Token": resumeToken },
+      body: JSON.stringify({
+        reason: "user_cancelled",
+        cancelledBy: "mobile",
+        idempotencyKey: `mobile-cancel-${streamId}`,
+      }),
+    }
+  );
+}
+
+function isBoundedClientText(
+  value: unknown,
+  minimum: number,
+  maximum: number
+): value is string {
+  return (
+    typeof value === "string" &&
+    value.length >= minimum &&
+    value.length <= maximum &&
+    value.trim() === value &&
+    !/\s/.test(value)
+  );
+}
+
+function rejectedClientWrite(): ApiFailure {
+  return {
+    ok: false,
+    offline: false,
+    code: "REQUEST_REJECTED",
+  };
 }
 
 export interface CreateConversationSessionInput {

@@ -68,7 +68,7 @@ export const speechFinalEventSchema = speechEventBaseSchema.extend({
   payload: speechTranscriptPayloadSchema
 });
 
-const speechCancelledEventSchema = speechEventBaseSchema.extend({
+export const speechCancelledEventSchema = speechEventBaseSchema.extend({
   type: z.literal("stream.cancelled"),
   payload: z.object({
     reason: z.string().min(1).max(256),
@@ -76,7 +76,7 @@ const speechCancelledEventSchema = speechEventBaseSchema.extend({
   })
 });
 
-const speechCompletedEventSchema = speechEventBaseSchema.extend({
+export const speechCompletedEventSchema = speechEventBaseSchema.extend({
   type: z.literal("stream.completed"),
   payload: z.object({
     reason: z.string().min(1).max(256)
@@ -91,6 +91,11 @@ const speechErrorEventSchema = speechEventBaseSchema.extend({
     retriable: z.boolean()
   })
 });
+
+export const speechTerminalEventSchema = z.discriminatedUnion("type", [
+  speechCancelledEventSchema,
+  speechCompletedEventSchema
+]);
 
 export const speechEventSchema = z.discriminatedUnion("type", [
   speechStreamStartedEventSchema,
@@ -107,7 +112,7 @@ export const speechStreamCreatedSchema = z.object({
   schema: z.literal(SPEECH_EVENT_SCHEMA),
   schemaVersion: z.literal(SPEECH_EVENT_SCHEMA_VERSION),
   nextSequence: z.number().int().positive()
-});
+}).strict();
 
 export const speechAudioChunkAckSchema = z
   .object({
@@ -183,4 +188,5 @@ export const completeSpeechStreamRequestSchema = z
 export type SpeechEvent = z.infer<typeof speechEventSchema>;
 export type SpeechStreamCreated = z.infer<typeof speechStreamCreatedSchema>;
 export type SpeechAudioChunkAck = z.infer<typeof speechAudioChunkAckSchema>;
+export type SpeechTerminalEvent = z.infer<typeof speechTerminalEventSchema>;
 export type SpeechReplay = z.infer<typeof speechReplaySchema>;

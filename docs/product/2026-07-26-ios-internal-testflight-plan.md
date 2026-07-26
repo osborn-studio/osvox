@@ -480,11 +480,13 @@ does not publish conversation turns.
 
 **Implementation note (2026-07-26):** TFI-11A is being delivered in three
 reviewable slices. TFI-11A1 adds strict authenticated `pcm_s16le` chunk
-transport and bounded process-local disposal. TFI-11A2 adds the Expo
-`AudioStream` producer with cancellation and retry bounds. TFI-11A3 connects
-the buffered chunks to the existing ASR adapter so partial/final events are
-produced. Acceptance and named-device verification remain open until all three
-slices land; TFI-11A1 alone is not an end-to-end speech claim.
+transport and bounded process-local disposal. TFI-11A2 now adds the Expo
+`AudioStream` producer with actual-rate forwarding, cancellation, retry, and
+client bounds, covered by the shared Mobile drift fixture. TFI-11A3 still must
+connect the buffered chunks to the existing ASR adapter so partial/final events
+are produced. Acceptance and named-device verification remain open until all
+three slices land; transport automation alone is not an end-to-end speech
+claim.
 
 ### Task TFI-11B: Publish live drafts and cited final turns
 
