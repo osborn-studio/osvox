@@ -66,6 +66,37 @@ export default {
       }
     },
     {
+      "id": "capture-summary",
+      "validator": "captureSummary",
+      "value": {
+        "sessionId": "cap_contract",
+        "status": "READY",
+        "summaryNodes": [
+          {
+            "id": "mem_contract",
+            "workspaceId": "ws_contract",
+            "ownerUserId": "user_contract",
+            "sourceSessionId": "cap_contract",
+            "type": "SUMMARY",
+            "title": "Capture summary",
+            "body": "A validated capture summary.",
+            "language": "en",
+            "importance": "MEDIUM",
+            "visibility": "PRIVATE",
+            "tags": [
+              "summary"
+            ],
+            "metadata": {},
+            "confidence": 0.9,
+            "createdAt": "2026-07-26T12:01:00Z",
+            "updatedAt": "2026-07-26T12:01:00Z"
+          }
+        ],
+        "actionItems": [],
+        "decisions": []
+      }
+    },
+    {
       "id": "memory-node",
       "validator": "memoryNode",
       "value": {
@@ -498,6 +529,16 @@ export default {
       "path": [
         "bytes"
       ]
+    },
+    {
+      "id": "capture-summary-status-enum",
+      "validator": "captureSummary",
+      "from": "capture-summary",
+      "operation": "replace",
+      "path": [
+        "status"
+      ],
+      "value": "DONE"
     },
     {
       "id": "memory-required-workspace",

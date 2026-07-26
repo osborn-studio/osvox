@@ -6,6 +6,7 @@ import {
   isAudioUploadResult,
   isCaptureSession,
   isCaptureSessionArray,
+  isCaptureSummary,
   isConversationInviteClaimed,
   isConversationReplay,
   isConversationSession,
@@ -29,6 +30,7 @@ type PathPart = string | number;
 const validators: Record<string, Validator<unknown>> = {
   captureSession: isCaptureSession,
   captureSessionList: isCaptureSessionArray,
+  captureSummary: isCaptureSummary,
   audioUploadResult: isAudioUploadResult,
   memoryNode: isMemoryNode,
   memoryNodeList: isMemoryNodeArray,
