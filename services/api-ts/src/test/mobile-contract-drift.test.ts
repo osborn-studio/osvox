@@ -9,6 +9,7 @@ import {
   captureSessionSchema,
   captureSummarySchema,
   conversationInviteClaimedSchema,
+  conversationLiveSnapshotSchema,
   conversationReplaySchema,
   conversationSessionCreatedSchema,
   conversationSessionSchema,
@@ -73,6 +74,8 @@ const validators: Record<string, (value: unknown) => boolean> = {
     conversationSessionCreatedSchema.safeParse(value).success,
   conversationInviteClaimed: (value) =>
     conversationInviteClaimedSchema.safeParse(value).success,
+  conversationLiveSnapshot: (value) =>
+    conversationLiveSnapshotSchema.safeParse(value).success,
   conversationTurn: (value) => conversationTurnSchema.safeParse(value).success,
   conversationReplay: (value) => conversationReplaySchema.safeParse(value).success,
 };
