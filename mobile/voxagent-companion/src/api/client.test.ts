@@ -4,7 +4,9 @@ import {
   claimConversationInvite,
   createCaptureSession,
   createConversationSession,
+  getCaptureSummary,
   getRecent,
+  processCaptureSession,
   publishConversationTurn,
   replayConversationTurns,
   resolveBaseUrl,
@@ -567,6 +569,172 @@ describe("uploadAudio", () => {
     if (result.ok) throw new Error("expected a failure result");
     expect(result.offline).toBe(true);
     expect(result.status).toBeUndefined();
+  });
+});
+
+describe("capture processing", () => {
+  it("coalesces concurrent process requests for the same session", async () => {
+    let resolveResponse!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => {
+      resolveResponse = resolve;
+    });
+    const fetchMock = vi.fn(() => response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = processCaptureSession("cap_fixture");
+    const duplicate = processCaptureSession("cap_fixture");
+    expect(duplicate).toBe(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveResponse(jsonResponse(CAPTURE_SESSION_RESPONSE));
+    const [firstResult, duplicateResult] = await Promise.all([first, duplicate]);
+
+    expect(firstResult).toEqual(duplicateResult);
+    expect(firstResult.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(
+      "http://127.0.0.1:18900/v1/capture/sessions/cap_fixture/process"
+    );
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe("{}");
+  });
+
+  it("clears a settled failure so an explicit retry reaches the engine", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("provider unavailable", { status: 503 }))
+      .mockResolvedValueOnce(jsonResponse(CAPTURE_SESSION_RESPONSE));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const failed = await processCaptureSession("cap_fixture");
+    const retried = await processCaptureSession("cap_fixture");
+
+    expect(failed).toMatchObject({
+      ok: false,
+      offline: false,
+      status: 503,
+      code: "REQUEST_REJECTED",
+    });
+    expect(retried.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports an offline process failure without discarding retryability", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("connection refused");
+      })
+    );
+
+    expect(await processCaptureSession("cap_fixture")).toEqual({
+      ok: false,
+      offline: true,
+      code: "ENGINE_OFFLINE",
+    });
+  });
+
+  it("rejects a process response that has not converged to READY", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ ...CAPTURE_SESSION_RESPONSE, status: "PROCESSING" })
+      )
+    );
+
+    const result = await processCaptureSession("cap_fixture");
+
+    expect(result).toEqual({
+      ok: false,
+      offline: false,
+      code: "INVALID_RESPONSE",
+    });
+  });
+
+  it("rejects a process response for a different capture session", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ ...CAPTURE_SESSION_RESPONSE, id: "cap_foreign" })
+      )
+    );
+
+    expect(await processCaptureSession("cap_fixture")).toEqual({
+      ok: false,
+      offline: false,
+      code: "INVALID_RESPONSE",
+    });
+  });
+
+  it("loads a validated same-session summary and encodes the session id", async () => {
+    const summary = {
+      sessionId: "a/b",
+      status: "READY",
+      summaryNodes: [{ ...MEMORY_NODE_RESPONSE, sourceSessionId: "a/b" }],
+      actionItems: [],
+      decisions: [],
+    };
+    const fetchMock = vi.fn(async (_input: string | URL | Request) =>
+      jsonResponse(summary)
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await getCaptureSummary("a/b");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("expected a validated summary");
+    expect(result.data).toEqual(summary);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://127.0.0.1:18900/v1/capture/sessions/a%2Fb/summary"
+    );
+  });
+
+  it("fails closed on malformed summary data", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          sessionId: "cap_fixture",
+          status: "READY",
+          summaryNodes: [{ id: "partial" }],
+          actionItems: [],
+          decisions: [],
+        })
+      )
+    );
+
+    expect(await getCaptureSummary("cap_fixture")).toEqual({
+      ok: false,
+      offline: false,
+      code: "INVALID_RESPONSE",
+    });
+  });
+
+  it("rejects summary nodes that are not bound to the requested session", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          sessionId: "cap_fixture",
+          status: "READY",
+          summaryNodes: [
+            { ...MEMORY_NODE_RESPONSE, sourceSessionId: "cap_foreign" },
+          ],
+          actionItems: [],
+          decisions: [],
+        })
+      )
+    );
+
+    expect(await getCaptureSummary("cap_fixture")).toEqual({
+      ok: false,
+      offline: false,
+      code: "INVALID_RESPONSE",
+    });
   });
 });
 

@@ -7,6 +7,7 @@ import {
   audioUploadResultSchema,
   captureSessionListSchema,
   captureSessionSchema,
+  captureSummarySchema,
   conversationInviteClaimedSchema,
   conversationReplaySchema,
   conversationSessionCreatedSchema,
@@ -54,6 +55,7 @@ const corpus = JSON.parse(
 const validators: Record<string, (value: unknown) => boolean> = {
   captureSession: (value) => captureSessionSchema.safeParse(value).success,
   captureSessionList: (value) => captureSessionListSchema.safeParse(value).success,
+  captureSummary: (value) => captureSummarySchema.safeParse(value).success,
   audioUploadResult: (value) => audioUploadResultSchema.safeParse(value).success,
   memoryNode: (value) => memoryNodeSchema.safeParse(value).success,
   memoryNodeList: (value) => memoryNodeListSchema.safeParse(value).success,

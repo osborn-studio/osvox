@@ -24,6 +24,7 @@ import {
   isAudioUploadResult,
   isCaptureSession,
   isCaptureSessionArray,
+  isCaptureSummary,
   isConversationInviteClaimed,
   isConversationReplay,
   isConversationSession,
@@ -564,10 +565,11 @@ async function safeRead<T>(
 async function safeWrite<T>(
   input: string,
   validator: Validator<T>,
-  init?: RequestInit
+  init?: RequestInit,
+  timeoutMs: number = FETCH_TIMEOUT_MS
 ): Promise<WriteResult<T>> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const headers = new Headers(init?.headers);
     if (init?.body !== undefined && !headers.has("Content-Type")) {
@@ -681,6 +683,14 @@ export interface AudioUploadResult {
   bytes: number;
 }
 
+export interface CaptureSummary {
+  sessionId: string;
+  status: SessionStatus;
+  summaryNodes: MemoryNode[];
+  actionItems: MemoryNode[];
+  decisions: MemoryNode[];
+}
+
 // A longer timeout than the JSON helpers — audio uploads are larger.
 const UPLOAD_TIMEOUT_MS = 30000;
 
@@ -737,6 +747,53 @@ export async function uploadAudio(
   } finally {
     clearTimeout(timer);
   }
+}
+
+const activeCaptureProcesses = new Map<
+  string,
+  Promise<WriteResult<CaptureSession>>
+>();
+const PROCESS_CAPTURE_TIMEOUT_MS = 5 * 60 * 1000;
+
+export function processCaptureSession(
+  sessionId: string
+): Promise<WriteResult<CaptureSession>> {
+  const active = activeCaptureProcesses.get(sessionId);
+  if (active) return active;
+
+  const operation = (async () => {
+    try {
+      return await safeWrite<CaptureSession>(
+        `/v1/capture/sessions/${encodeURIComponent(sessionId)}/process`,
+        (value): value is CaptureSession =>
+          isCaptureSession(value) &&
+          value.id === sessionId &&
+          value.status === "READY",
+        { method: "POST", body: "{}" },
+        PROCESS_CAPTURE_TIMEOUT_MS
+      );
+    } finally {
+      activeCaptureProcesses.delete(sessionId);
+    }
+  })();
+  activeCaptureProcesses.set(sessionId, operation);
+  return operation;
+}
+
+export async function getCaptureSummary(
+  sessionId: string
+): Promise<ReadResult<CaptureSummary>> {
+  return safeRead<CaptureSummary>(
+    `/v1/capture/sessions/${encodeURIComponent(sessionId)}/summary`,
+    (value): value is CaptureSummary =>
+      isCaptureSummary(value) &&
+      value.sessionId === sessionId &&
+      [
+        ...value.summaryNodes,
+        ...value.actionItems,
+        ...value.decisions,
+      ].every((node) => node.sourceSessionId === sessionId)
+  );
 }
 
 export async function searchMemory(

@@ -3,6 +3,7 @@ import type {
   AgentCitation,
   AudioUploadResult,
   CaptureSession,
+  CaptureSummary,
   ConversationInvite,
   ConversationInviteClaimed,
   ConversationReplay,
@@ -262,6 +263,19 @@ export const isMemoryNode: Validator<MemoryNode> = (
 export const isMemoryNodeArray: Validator<MemoryNode[]> = (
   value
 ): value is MemoryNode[] => isArrayOf(value, isMemoryNode);
+
+export const isCaptureSummary: Validator<CaptureSummary> = (
+  value
+): value is CaptureSummary =>
+  isRecord(value) &&
+  isNonEmptyString(value.sessionId) &&
+  isOneOf(
+    value.status,
+    ["RECORDING", "PROCESSING", "READY", "FAILED", "ARCHIVED"] as const
+  ) &&
+  isMemoryNodeArray(value.summaryNodes) &&
+  isMemoryNodeArray(value.actionItems) &&
+  isMemoryNodeArray(value.decisions);
 
 export const isMemorySearchResponse: Validator<MemorySearchResponse> = (
   value
