@@ -114,6 +114,26 @@ def _haystack(node: dict) -> str:
     ).lower()
 
 
+def node_in_scope(
+    node: dict,
+    *,
+    workspace_id: str | None,
+    owner_user_id: str | None,
+) -> bool:
+    """Match an optional product-principal scope.
+
+    A missing scope keeps repository behavior backward compatible for the
+    single-user Personal edition and internal maintenance callers. Enterprise
+    product routes always provide both values.
+    """
+
+    return (
+        workspace_id is None or node.get("workspaceId") == workspace_id
+    ) and (
+        owner_user_id is None or node.get("ownerUserId") == owner_user_id
+    )
+
+
 def query_tokens(query: str) -> list[str]:
     """Word-order-independent query tokens (lowercased, punctuation stripped)."""
     return _TOKEN_RE.findall(query.lower())
@@ -254,38 +274,108 @@ class VoiceMemoryRepository:
         self.memory_nodes[node["id"]] = node
         return node
 
-    def get_node(self, node_id: str) -> dict | None:
-        return self.memory_nodes.get(node_id)
+    def get_node(
+        self,
+        node_id: str,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> dict | None:
+        node = self.memory_nodes.get(node_id)
+        if node is None or not node_in_scope(
+            node,
+            workspace_id=workspace_id,
+            owner_user_id=owner_user_id,
+        ):
+            return None
+        return node
 
-    def list_recent_nodes(self, days: int = 7, limit: int = 20) -> list:
+    def list_recent_nodes(
+        self,
+        days: int = 7,
+        limit: int = 20,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list:
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         nodes = [
-            n for n in self.memory_nodes.values()
+            n
+            for n in self.memory_nodes.values()
             if datetime.fromisoformat(n["createdAt"]) >= cutoff
+            and node_in_scope(
+                n,
+                workspace_id=workspace_id,
+                owner_user_id=owner_user_id,
+            )
         ]
         nodes.sort(key=lambda n: n["createdAt"], reverse=True)
         return nodes[:limit]
 
-    def list_action_items(self, status: str | None = None) -> list:
-        items = [n for n in self.memory_nodes.values() if n["type"] == "ACTION_ITEM"]
+    def list_action_items(
+        self,
+        status: str | None = None,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list:
+        items = [
+            n
+            for n in self.memory_nodes.values()
+            if n["type"] == "ACTION_ITEM"
+            and node_in_scope(
+                n,
+                workspace_id=workspace_id,
+                owner_user_id=owner_user_id,
+            )
+        ]
         if status is not None:
             items = [n for n in items if n.get("metadata", {}).get("status") == status]
         return items
 
-    def list_nodes_for_session(self, session_id: str, node_type: str | None = None) -> list:
+    def list_nodes_for_session(
+        self,
+        session_id: str,
+        node_type: str | None = None,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list:
         nodes = [
-            n for n in self.memory_nodes.values()
+            n
+            for n in self.memory_nodes.values()
             if n.get("sourceSessionId") == session_id
+            and node_in_scope(
+                n,
+                workspace_id=workspace_id,
+                owner_user_id=owner_user_id,
+            )
         ]
         if node_type is not None:
             nodes = [n for n in nodes if n["type"] == node_type]
         nodes.sort(key=lambda n: n["createdAt"])
         return nodes
 
-    def search_memory(self, query: str, limit: int = 20) -> dict:
+    def search_memory(
+        self,
+        query: str,
+        limit: int = 20,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> dict:
+        nodes = [
+            node
+            for node in self.memory_nodes.values()
+            if node_in_scope(
+                node,
+                workspace_id=workspace_id,
+                owner_user_id=owner_user_id,
+            )
+        ]
         return {
             "query": query,
-            "results": rank_nodes(self.memory_nodes.values(), query, limit),
+            "results": rank_nodes(nodes, query, limit),
         }
 
     # -- Retention ---------------------------------------------------------

@@ -195,7 +195,9 @@ principal-scoped capture route. Only a successful credential is written to
 
 Authenticated API helpers add the bearer value only when constructing the
 request. Public guest invite claim/replay/publish calls never receive the
-workspace credential. A `401` clears the runtime session and returns the app
+workspace credential. Capture, Memory, and Agent context are bound to the
+verified workspace member; nodes owned by another member or workspace are
+returned as not found. A `401` clears the runtime session and returns the app
 to the connection gate; **Disconnect** clears Keychain state and unmounts all
 business screens so capture, memory, Agent, and conversation state is dropped.
 

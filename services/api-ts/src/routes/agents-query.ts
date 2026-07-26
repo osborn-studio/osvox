@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   agentAnswerSchema,
   agentQueryRequestSchema,
@@ -6,6 +6,14 @@ import {
 } from "@voxlog/contracts";
 
 import { pythonBackendClient, type BackendClient } from "../lib/backend-client.js";
+
+function principalInit(request: FastifyRequest): RequestInit {
+  return {
+    headers: {
+      Authorization: request.headers.authorization || ""
+    }
+  };
+}
 
 export async function registerAgentQueryRoutes(
   app: FastifyInstance,
@@ -19,7 +27,11 @@ export async function registerAgentQueryRoutes(
         details: parsed.error.flatten()
       });
     }
-    const json = await client.postJsonToPython("/v1/agents/query", parsed.data);
+    const json = await client.postJsonToPython(
+      "/v1/agents/query",
+      parsed.data,
+      principalInit(request)
+    );
     return agentAnswerSchema.parse(json);
   });
 
@@ -28,7 +40,8 @@ export async function registerAgentQueryRoutes(
     const days = query.days || "7";
     const limit = query.limit || "20";
     const json = await client.getJsonFromPython(
-      `/v1/agents/context/recent?days=${encodeURIComponent(days)}&limit=${encodeURIComponent(limit)}`
+      `/v1/agents/context/recent?days=${encodeURIComponent(days)}&limit=${encodeURIComponent(limit)}`,
+      principalInit(request)
     );
     return agentRecentContextSchema.parse(json);
   });

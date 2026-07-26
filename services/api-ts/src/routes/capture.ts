@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
+  captureSessionListSchema,
   captureSessionSchema,
   captureSummarySchema,
   transcriptSegmentSchema,
@@ -22,6 +23,16 @@ export async function registerCaptureRoutes(
   app: FastifyInstance,
   client: BackendClient = pythonBackendClient
 ) {
+  app.get("/v1/capture/sessions", async (request) => {
+    const query = request.query as Record<string, string | undefined>;
+    const limit = query.limit || "50";
+    const json = await client.getJsonFromPython(
+      `/v1/capture/sessions?limit=${encodeURIComponent(limit)}`,
+      captureInit(request)
+    );
+    return captureSessionListSchema.parse(json);
+  });
+
   app.post("/v1/capture/sessions", async (request) => {
     const json = await client.postJsonToPython(
       "/v1/capture/sessions",
