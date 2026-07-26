@@ -18,7 +18,10 @@ import type {
   PermissionDecision,
   PermissionRequest,
   SpeechFinalEvent,
+  SpeechAudioChunkAck,
   SpeechPartialEvent,
+  SpeechStreamCreated,
+  SpeechTerminalEvent,
   TokenBalance,
   TokenLedgerEntry,
   TranslationEvent,
@@ -672,6 +675,94 @@ export const isSpeechPartialEvent: Validator<SpeechPartialEvent> = (
     isNonNegativeInteger(payload.audioEndMs) &&
     payload.audioEndMs >= payload.audioStartMs &&
     isConfidence(payload.confidence)
+  );
+};
+
+export const isSpeechStreamCreated: Validator<SpeechStreamCreated> = (
+  value
+): value is SpeechStreamCreated =>
+  isRecord(value) &&
+  hasExactKeys(value, [
+    "streamId",
+    "resumeToken",
+    "schema",
+    "schemaVersion",
+    "nextSequence",
+  ]) &&
+  isSizedString(value.streamId, 1, 128) &&
+  isSizedString(value.resumeToken, 20, 512) &&
+  value.schema === "voxagent.speech.event" &&
+  value.schemaVersion === 1 &&
+  isPositiveInteger(value.nextSequence);
+
+export const isSpeechAudioChunkAck: Validator<SpeechAudioChunkAck> = (
+  value
+): value is SpeechAudioChunkAck =>
+  isRecord(value) &&
+  hasExactKeys(value, [
+    "schema",
+    "schemaVersion",
+    "streamId",
+    "chunkIndex",
+    "acceptedBytes",
+    "totalBytes",
+    "durationMs",
+    "nextChunkIndex",
+  ]) &&
+  value.schema === "voxagent.speech.audio-chunk" &&
+  value.schemaVersion === 1 &&
+  isSizedString(value.streamId, 1, 128) &&
+  isNonNegativeInteger(value.chunkIndex) &&
+  isPositiveInteger(value.acceptedBytes) &&
+  value.acceptedBytes <= 256 * 1024 &&
+  isPositiveInteger(value.totalBytes) &&
+  value.totalBytes <= 6 * 1024 * 1024 &&
+  value.totalBytes >= value.acceptedBytes &&
+  isNonNegativeInteger(value.durationMs) &&
+  value.durationMs <= 60_000 &&
+  isPositiveInteger(value.nextChunkIndex) &&
+  value.nextChunkIndex === value.chunkIndex + 1;
+
+export const isSpeechTerminalEvent: Validator<SpeechTerminalEvent> = (
+  value
+): value is SpeechTerminalEvent => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, [
+      "schema",
+      "schemaVersion",
+      "eventId",
+      "streamId",
+      "sessionId",
+      "sequence",
+      "type",
+      "monotonicMs",
+      "emittedAt",
+      "payload",
+    ]) ||
+    value.schema !== "voxagent.speech.event" ||
+    value.schemaVersion !== 1 ||
+    !isSizedString(value.eventId, 1, 128) ||
+    !isSizedString(value.streamId, 1, 128) ||
+    !isNullableSizedString(value.sessionId, 1, 160) ||
+    !isPositiveInteger(value.sequence) ||
+    !isNonNegativeInteger(value.monotonicMs) ||
+    !isDateTimeWithOffset(value.emittedAt) ||
+    !isRecord(value.payload)
+  ) {
+    return false;
+  }
+  if (value.type === "stream.completed") {
+    return (
+      hasExactKeys(value.payload, ["reason"]) &&
+      isSizedString(value.payload.reason, 1, 256)
+    );
+  }
+  return (
+    value.type === "stream.cancelled" &&
+    hasExactKeys(value.payload, ["reason", "cancelledBy"]) &&
+    isSizedString(value.payload.reason, 1, 256) &&
+    isSizedString(value.payload.cancelledBy, 1, 128)
   );
 };
 

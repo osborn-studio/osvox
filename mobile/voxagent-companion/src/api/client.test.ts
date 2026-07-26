@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   claimConversationInvite,
+  cancelSpeechStream,
+  completeSpeechStream,
   createCaptureSession,
   createConversationSession,
   getCaptureSummary,
@@ -14,6 +16,8 @@ import {
   resolveConversationBaseUrl,
   resolveDemoMode,
   searchMemory,
+  sendSpeechAudioChunk,
+  startSpeechStream,
   translateSegments,
   uploadAudio,
 } from "./client";
@@ -443,6 +447,207 @@ describe("release data boundary", () => {
     });
     expect(rejected).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(result)).not.toContain("revoked-token");
+  });
+});
+
+describe("authenticated speech PCM client", () => {
+  it("rejects unsafe speech metadata before fetch", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      startSpeechStream({
+        sessionId: " conversation-1 ",
+        languageHints: ["not a language"],
+      })
+    ).resolves.toMatchObject({ ok: false, code: "REQUEST_REJECTED" });
+    await expect(
+      sendSpeechAudioChunk({
+        streamId: "speech-mobile-1",
+        resumeToken: "resume-token-with-enough-entropy",
+        chunkIndex: 0,
+        sampleRate: 16_000,
+        channels: 1,
+        audio: Uint8Array.from([1]).buffer,
+        signal: new AbortController().signal,
+      })
+    ).resolves.toMatchObject({ ok: false, code: "REQUEST_REJECTED" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("starts a stream and sends strict binary metadata with principal auth", async () => {
+    installCredential("mobile-principal-token-with-entropy");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            streamId: "speech-mobile-1",
+            resumeToken: "resume-token-with-enough-entropy",
+            schema: "voxagent.speech.event",
+            schemaVersion: 1,
+            nextSequence: 2,
+          },
+          201
+        )
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          schema: "voxagent.speech.audio-chunk",
+          schemaVersion: 1,
+          streamId: "speech-mobile-1",
+          chunkIndex: 0,
+          acceptedBytes: 4,
+          totalBytes: 4,
+          durationMs: 0,
+          nextChunkIndex: 1,
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const started = await startSpeechStream({
+      sessionId: "conversation-1",
+      languageHints: ["en", "zh-CN"],
+    });
+    const audio = Uint8Array.from([1, 0, 2, 0]).buffer;
+    const sent = await sendSpeechAudioChunk({
+      streamId: "speech-mobile-1",
+      resumeToken: "resume-token-with-enough-entropy",
+      chunkIndex: 0,
+      sampleRate: 16_000,
+      channels: 1,
+      audio,
+      signal: new AbortController().signal,
+    });
+
+    expect(started.ok).toBe(true);
+    expect(sent.ok).toBe(true);
+    const [, startInit] = fetchMock.mock.calls[0];
+    expect(new Headers(startInit.headers).get("Authorization")).toBe(
+      "Bearer mobile-principal-token-with-entropy"
+    );
+    const [, chunkInit] = fetchMock.mock.calls[1];
+    const headers = new Headers(chunkInit.headers);
+    expect(headers.get("Authorization")).toBe(
+      "Bearer mobile-principal-token-with-entropy"
+    );
+    expect(headers.get("X-VoxAgent-Stream-Token")).toBe(
+      "resume-token-with-enough-entropy"
+    );
+    expect(headers.get("X-VoxAgent-Audio-Chunk-Index")).toBe("0");
+    expect(headers.get("X-VoxAgent-Audio-Sample-Rate")).toBe("16000");
+    expect(headers.get("X-VoxAgent-Audio-Channels")).toBe("1");
+    expect(headers.get("X-VoxAgent-Audio-Encoding")).toBe("pcm_s16le");
+    expect(Array.from(new Uint8Array(chunkInit.body as ArrayBuffer))).toEqual([
+      1, 0, 2, 0,
+    ]);
+  });
+
+  it("aborts a chunk request and rejects malformed acknowledgements", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        return await new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(new Error("aborted")),
+            { once: true }
+          );
+        });
+      })
+    );
+    const pending = sendSpeechAudioChunk({
+      streamId: "speech-mobile-1",
+      resumeToken: "resume-token-with-enough-entropy",
+      chunkIndex: 0,
+      sampleRate: 16_000,
+      channels: 1,
+      audio: Uint8Array.from([1, 0]).buffer,
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(pending).resolves.toEqual(OFFLINE_FAILURE);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          schema: "voxagent.speech.audio-chunk",
+          schemaVersion: 1,
+          streamId: "speech-mobile-1",
+          chunkIndex: 0,
+          acceptedBytes: 2,
+          totalBytes: 2,
+          durationMs: 0,
+          nextChunkIndex: 9,
+        })
+      )
+    );
+    await expect(
+      sendSpeechAudioChunk({
+        streamId: "speech-mobile-1",
+        resumeToken: "resume-token-with-enough-entropy",
+        chunkIndex: 0,
+        sampleRate: 16_000,
+        channels: 1,
+        audio: Uint8Array.from([1, 0]).buffer,
+        signal: new AbortController().signal,
+      })
+    ).resolves.toMatchObject({ ok: false, code: "INVALID_RESPONSE" });
+  });
+
+  it("completes and cancels with stable mobile idempotency keys", async () => {
+    const event = {
+      schema: "voxagent.speech.event",
+      schemaVersion: 1,
+      eventId: "terminal-1",
+      streamId: "speech-mobile-1",
+      sessionId: "conversation-1",
+      sequence: 3,
+      type: "stream.completed",
+      monotonicMs: 1000,
+      emittedAt: "2026-07-26T12:00:00Z",
+      payload: { reason: "input_finished" },
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(event))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ...event,
+          eventId: "terminal-2",
+          type: "stream.cancelled",
+          payload: { reason: "user_cancelled", cancelledBy: "mobile" },
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(
+      (
+        await completeSpeechStream(
+          "speech-mobile-1",
+          "resume-token-with-enough-entropy"
+        )
+      ).ok
+    ).toBe(true);
+    expect(
+      (
+        await cancelSpeechStream(
+          "speech-mobile-1",
+          "resume-token-with-enough-entropy"
+        )
+      ).ok
+    ).toBe(true);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      reason: "input_finished",
+      idempotencyKey: "mobile-complete-speech-mobile-1",
+    });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+      reason: "user_cancelled",
+      cancelledBy: "mobile",
+      idempotencyKey: "mobile-cancel-speech-mobile-1",
+    });
   });
 });
 

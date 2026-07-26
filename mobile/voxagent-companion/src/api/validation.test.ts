@@ -7,6 +7,9 @@ import {
   isConversationTurn,
   isMemorySearchResponse,
   isPairingCode,
+  isSpeechAudioChunkAck,
+  isSpeechStreamCreated,
+  isSpeechTerminalEvent,
   isTokenBalance,
   isTokenLedger,
 } from "./validation";
@@ -143,6 +146,61 @@ const conversationLiveSnapshot = {
   guest: null,
   status: "ACTIVE",
 };
+
+describe("speech transport validators", () => {
+  it("accepts strict stream, chunk, and terminal envelopes", () => {
+    expect(
+      isSpeechStreamCreated({
+        streamId: "speech-mobile-1",
+        resumeToken: "resume-token-with-enough-entropy",
+        schema: "voxagent.speech.event",
+        schemaVersion: 1,
+        nextSequence: 2,
+      })
+    ).toBe(true);
+    expect(
+      isSpeechAudioChunkAck({
+        schema: "voxagent.speech.audio-chunk",
+        schemaVersion: 1,
+        streamId: "speech-mobile-1",
+        chunkIndex: 0,
+        acceptedBytes: 4,
+        totalBytes: 4,
+        durationMs: 0,
+        nextChunkIndex: 1,
+      })
+    ).toBe(true);
+    expect(
+      isSpeechTerminalEvent({
+        schema: "voxagent.speech.event",
+        schemaVersion: 1,
+        eventId: "terminal-1",
+        streamId: "speech-mobile-1",
+        sessionId: "conversation-1",
+        sequence: 3,
+        type: "stream.completed",
+        monotonicMs: 1000,
+        emittedAt: "2026-07-26T12:00:00Z",
+        payload: { reason: "input_finished" },
+      })
+    ).toBe(true);
+  });
+
+  it("rejects drifted or logically inconsistent chunk acknowledgements", () => {
+    const ack = {
+      schema: "voxagent.speech.audio-chunk",
+      schemaVersion: 1,
+      streamId: "speech-mobile-1",
+      chunkIndex: 0,
+      acceptedBytes: 4,
+      totalBytes: 4,
+      durationMs: 0,
+      nextChunkIndex: 1,
+    };
+    expect(isSpeechAudioChunkAck({ ...ack, nextChunkIndex: 2 })).toBe(false);
+    expect(isSpeechAudioChunkAck({ ...ack, rawAudio: "forbidden" })).toBe(false);
+  });
+});
 
 describe("canonical mobile response validators", () => {
   it("accepts current capture fields and rejects the former reduced shape", () => {

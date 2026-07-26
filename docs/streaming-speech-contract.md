@@ -74,8 +74,9 @@ when the stream completes or is cancelled and are not copied into speech
 events, conversation state, audit, analytics, or application logs. Terminal
 operations are serialized with appends so audio cannot arrive after disposal.
 This transport slice does not itself perform recognition: the mobile
-`AudioStream` producer and ASR adapter consumption are separate TFI-11A
-increments and must land before claiming end-to-end microphone speech.
+`AudioStream` producer enforces matching bounds and cancellation, while ASR
+adapter consumption remains a separate TFI-11A increment that must land before
+claiming end-to-end microphone speech.
 
 ## Event types
 

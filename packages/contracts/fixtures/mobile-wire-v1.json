@@ -255,6 +255,49 @@
       }
     },
     {
+      "id": "speech-stream-created",
+      "validator": "speechStreamCreated",
+      "value": {
+        "streamId": "speech_stream_contract",
+        "resumeToken": "resume-token-contract-123456789",
+        "schema": "voxagent.speech.event",
+        "schemaVersion": 1,
+        "nextSequence": 2
+      }
+    },
+    {
+      "id": "speech-audio-chunk",
+      "validator": "speechAudioChunkAck",
+      "value": {
+        "schema": "voxagent.speech.audio-chunk",
+        "schemaVersion": 1,
+        "streamId": "speech_stream_contract",
+        "chunkIndex": 0,
+        "acceptedBytes": 4,
+        "totalBytes": 4,
+        "durationMs": 0,
+        "nextChunkIndex": 1
+      }
+    },
+    {
+      "id": "speech-terminal",
+      "validator": "speechTerminalEvent",
+      "value": {
+        "schema": "voxagent.speech.event",
+        "schemaVersion": 1,
+        "eventId": "speech_terminal_contract",
+        "streamId": "speech_stream_contract",
+        "sessionId": "conv_contract",
+        "sequence": 2,
+        "type": "stream.completed",
+        "monotonicMs": 1000,
+        "emittedAt": "2026-07-26T12:00:02Z",
+        "payload": {
+          "reason": "input_finished"
+        }
+      }
+    },
+    {
       "id": "translation-final",
       "validator": "translationEvent",
       "value": {
@@ -623,6 +666,29 @@
       "from": "speech-final",
       "operation": "delete",
       "path": ["monotonicMs"]
+    },
+    {
+      "id": "speech-created-required-token",
+      "validator": "speechStreamCreated",
+      "from": "speech-stream-created",
+      "operation": "delete",
+      "path": ["resumeToken"]
+    },
+    {
+      "id": "speech-audio-next-index",
+      "validator": "speechAudioChunkAck",
+      "from": "speech-audio-chunk",
+      "operation": "replace",
+      "path": ["nextChunkIndex"],
+      "value": 2
+    },
+    {
+      "id": "speech-terminal-type",
+      "validator": "speechTerminalEvent",
+      "from": "speech-terminal",
+      "operation": "replace",
+      "path": ["type"],
+      "value": "stream.error"
     },
     {
       "id": "translation-failure-enum",
