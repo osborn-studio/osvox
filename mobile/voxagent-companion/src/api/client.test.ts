@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   claimConversationInvite,
   createConversationSession,
+  getRecent,
   publishConversationTurn,
   replayConversationTurns,
   resolveBaseUrl,
   resolveConversationBaseUrl,
+  resolveDemoMode,
   translateSegments,
   uploadAudio,
 } from "./client";
@@ -20,6 +22,25 @@ class FakeFormData {
   append(key: string, value: unknown) {
     this.entries.push([key, value]);
   }
+}
+
+const OFFLINE_FAILURE = {
+  ok: false,
+  offline: true,
+  code: "ENGINE_OFFLINE",
+} as const;
+
+function stubOfflineFetch() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("connection refused");
+    })
+  );
+}
+
+function jsonResponse(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status });
 }
 
 afterEach(() => {
@@ -92,6 +113,155 @@ describe("resolveBaseUrl", () => {
   });
 });
 
+describe("release data boundary", () => {
+  it("enables demo data only for an explicit true flag", () => {
+    expect(resolveDemoMode(undefined)).toBe(false);
+    expect(resolveDemoMode("false")).toBe(false);
+    expect(resolveDemoMode("1")).toBe(false);
+    expect(resolveDemoMode("TRUE")).toBe(false);
+    expect(resolveDemoMode("true")).toBe(true);
+  });
+
+  it("fails closed without seeded reads or fabricated writes by default", async () => {
+    vi.stubEnv("EXPO_PUBLIC_VOX_DEMO_MODE", "false");
+    vi.resetModules();
+    const isolatedClient = await import("./client");
+    stubOfflineFetch();
+
+    const recent = await isolatedClient.getRecent();
+    const capture = await isolatedClient.createCaptureSession({
+      mode: "MEETING",
+    });
+    const pairing = await isolatedClient.createPairingCode();
+    const balance = await isolatedClient.getTokenBalance();
+    const answer = await isolatedClient.askAgent("What did I promise?");
+
+    for (const result of [recent, capture, pairing, balance, answer]) {
+      expect(result).toEqual(OFFLINE_FAILURE);
+    }
+    expect(
+      JSON.stringify({ recent, capture, pairing, balance, answer })
+    ).not.toMatch(/mock_|MOCK42|5000|offline placeholder/i);
+  });
+
+  it("labels successful reads from an explicit demo build without bundling seeds", async () => {
+    vi.stubEnv("EXPO_PUBLIC_VOX_DEMO_MODE", "true");
+    vi.resetModules();
+    const isolatedClient = await import("./client");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse([{ id: "demo-engine-session" }]))
+      .mockResolvedValueOnce(jsonResponse([{ id: "demo-engine-memory" }]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const recent = await isolatedClient.getRecent();
+
+    expect(recent.ok).toBe(true);
+    if (!recent.ok) throw new Error("expected demo-engine data");
+    expect(recent.source).toBe("demo");
+    expect(recent.offline).toBe(false);
+    expect(recent.data.sessions[0].id).toBe("demo-engine-session");
+    expect(recent.data.nodes[0].id).toBe("demo-engine-memory");
+  });
+
+  it("fails reads closed when the configured demo engine is offline", async () => {
+    vi.stubEnv("EXPO_PUBLIC_VOX_DEMO_MODE", "true");
+    vi.resetModules();
+    const isolatedClient = await import("./client");
+    stubOfflineFetch();
+
+    const recent = await isolatedClient.getRecent();
+
+    expect(recent).toEqual(OFFLINE_FAILURE);
+    expect(JSON.stringify(recent)).not.toContain("demo-engine");
+  });
+
+  it("does not hide a server rejection behind demo data", async () => {
+    vi.stubEnv("EXPO_PUBLIC_VOX_DEMO_MODE", "true");
+    vi.resetModules();
+    const isolatedClient = await import("./client");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("unauthorized", { status: 401 }))
+    );
+
+    const recent = await isolatedClient.getRecent();
+
+    expect(recent).toEqual({
+      ok: false,
+      offline: false,
+      status: 401,
+      code: "REQUEST_REJECTED",
+    });
+    expect(JSON.stringify(recent)).not.toContain("demo_");
+  });
+
+  it("returns live recent sessions and memory with an explicit source", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse([{ id: "cap_live" }])
+      )
+      .mockResolvedValueOnce(
+        jsonResponse([{ id: "mem_live" }])
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const recent = await getRecent();
+
+    expect(recent.ok).toBe(true);
+    if (!recent.ok) throw new Error("expected live recent data");
+    expect(recent.source).toBe("live");
+    expect(recent.offline).toBe(false);
+    expect(recent.data.sessions[0].id).toBe("cap_live");
+    expect(recent.data.nodes[0].id).toBe("mem_live");
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "http://127.0.0.1:18900/v1/capture/sessions?limit=50",
+      "http://127.0.0.1:18900/v1/memory/recent",
+    ]);
+  });
+
+  it("never fabricates mutation success, even in demo mode", async () => {
+    vi.stubEnv("EXPO_PUBLIC_VOX_DEMO_MODE", "true");
+    vi.resetModules();
+    const isolatedClient = await import("./client");
+    stubOfflineFetch();
+
+    const capture = await isolatedClient.createCaptureSession({
+      mode: "MEETING",
+    });
+    const pairing = await isolatedClient.createPairingCode();
+    const answer = await isolatedClient.askAgent("Summarize today.");
+
+    expect(capture.ok).toBe(false);
+    expect(pairing.ok).toBe(false);
+    expect(answer.ok).toBe(false);
+    expect(JSON.stringify({ capture, pairing, answer })).not.toMatch(
+      /mock_|MOCK42|offline placeholder/i
+    );
+  });
+
+  it("labels a real demo-engine mutation response as demo", async () => {
+    vi.stubEnv("EXPO_PUBLIC_VOX_DEMO_MODE", "true");
+    vi.resetModules();
+    const isolatedClient = await import("./client");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ id: "demo-engine-capture" }, 201))
+    );
+
+    const result = await isolatedClient.createCaptureSession({
+      mode: "MEETING",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("expected demo-engine success");
+    expect(result.source).toBe("demo");
+    expect(result.offline).toBe(false);
+    expect(result.data.id).toBe("demo-engine-capture");
+  });
+});
+
 describe("uploadAudio", () => {
   function stubFormData() {
     vi.stubGlobal("FormData", FakeFormData);
@@ -155,7 +325,7 @@ describe("uploadAudio", () => {
     if (result.ok) throw new Error("expected a failure result");
     expect(result.offline).toBe(false);
     expect(result.status).toBe(404);
-    expect(result.data.bytes).toBe(0); // typed fallback carried, no fake success
+    expect("data" in result).toBe(false);
   });
 
   it("returns an offline result on network failure", async () => {
@@ -257,9 +427,9 @@ describe("translateSegments", () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected an offline result");
     expect(result.offline).toBe(true);
-    expect(result.data.type).toBe("translation.client.failed");
-    expect("text" in result.data.payload).toBe(false);
-    expect(JSON.stringify(result.data)).not.toContain("sourceText");
+    expect(result.code).toBe("ENGINE_OFFLINE");
+    expect("data" in result).toBe(false);
+    expect(JSON.stringify(result)).not.toContain("sourceText");
   });
 });
 

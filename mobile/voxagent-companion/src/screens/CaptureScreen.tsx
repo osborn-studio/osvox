@@ -21,6 +21,10 @@ import {
   PairingCode,
   uploadAudio,
 } from "../api/client";
+import {
+  ConnectionBanner,
+  type ConnectionStatus,
+} from "../components/ConnectionBanner";
 import { colors, radius, spacing, typography } from "../theme";
 
 // The recording lifecycle is a small state machine so the UI can show exactly
@@ -100,6 +104,8 @@ export default function CaptureScreen() {
   const [isStarting, setIsStarting] = useState(false);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
   const [isPairing, setIsPairing] = useState(false);
+  const [connectionState, setConnectionState] =
+    useState<ConnectionStatus>("unchecked");
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recState, setRecState] = useState<RecState>("idle");
@@ -119,14 +125,24 @@ export default function CaptureScreen() {
     }
   };
 
-  const startSession = async (fixedMode?: CaptureMode) => {
+  const recordConnectionFailure = (offline: boolean) => {
+    setConnectionState(offline ? "offline" : "unavailable");
+  };
+
+  const startSession = async () => {
     setIsStarting(true);
     try {
-      const created = await createCaptureSession({
-        mode: fixedMode ?? mode,
+      const result = await createCaptureSession({
+        mode,
         languageHints: [languageHintFor(language)],
       });
-      setSession(created);
+      if (result.ok) {
+        setSession(result.data);
+        setConnectionState(result.source);
+      } else {
+        setSession(null);
+        recordConnectionFailure(result.offline);
+      }
     } finally {
       setIsStarting(false);
     }
@@ -135,8 +151,14 @@ export default function CaptureScreen() {
   const pairDevice = async () => {
     setIsPairing(true);
     try {
-      const code = await createPairingCode();
-      setPairing(code);
+      const result = await createPairingCode();
+      if (result.ok) {
+        setPairing(result.data);
+        setConnectionState(result.source);
+      } else {
+        setPairing(null);
+        recordConnectionFailure(result.offline);
+      }
     } finally {
       setIsPairing(false);
     }
@@ -192,21 +214,30 @@ export default function CaptureScreen() {
     // Ensure a capture session exists to upload the audio into.
     let sessionId = session?.id;
     if (!sessionId) {
-      const created = await createCaptureSession({
+      const createResult = await createCaptureSession({
         mode,
         source: "MOBILE",
         languageHints: [languageHintFor(language)],
       });
-      setSession(created);
-      sessionId = created.id;
+      if (!createResult.ok) {
+        recordConnectionFailure(createResult.offline);
+        setRecError(createResult.offline ? "offline" : "server-error");
+        setRecState("failed");
+        return;
+      }
+      setSession(createResult.data);
+      setConnectionState(createResult.source);
+      sessionId = createResult.data.id;
     }
 
     setRecState("uploading");
     const result = await uploadAudio(sessionId, uri);
     if (result.ok) {
       setUploadInfo(result.data);
+      setConnectionState(result.source);
       setRecState("uploaded");
     } else {
+      recordConnectionFailure(result.offline);
       setRecError(result.offline ? "offline" : "server-error");
       setRecState("failed");
     }
@@ -224,6 +255,20 @@ export default function CaptureScreen() {
       showsVerticalScrollIndicator={false}
     >
       <Text style={styles.title}>Capture</Text>
+      <ConnectionBanner
+        status={connectionState}
+        detail={
+          connectionState === "live"
+            ? "Connected to the Vox Agent engine."
+            : connectionState === "demo"
+              ? "Connected to the configured demo engine; data is not production."
+            : connectionState === "offline"
+              ? "No session, pairing, or upload data was fabricated."
+              : connectionState === "unavailable"
+                ? "The engine rejected the request."
+                : "Start a capture or pair to verify."
+        }
+      />
 
       <View style={styles.recordArea}>
         <TouchableOpacity
@@ -231,7 +276,9 @@ export default function CaptureScreen() {
           onPress={() => (session ? setSession(null) : startSession())}
           disabled={isStarting}
           accessibilityRole="button"
-          accessibilityLabel={session ? "Stop recording" : "Start recording"}
+          accessibilityLabel={
+            session ? "Close capture session" : "Start capture session"
+          }
         >
           <Text style={styles.recordButtonLabel}>
             {isStarting ? "..." : session ? "STOP" : "REC"}
@@ -289,14 +336,6 @@ export default function CaptureScreen() {
         </ChipRow>
       </Section>
 
-      <TouchableOpacity
-        style={styles.demoButton}
-        onPress={() => startSession("MEETING")}
-        disabled={isStarting}
-      >
-        <Text style={styles.demoButtonText}>Start demo session</Text>
-      </TouchableOpacity>
-
       <View style={styles.divider} />
 
       <Section title="Record & upload audio">
@@ -346,10 +385,6 @@ export default function CaptureScreen() {
           </View>
         )}
       </Section>
-
-      <View style={styles.syncPill}>
-        <Text style={styles.syncPillText}>Local · will sync</Text>
-      </View>
     </ScrollView>
   );
 }
@@ -502,17 +537,6 @@ const styles = StyleSheet.create({
   chipTextActive: {
     color: colors.chipTextActive,
   },
-  demoButton: {
-    backgroundColor: colors.accent,
-    borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-    marginBottom: spacing.lg,
-  },
-  demoButtonText: {
-    color: "#FFFFFF",
-    ...typography.heading,
-  },
   divider: {
     height: 1,
     backgroundColor: colors.border,
@@ -554,17 +578,5 @@ const styles = StyleSheet.create({
   pairingExpiry: {
     ...typography.caption,
     color: colors.textMuted,
-  },
-  syncPill: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.chipBackground,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.pill,
-    marginTop: spacing.sm,
-  },
-  syncPillText: {
-    ...typography.caption,
-    color: colors.textSecondary,
   },
 });

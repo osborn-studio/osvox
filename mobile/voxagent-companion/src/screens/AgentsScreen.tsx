@@ -9,6 +9,10 @@ import {
 } from "react-native";
 
 import { AgentAnswer, MemoryNode, askAgent, getRecent } from "../api/client";
+import {
+  ConnectionBanner,
+  type ConnectionStatus,
+} from "../components/ConnectionBanner";
 import { colors, radius, spacing, typography } from "../theme";
 
 const SUGGESTED_PROMPTS = [
@@ -46,6 +50,8 @@ export default function AgentsScreen() {
     null
   );
   const [isLoadingContext, setIsLoadingContext] = useState(false);
+  const [connectionState, setConnectionState] =
+    useState<ConnectionStatus>("unchecked");
 
   const submitQuery = async (text: string) => {
     const trimmed = text.trim();
@@ -57,14 +63,19 @@ export default function AgentsScreen() {
     setIsAsking(true);
     try {
       const result = await askAgent(trimmed);
-      setAnswer(result.data);
-      setAnswerNotice(
-        result.ok
-          ? null
-          : result.offline
-            ? "Engine unreachable — showing an offline placeholder, not a live answer."
-            : `Engine error (server responded ${result.status}) — showing an offline placeholder.`
-      );
+      if (result.ok) {
+        setAnswer(result.data);
+        setAnswerNotice(null);
+        setConnectionState(result.source);
+      } else {
+        setAnswer(null);
+        setConnectionState(result.offline ? "offline" : "unavailable");
+        setAnswerNotice(
+          result.offline
+            ? "Offline — no answer was generated or fabricated."
+            : `Unavailable — the engine rejected the request${result.status ? ` (${result.status})` : ""}.`
+        );
+      }
     } finally {
       setIsAsking(false);
     }
@@ -74,7 +85,13 @@ export default function AgentsScreen() {
     setIsLoadingContext(true);
     try {
       const recent = await getRecent();
-      setContextPreview(recent.nodes.slice(0, 3));
+      if (recent.ok) {
+        setContextPreview(recent.data.nodes.slice(0, 3));
+        setConnectionState(recent.source === "demo" ? "demo" : "live");
+      } else {
+        setContextPreview([]);
+        setConnectionState(recent.offline ? "offline" : "unavailable");
+      }
     } finally {
       setIsLoadingContext(false);
     }
@@ -87,6 +104,20 @@ export default function AgentsScreen() {
       showsVerticalScrollIndicator={false}
     >
       <Text style={styles.title}>Agents</Text>
+      <ConnectionBanner
+        status={connectionState}
+        detail={
+          connectionState === "live"
+            ? "Connected to the Vox Agent engine."
+            : connectionState === "demo"
+              ? "Connected to the configured demo engine, not production memory."
+              : connectionState === "offline"
+                ? "Answers and live context are unavailable."
+                : connectionState === "unavailable"
+                  ? "The engine rejected the last request."
+                  : "Ask or load context to verify."
+        }
+      />
 
       <TextInput
         style={styles.queryInput}
@@ -132,12 +163,11 @@ export default function AgentsScreen() {
               <Text style={styles.pendingStatus}>Asking the agent...</Text>
             ) : answer ? (
               <>
-                {answerNotice && (
-                  <Text style={styles.offlineNotice}>{answerNotice}</Text>
-                )}
                 <Text style={styles.answerText}>{answer.answer}</Text>
                 <Text style={styles.pendingStatus}>{answer.answerer}</Text>
               </>
+            ) : answerNotice ? (
+              <Text style={styles.offlineNotice}>{answerNotice}</Text>
             ) : null}
           </View>
 
@@ -187,6 +217,14 @@ export default function AgentsScreen() {
 
         {contextPreview && (
           <View style={{ marginTop: spacing.md }}>
+            {contextPreview.length === 0 && (
+              <Text style={styles.emptyText}>
+                {connectionState === "offline" ||
+                connectionState === "unavailable"
+                  ? "Recent context is unavailable; no demo memory is shown."
+                  : "No recent context."}
+              </Text>
+            )}
             {contextPreview.map((node) => (
               <View key={node.id} style={styles.contextRow}>
                 <Text style={styles.contextTitle} numberOfLines={1}>
