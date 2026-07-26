@@ -32,6 +32,7 @@ from .retention import RetentionScheduler, RetentionSweeper
 from .retention_policy import RetentionPolicy
 from .scheduler import TaskScheduler
 from .skills import SkillLoader
+from .speech_asr import SpeechAsrProcessor
 from .streaming_speech import SpeechStreamBroker
 from .store import StoreManager
 from .tools import ToolRegistry
@@ -83,6 +84,7 @@ class AppContext:
     retention_sweeper: RetentionSweeper
     retention_scheduler: RetentionScheduler
     speech_stream_broker: SpeechStreamBroker
+    speech_asr_processor: SpeechAsrProcessor
     conversation_session_broker: ConversationSessionBroker
     translation_pipeline: TranslationPipeline
     api: ApiServices = field(init=False)
@@ -207,6 +209,7 @@ def create_app_context(
         allowed_audio_dirs=[audio_dir],
     )
 
+    speech_stream_broker = SpeechStreamBroker()
     context = AppContext(
         event_bus=event_bus,
         store=store,
@@ -239,7 +242,8 @@ def create_app_context(
             retention_sweeper,
             interval_seconds=_retention_interval_seconds(),
         ),
-        speech_stream_broker=SpeechStreamBroker(),
+        speech_stream_broker=speech_stream_broker,
+        speech_asr_processor=SpeechAsrProcessor(speech_stream_broker),
         conversation_session_broker=ConversationSessionBroker(),
         translation_pipeline=TranslationPipeline(get_translator()),
     )

@@ -269,8 +269,11 @@ corpus as the TypeScript gateway. PCM stays in transient memory and is never
 placed in conversation state, AsyncStorage, audit, analytics, diagnostics, or
 application logs.
 
-This module is a transport producer, not an end-to-end recognition claim. It
-is not yet bound to the conversation controls, and partial/final transcript
-events require the TFI-11A3 ASR consumer. Node tests prove ordering, retry,
-bounds, response drift rejection, network abort, and microphone cleanup; the
-native callback and OS permission path still require the named-device matrix.
+The engine-side TFI-11A3 consumer now feeds bounded rolling PCM snapshots
+through the existing real ASR adapter and publishes stable partial/final
+transcript revisions. This producer is still not bound to the conversation
+controls, so TFI-11B owns live-draft/final-turn publication and TFI-11C owns the
+screen binding. Node tests prove ordering, retry, bounds, response drift
+rejection, network abort, and microphone cleanup; the native callback, OS
+permission path, real Sherpa runtime, and event delivery still require the
+named-device matrix.

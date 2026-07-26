@@ -133,6 +133,96 @@ def test_chunk_store_is_ordered_idempotent_bounded_and_terminal() -> None:
         )
 
 
+def test_chunk_store_snapshots_on_interval_and_seals_against_late_audio() -> None:
+    broker = SpeechStreamBroker()
+    created = broker.create_stream(language_hints=["en"])
+    store = SpeechAudioChunkStore(
+        broker,
+        partial_interval_ms=1_000,
+    )
+    half_second = b"\x01\x00" * 8_000
+    stream_id = created["streamId"]
+    token = created["resumeToken"]
+
+    store.append(
+        stream_id,
+        token,
+        chunk_index=0,
+        sample_rate=16_000,
+        channels=1,
+        encoding="pcm_s16le",
+        audio=half_second,
+    )
+    assert store.snapshot_if_due(stream_id, token) is None
+    store.append(
+        stream_id,
+        token,
+        chunk_index=1,
+        sample_rate=16_000,
+        channels=1,
+        encoding="pcm_s16le",
+        audio=half_second,
+    )
+    partial = store.snapshot_if_due(stream_id, token)
+    assert partial is not None
+    assert partial.duration_ms == 1_000
+    assert partial.audio_start_ms == 0
+    assert partial.audio == half_second * 2
+    assert store.snapshot_if_due(stream_id, token) is None
+
+    final = store.seal(stream_id, token)
+    assert final is not None
+    assert final.duration_ms == 1_000
+    with pytest.raises(AudioChunkConflict, match="sealed"):
+        store.append(
+            stream_id,
+            token,
+            chunk_index=2,
+            sample_rate=16_000,
+            channels=1,
+            encoding="pcm_s16le",
+            audio=b"\x00\x00",
+        )
+
+    partial.wipe()
+    final.wipe()
+    assert not any(partial.audio)
+    assert not any(final.audio)
+    store.discard(stream_id)
+
+
+def test_partial_snapshot_is_a_bounded_rolling_window() -> None:
+    broker = SpeechStreamBroker()
+    created = broker.create_stream()
+    store = SpeechAudioChunkStore(
+        broker,
+        partial_interval_ms=1_000,
+        partial_window_ms=1_000,
+    )
+    first_second = b"\x01\x00" * 16_000
+    second_second = b"\x02\x00" * 16_000
+    for index, audio in enumerate((first_second, second_second)):
+        store.append(
+            created["streamId"],
+            created["resumeToken"],
+            chunk_index=index,
+            sample_rate=16_000,
+            channels=1,
+            encoding="pcm_s16le",
+            audio=audio,
+        )
+        snapshot = store.snapshot_if_due(
+            created["streamId"],
+            created["resumeToken"],
+        )
+    assert snapshot is not None
+    assert snapshot.audio_start_ms == 1_000
+    assert snapshot.duration_ms == 2_000
+    assert snapshot.audio == second_second
+    snapshot.wipe()
+    store.discard(created["streamId"])
+
+
 def test_http_audio_chunk_requires_principal_and_stream_capability(tmp_path) -> None:
     context = create_app_context(
         data_dir=tmp_path,

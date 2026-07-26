@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Callable, TypeVar
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
@@ -25,6 +26,7 @@ from ..speech_audio import (
     SpeechAudioChunkStore,
     SpeechAudioError,
 )
+from ..speech_asr import SpeechAsrProviderError
 
 NonnegativeInt = Annotated[int, Field(ge=0, strict=True)]
 PositiveInt = Annotated[int, Field(gt=0, strict=True)]
@@ -113,6 +115,7 @@ class CompleteSpeechStreamRequest(ContractModel):
 def create_router(context: AppContext) -> APIRouter:
     router = APIRouter(prefix="/v1/speech/streams", tags=["speech-streaming"])
     broker = context.speech_stream_broker
+    processor = context.speech_asr_processor
     audio_store = SpeechAudioChunkStore(broker)
 
     @router.post("", status_code=status.HTTP_201_CREATED)
@@ -177,7 +180,6 @@ def create_router(context: AppContext) -> APIRouter:
         ),
         principal: Principal = Depends(require_principal),
     ):
-        del principal
         token = _require_token(resume_token)
         _call(lambda: audio_store.authorize(stream_id, token))
         content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
@@ -187,7 +189,7 @@ def create_router(context: AppContext) -> APIRouter:
                 "speech audio chunks require application/octet-stream",
             )
         audio = await _read_bounded_body(request, audio_store.max_chunk_bytes)
-        return _call(
+        acknowledgement = _call(
             lambda: audio_store.append(
                 stream_id,
                 token,
@@ -207,6 +209,27 @@ def create_router(context: AppContext) -> APIRouter:
                 audio=audio,
             )
         )
+        snapshot = _call(lambda: audio_store.snapshot_if_due(stream_id, token))
+        if snapshot is not None:
+            try:
+                await asyncio.to_thread(
+                    processor.publish_partial,
+                    snapshot,
+                    token,
+                )
+            except SpeechAsrProviderError:
+                _record_asr_failure(
+                    context,
+                    audio_store,
+                    processor,
+                    stream_id,
+                    token,
+                    principal,
+                )
+                raise _provider_failure_response() from None
+            except Exception as exc:
+                _call_raise(exc)
+        return acknowledgement
 
     async def publish_transcript(
         stream_id: str,
@@ -276,6 +299,7 @@ def create_router(context: AppContext) -> APIRouter:
                 ),
             )
         )
+        processor.clear(stream_id)
         context.voice_audit_log.record(
             "speech.stream.cancelled",
             actor_id=principal.user_id,
@@ -297,17 +321,37 @@ def create_router(context: AppContext) -> APIRouter:
         principal: Principal = Depends(require_principal),
     ):
         token = _require_token(resume_token)
-        event = _call(
-            lambda: audio_store.terminate(
-                stream_id,
+        snapshot = _call(lambda: audio_store.seal(stream_id, token))
+        try:
+            if snapshot is not None:
+                await asyncio.to_thread(
+                    processor.publish_final,
+                    snapshot,
+                    token,
+                )
+            event = _call(
                 lambda: broker.complete(
                     stream_id,
                     token,
                     reason=payload.reason,
                     idempotency_key=payload.idempotency_key,
-                ),
+                )
             )
-        )
+        except SpeechAsrProviderError:
+            _record_asr_failure(
+                context,
+                audio_store,
+                processor,
+                stream_id,
+                token,
+                principal,
+            )
+            raise _provider_failure_response() from None
+        except Exception as exc:
+            _call_raise(exc)
+        finally:
+            audio_store.discard(stream_id)
+            processor.clear(stream_id)
         context.voice_audit_log.record(
             "speech.stream.completed",
             actor_id=principal.user_id,
@@ -318,6 +362,58 @@ def create_router(context: AppContext) -> APIRouter:
         return event
 
     return router
+
+
+def _record_asr_failure(
+    context: AppContext,
+    audio_store: SpeechAudioChunkStore,
+    processor,
+    stream_id: str,
+    resume_token: str,
+    principal: Principal,
+) -> None:
+    event = _call(
+        lambda: audio_store.terminate(
+            stream_id,
+            lambda: context.speech_stream_broker.record_error(
+                stream_id,
+                resume_token,
+                code="speech_asr_provider_error",
+                message="speech recognition provider failed",
+                retriable=False,
+                idempotency_key=f"asr-provider-error-{stream_id}",
+            ),
+        )
+    )
+    processor.clear(stream_id)
+    context.voice_audit_log.record(
+        "speech.stream.error",
+        actor_id=principal.user_id,
+        workspace_id=principal.org_id,
+        target_id=stream_id,
+        metadata={
+            "code": "speech_asr_provider_error",
+            "retriable": False,
+            "sequence": event["sequence"],
+        },
+    )
+
+
+def _provider_failure_response() -> HTTPException:
+    return HTTPException(
+        status.HTTP_502_BAD_GATEWAY,
+        {
+            "code": "speech_asr_provider_error",
+            "message": "speech recognition provider failed",
+        },
+    )
+
+
+def _call_raise(exc: Exception):
+    def operation():
+        raise exc
+
+    return _call(operation)
 
 
 def _require_token(value: str | None) -> str:
