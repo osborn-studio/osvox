@@ -48,6 +48,24 @@ class _AudioSession:
     audio: bytearray = field(default_factory=bytearray, repr=False)
     receipts: dict[int, _ChunkReceipt] = field(default_factory=dict, repr=False)
     next_chunk_index: int = 0
+    last_snapshot_duration_ms: int = 0
+    sealed: bool = False
+
+
+@dataclass(slots=True)
+class SpeechAudioSnapshot:
+    """Owned copy of bounded PCM that callers must erase after processing."""
+
+    stream_id: str
+    sample_rate: int
+    channels: int
+    encoding: str
+    audio_start_ms: int
+    duration_ms: int
+    audio: bytearray = field(repr=False)
+
+    def wipe(self) -> None:
+        self.audio[:] = b"\x00" * len(self.audio)
 
 
 class SpeechAudioChunkStore:
@@ -62,6 +80,8 @@ class SpeechAudioChunkStore:
         max_duration_ms: int = 60_000,
         max_sessions: int = 8,
         idle_ttl_ms: int = 5 * 60 * 1_000,
+        partial_interval_ms: int = 1_000,
+        partial_window_ms: int = 8_000,
         clock_ms: Callable[[], float] | None = None,
     ) -> None:
         for value, name in (
@@ -70,6 +90,8 @@ class SpeechAudioChunkStore:
             (max_duration_ms, "max_duration_ms"),
             (max_sessions, "max_sessions"),
             (idle_ttl_ms, "idle_ttl_ms"),
+            (partial_interval_ms, "partial_interval_ms"),
+            (partial_window_ms, "partial_window_ms"),
         ):
             if not isinstance(value, int) or isinstance(value, bool) or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
@@ -79,6 +101,8 @@ class SpeechAudioChunkStore:
         self.max_duration_ms = max_duration_ms
         self.max_sessions = max_sessions
         self.idle_ttl_ms = idle_ttl_ms
+        self.partial_interval_ms = partial_interval_ms
+        self.partial_window_ms = partial_window_ms
         self._clock_ms = clock_ms or (lambda: time.monotonic() * 1_000)
         self._sessions: dict[str, _AudioSession] = {}
         self._lock = RLock()
@@ -154,6 +178,8 @@ class SpeechAudioChunkStore:
                 raise AudioChunkConflict(
                     "audio format cannot change within a speech stream"
                 )
+            if session.sealed:
+                raise AudioChunkConflict("speech audio is sealed for final recognition")
 
             receipt = session.receipts.get(chunk_index)
             if receipt is not None:
@@ -195,6 +221,52 @@ class SpeechAudioChunkStore:
             session.receipts[chunk_index] = _ChunkReceipt(digest=digest, ack=ack)
             return dict(ack)
 
+    def snapshot_if_due(
+        self,
+        stream_id: str,
+        resume_token: str,
+    ) -> SpeechAudioSnapshot | None:
+        """Copy cumulative PCM after each bounded partial-recognition interval."""
+
+        with self._lock:
+            session = self._sessions.get(stream_id)
+            if session is None:
+                return None
+            self.authorize(stream_id, resume_token)
+            if session.sealed:
+                raise AudioChunkConflict("speech audio is sealed for final recognition")
+            duration_ms = self._duration_ms(session)
+            if (
+                duration_ms < self.partial_interval_ms
+                or duration_ms - session.last_snapshot_duration_ms
+                < self.partial_interval_ms
+            ):
+                return None
+            session.last_snapshot_duration_ms = duration_ms
+            return self._snapshot(
+                stream_id,
+                session,
+                duration_ms,
+                window_ms=self.partial_window_ms,
+            )
+
+    def seal(
+        self,
+        stream_id: str,
+        resume_token: str,
+    ) -> SpeechAudioSnapshot | None:
+        """Prevent later appends and return one final owned PCM snapshot."""
+
+        with self._lock:
+            session = self._sessions.get(stream_id)
+            if session is None:
+                return None
+            self.authorize(stream_id, resume_token)
+            if session.sealed:
+                raise AudioChunkConflict("speech audio is already sealed")
+            session.sealed = True
+            return self._snapshot(stream_id, session, self._duration_ms(session))
+
     def discard(self, stream_id: str) -> None:
         with self._lock:
             self._discard_locked(stream_id)
@@ -224,6 +296,42 @@ class SpeechAudioChunkStore:
         session = self._sessions.pop(stream_id, None)
         if session is not None:
             session.audio[:] = b"\x00" * len(session.audio)
+
+    @staticmethod
+    def _duration_ms(session: _AudioSession) -> int:
+        return len(session.audio) * 1_000 // (
+            session.sample_rate * session.channels * 2
+        )
+
+    @staticmethod
+    def _snapshot(
+        stream_id: str,
+        session: _AudioSession,
+        duration_ms: int,
+        *,
+        window_ms: int | None = None,
+    ) -> SpeechAudioSnapshot:
+        audio = session.audio
+        audio_start_ms = 0
+        if window_ms is not None and duration_ms > window_ms:
+            frame_bytes = session.channels * 2
+            window_bytes = (
+                session.sample_rate * frame_bytes * window_ms // 1_000
+            )
+            window_bytes -= window_bytes % frame_bytes
+            audio = session.audio[-window_bytes:]
+            audio_start_ms = duration_ms - (
+                len(audio) * 1_000 // (session.sample_rate * frame_bytes)
+            )
+        return SpeechAudioSnapshot(
+            stream_id=stream_id,
+            sample_rate=session.sample_rate,
+            channels=session.channels,
+            encoding=session.encoding,
+            audio_start_ms=audio_start_ms,
+            duration_ms=duration_ms,
+            audio=bytearray(audio),
+        )
 
 
 def _bounded_integer(

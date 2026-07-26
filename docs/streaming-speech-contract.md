@@ -70,13 +70,26 @@ skipping an index fails with a conflict. The acknowledgement contains counts
 and duration only, never audio contents.
 
 Bytes are held only in a bounded process-local private buffer. They are erased
-when the stream completes or is cancelled and are not copied into speech
-events, conversation state, audit, analytics, or application logs. Terminal
-operations are serialized with appends so audio cannot arrive after disposal.
-This transport slice does not itself perform recognition: the mobile
-`AudioStream` producer enforces matching bounds and cancellation, while ASR
-adapter consumption remains a separate TFI-11A increment that must land before
-claiming end-to-end microphone speech.
+when the stream completes, is cancelled, or the provider fails and are not
+copied into speech events, conversation state, audit, analytics, or application
+logs. Terminal operations are serialized with appends so audio cannot arrive
+after disposal.
+
+The engine runs the existing file-based ASR adapter behind a bounded bridge.
+Every one second, at most the latest eight seconds of PCM is copied into a
+mode-0600 temporary WAV for a replaceable `transcript.partial`; completion uses
+one final full-stream snapshot and publishes `transcript.final` before
+`stream.completed`. Snapshot memory is zeroed and the temporary file is deleted
+after every adapter call. The stable segment ID and monotonic revision let
+clients replace drafts and converge on the final result.
+
+`VOXAGENT_STREAMING_ASR_ADAPTER` selects this bridge's adapter and defaults to
+`sherpa`, independently from the legacy capture-processing adapter default. A
+missing runtime/model or invalid provider output fails closed: the engine emits
+a sanitized, non-retriable `speech_asr_provider_error`, disposes PCM, records
+metadata-only audit evidence, and returns `502` to the failed write. Automated
+tests inject explicit fake adapters; the production path never silently falls
+back to the deterministic mock.
 
 ## Event types
 
@@ -128,10 +141,11 @@ revision ordering, idempotency, token isolation, cancellation, replay gaps,
 principal auth, bounded stream/segment state, and a 3,600-segment/7,201-event
 loss test.
 
-`tests/test_speech_audio.py` and
+`tests/test_speech_audio.py`, `tests/test_speech_asr.py`, and
 `services/api-ts/src/test/speech.test.ts` cover PCM ordering, idempotency,
-bounds, principal plus capability authentication, terminal disposal, gateway
-metadata filtering, and the absence of per-chunk audit data.
+bounds, rolling snapshots, partial/final convergence, provider failure,
+principal plus capability authentication, terminal disposal, gateway metadata
+filtering, and the absence of per-chunk audit data.
 
 Run the declared transport benchmark with:
 

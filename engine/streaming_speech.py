@@ -345,6 +345,21 @@ class SpeechStreamBroker:
                 )
             stream.last_activity_clock_ms = self._clock_ms()
 
+    def recognition_context(self, stream_id: str, resume_token: str) -> dict:
+        """Return only the metadata an authenticated ASR adapter may consume."""
+
+        with self._lock:
+            stream = self._authenticated_stream(stream_id, resume_token)
+            if stream.terminal_event is not None:
+                raise StreamTerminal(
+                    f"stream is terminal: {stream.terminal_event['type']}"
+                )
+            stream.last_activity_clock_ms = self._clock_ms()
+            return {
+                "sessionId": stream.session_id,
+                "languageHints": list(stream.language_hints),
+            }
+
     def resolve_final_segments(
         self,
         stream_id: str,
