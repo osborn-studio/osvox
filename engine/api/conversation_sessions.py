@@ -70,7 +70,7 @@ class SpeechSpeaker(ContractModel):
     label: Annotated[str, Field(min_length=1, max_length=128)] | None = None
 
 
-class SpeechFinalPayload(ContractModel):
+class SpeechTranscriptPayload(ContractModel):
     segment_id: Annotated[str, Field(min_length=1, max_length=128)]
     revision: PositiveInt
     text: Annotated[str, Field(min_length=1, max_length=32_000)]
@@ -97,7 +97,20 @@ class SpeechFinalEvent(ContractModel):
     sequence: PositiveInt
     monotonic_ms: NonnegativeInt
     emitted_at: Annotated[str, Field(min_length=1, max_length=64)]
-    payload: SpeechFinalPayload
+    payload: SpeechTranscriptPayload
+
+
+class SpeechPartialEvent(ContractModel):
+    schema_name: Literal["voxagent.speech.event"] = Field(alias="schema")
+    schema_version: Literal[1]
+    event_id: Annotated[str, Field(min_length=1, max_length=128)]
+    type: Literal["transcript.partial"]
+    stream_id: Annotated[str, Field(min_length=1, max_length=128)]
+    session_id: Annotated[str, Field(min_length=1, max_length=160)]
+    sequence: PositiveInt
+    monotonic_ms: NonnegativeInt
+    emitted_at: Annotated[str, Field(min_length=1, max_length=64)]
+    payload: SpeechTranscriptPayload
 
 
 class TranslationCitation(ContractModel):
@@ -151,6 +164,17 @@ class PublishConversationTurnRequest(ContractModel):
     def reject_non_object_events(cls, value):
         if not isinstance(value, dict):
             raise ValueError("conversation events must be objects")
+        return value
+
+
+class PublishConversationLiveRequest(ContractModel):
+    speech_event: SpeechPartialEvent
+
+    @field_validator("speech_event", mode="before")
+    @classmethod
+    def reject_non_object_event(cls, value):
+        if not isinstance(value, dict):
+            raise ValueError("conversation live event must be an object")
         return value
 
 
@@ -233,6 +257,53 @@ def create_router(context: AppContext) -> APIRouter:
             },
         )
         return claimed
+
+    @router.post("/public/v1/conversation-sessions/{session_id}/live")
+    async def publish_live(
+        session_id: str,
+        payload: PublishConversationLiveRequest,
+        access_token: str | None = Header(
+            None, alias="X-VoxAgent-Conversation-Token"
+        ),
+    ):
+        draft = _call(
+            lambda: broker.publish_live(
+                session_id,
+                _require_token(access_token),
+                speech_event=payload.speech_event.model_dump(
+                    by_alias=True,
+                    mode="json",
+                ),
+            )
+        )
+        context.voice_audit_log.record(
+            "conversation.live.published",
+            actor_id=f"conversation-participant:{draft['participantRole']}",
+            target_id=session_id,
+            metadata={
+                "participant_role": draft["participantRole"],
+                "stream_id": draft["streamId"],
+                "segment_id": draft["segmentId"],
+                "revision": draft["revision"],
+                "source_language": draft["sourceLanguage"],
+                "target_language": draft["targetLanguage"],
+            },
+        )
+        return draft
+
+    @router.get("/public/v1/conversation-sessions/{session_id}/live")
+    async def read_live(
+        session_id: str,
+        access_token: str | None = Header(
+            None, alias="X-VoxAgent-Conversation-Token"
+        ),
+    ):
+        return _call(
+            lambda: broker.read_live(
+                session_id,
+                _require_token(access_token),
+            )
+        )
 
     @router.get("/public/v1/conversation-sessions/{session_id}/turns")
     async def replay_turns(
