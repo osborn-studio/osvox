@@ -36,6 +36,10 @@ import {
   isTokenLedger,
   isTranslationEvent,
 } from "./validation";
+import {
+  applyPrincipalAuthorization,
+  reportCredentialRejected,
+} from "../auth/runtime";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
 
@@ -433,6 +437,8 @@ export interface ConversationReplay {
 
 export type ApiFailureCode =
   | "ENGINE_OFFLINE"
+  | "AUTH_REQUIRED"
+  | "AUTHORIZATION_DENIED"
   | "REQUEST_REJECTED"
   | "INVALID_RESPONSE";
 
@@ -464,6 +470,35 @@ export type ConversationResult<T> =
 
 const FETCH_TIMEOUT_MS = 4000;
 
+function rejectedRequest(
+  status: number,
+  principalProtected: boolean
+): ApiFailure {
+  if (status === 401) {
+    if (principalProtected) reportCredentialRejected();
+    return {
+      ok: false,
+      offline: false,
+      status,
+      code: "AUTH_REQUIRED",
+    };
+  }
+  if (status === 403) {
+    return {
+      ok: false,
+      offline: false,
+      status,
+      code: "AUTHORIZATION_DENIED",
+    };
+  }
+  return {
+    ok: false,
+    offline: false,
+    status,
+    code: "REQUEST_REJECTED",
+  };
+}
+
 async function safeRead<T>(
   input: string,
   validator: Validator<T>,
@@ -472,18 +507,18 @@ async function safeRead<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    applyPrincipalAuthorization(headers);
     const res = await fetch(`${BASE_URL}${input}`, {
-      headers: { "Content-Type": "application/json" },
       ...init,
+      headers,
       signal: controller.signal,
     });
     if (!res.ok) {
-      return {
-        ok: false,
-        offline: false,
-        status: res.status,
-        code: "REQUEST_REJECTED",
-      };
+      return rejectedRequest(res.status, true);
     }
     try {
       const data: unknown = await res.json();
@@ -522,18 +557,14 @@ async function safeWrite<T>(
     if (init?.body !== undefined && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
+    applyPrincipalAuthorization(headers);
     const res = await fetch(`${BASE_URL}${input}`, {
       ...init,
       headers,
       signal: controller.signal,
     });
     if (!res.ok) {
-      return {
-        ok: false,
-        offline: false,
-        status: res.status,
-        code: "REQUEST_REJECTED",
-      };
+      return rejectedRequest(res.status, true);
     }
     try {
       const data: unknown = await res.json();
@@ -560,7 +591,8 @@ async function conversationFetch<T>(
   input: string,
   validator: Validator<T>,
   init?: RequestInit,
-  baseUrl: string = BASE_URL
+  baseUrl: string = BASE_URL,
+  includePrincipal: boolean = false
 ): Promise<ConversationResult<T>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -569,18 +601,14 @@ async function conversationFetch<T>(
     if (init?.body !== undefined && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
+    if (includePrincipal) applyPrincipalAuthorization(headers);
     const response = await fetch(`${baseUrl}${input}`, {
       ...init,
       headers,
       signal: controller.signal,
     });
     if (!response.ok) {
-      return {
-        ok: false,
-        offline: false,
-        status: response.status,
-        code: "REQUEST_REJECTED",
-      };
+      return rejectedRequest(response.status, includePrincipal);
     }
     try {
       const data: unknown = await response.json();
@@ -665,17 +693,14 @@ export async function uploadAudio(
   const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
   try {
     // No explicit Content-Type — fetch sets the multipart boundary from FormData.
+    const headers = new Headers();
+    applyPrincipalAuthorization(headers);
     const res = await fetch(
       `${BASE_URL}/v1/capture/sessions/${encodeURIComponent(sessionId)}/audio`,
-      { method: "POST", body: form, signal: controller.signal }
+      { method: "POST", body: form, headers, signal: controller.signal }
     );
     if (!res.ok) {
-      return {
-        ok: false,
-        offline: false,
-        status: res.status,
-        code: "REQUEST_REJECTED",
-      };
+      return rejectedRequest(res.status, true);
     }
     try {
       const data: unknown = await res.json();
@@ -783,29 +808,24 @@ export interface CreateConversationSessionInput {
   mode: ConversationMode;
   hostLanguage: string;
   guestLanguage: string;
-  /** Transient caller credential. Callers must not persist it in AsyncStorage. */
-  hostAuthorization?: string;
 }
 
 export async function createConversationSession(
   input: CreateConversationSessionInput
 ): Promise<ConversationResult<ConversationSessionCreated>> {
-  const headers = new Headers();
-  if (input.hostAuthorization?.trim()) {
-    headers.set("Authorization", input.hostAuthorization.trim());
-  }
   return conversationFetch<ConversationSessionCreated>(
     "/v1/conversation-sessions",
     isConversationSessionCreated,
     {
       method: "POST",
-      headers,
       body: JSON.stringify({
         mode: input.mode,
         hostLanguage: input.hostLanguage,
         guestLanguage: input.guestLanguage,
       }),
-    }
+    },
+    BASE_URL,
+    true
   );
 }
 
@@ -876,18 +896,16 @@ export async function publishConversationTurn(
 
 export async function endConversationSession(
   sessionId: string,
-  hostAccessToken: string,
-  hostAuthorization?: string
+  hostAccessToken: string
 ): Promise<ConversationResult<ConversationSession>> {
   const headers = new Headers({
     "X-VoxAgent-Conversation-Token": hostAccessToken,
   });
-  if (hostAuthorization?.trim()) {
-    headers.set("Authorization", hostAuthorization.trim());
-  }
   return conversationFetch<ConversationSession>(
     `/v1/conversation-sessions/${encodeURIComponent(sessionId)}/end`,
     isConversationSession,
-    { method: "POST", headers }
+    { method: "POST", headers },
+    BASE_URL,
+    true
   );
 }

@@ -1,14 +1,32 @@
-import React, { useState } from "react";
-import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import {
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { StatusBar } from "expo-status-bar";
 
+import { BASE_URL } from "./src/api/client";
+import { probeInstalledEngineConnection } from "./src/auth/connection";
+import {
+  restoreNativeCredential,
+  signOutNativeCredential,
+} from "./src/auth/nativeCredentialStorage";
+import {
+  clearCredential,
+  subscribeCredentialRejected,
+} from "./src/auth/runtime";
 import CaptureScreen from "./src/screens/CaptureScreen";
 import ConversationScreen from "./src/screens/ConversationScreen";
+import ConnectionScreen from "./src/screens/ConnectionScreen";
 import MemoryScreen from "./src/screens/MemoryScreen";
 import AgentsScreen from "./src/screens/AgentsScreen";
 import { colors, spacing, typography } from "./src/theme";
 
 type TabKey = "Converse" | "Capture" | "Memory" | "Agents";
+type AuthState = "restoring" | "signed-out" | "signed-in";
 
 const TABS: { key: TabKey; label: string; icon: string }[] = [
   { key: "Converse", label: "Converse", icon: "◎" },
@@ -19,10 +37,104 @@ const TABS: { key: TabKey; label: string; icon: string }[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>("Converse");
+  const [authState, setAuthState] = useState<AuthState>("restoring");
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const restore = async () => {
+      try {
+        const restored = await restoreNativeCredential();
+        if (!restored) {
+          if (!cancelled) setAuthState("signed-out");
+          return;
+        }
+        const probe = await probeInstalledEngineConnection(BASE_URL);
+        if (
+          !probe.ok &&
+          (probe.code === "AUTH_REQUIRED" ||
+            probe.code === "AUTHORIZATION_DENIED")
+        ) {
+          await signOutNativeCredential();
+          if (!cancelled) {
+            setAuthNotice("Your saved credential is no longer valid.");
+            setAuthState("signed-out");
+          }
+          return;
+        }
+        if (!cancelled) setAuthState("signed-in");
+      } catch {
+        clearCredential();
+        if (!cancelled) {
+          setAuthNotice("Secure credential storage is unavailable.");
+          setAuthState("signed-out");
+        }
+      }
+    };
+    void restore();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(
+    () =>
+      subscribeCredentialRejected(() => {
+        setAuthNotice("Your credential was revoked. Connect again.");
+        setAuthState("signed-out");
+        void signOutNativeCredential().catch(clearCredential);
+      }),
+    []
+  );
+
+  const disconnect = async () => {
+    setAuthState("signed-out");
+    setAuthNotice(null);
+    try {
+      await signOutNativeCredential();
+    } catch {
+      clearCredential();
+    }
+  };
+
+  if (authState === "restoring") {
+    return (
+      <SafeAreaView style={styles.restoring}>
+        <StatusBar style="dark" />
+        <Text style={styles.restoringText}>Restoring secure connection…</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (authState === "signed-out") {
+    return (
+      <SafeAreaView style={styles.root}>
+        <StatusBar style="dark" />
+        <ConnectionScreen
+          notice={authNotice}
+          onConnected={() => {
+            setAuthNotice(null);
+            setActiveTab("Converse");
+            setAuthState("signed-in");
+          }}
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar style="dark" />
+      <View style={styles.sessionBar}>
+        <Text style={styles.sessionLabel}>Secure workspace session</Text>
+        <TouchableOpacity
+          onPress={() => void disconnect()}
+          accessibilityRole="button"
+          accessibilityLabel="Disconnect workspace"
+        >
+          <Text style={styles.disconnectLabel}>Disconnect</Text>
+        </TouchableOpacity>
+      </View>
       <View style={styles.screenArea}>
         {activeTab === "Converse" && <ConversationScreen />}
         {activeTab === "Capture" && <CaptureScreen />}
@@ -62,6 +174,34 @@ const styles = StyleSheet.create({
   },
   screenArea: {
     flex: 1,
+  },
+  restoring: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.background,
+  },
+  restoringText: {
+    ...typography.body,
+    color: colors.textSecondary,
+  },
+  sessionBar: {
+    minHeight: 36,
+    paddingHorizontal: spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  sessionLabel: {
+    ...typography.caption,
+    color: colors.success,
+  },
+  disconnectLabel: {
+    ...typography.caption,
+    color: colors.accent,
   },
   tabBar: {
     flexDirection: "row",

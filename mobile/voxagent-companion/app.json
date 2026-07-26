@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "scheme": "voxagent",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.voxagent.companion",
@@ -16,7 +15,9 @@
     },
     "android": {
       "package": "com.voxagent.companion",
-      "permissions": ["android.permission.RECORD_AUDIO"]
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "bundler": "metro"
@@ -35,7 +36,10 @@
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-asset"
     ]
   }
 }

@@ -14,6 +14,11 @@ import {
   translateSegments,
   uploadAudio,
 } from "./client";
+import {
+  clearCredential,
+  installCredential,
+  subscribeCredentialRejected,
+} from "../auth/runtime";
 
 // React Native's FormData accepts a { uri, name, type } file descriptor;
 // Node/undici's built-in FormData rejects non-Blob values, so we stub a
@@ -85,6 +90,7 @@ function jsonResponse(data: unknown, status = 200) {
 }
 
 afterEach(() => {
+  clearCredential();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -238,7 +244,7 @@ describe("release data boundary", () => {
       ok: false,
       offline: false,
       status: 401,
-      code: "REQUEST_REJECTED",
+      code: "AUTH_REQUIRED",
     });
     expect(JSON.stringify(recent)).not.toContain("demo_");
   });
@@ -338,6 +344,103 @@ describe("release data boundary", () => {
       languageHints: ["en"],
     });
   });
+
+  it("injects the principal credential into authenticated transports only", async () => {
+    vi.stubGlobal("FormData", FakeFormData);
+    installCredential("member-token-with-enough-entropy");
+    const createdConversation = {
+      session: {
+        schema: "voxagent.conversation.session",
+        schemaVersion: 1,
+        id: "conv_auth",
+        mode: "REMOTE_QR",
+        status: "WAITING",
+        hostLanguage: "en",
+        guestLanguage: "zh-CN",
+        participantCount: 1,
+        createdAt: "2026-07-26T12:00:00Z",
+        expiresAt: "2026-07-26T13:00:00Z",
+        nextSequence: 1,
+      },
+      hostAccessToken: "host-token-with-enough-entropy-123",
+      localGuestAccessToken: null,
+      invite: {
+        inviteToken: "invite-token-with-enough-entropy-123",
+        qrPayload:
+          "voxagent://conversation/join#v=1&token=invite-token-with-enough-entropy-123",
+        expiresAt: "2026-07-26T12:05:00Z",
+      },
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(CAPTURE_SESSION_RESPONSE, 201))
+      .mockResolvedValueOnce(
+        jsonResponse({ query: "launch", results: [] })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          sessionId: "cap_fixture",
+          audioPath: "/audio/cap_fixture.m4a",
+          bytes: 42,
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse(createdConversation, 201))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          session: {
+            ...createdConversation.session,
+            status: "ACTIVE",
+            participantCount: 2,
+          },
+          participantRole: "GUEST",
+          accessToken: "guest-token-with-enough-entropy-123",
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createCaptureSession({ mode: "MEETING" });
+    await searchMemory("launch");
+    await uploadAudio("cap_fixture", "file:///capture.m4a");
+    await createConversationSession({
+      mode: "REMOTE_QR",
+      hostLanguage: "en",
+      guestLanguage: "zh-CN",
+    });
+    await claimConversationInvite("invite-token-with-enough-entropy-123");
+
+    const authorization = fetchMock.mock.calls.map(([, init]) =>
+      new Headers(init?.headers).get("Authorization")
+    );
+    expect(authorization).toEqual([
+      "Bearer member-token-with-enough-entropy",
+      "Bearer member-token-with-enough-entropy",
+      "Bearer member-token-with-enough-entropy",
+      "Bearer member-token-with-enough-entropy",
+      null,
+    ]);
+  });
+
+  it("classifies a revoked principal credential and emits no secret data", async () => {
+    installCredential("revoked-token-with-enough-entropy");
+    const rejected = vi.fn();
+    const unsubscribe = subscribeCredentialRejected(rejected);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ detail: "invalid" }, 401))
+    );
+
+    const result = await createCaptureSession({ mode: "MEETING" });
+    unsubscribe();
+
+    expect(result).toEqual({
+      ok: false,
+      offline: false,
+      status: 401,
+      code: "AUTH_REQUIRED",
+    });
+    expect(rejected).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(result)).not.toContain("revoked-token");
+  });
 });
 
 describe("runtime response validation", () => {
@@ -412,7 +515,7 @@ describe("uploadAudio", () => {
     expect(url).toBe("http://127.0.0.1:18900/v1/capture/sessions/cap_1/audio");
     expect(init.method).toBe("POST");
     // no explicit Content-Type — fetch derives the multipart boundary from the body
-    expect(init.headers).toBeUndefined();
+    expect(new Headers(init.headers).get("Content-Type")).toBeNull();
 
     const body = init.body as unknown as FakeFormData;
     expect(body).toBeInstanceOf(FakeFormData);
@@ -573,6 +676,7 @@ describe("conversation sessions", () => {
   };
 
   it("creates from authenticated product fields without body-trusted owner IDs", async () => {
+    installCredential("verified-host-with-enough-entropy");
     const created = {
       session,
       hostAccessToken: "host-token-with-enough-entropy-123",
@@ -593,14 +697,13 @@ describe("conversation sessions", () => {
       mode: "REMOTE_QR",
       hostLanguage: "en",
       guestLanguage: "zh-CN",
-      hostAuthorization: "Bearer verified-host",
     });
 
     expect(result.ok).toBe(true);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:18900/v1/conversation-sessions");
     expect(new Headers(init.headers).get("Authorization")).toBe(
-      "Bearer verified-host"
+      "Bearer verified-host-with-enough-entropy"
     );
     const body = JSON.parse(init.body as string);
     expect(body).toEqual({

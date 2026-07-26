@@ -171,9 +171,11 @@ mobile/voxagent-companion/
     theme.ts                  Colors, spacing, radius, typography tokens
     api/client.ts             Typed fail-closed client + explicit demo-only read boundary
     api/validation.ts         Zero-dependency runtime response validators
+    auth/                     Keychain persistence, in-memory bearer injection, connection probe
     components/
       ConnectionBanner.tsx    Text-and-shape live/demo/offline/unavailable status
     screens/
+      ConnectionScreen.tsx     Credential onboarding and health/auth verification
       CaptureScreen.tsx        Record button, mode/language/device chips, live capture, pairing
       MemoryScreen.tsx         Search, Today/Inbox segmented control, sessions, action items, grouped nodes
       AgentsScreen.tsx         Query input, suggested prompts, agent list, recent-context preview, MCP status
@@ -182,6 +184,25 @@ mobile/voxagent-companion/
 No navigation library is used on purpose — four tabs are cheap to hand-roll
 with `useState` and avoids pulling in `react-navigation` for a shell this
 small.
+
+## Secure workspace connection
+
+The Mobile app starts behind a connection gate. A tester pastes a revocable
+member credential issued by the Vox Agent administrator. The app first checks
+the public engine health response, then verifies that credential against a
+principal-scoped capture route. Only a successful credential is written to
+`expo-secure-store` using the device-only, when-unlocked Keychain class.
+
+Authenticated API helpers add the bearer value only when constructing the
+request. Public guest invite claim/replay/publish calls never receive the
+workspace credential. A `401` clears the runtime session and returns the app
+to the connection gate; **Disconnect** clears Keychain state and unmounts all
+business screens so capture, memory, Agent, and conversation state is dropped.
+
+Connection failures distinguish DNS, TLS/certificate, network reachability,
+invalid/revoked credential, authorization denial, and unhealthy engine
+responses. Error objects, UI state, URLs, and diagnostics never contain the
+credential.
 
 ## Audio recording & upload
 
