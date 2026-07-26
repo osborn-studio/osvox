@@ -33,11 +33,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Header, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
 
-from runtime.data_paths import legacy_voxlog_data_dirs, resolve_vox_agent_data_dir
-from runtime.fastpath.corrector import Corrector
-from runtime.fastpath.pipeline import fast_path
-from runtime.fastpath.recent import RecentUtteranceStore
-from runtime.fastpath.stt import STTError
+from engine import __version__
 from engine.legacy_migration import (
     discover_legacy_databases,
     inspect_legacy_database,
@@ -50,6 +46,12 @@ from integrations.obsidian import (
     sync_recent,
     voice_log_dir,
 )
+from memory.sqlite_store import SQLiteStore
+from runtime.data_paths import legacy_voxlog_data_dirs, resolve_vox_agent_data_dir
+from runtime.fastpath.corrector import Corrector
+from runtime.fastpath.pipeline import fast_path
+from runtime.fastpath.recent import RecentUtteranceStore
+from runtime.fastpath.stt import STTError
 from runtime.llm_provider import resolve_llm_provider
 from runtime.models.config import VoxAgentConfig, get_config
 from runtime.provider_qualification import build_provider_qualification
@@ -68,7 +70,6 @@ from runtime.slowpath.polisher import Polisher
 from runtime.slowpath.digester import DailyDigester, ProjectDigester, SessionDigester
 from runtime.slowpath.enhancer import DigestEnhancer
 from runtime.slowpath.worker import enqueue, start_worker
-from memory.sqlite_store import SQLiteStore
 
 logger = structlog.get_logger()
 
@@ -125,7 +126,7 @@ async def lifespan(app: FastAPI):
     logger.info("server.stopped")
 
 
-app = FastAPI(title="Vox Agent Desktop Bridge", version="4.0.0", lifespan=lifespan)
+app = FastAPI(title="Vox Agent Desktop Bridge", version=__version__, lifespan=lifespan)
 
 from fastapi.middleware.cors import CORSMiddleware
 app.add_middleware(
@@ -452,7 +453,7 @@ async def health():
     return {
         "status": "ok",
         "service": "vox-agent-desktop",
-        "version": "4.0.0",
+        "version": __version__,
         "profile": _config.active_profile if _config else "unknown",
     }
 

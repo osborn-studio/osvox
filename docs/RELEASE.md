@@ -8,7 +8,7 @@ This document describes the current production deployment path for the SwiftUI V
 
 - App: `Vox Agent.app`
 - Bundle ID: `com.osborn.voxagent`
-- Version: `4.0.0`
+- Version: `4.1.0`
 - Local install path: `/Applications/Vox Agent.app`
 - Source of truth: `main` on `gilosbornhello/vox-agents`
 
@@ -88,7 +88,7 @@ cd macos
 swift test
 swift build -c release
 
-git tag v4.0.0
+git tag v4.1.0
 git push origin main --tags
 ```
 
@@ -99,6 +99,18 @@ The current live source revision for the sidebar-toggle release is:
 ```text
 Use `git log -1 --oneline` after each verified push.
 ```
+
+## Vox Agent 4.1.0 Relaunch Candidate
+
+Version 4.1.0 is the owner relaunch baseline. It preserves the Mission Control
+product introduced in 4.0.0, pins the Python lint tool used locally and in CI,
+and clears all high/critical JavaScript dependency advisories without taking an
+incompatible Expo downgrade.
+
+The release includes the P3.3 face-to-face and expiring QR session protocol
+already merged into main. It does **not** claim P3.3E live interim transcript
+drafts or phone-to-session streaming audio; those remain gated behind the
+internal TestFlight plan and physical-device evidence.
 
 ## Vox Agent 4.0.0 Mission Control
 
@@ -181,10 +193,11 @@ Physical iOS, Android, and Windows qualification, commercial signing/notarizatio
 
 ## Rollback
 
-To roll back the local app, reinstall the previous GitHub release (`v3.3.1`) or check out that tag, rebuild, and repeat the local deployment commands:
+To roll back the local app, reinstall the previous GitHub release (`v4.0.0`) or
+check out that tag, rebuild, and repeat the local deployment commands:
 
 ```bash
-git checkout v3.3.1
+git checkout v4.0.0
 cd macos
 swift build -c release
 ```
