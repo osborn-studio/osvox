@@ -693,6 +693,21 @@ testers without collecting private voice content.
 
 **Estimated scope:** M.
 
+**Implementation note (2026-07-26, TFI-13):** The Mobile client now attaches
+a bounded correlation ID to each request and keeps at most 20 content-free
+outcomes in process memory. A user-initiated Diagnostics action reports only
+app/build, OS/device class, reachable/offline state, endpoint class, bounded
+error code, and correlation ID; it runs a local schema/size/secret scan before
+opening the native share sheet. Engine and gateway echo/propagate the ID and
+log method, route template, status, and duration without query strings,
+concrete path parameters, headers, bodies, response bodies, or exception
+messages. Representative private error payloads and the independent
+`scripts/verify_mobile_diagnostics.py` scanner are covered by automated tests.
+No crash SDK is configured; the manual support runbook and beta description
+are written. The feedback email, privacy-policy URL, incident owner, processed
+TestFlight build, and named-device correlation evidence remain external owner
+gates, so acceptance checkboxes stay open.
+
 ### Task TFI-14: Add iOS privacy manifest and release metadata
 
 **Description:** Generate and inspect the native release bundle for privacy

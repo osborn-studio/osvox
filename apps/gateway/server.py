@@ -139,4 +139,5 @@ def main() -> None:
         port=7903,
         reload=False,
         log_level="info",
+        access_log=False,
     )

@@ -1,8 +1,14 @@
+import { currentRequestId } from "./request-correlation.js";
+
 export function createPythonBackendClient(baseUrl: string, token: string) {
   async function fetchFromPython(path: string, init?: RequestInit): Promise<Response> {
     const headers = new Headers(init?.headers || {});
     if (token && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${token}`);
+    }
+    const requestId = currentRequestId();
+    if (requestId && !headers.has("X-Request-ID")) {
+      headers.set("X-Request-ID", requestId);
     }
     return fetch(`${baseUrl}${path}`, {
       ...init,

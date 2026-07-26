@@ -26,6 +26,7 @@ import MemoryScreen from "./src/screens/MemoryScreen";
 import AgentsScreen from "./src/screens/AgentsScreen";
 import ApprovalsScreen from "./src/screens/ApprovalsScreen";
 import { colors, spacing, typography } from "./src/theme";
+import { sharePrivacySafeDiagnostics } from "./src/diagnostics/share";
 
 type TabKey = "Converse" | "Capture" | "Memory" | "Agents" | "Approvals";
 type AuthState = "restoring" | "signed-out" | "signed-in";
@@ -43,6 +44,9 @@ export default function App() {
   const [authState, setAuthState] = useState<AuthState>("restoring");
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [memorySessionId, setMemorySessionId] = useState<string | null>(null);
+  const [diagnosticsNotice, setDiagnosticsNotice] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -102,6 +106,15 @@ export default function App() {
     }
   };
 
+  const shareDiagnostics = async () => {
+    setDiagnosticsNotice(null);
+    try {
+      await sharePrivacySafeDiagnostics();
+    } catch {
+      setDiagnosticsNotice("Diagnostics unavailable");
+    }
+  };
+
   if (authState === "restoring") {
     return (
       <SafeAreaView style={styles.restoring}>
@@ -132,14 +145,32 @@ export default function App() {
     <SafeAreaView style={styles.root}>
       <StatusBar style="dark" />
       <View style={styles.sessionBar}>
-        <Text style={styles.sessionLabel}>Secure workspace session</Text>
-        <TouchableOpacity
-          onPress={() => void disconnect()}
-          accessibilityRole="button"
-          accessibilityLabel="Disconnect workspace"
+        <Text
+          style={
+            diagnosticsNotice
+              ? styles.sessionErrorLabel
+              : styles.sessionLabel
+          }
+          accessibilityLiveRegion="polite"
         >
-          <Text style={styles.disconnectLabel}>Disconnect</Text>
-        </TouchableOpacity>
+          {diagnosticsNotice ?? "Secure workspace session"}
+        </Text>
+        <View style={styles.sessionActions}>
+          <TouchableOpacity
+            onPress={() => void shareDiagnostics()}
+            accessibilityRole="button"
+            accessibilityLabel="Share privacy-safe diagnostics"
+          >
+            <Text style={styles.diagnosticsLabel}>Diagnostics</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => void disconnect()}
+            accessibilityRole="button"
+            accessibilityLabel="Disconnect workspace"
+          >
+            <Text style={styles.disconnectLabel}>Disconnect</Text>
+          </TouchableOpacity>
+        </View>
       </View>
       <View style={styles.screenArea}>
         <PersistentTabPanel active={activeTab === "Converse"}>
@@ -220,6 +251,19 @@ const styles = StyleSheet.create({
   sessionLabel: {
     ...typography.caption,
     color: colors.success,
+  },
+  sessionErrorLabel: {
+    ...typography.caption,
+    color: colors.danger,
+  },
+  sessionActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  diagnosticsLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
   },
   disconnectLabel: {
     ...typography.caption,

@@ -49,6 +49,11 @@ import {
   applyPrincipalAuthorization,
   reportCredentialRejected,
 } from "../auth/runtime";
+import {
+  installRequestCorrelation,
+  recordRequestDiagnostic,
+  responseCorrelationId,
+} from "../diagnostics/runtime";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
 
@@ -598,6 +603,45 @@ export type ConversationResult<T> =
 
 const FETCH_TIMEOUT_MS = 4000;
 
+function recordApiDiagnostic<T>(
+  result: ApiSuccess<T>,
+  correlationId: string,
+  endpointOrigin: string,
+  response?: Response,
+  offline?: boolean
+): ApiSuccess<T>;
+function recordApiDiagnostic(
+  result: ApiFailure,
+  correlationId: string,
+  endpointOrigin: string,
+  response?: Response,
+  offline?: boolean
+): ApiFailure;
+function recordApiDiagnostic<T>(
+  result: { ok: true; offline: false; data: T },
+  correlationId: string,
+  endpointOrigin: string,
+  response?: Response,
+  offline?: boolean
+): { ok: true; offline: false; data: T };
+function recordApiDiagnostic(
+  result: { ok: boolean },
+  correlationId: string,
+  endpointOrigin: string,
+  response?: Response,
+  offline: boolean = false
+): { ok: boolean } {
+  recordRequestDiagnostic({
+    correlationId: response
+      ? responseCorrelationId(response, correlationId)
+      : correlationId,
+    endpointOrigin,
+    networkState: offline ? "offline" : "reachable",
+    error: result.ok ? { code: "OK" } : result,
+  });
+  return result;
+}
+
 function rejectedRequest(
   status: number,
   principalProtected: boolean
@@ -634,36 +678,63 @@ async function safeRead<T>(
 ): Promise<ReadResult<T>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  applyPrincipalAuthorization(headers);
+  const correlationId = installRequestCorrelation(headers);
   try {
-    const headers = new Headers(init?.headers);
-    if (!headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
-    applyPrincipalAuthorization(headers);
     const res = await fetch(`${BASE_URL}${input}`, {
       ...init,
       headers,
       signal: controller.signal,
     });
     if (!res.ok) {
-      return rejectedRequest(res.status, true);
+      return recordApiDiagnostic(
+        rejectedRequest(res.status, true),
+        correlationId,
+        BASE_URL,
+        res
+      );
     }
     try {
       const data: unknown = await res.json();
       if (!validator(data)) {
-        return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+        return recordApiDiagnostic(
+          { ok: false, offline: false, code: "INVALID_RESPONSE" },
+          correlationId,
+          BASE_URL,
+          res
+        );
       }
-      return {
-        ok: true,
-        offline: false,
-        source: DEMO_MODE ? "demo" : "live",
-        data,
-      };
+      return recordApiDiagnostic(
+        {
+          ok: true,
+          offline: false,
+          source: DEMO_MODE ? "demo" : "live",
+          data,
+        },
+        correlationId,
+        BASE_URL,
+        res
+      );
     } catch {
-      return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+      return recordApiDiagnostic(
+        { ok: false, offline: false, code: "INVALID_RESPONSE" },
+        correlationId,
+        BASE_URL,
+        res
+      );
     }
   } catch {
-    return { ok: false, offline: true, code: "ENGINE_OFFLINE" };
+    return recordApiDiagnostic(
+      { ok: false, offline: true, code: "ENGINE_OFFLINE" },
+      correlationId,
+      BASE_URL,
+      undefined,
+      true
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -688,36 +759,63 @@ async function safeWrite<T>(
   } else {
     externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
   }
+  const headers = new Headers(init?.headers);
+  if (init?.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  applyPrincipalAuthorization(headers);
+  const correlationId = installRequestCorrelation(headers);
   try {
-    const headers = new Headers(init?.headers);
-    if (init?.body !== undefined && !headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
-    applyPrincipalAuthorization(headers);
     const res = await fetch(`${BASE_URL}${input}`, {
       ...init,
       headers,
       signal: controller.signal,
     });
     if (!res.ok) {
-      return rejectedRequest(res.status, true);
+      return recordApiDiagnostic(
+        rejectedRequest(res.status, true),
+        correlationId,
+        BASE_URL,
+        res
+      );
     }
     try {
       const data: unknown = await res.json();
       if (!validator(data)) {
-        return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+        return recordApiDiagnostic(
+          { ok: false, offline: false, code: "INVALID_RESPONSE" },
+          correlationId,
+          BASE_URL,
+          res
+        );
       }
-      return {
-        ok: true,
-        offline: false,
-        source: DEMO_MODE ? "demo" : "live",
-        data,
-      };
+      return recordApiDiagnostic(
+        {
+          ok: true,
+          offline: false,
+          source: DEMO_MODE ? "demo" : "live",
+          data,
+        },
+        correlationId,
+        BASE_URL,
+        res
+      );
     } catch {
-      return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+      return recordApiDiagnostic(
+        { ok: false, offline: false, code: "INVALID_RESPONSE" },
+        correlationId,
+        BASE_URL,
+        res
+      );
     }
   } catch {
-    return { ok: false, offline: true, code: "ENGINE_OFFLINE" };
+    return recordApiDiagnostic(
+      { ok: false, offline: true, code: "ENGINE_OFFLINE" },
+      correlationId,
+      BASE_URL,
+      undefined,
+      true
+    );
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener("abort", abortFromCaller);
@@ -733,35 +831,62 @@ async function conversationFetch<T>(
 ): Promise<ConversationResult<T>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const headers = new Headers(init?.headers);
+  if (init?.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (includePrincipal) applyPrincipalAuthorization(headers);
+  const correlationId = installRequestCorrelation(headers);
   try {
-    const headers = new Headers(init?.headers);
-    if (init?.body !== undefined && !headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
-    if (includePrincipal) applyPrincipalAuthorization(headers);
     const response = await fetch(`${baseUrl}${input}`, {
       ...init,
       headers,
       signal: controller.signal,
     });
     if (!response.ok) {
-      return rejectedRequest(response.status, includePrincipal);
+      return recordApiDiagnostic(
+        rejectedRequest(response.status, includePrincipal),
+        correlationId,
+        baseUrl,
+        response
+      );
     }
     try {
       const data: unknown = await response.json();
       if (!validator(data)) {
-        return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+        return recordApiDiagnostic(
+          { ok: false, offline: false, code: "INVALID_RESPONSE" },
+          correlationId,
+          baseUrl,
+          response
+        );
       }
-      return {
-        ok: true,
-        offline: false,
-        data,
-      };
+      return recordApiDiagnostic(
+        {
+          ok: true,
+          offline: false,
+          data,
+        },
+        correlationId,
+        baseUrl,
+        response
+      );
     } catch {
-      return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+      return recordApiDiagnostic(
+        { ok: false, offline: false, code: "INVALID_RESPONSE" },
+        correlationId,
+        baseUrl,
+        response
+      );
     }
   } catch {
-    return { ok: false, offline: true, code: "ENGINE_OFFLINE" };
+    return recordApiDiagnostic(
+      { ok: false, offline: true, code: "ENGINE_OFFLINE" },
+      correlationId,
+      baseUrl,
+      undefined,
+      true
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -836,33 +961,60 @@ export async function uploadAudio(
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+  const headers = new Headers();
+  applyPrincipalAuthorization(headers);
+  const correlationId = installRequestCorrelation(headers);
   try {
     // No explicit Content-Type — fetch sets the multipart boundary from FormData.
-    const headers = new Headers();
-    applyPrincipalAuthorization(headers);
     const res = await fetch(
       `${BASE_URL}/v1/capture/sessions/${encodeURIComponent(sessionId)}/audio`,
       { method: "POST", body: form, headers, signal: controller.signal }
     );
     if (!res.ok) {
-      return rejectedRequest(res.status, true);
+      return recordApiDiagnostic(
+        rejectedRequest(res.status, true),
+        correlationId,
+        BASE_URL,
+        res
+      );
     }
     try {
       const data: unknown = await res.json();
       if (!isAudioUploadResult(data)) {
-        return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+        return recordApiDiagnostic(
+          { ok: false, offline: false, code: "INVALID_RESPONSE" },
+          correlationId,
+          BASE_URL,
+          res
+        );
       }
-      return {
-        ok: true,
-        offline: false,
-        source: DEMO_MODE ? "demo" : "live",
-        data,
-      };
+      return recordApiDiagnostic(
+        {
+          ok: true,
+          offline: false,
+          source: DEMO_MODE ? "demo" : "live",
+          data,
+        },
+        correlationId,
+        BASE_URL,
+        res
+      );
     } catch {
-      return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+      return recordApiDiagnostic(
+        { ok: false, offline: false, code: "INVALID_RESPONSE" },
+        correlationId,
+        BASE_URL,
+        res
+      );
     }
   } catch {
-    return { ok: false, offline: true, code: "ENGINE_OFFLINE" };
+    return recordApiDiagnostic(
+      { ok: false, offline: true, code: "ENGINE_OFFLINE" },
+      correlationId,
+      BASE_URL,
+      undefined,
+      true
+    );
   } finally {
     clearTimeout(timer);
   }
