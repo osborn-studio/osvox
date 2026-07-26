@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 export const agentQueryRequestSchema = z.object({
-  query: z.string().min(1),
-  nodeIds: z.array(z.string().min(1)).optional(),
-  limit: z.number().int().positive().optional(),
-  answerer: z.string().min(1).optional()
+  query: z.string().min(1).max(4000),
+  nodeIds: z.array(z.string().min(1).max(200)).max(50).optional(),
+  limit: z.number().int().positive().max(20).optional(),
+  answerer: z.string().min(1).max(80).optional()
 });
 
 export const agentCitationSchema = z.object({

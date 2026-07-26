@@ -443,6 +443,9 @@ function createMobileMockClient(): BackendClient {
       if (path.startsWith("/v1/memory/recent")) {
         return [] as T;
       }
+      if (path.startsWith("/v1/memory/action-items")) {
+        return [] as T;
+      }
       if (path.startsWith("/v1/memory/nodes/")) {
         return {
           id: "mem_123",
@@ -463,6 +466,9 @@ function createMobileMockClient(): BackendClient {
         } as T;
       }
       if (path.startsWith("/v1/capture/sessions/") && path.endsWith("/transcript-segments")) {
+        return [] as T;
+      }
+      if (path.startsWith("/v1/capture/sessions?")) {
         return [] as T;
       }
       if (path.startsWith("/v1/capture/sessions/") && path.endsWith("/summary")) {
@@ -814,6 +820,106 @@ test("GET /v1/memory/search returns validated search response", async () => {
   assert.equal(response.json().query, "mobile");
   assert.deepEqual(response.json().results, []);
 
+  await app.close();
+});
+
+test("memory and Agent routes forward the caller principal credential", async () => {
+  const backend = createMobileMockClient();
+  const getJson = backend.getJsonFromPython.bind(backend);
+  const postJson = backend.postJsonToPython.bind(backend);
+  const forwarded: Array<{ path: string; authorization: string | null }> = [];
+  backend.getJsonFromPython = async <T = unknown>(
+    path: string,
+    init?: RequestInit
+  ): Promise<T> => {
+    forwarded.push({
+      path,
+      authorization: new Headers(init?.headers).get("Authorization")
+    });
+    return getJson<T>(path, init);
+  };
+  backend.postJsonToPython = async <T = unknown>(
+    path: string,
+    body: unknown,
+    init?: RequestInit
+  ): Promise<T> => {
+    forwarded.push({
+      path,
+      authorization: new Headers(init?.headers).get("Authorization")
+    });
+    return postJson<T>(path, body, init);
+  };
+  const app = await createApp(backend);
+
+  await app.inject({
+    method: "GET",
+    url: "/v1/memory/search?q=mobile",
+    headers: { Authorization: "Bearer caller-memory-token" }
+  });
+  await app.inject({
+    method: "POST",
+    url: "/v1/agents/query",
+    headers: {
+      Authorization: "Bearer caller-memory-token",
+      "content-type": "application/json"
+    },
+    payload: JSON.stringify({ query: "x" })
+  });
+
+  assert.deepEqual(forwarded, [
+    {
+      path: "/v1/memory/search?q=mobile&limit=20",
+      authorization: "Bearer caller-memory-token"
+    },
+    {
+      path: "/v1/agents/query",
+      authorization: "Bearer caller-memory-token"
+    }
+  ]);
+  await app.close();
+});
+
+test("Mobile list and action-item reads exist and forward caller identity", async () => {
+  const backend = createMobileMockClient();
+  const getJson = backend.getJsonFromPython.bind(backend);
+  const forwarded: Array<{ path: string; authorization: string | null }> = [];
+  backend.getJsonFromPython = async <T = unknown>(
+    path: string,
+    init?: RequestInit
+  ): Promise<T> => {
+    forwarded.push({
+      path,
+      authorization: new Headers(init?.headers).get("Authorization")
+    });
+    return getJson<T>(path, init);
+  };
+  const app = await createApp(backend);
+
+  const sessions = await app.inject({
+    method: "GET",
+    url: "/v1/capture/sessions?limit=25",
+    headers: { Authorization: "Bearer caller-mobile-token" }
+  });
+  const actionItems = await app.inject({
+    method: "GET",
+    url: "/v1/memory/action-items?status=OPEN",
+    headers: { Authorization: "Bearer caller-mobile-token" }
+  });
+
+  assert.equal(sessions.statusCode, 200);
+  assert.deepEqual(sessions.json(), []);
+  assert.equal(actionItems.statusCode, 200);
+  assert.deepEqual(actionItems.json(), []);
+  assert.deepEqual(forwarded, [
+    {
+      path: "/v1/capture/sessions?limit=25",
+      authorization: "Bearer caller-mobile-token"
+    },
+    {
+      path: "/v1/memory/action-items?status=OPEN",
+      authorization: "Bearer caller-mobile-token"
+    }
+  ]);
   await app.close();
 });
 

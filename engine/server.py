@@ -105,10 +105,9 @@ def create_app(context: AppContext | None = None) -> FastAPI:
         create_core_router(app_context),
         dependencies=admin_dependencies,
     )
-    application.include_router(
-        create_memory_router(app_context),
-        dependencies=admin_dependencies,
-    )
+    # Memory exposes principal-scoped product reads alongside explicitly
+    # admin-only mutation, token, legacy, and device routes.
+    application.include_router(create_memory_router(app_context))
     application.include_router(
         create_tasks_router(app_context),
         dependencies=admin_dependencies,

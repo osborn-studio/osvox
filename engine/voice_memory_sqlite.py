@@ -24,6 +24,7 @@ from .voice_memory import (
     build_node,
     build_segment,
     build_session,
+    node_in_scope,
     now_iso,
     rank_nodes,
 )
@@ -189,31 +190,83 @@ class SqliteVoiceMemoryRepository:
         self._db.commit()
         return node
 
-    def get_node(self, node_id: str) -> dict | None:
+    def get_node(
+        self,
+        node_id: str,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> dict | None:
         row = self._db.execute(
             "SELECT data FROM memory_nodes WHERE id = ?", (node_id,)
         ).fetchone()
-        return json.loads(row[0]) if row else None
+        if row is None:
+            return None
+        node = json.loads(row[0])
+        if not node_in_scope(
+            node,
+            workspace_id=workspace_id,
+            owner_user_id=owner_user_id,
+        ):
+            return None
+        return node
 
-    def list_recent_nodes(self, days: int = 7, limit: int = 20) -> list:
+    def list_recent_nodes(
+        self,
+        days: int = 7,
+        limit: int = 20,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
         rows = self._db.execute(
             "SELECT data FROM memory_nodes WHERE created_at >= ?"
-            " ORDER BY created_at DESC LIMIT ?",
-            (cutoff, limit),
+            " ORDER BY created_at DESC",
+            (cutoff,),
         ).fetchall()
-        return [json.loads(r[0]) for r in rows]
+        nodes = [
+            node
+            for row in rows
+            if node_in_scope(
+                (node := json.loads(row[0])),
+                workspace_id=workspace_id,
+                owner_user_id=owner_user_id,
+            )
+        ]
+        return nodes[:limit]
 
-    def list_action_items(self, status: str | None = None) -> list:
+    def list_action_items(
+        self,
+        status: str | None = None,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list:
         rows = self._db.execute(
             "SELECT data FROM memory_nodes WHERE node_type = 'ACTION_ITEM'"
         ).fetchall()
-        items = [json.loads(r[0]) for r in rows]
+        items = [
+            node
+            for row in rows
+            if node_in_scope(
+                (node := json.loads(row[0])),
+                workspace_id=workspace_id,
+                owner_user_id=owner_user_id,
+            )
+        ]
         if status is not None:
             items = [n for n in items if n.get("metadata", {}).get("status") == status]
         return items
 
-    def list_nodes_for_session(self, session_id: str, node_type: str | None = None) -> list:
+    def list_nodes_for_session(
+        self,
+        session_id: str,
+        node_type: str | None = None,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list:
         if node_type is None:
             rows = self._db.execute(
                 "SELECT data FROM memory_nodes WHERE source_session_id = ? ORDER BY created_at",
@@ -225,11 +278,34 @@ class SqliteVoiceMemoryRepository:
                 " ORDER BY created_at",
                 (session_id, node_type),
             ).fetchall()
-        return [json.loads(r[0]) for r in rows]
+        return [
+            node
+            for row in rows
+            if node_in_scope(
+                (node := json.loads(row[0])),
+                workspace_id=workspace_id,
+                owner_user_id=owner_user_id,
+            )
+        ]
 
-    def search_memory(self, query: str, limit: int = 20) -> dict:
+    def search_memory(
+        self,
+        query: str,
+        limit: int = 20,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> dict:
         rows = self._db.execute("SELECT data FROM memory_nodes").fetchall()
-        nodes = [json.loads(row[0]) for row in rows]
+        nodes = [
+            node
+            for row in rows
+            if node_in_scope(
+                (node := json.loads(row[0])),
+                workspace_id=workspace_id,
+                owner_user_id=owner_user_id,
+            )
+        ]
         return {"query": query, "results": rank_nodes(nodes, query, limit)}
 
     # -- Retention ---------------------------------------------------------

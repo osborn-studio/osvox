@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 
 from ..app_context import AppContext
 from ..asr import get_asr_adapter
-from ..auth import Principal, require_principal
+from ..auth import Edition, Principal, require_principal
 from ..voice_memory import now_iso
 
 _DEFAULT_MAX_AUDIO_UPLOAD_BYTES = 100 * 1024 * 1024
@@ -21,6 +21,14 @@ def create_router(context: AppContext) -> APIRouter:
     router = APIRouter(tags=["capture"])
     repo = context.voice_memory_repo
     audit = context.voice_audit_log
+
+    def memory_scope(principal: Principal) -> dict[str, str]:
+        if context.auth_service.edition is Edition.PERSONAL:
+            return {}
+        return {
+            "workspace_id": principal.org_id,
+            "owner_user_id": principal.user_id,
+        }
 
     def owned_session(session_id: str, principal: Principal) -> dict:
         session = repo.get_session(session_id)
@@ -158,7 +166,11 @@ def create_router(context: AppContext) -> APIRouter:
         detected = sorted(
             {segment["language"] for segment in segments if segment.get("language")}
         )
-        if not repo.list_nodes_for_session(session_id, node_type="SUMMARY"):
+        if not repo.list_nodes_for_session(
+            session_id,
+            node_type="SUMMARY",
+            **memory_scope(principal),
+        ):
             lines = [
                 segment.get("textNormalized") or segment.get("textRaw") or ""
                 for segment in segments
@@ -188,11 +200,21 @@ def create_router(context: AppContext) -> APIRouter:
         return {
             "sessionId": session_id,
             "status": session["status"],
-            "summaryNodes": repo.list_nodes_for_session(session_id, node_type="SUMMARY"),
-            "actionItems": repo.list_nodes_for_session(
-                session_id, node_type="ACTION_ITEM"
+            "summaryNodes": repo.list_nodes_for_session(
+                session_id,
+                node_type="SUMMARY",
+                **memory_scope(principal),
             ),
-            "decisions": repo.list_nodes_for_session(session_id, node_type="DECISION"),
+            "actionItems": repo.list_nodes_for_session(
+                session_id,
+                node_type="ACTION_ITEM",
+                **memory_scope(principal),
+            ),
+            "decisions": repo.list_nodes_for_session(
+                session_id,
+                node_type="DECISION",
+                **memory_scope(principal),
+            ),
         }
 
     return router
