@@ -475,6 +475,55 @@ export default {
       }
     },
     {
+      "id": "conversation-live-snapshot",
+      "validator": "conversationLiveSnapshot",
+      "value": {
+        "sessionId": "conv_contract",
+        "host": {
+          "schema": "voxagent.conversation.live",
+          "schemaVersion": 1,
+          "type": "conversation.live",
+          "sessionId": "conv_contract",
+          "participantRole": "HOST",
+          "streamId": "speech_stream_contract",
+          "segmentId": "segment_contract",
+          "revision": 2,
+          "sourceLanguage": "en",
+          "targetLanguage": "zh-CN",
+          "speechEvent": {
+            "schema": "voxagent.speech.event",
+            "schemaVersion": 1,
+            "eventId": "speech_partial_contract",
+            "type": "transcript.partial",
+            "streamId": "speech_stream_contract",
+            "sessionId": "conv_contract",
+            "sequence": 2,
+            "monotonicMs": 750,
+            "emittedAt": "2026-07-26T12:00:02Z",
+            "payload": {
+              "segmentId": "segment_contract",
+              "revision": 2,
+              "text": "Hello there",
+              "language": {
+                "code": "en",
+                "confidence": 0.98
+              },
+              "speaker": {
+                "id": "speaker_contract",
+                "label": null
+              },
+              "audioStartMs": 0,
+              "audioEndMs": 750,
+              "confidence": 0.97
+            }
+          },
+          "updatedAt": "2026-07-26T12:00:02Z"
+        },
+        "guest": null,
+        "status": "ACTIVE"
+      }
+    },
+    {
       "id": "permission-request-list",
       "validator": "permissionRequestList",
       "value": [
@@ -685,6 +734,29 @@ export default {
         "status"
       ],
       "value": "ENDED"
+    },
+    {
+      "id": "conversation-live-revision-type",
+      "validator": "conversationLiveSnapshot",
+      "from": "conversation-live-snapshot",
+      "operation": "replace",
+      "path": [
+        "host",
+        "revision"
+      ],
+      "value": true
+    },
+    {
+      "id": "conversation-live-session-drift",
+      "validator": "conversationLiveSnapshot",
+      "from": "conversation-live-snapshot",
+      "operation": "replace",
+      "path": [
+        "host",
+        "speechEvent",
+        "sessionId"
+      ],
+      "value": "different-session"
     },
     {
       "id": "permission-required-approval-id",

@@ -19,7 +19,11 @@ vi.mock("expo-camera", () => ({
 vi.mock("expo-linking", () => ({ useLinkingURL: () => null }));
 vi.mock("react-native-qrcode-svg", () => ({ default: "QRCode" }));
 
-import type { ConversationSession, ConversationTurn } from "../api/client";
+import type {
+  ConversationLiveDraft,
+  ConversationSession,
+  ConversationTurn,
+} from "../api/client";
 import {
   ConversationPanes,
   retainConversationInvite,
@@ -99,6 +103,41 @@ const guestFirstTurn: ConversationTurn = {
   },
 };
 
+const hostDraft: ConversationLiveDraft = {
+  schema: "voxagent.conversation.live",
+  schemaVersion: 1,
+  type: "conversation.live",
+  sessionId: session.id,
+  participantRole: "HOST",
+  streamId: "stream-live-1",
+  segmentId: "segment-live-1",
+  revision: 2,
+  sourceLanguage: "en",
+  targetLanguage: "zh-CN",
+  speechEvent: {
+    schema: "voxagent.speech.event",
+    schemaVersion: 1,
+    eventId: "partial-live-2",
+    type: "transcript.partial",
+    streamId: "stream-live-1",
+    sessionId: session.id,
+    sequence: 2,
+    monotonicMs: 500,
+    emittedAt: "2026-07-20T12:00:04Z",
+    payload: {
+      segmentId: "segment-live-1",
+      revision: 2,
+      text: "I am still speaking",
+      language: { code: "en", confidence: 0.9 },
+      speaker: { id: "host", label: "You" },
+      audioStartMs: 0,
+      audioEndMs: 500,
+      confidence: 0.9,
+    },
+  },
+  updatedAt: "2026-07-20T12:00:04Z",
+};
+
 describe("ConversationPanes", () => {
   it("keeps host and guest language labels stable when the guest speaks first", async () => {
     const root = createRoot();
@@ -112,6 +151,26 @@ describe("ConversationPanes", () => {
     expect(output).toContain("English");
     expect(output).toContain("中文");
     expect(output.indexOf("English")).toBeLessThan(output.indexOf("中文"));
+  });
+
+  it("labels an interim phrase as a draft without animation or color-only meaning", async () => {
+    const root = createRoot();
+    await act(async () => {
+      root.render(
+        <ConversationPanes
+          session={session}
+          turns={[]}
+          liveDrafts={{ HOST: hostDraft, GUEST: null }}
+        />
+      );
+    });
+
+    const output = JSON.stringify(root.container.toJSON());
+    expect(output).toContain("✎ Draft");
+    expect(output).toContain("I am still speaking");
+    expect(output).toContain("Draft from You");
+    expect(output).toContain('"accessible":true');
+    expect(output).not.toContain("Animated");
   });
 });
 

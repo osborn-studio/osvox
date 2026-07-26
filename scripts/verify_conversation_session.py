@@ -51,6 +51,8 @@ MANUAL_CHECKS = (
     CheckResult("iOS background replay", "PENDING", "named physical device required"),
     CheckResult("Android background replay", "PENDING", "named physical device required"),
     CheckResult("Adverse-network recovery", "PENDING", "two physical devices required"),
+    CheckResult("Live draft and final convergence", "PENDING", "two physical devices required"),
+    CheckResult("Live draft loss and final replay recovery", "PENDING", "two physical devices required"),
     CheckResult("Invite/session expiry and host end", "PENDING", "two physical devices required"),
 )
 

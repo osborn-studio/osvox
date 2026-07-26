@@ -8,6 +8,7 @@ import {
   getRecent,
   processCaptureSession,
   publishConversationTurn,
+  readConversationLive,
   replayConversationTurns,
   resolveBaseUrl,
   resolveConversationBaseUrl,
@@ -957,6 +958,68 @@ describe("conversation sessions", () => {
       code: "ENGINE_OFFLINE",
     });
     expect(JSON.stringify(result)).not.toContain("invite-token");
+  });
+
+  it("reads the bounded live snapshot with only the in-memory participant capability", async () => {
+    const participantToken = "participant-token-with-enough-entropy-123";
+    const liveSnapshot = {
+      sessionId: session.id,
+      host: {
+        schema: "voxagent.conversation.live",
+        schemaVersion: 1,
+        type: "conversation.live",
+        sessionId: session.id,
+        participantRole: "HOST",
+        streamId: "speech-stream-1",
+        segmentId: "segment-1",
+        revision: 2,
+        sourceLanguage: "en",
+        targetLanguage: "zh-CN",
+        speechEvent: {
+          schema: "voxagent.speech.event",
+          schemaVersion: 1,
+          eventId: "speech-partial-2",
+          type: "transcript.partial",
+          streamId: "speech-stream-1",
+          sessionId: session.id,
+          sequence: 2,
+          monotonicMs: 800,
+          emittedAt: "2026-07-19T12:00:01Z",
+          payload: {
+            segmentId: "segment-1",
+            revision: 2,
+            text: "Hello there",
+            language: { code: "en", confidence: 0.98 },
+            speaker: { id: "speaker-host", label: null },
+            audioStartMs: 100,
+            audioEndMs: 800,
+            confidence: 0.96,
+          },
+        },
+        updatedAt: "2026-07-19T12:00:01Z",
+      },
+      guest: null,
+      status: "ACTIVE",
+    };
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify(liveSnapshot), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await readConversationLive(
+      "conv/123",
+      participantToken
+    );
+
+    expect(result.ok).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(
+      "http://127.0.0.1:18900/public/v1/conversation-sessions/conv%2F123/live"
+    );
+    expect(url).not.toContain(participantToken);
+    const headers = new Headers(init.headers);
+    expect(headers.get("X-VoxAgent-Conversation-Token")).toBe(participantToken);
+    expect(headers.get("Authorization")).toBeNull();
   });
 
   it("publishes one final speech and cited translation pair with only the participant capability", async () => {

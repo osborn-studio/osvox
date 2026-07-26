@@ -8,6 +8,7 @@ import {
   isCaptureSessionArray,
   isCaptureSummary,
   isConversationInviteClaimed,
+  isConversationLiveSnapshot,
   isConversationReplay,
   isConversationSession,
   isConversationSessionCreated,
@@ -46,6 +47,7 @@ const validators: Record<string, Validator<unknown>> = {
   conversationSession: isConversationSession,
   conversationSessionCreated: isConversationSessionCreated,
   conversationInviteClaimed: isConversationInviteClaimed,
+  conversationLiveSnapshot: isConversationLiveSnapshot,
   conversationTurn: isConversationTurn,
   conversationReplay: isConversationReplay,
 };

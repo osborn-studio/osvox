@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   isAgentAnswer,
   isCaptureSession,
+  isConversationLiveSnapshot,
   isConversationTurn,
   isMemorySearchResponse,
   isPairingCode,
@@ -113,6 +114,36 @@ const conversationTurn = {
   createdAt: "2026-07-26T12:00:03Z",
 };
 
+const conversationLiveSnapshot = {
+  sessionId: "conv_contract",
+  host: {
+    schema: "voxagent.conversation.live",
+    schemaVersion: 1,
+    type: "conversation.live",
+    sessionId: "conv_contract",
+    participantRole: "HOST",
+    streamId: "speech-stream-1",
+    segmentId: "segment-1",
+    revision: 2,
+    sourceLanguage: "en",
+    targetLanguage: "zh-CN",
+    speechEvent: {
+      ...speechEvent,
+      eventId: "speech-partial-2",
+      type: "transcript.partial",
+      sequence: 2,
+      payload: {
+        ...speechEvent.payload,
+        revision: 2,
+        text: "Hello there",
+      },
+    },
+    updatedAt: "2026-07-26T12:00:02Z",
+  },
+  guest: null,
+  status: "ACTIVE",
+};
+
 describe("canonical mobile response validators", () => {
   it("accepts current capture fields and rejects the former reduced shape", () => {
     expect(isCaptureSession(captureSession)).toBe(true);
@@ -207,6 +238,25 @@ describe("canonical mobile response validators", () => {
             ],
           },
         },
+      })
+    ).toBe(false);
+  });
+
+  it("accepts a strict live snapshot and rejects revision or metadata drift", () => {
+    expect(isConversationLiveSnapshot(conversationLiveSnapshot)).toBe(true);
+    expect(
+      isConversationLiveSnapshot({
+        ...conversationLiveSnapshot,
+        host: {
+          ...conversationLiveSnapshot.host,
+          revision: 1,
+        },
+      })
+    ).toBe(false);
+    expect(
+      isConversationLiveSnapshot({
+        ...conversationLiveSnapshot,
+        unexpected: "must fail closed",
       })
     ).toBe(false);
   });
