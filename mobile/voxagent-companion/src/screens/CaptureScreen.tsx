@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useReducer, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -13,14 +13,23 @@ import {
 } from "expo-audio";
 
 import {
+  type ApiFailureCode,
   AudioUploadResult,
   CaptureMode,
   CaptureSession,
   createCaptureSession,
   createPairingCode,
   PairingCode,
+  processCaptureSession,
   uploadAudio,
 } from "../api/client";
+import {
+  canRetryCaptureProcessing,
+  CaptureProcessingState,
+  initialCaptureProcessingState,
+  MAX_PROCESS_ATTEMPTS,
+  reduceCaptureProcessing,
+} from "../capture/processingLifecycle";
 import {
   ConnectionBanner,
   type ConnectionStatus,
@@ -54,6 +63,17 @@ const REC_ERROR_TEXT: Record<RecError, string> = {
   "server-error": "The server rejected the upload. Please try again.",
 };
 
+const PROCESS_ERROR_TEXT: Record<ApiFailureCode, string> = {
+  ENGINE_OFFLINE: "The engine is offline. The uploaded recording is safe.",
+  AUTH_REQUIRED: "Reconnect this device before processing the upload.",
+  AUTHORIZATION_DENIED:
+    "This account cannot process the uploaded recording.",
+  REQUEST_REJECTED:
+    "The engine could not process this recording. The upload is still available.",
+  INVALID_RESPONSE:
+    "The engine returned an invalid processing result. The upload is still available.",
+};
+
 function recButtonLabel(state: RecState): string {
   switch (state) {
     case "requesting-permission":
@@ -84,7 +104,7 @@ function recStatusText(state: RecState): string {
     case "uploading":
       return "Uploading the recording to the session…";
     case "uploaded":
-      return "Uploaded. Process it with the sherpa ASR adapter to transcribe.";
+      return "Upload complete. Vox Agent is processing it now.";
     case "failed":
       return "Recording did not complete.";
     default:
@@ -92,11 +112,28 @@ function recStatusText(state: RecState): string {
   }
 }
 
+function uploadedStatusText(state: CaptureProcessingState): string {
+  switch (state.phase) {
+    case "processing":
+      return "Upload complete. Vox Agent is processing it now.";
+    case "ready":
+      return "Upload processed. Its memory is ready to review.";
+    case "failed":
+      return "Processing stopped, but the uploaded recording is still safe.";
+    default:
+      return "Upload complete. Waiting for processing to start.";
+  }
+}
+
 const MODES: CaptureMode[] = ["MEETING", "TRANSLATION", "INTERVIEW", "IDEA"];
 const LANGUAGES = ["Auto", "Chinese", "Japanese", "English"];
 const DEVICES = ["Phone Mic", "Simulated VOXPIN"];
 
-export default function CaptureScreen() {
+export default function CaptureScreen({
+  onOpenMemory,
+}: {
+  onOpenMemory?: (sessionId: string) => void;
+}) {
   const [mode, setMode] = useState<CaptureMode>("MEETING");
   const [language, setLanguage] = useState("Auto");
   const [device, setDevice] = useState(DEVICES[0]);
@@ -111,6 +148,10 @@ export default function CaptureScreen() {
   const [recState, setRecState] = useState<RecState>("idle");
   const [recError, setRecError] = useState<RecError | null>(null);
   const [uploadInfo, setUploadInfo] = useState<AudioUploadResult | null>(null);
+  const [processingState, dispatchProcessing] = useReducer(
+    reduceCaptureProcessing,
+    initialCaptureProcessingState
+  );
 
   const languageHintFor = (label: string) => {
     switch (label) {
@@ -170,7 +211,6 @@ export default function CaptureScreen() {
   // tested in ../api/client.test.ts.
   const startRecording = async () => {
     setRecError(null);
-    setUploadInfo(null);
     setRecState("requesting-permission");
     try {
       const perm = await requestRecordingPermissionsAsync();
@@ -187,11 +227,31 @@ export default function CaptureScreen() {
     try {
       await recorder.prepareToRecordAsync();
       recorder.record();
+      setUploadInfo(null);
+      if (
+        processingState.phase === "ready" ||
+        processingState.phase === "failed"
+      ) {
+        setSession(null);
+      }
       setRecState("recording");
     } catch {
       setRecError("recorder-unavailable");
       setRecState("failed");
     }
+  };
+
+  const processUpload = async (upload: AudioUploadResult) => {
+    dispatchProcessing({ type: "process.started" });
+    const result = await processCaptureSession(upload.sessionId);
+    if (result.ok) {
+      setSession(result.data);
+      setConnectionState(result.source);
+      dispatchProcessing({ type: "process.succeeded", session: result.data });
+      return;
+    }
+    recordConnectionFailure(result.offline);
+    dispatchProcessing({ type: "process.failed", code: result.code });
   };
 
   const stopAndUpload = async () => {
@@ -236,6 +296,8 @@ export default function CaptureScreen() {
       setUploadInfo(result.data);
       setConnectionState(result.source);
       setRecState("uploaded");
+      dispatchProcessing({ type: "upload.succeeded", upload: result.data });
+      await processUpload(result.data);
     } else {
       recordConnectionFailure(result.offline);
       setRecError(result.offline ? "offline" : "server-error");
@@ -246,7 +308,8 @@ export default function CaptureScreen() {
   const recBusy =
     recState === "requesting-permission" ||
     recState === "stopping" ||
-    recState === "uploading";
+    recState === "uploading" ||
+    processingState.phase === "processing";
 
   return (
     <ScrollView
@@ -349,16 +412,28 @@ export default function CaptureScreen() {
           <Text style={styles.secondaryButtonText}>{recButtonLabel(recState)}</Text>
         </TouchableOpacity>
 
-        <Text style={styles.hint}>{recStatusText(recState)}</Text>
+        <Text style={styles.hint}>
+          {recState === "uploaded"
+            ? uploadedStatusText(processingState)
+            : recStatusText(recState)}
+        </Text>
 
         {recState === "uploaded" && uploadInfo && (
           <Text style={styles.uploadOk}>
-            Uploaded {uploadInfo.bytes} bytes → {uploadInfo.audioPath}
+            Uploaded {uploadInfo.bytes} bytes for session {uploadInfo.sessionId}.
           </Text>
         )}
 
         {recState === "failed" && recError && (
           <Text style={styles.errorText}>{REC_ERROR_TEXT[recError]}</Text>
+        )}
+
+        {uploadInfo && (
+          <CaptureProcessingPanel
+            state={processingState}
+            onRetry={() => void processUpload(uploadInfo)}
+            onOpenMemory={onOpenMemory}
+          />
         )}
       </Section>
 
@@ -386,6 +461,89 @@ export default function CaptureScreen() {
         )}
       </Section>
     </ScrollView>
+  );
+}
+
+export function CaptureProcessingPanel({
+  state,
+  onRetry,
+  onOpenMemory,
+}: {
+  state: CaptureProcessingState;
+  onRetry: () => void;
+  onOpenMemory?: (sessionId: string) => void;
+}) {
+  if (state.phase === "idle") return null;
+
+  const attemptsRemaining = MAX_PROCESS_ATTEMPTS - state.attempts;
+  return (
+    <View
+      style={styles.processingCard}
+      accessibilityRole="summary"
+      accessibilityLabel={`Capture processing ${state.phase}`}
+    >
+      {state.phase === "uploaded" && (
+        <>
+          <Text style={styles.processingTitle}>✓ Upload complete</Text>
+          <Text style={styles.processingDetail}>
+            Waiting to process session {state.upload.sessionId}.
+          </Text>
+        </>
+      )}
+
+      {state.phase === "processing" && (
+        <>
+          <Text style={styles.processingTitle}>… Processing recording</Text>
+          <Text style={styles.processingDetail}>
+            {`Attempt ${state.attempts} of ${MAX_PROCESS_ATTEMPTS}. You can switch tabs while Vox Agent works.`}
+          </Text>
+        </>
+      )}
+
+      {state.phase === "ready" && (
+        <>
+          <Text style={styles.processingReadyTitle}>✓ Memory ready</Text>
+          <Text style={styles.processingDetail}>
+            Session {state.session.id} is ready to review.
+          </Text>
+          <TouchableOpacity
+            style={styles.processingAction}
+            onPress={() => onOpenMemory?.(state.session.id)}
+            accessibilityRole="button"
+            accessibilityLabel="Open processed memory"
+          >
+            <Text style={styles.processingActionText}>Open memory</Text>
+          </TouchableOpacity>
+        </>
+      )}
+
+      {state.phase === "failed" && (
+        <>
+          <Text style={styles.processingErrorTitle}>! Processing failed</Text>
+          <Text style={styles.processingDetail}>
+            {PROCESS_ERROR_TEXT[state.code]}
+          </Text>
+          {canRetryCaptureProcessing(state) ? (
+            <TouchableOpacity
+              style={styles.processingAction}
+              onPress={onRetry}
+              accessibilityRole="button"
+              accessibilityLabel="Try processing again"
+            >
+              <Text style={styles.processingActionText}>
+                {`Try processing again · ${attemptsRemaining} ${
+                  attemptsRemaining === 1 ? "attempt" : "attempts"
+                } remaining`}
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <Text style={styles.retryExhausted}>
+              Retry limit reached. Start a new recording or check the engine.
+            </Text>
+          )}
+        </>
+      )}
+    </View>
   );
 }
 
@@ -487,6 +645,52 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     color: colors.danger,
     ...typography.body,
+  },
+  processingCard: {
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+  },
+  processingTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: "700",
+  },
+  processingReadyTitle: {
+    ...typography.body,
+    color: colors.success,
+    fontWeight: "700",
+  },
+  processingErrorTitle: {
+    ...typography.body,
+    color: colors.danger,
+    fontWeight: "700",
+  },
+  processingDetail: {
+    ...typography.body,
+    color: colors.textSecondary,
+    marginTop: spacing.xs,
+  },
+  processingAction: {
+    marginTop: spacing.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.accent,
+    alignItems: "center",
+  },
+  processingActionText: {
+    ...typography.body,
+    color: colors.chipTextActive,
+    fontWeight: "600",
+  },
+  retryExhausted: {
+    ...typography.caption,
+    color: colors.danger,
+    marginTop: spacing.sm,
   },
   statusPill: {
     marginTop: spacing.md,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -10,11 +10,13 @@ import {
 } from "react-native";
 
 import {
+  CaptureSummary,
   CaptureSession,
   MemoryNode,
   MemoryNodeType,
   MemorySearchResult,
   getActionItems,
+  getCaptureSummary,
   getRecent,
   searchMemory,
 } from "../api/client";
@@ -25,6 +27,15 @@ import {
 import { colors, radius, spacing, typography } from "../theme";
 
 type Segment = "Today" | "Inbox";
+export type CaptureSummaryPresentationState =
+  | { phase: "idle" }
+  | { phase: "loading"; sessionId: string }
+  | { phase: "ready"; summary: CaptureSummary }
+  | {
+      phase: "failed";
+      sessionId: string;
+      kind: "offline" | "unavailable";
+    };
 
 const NODE_TYPE_ORDER: MemoryNodeType[] = [
   "SESSION",
@@ -49,7 +60,11 @@ const NODE_TYPE_ORDER: MemoryNodeType[] = [
   "DEVICE_EVENT",
 ];
 
-export default function MemoryScreen() {
+export default function MemoryScreen({
+  focusSessionId = null,
+}: {
+  focusSessionId?: string | null;
+}) {
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<MemorySearchResult[] | null>(
     null
@@ -61,6 +76,35 @@ export default function MemoryScreen() {
   const [actionItems, setActionItems] = useState<MemoryNode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [dataState, setDataState] = useState<ConnectionStatus>("loading");
+  const [summaryState, setSummaryState] =
+    useState<CaptureSummaryPresentationState>({ phase: "idle" });
+  const summaryRequest = useRef(0);
+
+  const loadCaptureSummary = useCallback(async (sessionId: string) => {
+    const requestId = ++summaryRequest.current;
+    setSummaryState({ phase: "loading", sessionId });
+    const result = await getCaptureSummary(sessionId);
+    if (requestId !== summaryRequest.current) return;
+    if (result.ok) {
+      setSummaryState({ phase: "ready", summary: result.data });
+      setDataState(result.source === "demo" ? "demo" : "live");
+      return;
+    }
+    const kind = result.offline ? "offline" : "unavailable";
+    setSummaryState({ phase: "failed", sessionId, kind });
+    setDataState(kind);
+  }, []);
+
+  useEffect(() => {
+    if (focusSessionId) void loadCaptureSummary(focusSessionId);
+  }, [focusSessionId, loadCaptureSummary]);
+
+  useEffect(
+    () => () => {
+      summaryRequest.current += 1;
+    },
+    []
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -148,6 +192,11 @@ export default function MemoryScreen() {
         }
       />
 
+      <CaptureSummaryPanel
+        state={summaryState}
+        onRetry={(sessionId) => void loadCaptureSummary(sessionId)}
+      />
+
       <TextInput
         style={styles.searchInput}
         placeholder="Search memory (e.g. Japan launch)"
@@ -214,7 +263,13 @@ export default function MemoryScreen() {
                   </Text>
                 )}
                 {visibleSessions.map((session) => (
-                  <View key={session.id} style={styles.sessionRow}>
+                  <TouchableOpacity
+                    key={session.id}
+                    style={styles.sessionRow}
+                    onPress={() => void loadCaptureSummary(session.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open memory for session ${session.id}`}
+                  >
                     <View style={styles.sessionDot} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.sessionTitle}>
@@ -224,7 +279,8 @@ export default function MemoryScreen() {
                         {session.id} · {session.source}
                       </Text>
                     </View>
-                  </View>
+                    <Text style={styles.sessionOpenLabel}>Open</Text>
+                  </TouchableOpacity>
                 ))}
               </View>
 
@@ -257,6 +313,81 @@ export default function MemoryScreen() {
         </>
       )}
     </ScrollView>
+  );
+}
+
+export function CaptureSummaryPanel({
+  state,
+  onRetry,
+}: {
+  state: CaptureSummaryPresentationState;
+  onRetry: (sessionId: string) => void;
+}) {
+  if (state.phase === "idle") return null;
+
+  if (state.phase === "loading") {
+    return (
+      <View style={styles.summaryPanel} accessibilityRole="summary">
+        <ActivityIndicator />
+        <Text style={styles.summaryStatus}>
+          Loading memory for session {state.sessionId}…
+        </Text>
+      </View>
+    );
+  }
+
+  if (state.phase === "failed") {
+    return (
+      <View style={styles.summaryPanel} accessibilityRole="summary">
+        <Text style={styles.summaryErrorTitle}>! Memory unavailable</Text>
+        <Text style={styles.summaryStatus}>
+          {state.kind === "offline"
+            ? "The engine is offline. No replacement data is shown."
+            : "The engine rejected or could not validate this session summary."}
+        </Text>
+        <TouchableOpacity
+          style={styles.summaryRetry}
+          onPress={() => onRetry(state.sessionId)}
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading session memory"
+        >
+          <Text style={styles.summaryRetryText}>Try again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const groups = [
+    { label: "Summary", nodes: state.summary.summaryNodes },
+    { label: "Decisions", nodes: state.summary.decisions },
+    { label: "Action items", nodes: state.summary.actionItems },
+  ];
+  const nodeCount = groups.reduce((total, group) => total + group.nodes.length, 0);
+
+  return (
+    <View style={styles.summaryPanel} accessibilityRole="summary">
+      <Text style={styles.summaryReadyTitle}>✓ Processed memory</Text>
+      <Text style={styles.summaryStatus}>
+        Session {state.summary.sessionId} · {state.summary.status}
+      </Text>
+      {nodeCount === 0 ? (
+        <Text style={styles.emptyText}>
+          Processing completed without producing memory nodes.
+        </Text>
+      ) : (
+        groups.map(
+          (group) =>
+            group.nodes.length > 0 && (
+              <View key={group.label} style={styles.summaryGroup}>
+                <Text style={styles.summaryGroupTitle}>{group.label}</Text>
+                {group.nodes.map((node) => (
+                  <MemoryCard key={node.id} node={node} />
+                ))}
+              </View>
+            )
+        )
+      )}
+    </View>
   );
 }
 
@@ -376,6 +507,56 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textMuted,
     marginTop: 2,
+  },
+  sessionOpenLabel: {
+    ...typography.caption,
+    color: colors.accent,
+    fontWeight: "700",
+    marginLeft: spacing.sm,
+  },
+  summaryPanel: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  summaryStatus: {
+    ...typography.body,
+    color: colors.textSecondary,
+    marginTop: spacing.xs,
+  },
+  summaryReadyTitle: {
+    ...typography.heading,
+    color: colors.success,
+  },
+  summaryErrorTitle: {
+    ...typography.heading,
+    color: colors.danger,
+  },
+  summaryRetry: {
+    marginTop: spacing.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.accent,
+    alignItems: "center",
+  },
+  summaryRetryText: {
+    ...typography.body,
+    color: colors.chipTextActive,
+    fontWeight: "600",
+  },
+  summaryGroup: {
+    marginTop: spacing.md,
+  },
+  summaryGroupTitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: "700",
+    marginBottom: spacing.sm,
+    textTransform: "uppercase",
   },
   card: {
     backgroundColor: colors.surface,
