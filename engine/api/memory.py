@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ..agent_answerer import get_answerer
 from ..app_context import AppContext
-from ..asr import get_asr_adapter
 from ..auth import Principal, require_principal
-from ..voice_memory import now_iso
 
 
 class AddMemoryRequest(BaseModel):
@@ -143,143 +138,6 @@ def create_router(context: AppContext) -> APIRouter:
             ],
         }
 
-    @router.post("/v1/capture/sessions")
-    async def create_capture_session(
-        payload: dict,
-        principal: Principal = Depends(require_principal),
-    ):
-        trusted_payload = {
-            **payload,
-            "workspaceId": principal.org_id,
-            "ownerUserId": principal.user_id,
-            "edition": context.auth_service.edition.value.upper(),
-        }
-        session = repo.create_session(trusted_payload)
-        audit.record(
-            "capture.session.created",
-            actor_id=session.get("ownerUserId"),
-            workspace_id=session.get("workspaceId"),
-            target_id=session["id"],
-        )
-        return session
-
-    @router.get("/v1/capture/sessions")
-    async def list_capture_sessions(limit: int = 50):
-        return repo.list_sessions(limit=limit)
-
-    @router.get("/v1/capture/sessions/{session_id}")
-    async def get_capture_session(session_id: str):
-        session = repo.get_session(session_id)
-        if session is None:
-            raise HTTPException(404, "capture session not found")
-        return session
-
-    @router.patch("/v1/capture/sessions/{session_id}")
-    async def patch_capture_session(session_id: str, payload: dict):
-        try:
-            return repo.update_session(session_id, payload)
-        except KeyError as exc:
-            raise HTTPException(404, "capture session not found") from exc
-
-    @router.post("/v1/capture/sessions/{session_id}/transcript-segments")
-    async def add_transcript_segment(session_id: str, payload: dict):
-        try:
-            return repo.add_segment(session_id, payload)
-        except KeyError as exc:
-            raise HTTPException(404, "capture session not found") from exc
-
-    @router.get("/v1/capture/sessions/{session_id}/transcript-segments")
-    async def list_transcript_segments(session_id: str):
-        try:
-            return repo.list_segments(session_id)
-        except KeyError as exc:
-            raise HTTPException(404, "capture session not found") from exc
-
-    @router.post("/v1/capture/sessions/{session_id}/audio")
-    async def upload_capture_audio(
-        session_id: str,
-        file: UploadFile = File(...),
-    ):
-        if repo.get_session(session_id) is None:
-            raise HTTPException(404, "capture session not found")
-        audio_dir = _audio_dir()
-        audio_dir.mkdir(parents=True, exist_ok=True)
-        suffix = Path(file.filename or "").suffix or ".wav"
-        destination = audio_dir / f"{session_id}{suffix}"
-        data = await file.read()
-        destination.write_bytes(data)
-        repo.set_audio_path(session_id, str(destination))
-        audit.record(
-            "capture.audio.uploaded",
-            target_id=session_id,
-            metadata={"bytes": len(data)},
-        )
-        return {
-            "sessionId": session_id,
-            "audioPath": str(destination),
-            "bytes": len(data),
-        }
-
-    @router.post("/v1/capture/sessions/{session_id}/process")
-    async def process_capture_session(
-        session_id: str,
-        payload: dict | None = None,
-    ):
-        session = repo.get_session(session_id)
-        if not session:
-            raise HTTPException(404, "capture session not found")
-
-        body = payload or {}
-        if not repo.list_segments(session_id):
-            adapter = get_asr_adapter(
-                body.get("asrAdapter") or context.model_policy.asr_adapter
-            )
-            audio_path = body.get("audioPath") or repo.get_audio_path(session_id)
-            for segment_payload in adapter.transcribe(
-                session_id=session_id,
-                audio_path=audio_path,
-                language_hints=session.get("languageHints", []),
-            ):
-                repo.add_segment(session_id, segment_payload)
-
-        segments = repo.list_segments(session_id)
-        detected = sorted(
-            {segment["language"] for segment in segments if segment.get("language")}
-        )
-        if not repo.list_nodes_for_session(session_id, node_type="SUMMARY"):
-            lines = [
-                segment.get("textNormalized") or segment.get("textRaw") or ""
-                for segment in segments
-            ]
-            repo.add_memory_node({
-                "workspaceId": session.get("workspaceId"),
-                "ownerUserId": session.get("ownerUserId"),
-                "sourceSessionId": session_id,
-                "type": "SUMMARY",
-                "title": f"Summary: {session.get('title') or session_id}",
-                "body": " ".join(line for line in lines if line)[:2000],
-                "tags": ["auto-summary"],
-                "confidence": 0.9,
-            })
-        return repo.update_session(session_id, {
-            "status": "READY",
-            "detectedLanguages": detected,
-            "endedAt": session.get("endedAt") or now_iso(),
-        })
-
-    @router.get("/v1/capture/sessions/{session_id}/summary")
-    async def get_capture_session_summary(session_id: str):
-        session = repo.get_session(session_id)
-        if not session:
-            raise HTTPException(404, "capture session not found")
-        return {
-            "sessionId": session_id,
-            "status": session["status"],
-            "summaryNodes": repo.list_nodes_for_session(session_id, node_type="SUMMARY"),
-            "actionItems": repo.list_nodes_for_session(session_id, node_type="ACTION_ITEM"),
-            "decisions": repo.list_nodes_for_session(session_id, node_type="DECISION"),
-        }
-
     @router.get("/v1/tokens/balance")
     async def get_token_balance():
         return context.token_ledger.get_balance()
@@ -324,7 +182,11 @@ def create_router(context: AppContext) -> APIRouter:
         return device
 
     @router.post("/v1/devices/{device_id}/events")
-    async def add_device_event(device_id: str, payload: dict):
+    async def add_device_event(
+        device_id: str,
+        payload: dict,
+        principal: Principal = Depends(require_principal),
+    ):
         try:
             event = context.device_simulator_repo.add_event(device_id, payload)
         except KeyError as exc:
@@ -332,8 +194,9 @@ def create_router(context: AppContext) -> APIRouter:
         if event.get("type") == "RECORD_BUTTON_PRESSED":
             device = context.device_simulator_repo.get_device(device_id)
             session = repo.create_session({
-                "workspaceId": device["workspaceId"],
-                "ownerUserId": device["ownerUserId"],
+                "workspaceId": principal.org_id,
+                "ownerUserId": principal.user_id,
+                "edition": context.auth_service.edition.value.upper(),
                 "source": "HARDWARE",
                 "mode": "MEETING",
                 "languageHints": [],
@@ -343,6 +206,13 @@ def create_router(context: AppContext) -> APIRouter:
                 "localOnlyUntilSync": False,
             })
             event["sessionId"] = session["id"]
+            audit.record(
+                "capture.session.created",
+                actor_id=principal.user_id,
+                workspace_id=principal.org_id,
+                target_id=session["id"],
+                metadata={"deviceId": device["id"]},
+            )
         return event
 
     @router.post("/v1/devices/{device_id}/tools")
@@ -353,13 +223,3 @@ def create_router(context: AppContext) -> APIRouter:
             raise HTTPException(404, "device not found") from exc
 
     return router
-
-
-def _audio_dir() -> Path:
-    from runtime.data_paths import resolve_vox_agent_data_dir
-
-    return Path(
-        os.environ.get(
-            "VOXAGENT_AUDIO_DIR", str(resolve_vox_agent_data_dir() / "audio")
-        )
-    )

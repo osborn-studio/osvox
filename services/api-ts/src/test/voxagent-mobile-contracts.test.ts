@@ -750,6 +750,43 @@ test("POST /v1/capture/sessions creates a capture session", async () => {
   await app.close();
 });
 
+test("capture routes forward the caller credential without inheriting service identity", async () => {
+  const backend = createMobileMockClient();
+  const postJson = backend.postJsonToPython.bind(backend);
+  let forwardedAuthorization: string | null = null;
+  backend.postJsonToPython = async <T = unknown>(
+    path: string,
+    body: unknown,
+    init?: RequestInit
+  ): Promise<T> => {
+    forwardedAuthorization = new Headers(init?.headers).get("Authorization");
+    return postJson<T>(path, body, init);
+  };
+  const app = await createApp(backend);
+
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/capture/sessions",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer member-capture-token"
+    },
+    payload: JSON.stringify({
+      source: "MOBILE",
+      mode: "MEETING",
+      languageHints: ["en"],
+      privacyLevel: "PERSONAL",
+      consentState: "UNKNOWN",
+      deviceIds: [],
+      localOnlyUntilSync: false
+    })
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(forwardedAuthorization, "Bearer member-capture-token");
+  await app.close();
+});
+
 test("PATCH /v1/capture/sessions/:id updates a capture session", async () => {
   const app = await createApp(createMobileMockClient());
   const response = await app.inject({

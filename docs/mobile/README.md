@@ -193,6 +193,11 @@ machine — `idle → requesting-permission → recording → stopping → uploa
 uploaded / failed` — and distinguishes failure causes (permission denied,
 recorder unavailable, upload failed, offline, server error).
 
+The engine scopes every capture session to the authenticated principal.
+Enterprise processing accepts only audio uploaded to that session; it does
+not accept an arbitrary server filesystem path. Uploads default to a 100 MiB
+limit, configurable with `VOXAGENT_MAX_AUDIO_UPLOAD_BYTES`.
+
 **Verified locally:** `tsc --noEmit` (the whole screen + client), and
 `vitest` unit tests covering the multipart request shape, URL/session-id
 encoding, live / server-error / offline branches, malformed 2xx rejection,

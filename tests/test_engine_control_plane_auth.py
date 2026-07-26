@@ -21,10 +21,10 @@ def _bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _enterprise_client(tmp_path):
+def _enterprise_client(tmp_path, *, voice_memory_db=None):
     context = create_app_context(
         data_dir=tmp_path,
-        voice_memory_db=None,
+        voice_memory_db=voice_memory_db,
         use_terminal_bridge=False,
         edition="enterprise",
         bootstrap_admin_token=ADMIN_TOKEN,
@@ -226,3 +226,127 @@ def test_capture_creation_uses_authenticated_enterprise_principal(tmp_path):
     assert response.json()["workspaceId"] == principal.org_id
     assert response.json()["ownerUserId"] == principal.user_id
     assert response.json()["edition"] == "ENTERPRISE"
+
+
+@pytest.mark.parametrize("voice_db_name", [None, "voice-memory.db"])
+def test_enterprise_capture_routes_allow_members_and_hide_foreign_sessions(
+    tmp_path,
+    voice_db_name,
+):
+    voice_memory_db = tmp_path / voice_db_name if voice_db_name else None
+    context, alice, alice_token, client = _enterprise_client(
+        tmp_path,
+        voice_memory_db=voice_memory_db,
+    )
+    bob = context.auth_service.create_user(
+        org_id="default-org",
+        email="bob-capture@example.com",
+        display_name="Bob Capture",
+    )
+    _, bob_token = context.auth_service.issue_credential(bob["id"], "capture")
+    capture_payload = {
+        "workspaceId": "spoofed-workspace",
+        "ownerUserId": "spoofed-user",
+        "source": "MOBILE",
+        "mode": "MEETING",
+        "privacyLevel": "PERSONAL",
+        "consentState": "UNKNOWN",
+    }
+
+    with client:
+        created = client.post(
+            "/v1/capture/sessions",
+            headers=_bearer(alice_token),
+            json=capture_payload,
+        )
+        session_id = created.json().get("id", "missing")
+        alice_list = client.get(
+            "/v1/capture/sessions",
+            headers=_bearer(alice_token),
+        )
+        bob_list = client.get(
+            "/v1/capture/sessions",
+            headers=_bearer(bob_token),
+        )
+        external_audio_path = client.post(
+            f"/v1/capture/sessions/{session_id}/process",
+            headers=_bearer(alice_token),
+            json={"audioPath": "/etc/passwd"},
+        )
+        hidden = [
+            client.get(
+                f"/v1/capture/sessions/{session_id}",
+                headers=_bearer(bob_token),
+            ),
+            client.patch(
+                f"/v1/capture/sessions/{session_id}",
+                headers=_bearer(bob_token),
+                json={"title": "stolen"},
+            ),
+            client.post(
+                f"/v1/capture/sessions/{session_id}/transcript-segments",
+                headers=_bearer(bob_token),
+                json={"textRaw": "stolen"},
+            ),
+            client.get(
+                f"/v1/capture/sessions/{session_id}/transcript-segments",
+                headers=_bearer(bob_token),
+            ),
+            client.post(
+                f"/v1/capture/sessions/{session_id}/audio",
+                headers=_bearer(bob_token),
+                files={"file": ("capture.wav", b"not-a-real-wave", "audio/wav")},
+            ),
+            client.post(
+                f"/v1/capture/sessions/{session_id}/process",
+                headers=_bearer(bob_token),
+                json={},
+            ),
+            client.get(
+                f"/v1/capture/sessions/{session_id}/summary",
+                headers=_bearer(bob_token),
+            ),
+        ]
+
+    assert created.status_code == 200
+    assert created.json()["workspaceId"] == alice["org_id"]
+    assert created.json()["ownerUserId"] == alice["id"]
+    assert [session["id"] for session in alice_list.json()] == [session_id]
+    assert bob_list.json() == []
+    assert external_audio_path.status_code == 400
+    assert external_audio_path.json()["detail"] == (
+        "enterprise capture processing requires session-uploaded audio"
+    )
+    assert {response.status_code for response in hidden} == {404}
+    assert {response.json()["detail"] for response in hidden} == {
+        "capture session not found"
+    }
+
+
+def test_capture_audio_upload_enforces_configured_size_limit(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOXAGENT_MAX_AUDIO_UPLOAD_BYTES", "4")
+    context = create_app_context(
+        data_dir=tmp_path,
+        voice_memory_db=None,
+        use_terminal_bridge=False,
+        edition="personal",
+        bootstrap_admin_token=None,
+    )
+
+    with TestClient(create_app(context)) as client:
+        session = client.post(
+            "/v1/capture/sessions",
+            json={
+                "source": "MOBILE",
+                "mode": "MEETING",
+                "privacyLevel": "PERSONAL",
+                "consentState": "UNKNOWN",
+            },
+        ).json()
+        response = client.post(
+            f"/v1/capture/sessions/{session['id']}/audio",
+            files={"file": ("capture.wav", b"12345", "audio/wav")},
+        )
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == "capture audio exceeds the upload limit"
