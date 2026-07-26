@@ -30,17 +30,18 @@ export function useSpeechAudioStream(options?: {
   const sessionRef = useRef<SpeechAudioStreamSession | null>(null);
   const mountedRef = useRef(true);
 
+  const onFailure = options?.onFailure;
   const fail = useCallback(
     (error: unknown) => {
       if (!mountedRef.current) return;
       setPhase("failed");
-      options?.onFailure?.(
+      onFailure?.(
         error instanceof Error
           ? (error as SpeechPcmTransportError)
           : new Error("speech audio transport failed")
       );
     },
-    [options]
+    [onFailure]
   );
 
   const onBuffer = useCallback(
@@ -81,10 +82,11 @@ export function useSpeechAudioStream(options?: {
       );
       sessionRef.current = session;
       try {
-        await session.start(input);
+        const created = await session.start(input);
         if (sessionRef.current === session && mountedRef.current) {
           setPhase("streaming");
         }
+        return created;
       } catch (error) {
         if (sessionRef.current === session) sessionRef.current = null;
         fail(error);

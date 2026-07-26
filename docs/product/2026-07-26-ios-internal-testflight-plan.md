@@ -574,6 +574,19 @@ and reconnect.
 
 **Estimated scope:** M.
 
+**Implementation note (2026-07-26):** The Mobile screen now drives the
+TFI-11A transport and TFI-11B adapter through a deterministic voice controller.
+It exposes explicit remote-translation consent plus start, stop-and-translate,
+cancel, one bounded retry, and dismiss-without-ending controls. Overlapping
+operations are rejected; background cancellation preempts an in-flight
+microphone start; foreground replay waits behind cleanup and disables a new
+recording until reconciliation completes. State symbols always have text,
+accessibility labels, and live announcements. Automated state, controller,
+transport, and presentation tests are implemented. The acceptance checkboxes
+remain open until this stack lands and named iPhone/two-phone runs prove native
+permission, microphone indicator cleanup, VoiceOver announcements, and final
+ordering.
+
 ### Checkpoint TFI-C: Real conversation value
 
 - [ ] Face-to-face speech updates live and converges to final translation.
