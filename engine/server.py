@@ -17,6 +17,7 @@ from .api.conversation_sessions import create_router as create_conversation_rout
 from .api.integrations import create_router as create_integrations_router
 from .api.memory import create_router as create_memory_router
 from .api.org import create_router as create_org_router
+from .api.permissions import create_router as create_permissions_router
 from .api.speech import create_router as create_speech_router
 from .api.tasks import create_router as create_tasks_router
 from .api.translation import create_router as create_translation_router
@@ -108,6 +109,7 @@ def create_app(context: AppContext | None = None) -> FastAPI:
     # Memory exposes principal-scoped product reads alongside explicitly
     # admin-only mutation, token, legacy, and device routes.
     application.include_router(create_memory_router(app_context))
+    application.include_router(create_permissions_router(app_context))
     application.include_router(
         create_tasks_router(app_context),
         dependencies=admin_dependencies,

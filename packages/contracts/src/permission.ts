@@ -12,10 +12,17 @@ export const permissionRequestSchema = z.object({
 
 export const permissionRequestListSchema = z.array(permissionRequestSchema);
 
+export const permissionDecisionRequestSchema = z.object({
+  approval_id: z.string().min(1).max(160),
+  approved: z.boolean(),
+  remember_scope: z.boolean().default(false)
+}).strict();
+
 export const permissionDecisionSchema = z.object({
   ok: z.literal(true),
   decision: z.enum(["approved", "denied"])
 });
 
 export type PermissionRequest = z.infer<typeof permissionRequestSchema>;
+export type PermissionDecisionRequest = z.infer<typeof permissionDecisionRequestSchema>;
 export type PermissionDecision = z.infer<typeof permissionDecisionSchema>;

@@ -56,6 +56,8 @@ class Task:
     priority: TaskPriority = TaskPriority.MEDIUM
     trigger_message_id: str | None = None
     source_agent: str | None = None
+    requester_user_id: str = ""
+    workspace_id: str = ""
     result: dict[str, Any] | None = None
     error: str | None = None
     created_at: str = field(

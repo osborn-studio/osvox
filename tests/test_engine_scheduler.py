@@ -150,12 +150,19 @@ class TestTaskLifecycle:
             agent_id="codex",
             title="permission context",
             prompt="edit the file",
+            requester_user_id="user-123",
+            workspace_id="workspace-456",
             auto_dispatch=False,
         )
 
         await scheduler._dispatch(task, "direct-provider")
 
         assert captured["task_id"] == task.id
+        assert captured["requester_user_id"] == "user-123"
+        assert captured["workspace_id"] == "workspace-456"
+        stored = store.get_task(task.id)
+        assert stored["requester_user_id"] == "user-123"
+        assert stored["workspace_id"] == "workspace-456"
         store.close()
 
     @pytest.mark.asyncio

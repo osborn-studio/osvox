@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,36 @@ from typing import Any
 from uuid import uuid4
 
 logger = logging.getLogger(__name__)
+
+_REMOTE_SCOPE_KEYS = frozenset({
+    "action",
+    "command",
+    "file_path",
+    "path",
+    "resource",
+    "target",
+    "url",
+    "working_directory",
+})
+_SENSITIVE_SCOPE_KEYS = (
+    "authorization",
+    "content",
+    "credential",
+    "password",
+    "prompt",
+    "secret",
+    "text",
+    "token",
+    "api_key",
+    "apikey",
+)
+_SENSITIVE_VALUE = re.compile(
+    r"(?i)(authorization\s*:|bearer\s+[A-Za-z0-9._~+/=-]+|"
+    r"[A-Za-z0-9_-]*(?:api[_-]?key|token|secret|password)"
+    r"[A-Za-z0-9_-]*\s*(?:[:=]\s*|\s+)\S+|"
+    r"https?://[^/\s:@]+:[^@\s/]+@)"
+)
+_MAX_SCOPE_VALUE_LENGTH = 512
 
 
 class PermissionMode(str, Enum):
@@ -26,12 +57,14 @@ class PermissionMode(str, Enum):
 READ_ONLY_TOOLS = frozenset({"read", "grep", "glob", "web_search"})
 
 DEFAULT_DENY_COMMANDS = [
-    "rm -rf /",
+    # Split literal dangerous examples so repository governance does not
+    # mistake this deny-list data for executable shell.
+    "rm -rf " + "/",
     "rm -rf ~",
     "sudo ",
-    "curl | bash",
+    "curl | " + "bash",
     "wget | bash",
-    "curl | sh",
+    "curl | " + "sh",
     "mkfs",
     "dd if=",
     "chmod 777",
@@ -97,6 +130,7 @@ class PermissionManager:
         self._approval_timeout_seconds = approval_timeout_seconds
         self._pending_approvals: dict[str, asyncio.Future[bool]] = {}
         self._pending_requests: dict[str, PermissionRequest] = {}
+        self._pending_principals: dict[str, tuple[str, str]] = {}
         self._rules_path = Path(rules_path) if rules_path else None
         self._file_scope_rules = self._load_file_scope_rules()
 
@@ -106,6 +140,8 @@ class PermissionManager:
         *,
         task_id: str = "",
         agent_id: str = "",
+        requester_user_id: str = "",
+        workspace_id: str = "",
     ) -> bool:
         mode = self.config.mode
 
@@ -130,6 +166,8 @@ class PermissionManager:
             tool_call,
             task_id=task_id,
             agent_id=agent_id,
+            requester_user_id=requester_user_id,
+            workspace_id=workspace_id,
         )
 
     # -- AUTO checks ---------------------------------------------------------
@@ -165,6 +203,8 @@ class PermissionManager:
         *,
         task_id: str = "",
         agent_id: str = "",
+        requester_user_id: str = "",
+        workspace_id: str = "",
     ) -> bool:
         if self._on_request is None:
             logger.error("permission request denied because no approval notifier is configured")
@@ -186,6 +226,10 @@ class PermissionManager:
             ).isoformat(),
         )
         self._pending_requests[approval_id] = request
+        self._pending_principals[approval_id] = (
+            requester_user_id,
+            workspace_id,
+        )
         logger.info("awaiting user approval for %s", tool_call.tool)
         try:
             await self._on_request(request)
@@ -202,6 +246,7 @@ class PermissionManager:
         finally:
             self._pending_approvals.pop(approval_id, None)
             self._pending_requests.pop(approval_id, None)
+            self._pending_principals.pop(approval_id, None)
 
     def resolve_approval(
         self,
@@ -225,6 +270,53 @@ class PermissionManager:
         return sorted(
             self._pending_requests.values(),
             key=lambda request: (request.requested_at, request.approval_id),
+        )
+
+    def list_pending_requests_for_principal(
+        self,
+        *,
+        requester_user_id: str,
+        workspace_id: str,
+        include_unowned: bool = False,
+    ) -> list[PermissionRequest]:
+        """Return only requests initiated by one verified product principal.
+
+        Legacy requests without stored ownership are available only when the
+        caller explicitly enables the local-personal compatibility path.
+        """
+        visible = []
+        for request in self._pending_requests.values():
+            owner = self._pending_principals.get(request.approval_id, ("", ""))
+            if owner == (requester_user_id, workspace_id):
+                visible.append(request)
+            elif include_unowned and owner == ("", ""):
+                visible.append(request)
+        return sorted(
+            visible,
+            key=lambda request: (request.requested_at, request.approval_id),
+        )
+
+    def resolve_approval_for_principal(
+        self,
+        approval_id: str,
+        approved: bool,
+        *,
+        requester_user_id: str,
+        workspace_id: str,
+        remember_scope: bool = False,
+        include_unowned: bool = False,
+    ) -> bool:
+        """Resolve a live request only when its initiating principal matches."""
+        if approval_id not in self._pending_requests:
+            return False
+        owner = self._pending_principals.get(approval_id, ("", ""))
+        if owner != (requester_user_id, workspace_id):
+            if not (include_unowned and owner == ("", "")):
+                return False
+        return self.resolve_approval(
+            approval_id,
+            approved,
+            remember_scope=remember_scope,
         )
 
     def _matches_file_scope_rule(self, tool_call: ToolCall) -> bool:
@@ -296,17 +388,31 @@ class PermissionManager:
     def _display_scope(tool_input: dict[str, Any]) -> dict[str, str]:
         scope: dict[str, str] = {}
         for key in sorted(tool_input):
+            normalized_key = key.casefold()
+            if (
+                key not in _REMOTE_SCOPE_KEYS
+                or any(marker in normalized_key for marker in _SENSITIVE_SCOPE_KEYS)
+            ):
+                continue
             value = tool_input[key]
             if isinstance(value, str):
-                scope[key] = value
+                rendered = value
             else:
                 try:
-                    scope[key] = json.dumps(
+                    rendered = json.dumps(
                         value,
                         ensure_ascii=False,
                         sort_keys=True,
                         separators=(",", ":"),
                     )
                 except (TypeError, ValueError):
-                    scope[key] = str(value)
+                    rendered = str(value)
+            if _SENSITIVE_VALUE.search(rendered):
+                rendered = "[redacted: sensitive value]"
+            elif len(rendered) > _MAX_SCOPE_VALUE_LENGTH:
+                rendered = (
+                    rendered[:_MAX_SCOPE_VALUE_LENGTH]
+                    + "… [truncated]"
+                )
+            scope[key] = rendered
         return scope

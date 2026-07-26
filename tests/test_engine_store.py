@@ -27,6 +27,8 @@ class TestTaskCRUD:
             agent_id="claude",
             title="write tests",
             source_agent="osborn",
+            requester_user_id="user-123",
+            workspace_id="workspace-456",
         )
         store.insert_task(t)
         row = store.get_task(t.id)
@@ -34,6 +36,8 @@ class TestTaskCRUD:
         assert row["title"] == "write tests"
         assert row["status"] == "draft"
         assert row["source_agent"] == "osborn"
+        assert row["requester_user_id"] == "user-123"
+        assert row["workspace_id"] == "workspace-456"
 
     def test_get_nonexistent(self, store):
         assert store.get_task("nope") is None
@@ -224,7 +228,13 @@ class TestSchemaMigrations:
             "task_dependency",
             "task_history",
         } <= tables
-        assert {"favorite", "tags", "source_agent"} <= columns
+        assert {
+            "favorite",
+            "tags",
+            "source_agent",
+            "requester_user_id",
+            "workspace_id",
+        } <= columns
         assert store._tasks_db.execute("PRAGMA user_version").fetchone()[0] == TASKS_SCHEMA_VERSION
         assert (
             store._activity_db.execute("PRAGMA user_version").fetchone()[0]
@@ -266,6 +276,8 @@ class TestSchemaMigrations:
         assert row["favorite"] == 0
         assert row["tags"] == ""
         assert row["source_agent"] is None
+        assert row["requester_user_id"] == ""
+        assert row["workspace_id"] == ""
         assert store._tasks_db.execute("PRAGMA user_version").fetchone()[0] == TASKS_SCHEMA_VERSION
         store.close()
 

@@ -137,8 +137,16 @@ WebSocket: `ws://127.0.0.1:{port}/ws`
 | GET | `/v1/workspaces/usage` | Disk usage |
 | POST | `/v1/workspaces/cleanup` | Clean old workspaces |
 | GET | `/v1/conversations` | Active conversations |
-| GET | `/v1/permissions/pending` | Reconcile pending tool approvals (admin only) |
-| POST | `/v1/permissions/approve` | Approve tool execution |
+| GET | `/v1/permissions/pending` | Reconcile live approvals initiated by the same verified principal/workspace |
+| POST | `/v1/permissions/approve` | Approve or deny one same-principal live request; duplicate, expired, and wrong-principal IDs return 404 |
+
+Permission endpoints require a product principal. Enterprise requests without a
+persisted initiating principal fail closed. Personal edition retains a
+single-local-principal compatibility path for legacy requests. Pending payloads
+contain bounded operational scope only; prompt, transcript/content, credential,
+token, password, and secret fields are omitted, and sensitive command/URL
+values are redacted. See
+[`docs/security/tfi12-principal-scoped-approvals.md`](security/tfi12-principal-scoped-approvals.md).
 
 ## WebSocket
 
