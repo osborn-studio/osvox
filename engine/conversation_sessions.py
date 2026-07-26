@@ -375,6 +375,11 @@ class ConversationSessionBroker:
             stream_id = speech["streamId"]
             segment_id = speech["payload"]["segmentId"]
             revision = speech["payload"]["revision"]
+            source_language, target_language = (
+                (session.host_language, session.guest_language)
+                if participant.role == "HOST"
+                else (session.guest_language, session.host_language)
+            )
             segment_key = (participant.role, stream_id, segment_id)
             if segment_key in session.finalized_segments:
                 raise InvalidConversationTurn(
@@ -410,6 +415,8 @@ class ConversationSessionBroker:
                 "streamId": stream_id,
                 "segmentId": segment_id,
                 "revision": revision,
+                "sourceLanguage": source_language,
+                "targetLanguage": target_language,
                 "speechEvent": speech,
                 "updatedAt": _isoformat(_aware_utc(self._utcnow())),
             }

@@ -124,7 +124,7 @@ def test_openapi_surface_preserves_all_http_operations(tmp_path):
         if method in {"get", "post", "put", "patch", "delete"}
     }
 
-    assert len(operations) == 159
+    assert len(operations) == 161
     assert {
         ("POST", "/v1/tasks"),
         ("POST", "/v1/tasks/{task_id}/pause"),
@@ -141,6 +141,8 @@ def test_openapi_surface_preserves_all_http_operations(tmp_path):
         ("POST", "/v1/conversation-sessions"),
         ("POST", "/v1/conversation-sessions/{session_id}/end"),
         ("POST", "/public/v1/conversation-sessions/claim"),
+        ("GET", "/public/v1/conversation-sessions/{session_id}/live"),
+        ("POST", "/public/v1/conversation-sessions/{session_id}/live"),
         ("GET", "/public/v1/conversation-sessions/{session_id}/turns"),
         ("POST", "/public/v1/conversation-sessions/{session_id}/turns"),
         ("POST", "/v1/webhooks/{webhook_id}/receive"),
