@@ -42,6 +42,12 @@ cursor older than the bounded replay window fails with `409 speech_replay_gap`;
 clients must not silently skip to the newest event. A cursor ahead of the stream
 also fails closed.
 
+Replay responses are strict and bounded to 10,000 events. Every retained event
+must match the envelope stream ID, sequences must increase and remain below
+`nextSequence`, and the terminal flag must agree with the final event. Mobile
+and the TypeScript gateway validate these same invariants before exposing
+events to application code.
+
 Version 1 reconnects within the engine process and retained replay window. The
 broker is intentionally process-local; durable cross-restart streams require a
 future storage-backed contract version or an additive persistence capability.

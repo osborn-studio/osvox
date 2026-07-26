@@ -26,6 +26,7 @@ import {
   isCaptureSessionArray,
   isCaptureSummary,
   isConversationInviteClaimed,
+  isConversationLiveDraft,
   isConversationLiveSnapshot,
   isConversationReplay,
   isConversationSession,
@@ -35,6 +36,7 @@ import {
   isMemorySearchResponse,
   isPairingCode,
   isSpeechAudioChunkAck,
+  isSpeechReplay,
   isSpeechStreamCreated,
   isSpeechTerminalEvent,
   isTokenBalance,
@@ -440,6 +442,19 @@ export interface SpeechPartialEvent
   type: "transcript.partial";
 }
 
+export interface SpeechStartedEvent {
+  schema: "voxagent.speech.event";
+  schemaVersion: 1;
+  eventId: string;
+  streamId: string;
+  sessionId: string | null;
+  sequence: number;
+  type: "stream.started";
+  monotonicMs: number;
+  emittedAt: string;
+  payload: { languageHints: string[] };
+}
+
 export interface SpeechStreamCreated {
   streamId: string;
   resumeToken: string;
@@ -479,6 +494,29 @@ export type SpeechTerminalEvent =
       type: "stream.cancelled";
       payload: { reason: string; cancelledBy: string };
     });
+
+export interface SpeechErrorEvent extends SpeechTerminalEventBase {
+  type: "stream.error";
+  payload: {
+    code: string;
+    message: string;
+    retriable: boolean;
+  };
+}
+
+export type SpeechEvent =
+  | SpeechStartedEvent
+  | SpeechPartialEvent
+  | SpeechFinalEvent
+  | SpeechTerminalEvent
+  | SpeechErrorEvent;
+
+export interface SpeechReplay {
+  streamId: string;
+  events: SpeechEvent[];
+  nextSequence: number;
+  terminal: boolean;
+}
 
 export interface ConversationTurn {
   schema: "voxagent.conversation.turn";
@@ -1029,6 +1067,29 @@ export async function sendSpeechAudioChunk(input: {
   );
 }
 
+export async function replaySpeechEvents(
+  streamId: string,
+  resumeToken: string,
+  afterSequence: number
+): Promise<ReadResult<SpeechReplay>> {
+  if (
+    !isBoundedClientText(streamId, 1, 128) ||
+    !isBoundedClientText(resumeToken, 20, 512) ||
+    !Number.isSafeInteger(afterSequence) ||
+    afterSequence < 0
+  ) {
+    return rejectedClientWrite();
+  }
+  return safeRead<SpeechReplay>(
+    `/v1/speech/streams/${encodeURIComponent(streamId)}/events?afterSequence=${encodeURIComponent(String(afterSequence))}`,
+    (value): value is SpeechReplay =>
+      isSpeechReplay(value) && value.streamId === streamId,
+    {
+      headers: { "X-VoxAgent-Stream-Token": resumeToken },
+    }
+  );
+}
+
 export async function completeSpeechStream(
   streamId: string,
   resumeToken: string
@@ -1184,6 +1245,28 @@ export async function readConversationLive(
       headers: {
         "X-VoxAgent-Conversation-Token": accessToken,
       },
+    },
+    CONVERSATION_BASE_URL
+  );
+}
+
+export async function publishConversationLive(
+  sessionId: string,
+  accessToken: string,
+  speechEvent: SpeechPartialEvent
+): Promise<ConversationResult<ConversationLiveDraft>> {
+  return conversationFetch<ConversationLiveDraft>(
+    `/public/v1/conversation-sessions/${encodeURIComponent(sessionId)}/live`,
+    (value): value is ConversationLiveDraft =>
+      isConversationLiveDraft(value) &&
+      value.sessionId === sessionId &&
+      value.speechEvent.eventId === speechEvent.eventId,
+    {
+      method: "POST",
+      headers: {
+        "X-VoxAgent-Conversation-Token": accessToken,
+      },
+      body: JSON.stringify({ speechEvent }),
     },
     CONVERSATION_BASE_URL
   );

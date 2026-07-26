@@ -9,9 +9,11 @@ import {
   getCaptureSummary,
   getRecent,
   processCaptureSession,
+  publishConversationLive,
   publishConversationTurn,
   readConversationLive,
   replayConversationTurns,
+  replaySpeechEvents,
   resolveBaseUrl,
   resolveConversationBaseUrl,
   resolveDemoMode,
@@ -1034,6 +1036,88 @@ describe("translateSegments", () => {
   });
 });
 
+describe("speech event replay", () => {
+  it("validates ordered events and keeps both principal and stream capability in headers", async () => {
+    installCredential("mobile-principal-token-with-entropy");
+    const streamToken = "stream-token-with-enough-entropy-123";
+    const payload = {
+      streamId: "speech/123",
+      events: [
+        {
+          schema: "voxagent.speech.event",
+          schemaVersion: 1,
+          eventId: "speech-started-1",
+          streamId: "speech/123",
+          sessionId: "conv_123",
+          sequence: 1,
+          type: "stream.started",
+          monotonicMs: 0,
+          emittedAt: "2026-07-26T12:00:00Z",
+          payload: { languageHints: ["en"] },
+        },
+      ],
+      nextSequence: 2,
+      terminal: false,
+    };
+    const fetchMock = vi.fn(async () => jsonResponse(payload));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await replaySpeechEvents("speech/123", streamToken, 0);
+
+    expect(result.ok).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(
+      "http://127.0.0.1:18900/v1/speech/streams/speech%2F123/events?afterSequence=0"
+    );
+    expect(url).not.toContain(streamToken);
+    const headers = new Headers(init.headers);
+    expect(headers.get("Authorization")).toBe(
+      "Bearer mobile-principal-token-with-entropy"
+    );
+    expect(headers.get("X-VoxAgent-Stream-Token")).toBe(streamToken);
+  });
+
+  it("rejects drifted, unordered, or cross-stream replay events", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        streamId: "speech_123",
+        events: [
+          {
+            schema: "voxagent.speech.event",
+            schemaVersion: 1,
+            eventId: "speech-started-2",
+            streamId: "speech_foreign",
+            sessionId: "conv_123",
+            sequence: 2,
+            type: "stream.started",
+            monotonicMs: 0,
+            emittedAt: "2026-07-26T12:00:00Z",
+            payload: { languageHints: ["en"] },
+          },
+        ],
+        nextSequence: 2,
+        terminal: false,
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(
+      await replaySpeechEvents(
+        "speech_123",
+        "stream-token-with-enough-entropy-123",
+        0
+      )
+    ).toEqual({
+      ok: false,
+      offline: false,
+      code: "INVALID_RESPONSE",
+    });
+  });
+});
+
 describe("conversation sessions", () => {
   const session = {
     schema: "voxagent.conversation.session" as const,
@@ -1225,6 +1309,67 @@ describe("conversation sessions", () => {
     const headers = new Headers(init.headers);
     expect(headers.get("X-VoxAgent-Conversation-Token")).toBe(participantToken);
     expect(headers.get("Authorization")).toBeNull();
+  });
+
+  it("publishes a partial through the participant capability without a principal header", async () => {
+    const participantToken = "participant-token-with-enough-entropy-123";
+    const speechEvent = {
+      schema: "voxagent.speech.event" as const,
+      schemaVersion: 1 as const,
+      eventId: "speech-partial-1",
+      type: "transcript.partial" as const,
+      streamId: "speech-stream-1",
+      sessionId: session.id,
+      sequence: 2,
+      monotonicMs: 800,
+      emittedAt: "2026-07-19T12:00:01Z",
+      payload: {
+        segmentId: "segment-1",
+        revision: 1,
+        text: "Hello",
+        language: { code: "en", confidence: 0.98 },
+        speaker: { id: "speaker-host", label: null },
+        audioStartMs: 0,
+        audioEndMs: 800,
+        confidence: 0.96,
+      },
+    };
+    const draft = {
+      schema: "voxagent.conversation.live",
+      schemaVersion: 1,
+      type: "conversation.live",
+      sessionId: session.id,
+      participantRole: "HOST",
+      streamId: speechEvent.streamId,
+      segmentId: speechEvent.payload.segmentId,
+      revision: speechEvent.payload.revision,
+      sourceLanguage: "en",
+      targetLanguage: "zh-CN",
+      speechEvent,
+      updatedAt: "2026-07-19T12:00:02Z",
+    };
+    const fetchMock = vi.fn(async () => jsonResponse(draft));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await publishConversationLive(
+      session.id,
+      participantToken,
+      speechEvent
+    );
+
+    expect(result.ok).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(
+      "http://127.0.0.1:18900/public/v1/conversation-sessions/conv_123/live"
+    );
+    expect(url).not.toContain(participantToken);
+    const headers = new Headers(init.headers);
+    expect(headers.get("X-VoxAgent-Conversation-Token")).toBe(participantToken);
+    expect(headers.get("Authorization")).toBeNull();
+    expect(JSON.parse(init.body as string)).toEqual({ speechEvent });
   });
 
   it("publishes one final speech and cited translation pair with only the participant capability", async () => {

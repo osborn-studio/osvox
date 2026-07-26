@@ -34,6 +34,23 @@ citations with stream/segment/revision and audio start/end milliseconds. Failure
 events contain typed failure metadata and citations, but never source transcript
 text.
 
+## Mobile conversation convergence
+
+The Mobile conversation adapter consumes authenticated speech replay without
+copying raw audio into the conversation protocol. Accepted partials are sent to
+the best-effort live channel; a final event is translated by immutable source
+reference and then paired with the exact cited `translation.final` in one
+idempotent conversation turn. Stable keys are derived from the bounded speech
+event ID. A citation, stream, session, role, or language mismatch fails closed
+before a turn is accepted, and a retriable translation failure does not advance
+the final cursor.
+
+The speech resume token and conversation participant token remain separate
+closure-held capabilities: the former is used only for speech replay and
+translation, and the latter only for live/final conversation publication.
+Neither token enters event bodies, URLs, persistence, diagnostics, or
+serialization.
+
 ## Consent, privacy, and audit review
 
 - Cross-language remote translation does not run unless `allowRemote` is the

@@ -269,11 +269,19 @@ corpus as the TypeScript gateway. PCM stays in transient memory and is never
 placed in conversation state, AsyncStorage, audit, analytics, diagnostics, or
 application logs.
 
-The engine-side TFI-11A3 consumer now feeds bounded rolling PCM snapshots
-through the existing real ASR adapter and publishes stable partial/final
-transcript revisions. This producer is still not bound to the conversation
-controls, so TFI-11B owns live-draft/final-turn publication and TFI-11C owns the
-screen binding. Node tests prove ordering, retry, bounds, response drift
-rejection, network abort, and microphone cleanup; the native callback, OS
-permission path, real Sherpa runtime, and event delivery still require the
-named-device matrix.
+The engine-side TFI-11A3 consumer feeds bounded rolling PCM snapshots through
+the existing real ASR adapter and publishes stable partial/final transcript
+revisions. `src/conversation/speechEvents.ts` is the TFI-11B bridge: it replays
+those authenticated events, publishes accepted partials to the best-effort
+conversation live channel, translates final references, and publishes one
+idempotent cited final turn. Product-principal, speech-stream, and conversation
+participant capabilities remain in closure memory and are never serialized.
+Cold replay skips obsolete partials when the matching final is already present;
+a translation failure leaves the final cursor retryable.
+
+TFI-11C still owns the conversation-screen controls and lifecycle binding. Node
+tests prove transport ordering, retry, bounds, cross-session rejection, response
+drift rejection, citation matching, idempotent final keys, network abort, and
+microphone cleanup. The native callback, OS permission path, real on-device
+Sherpa event delivery, and two-pane convergence still require the named-device
+matrix.

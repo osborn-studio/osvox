@@ -43,9 +43,9 @@ export const speechTranscriptPayloadSchema = speechTranscriptPayloadObjectSchema
 const speechEventBaseSchema = z.object({
   schema: z.literal(SPEECH_EVENT_SCHEMA),
   schemaVersion: z.literal(SPEECH_EVENT_SCHEMA_VERSION),
-  eventId: z.string().min(1),
-  streamId: z.string().min(1),
-  sessionId: z.string().min(1).nullable(),
+  eventId: z.string().min(1).max(128),
+  streamId: z.string().min(1).max(128),
+  sessionId: z.string().min(1).max(160).nullable(),
   sequence: z.number().int().positive(),
   monotonicMs: z.number().int().nonnegative(),
   emittedAt: z.string().datetime({ offset: true })
@@ -143,12 +143,45 @@ export const speechAudioChunkAckSchema = z
     }
   });
 
-export const speechReplaySchema = z.object({
-  streamId: z.string().min(1),
-  events: z.array(speechEventSchema),
-  nextSequence: z.number().int().positive(),
-  terminal: z.boolean()
-});
+export const speechReplaySchema = z
+  .object({
+    streamId: z.string().min(1).max(128),
+    events: z.array(speechEventSchema).max(10_000),
+    nextSequence: z.number().int().positive(),
+    terminal: z.boolean()
+  })
+  .strict()
+  .superRefine((replay, context) => {
+    let previousSequence = 0;
+    for (const [index, event] of replay.events.entries()) {
+      if (event.streamId !== replay.streamId) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "event streamId must match replay streamId",
+          path: ["events", index, "streamId"]
+        });
+      }
+      if (event.sequence <= previousSequence || event.sequence >= replay.nextSequence) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "event sequences must increase and precede nextSequence",
+          path: ["events", index, "sequence"]
+        });
+      }
+      previousSequence = event.sequence;
+    }
+    const last = replay.events.at(-1);
+    const lastIsTerminal =
+      last !== undefined &&
+      ["stream.completed", "stream.cancelled", "stream.error"].includes(last.type);
+    if (replay.terminal ? last !== undefined && !lastIsTerminal : lastIsTerminal) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "terminal must match the last replay event",
+        path: ["terminal"]
+      });
+    }
+  });
 
 export const createSpeechStreamRequestSchema = z
   .object({
