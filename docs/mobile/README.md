@@ -1,8 +1,9 @@
 # VOXAGENT Mobile Companion
 
 A functional Expo/React Native client for Vox Agent with `Converse`, `Capture`,
-`Memory`, and `Agents` tabs. `Converse` is the P3.3 ephemeral two-person
-surface. Capture, Memory, and Agents now fail closed in release behavior:
+`Memory`, `Agents`, and `Approvals` tabs. `Converse` is the P3.3 ephemeral
+two-person surface. Capture, Memory, Agents, and Approvals now fail closed in
+release behavior:
 offline and rejected requests are visible and cannot become fake entities or
 fake successes. This is not production audio capture and not a marketing page
 — see `CLAUDE_BUILD_INSTRUCTIONS.md` §10 for the scope this satisfies.
@@ -95,6 +96,7 @@ falls back to the engine origin for trusted-LAN development. See the
 | Token balance / ledger | Client functions exist but are not wired into a screen. They return discriminated live/demo/failure results. |
 | Agent query | Calls `POST /v1/agents/query`; an unavailable engine produces no answer object or placeholder answer. |
 | Agents list, suggested prompts, MCP status row | Static navigation/content affordances; query execution itself is live and fail-closed. |
+| Principal-scoped approvals | Authenticates `GET /v1/permissions/pending` and `POST /v1/permissions/approve`, reconciles while the screen is active, and keeps terminal rows only in memory. The tab is navigation-only; approve/deny exists only after the exact card scope and identity. Approval is disabled for offline, expired, incomplete, protected, or unexpected scope while a live opaque request may still be denied. |
 
 The app intentionally does **not** import `@voxlog/contracts`. The TS
 interfaces in `src/api/client.ts` (`CaptureSession`, `MemoryNode`,

@@ -24,9 +24,10 @@ import ConversationScreen from "./src/screens/ConversationScreen";
 import ConnectionScreen from "./src/screens/ConnectionScreen";
 import MemoryScreen from "./src/screens/MemoryScreen";
 import AgentsScreen from "./src/screens/AgentsScreen";
+import ApprovalsScreen from "./src/screens/ApprovalsScreen";
 import { colors, spacing, typography } from "./src/theme";
 
-type TabKey = "Converse" | "Capture" | "Memory" | "Agents";
+type TabKey = "Converse" | "Capture" | "Memory" | "Agents" | "Approvals";
 type AuthState = "restoring" | "signed-out" | "signed-in";
 
 const TABS: { key: TabKey; label: string; icon: string }[] = [
@@ -34,6 +35,7 @@ const TABS: { key: TabKey; label: string; icon: string }[] = [
   { key: "Capture", label: "Capture", icon: "●" },
   { key: "Memory", label: "Memory", icon: "⌘" },
   { key: "Agents", label: "Agents", icon: "✦" },
+  { key: "Approvals", label: "Approvals", icon: "□" },
 ];
 
 export default function App() {
@@ -156,6 +158,9 @@ export default function App() {
         </PersistentTabPanel>
         <PersistentTabPanel active={activeTab === "Agents"}>
           <AgentsScreen />
+        </PersistentTabPanel>
+        <PersistentTabPanel active={activeTab === "Approvals"}>
+          <ApprovalsScreen active={activeTab === "Approvals"} />
         </PersistentTabPanel>
       </View>
 

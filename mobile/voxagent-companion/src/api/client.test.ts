@@ -7,7 +7,9 @@ import {
   createCaptureSession,
   createConversationSession,
   getCaptureSummary,
+  decidePermission,
   getRecent,
+  listPendingPermissions,
   processCaptureSession,
   publishConversationLive,
   publishConversationTurn,
@@ -449,6 +451,112 @@ describe("release data boundary", () => {
     });
     expect(rejected).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(result)).not.toContain("revoked-token");
+  });
+});
+
+describe("principal-scoped permission client", () => {
+  const permissionRequest = {
+    approval_id: "approval-mobile-1",
+    task_id: "task-mobile-1",
+    agent_id: "agent-mobile-1",
+    tool: "write",
+    scope: {
+      action: "write",
+      path: "/tmp/report.md",
+    },
+    requested_at: "2026-07-26T12:00:00Z",
+    expires_at: "2026-07-26T12:02:00Z",
+  };
+
+  it("uses the installed principal and sends an explicit non-persistent decision", async () => {
+    installCredential("mobile-principal-token-with-entropy");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse([permissionRequest]))
+      .mockResolvedValueOnce(
+        jsonResponse({ ok: true, decision: "approved" })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listPendingPermissions()).resolves.toMatchObject({
+      ok: true,
+      data: [permissionRequest],
+    });
+    await expect(
+      decidePermission(permissionRequest.approval_id, true)
+    ).resolves.toMatchObject({
+      ok: true,
+      data: { ok: true, decision: "approved" },
+    });
+
+    const [listUrl, listInit] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    const [decisionUrl, decisionInit] = fetchMock.mock.calls[1] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(listUrl).toBe(
+      "http://127.0.0.1:18900/v1/permissions/pending"
+    );
+    expect(decisionUrl).toBe(
+      "http://127.0.0.1:18900/v1/permissions/approve"
+    );
+    expect(new Headers(listInit.headers).get("Authorization")).toBe(
+      "Bearer mobile-principal-token-with-entropy"
+    );
+    expect(new Headers(decisionInit.headers).get("Authorization")).toBe(
+      "Bearer mobile-principal-token-with-entropy"
+    );
+    expect(decisionInit.method).toBe("POST");
+    expect(JSON.parse(decisionInit.body as string)).toEqual({
+      approval_id: permissionRequest.approval_id,
+      approved: true,
+      remember_scope: false,
+    });
+  });
+
+  it("rejects unsafe request identities before fetch and exposes a uniform 404", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ detail: "not found" }, 404)
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(decidePermission(" approval-1 ", true)).resolves.toEqual({
+      ok: false,
+      offline: false,
+      code: "REQUEST_REJECTED",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await expect(decidePermission("approval-1", false)).resolves.toEqual({
+      ok: false,
+      offline: false,
+      status: 404,
+      code: "REQUEST_REJECTED",
+    });
+  });
+
+  it("fails closed when a pending or decision response has the wrong shape", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse([{ ...permissionRequest, expires_at: "tomorrow" }])
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ ok: true, decision: "maybe" })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listPendingPermissions()).resolves.toMatchObject({
+      ok: false,
+      code: "INVALID_RESPONSE",
+    });
+    await expect(decidePermission("approval-1", true)).resolves.toMatchObject({
+      ok: false,
+      code: "INVALID_RESPONSE",
+    });
   });
 });
 
