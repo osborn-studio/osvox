@@ -12,8 +12,10 @@
  * Expo app is kept dependency-self-contained (no workspace package import)
  * so the mobile shell can be installed/typechecked in isolation.
  *
- * Every function below catches network failures and falls back to typed
- * mock/seed data so the shell renders standalone with no engine running.
+ * Release behavior is fail-closed: network and server failures are returned
+ * explicitly and mutations never fabricate successful data. A build with
+ * EXPO_PUBLIC_VOX_DEMO_MODE exactly "true" labels successful reads from its
+ * configured demo engine as source: "demo"; no seed entities are bundled.
  */
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:18900";
@@ -63,6 +65,14 @@ export function resolveConversationBaseUrl(
 }
 
 export const CONVERSATION_BASE_URL = resolveConversationBaseUrl();
+
+export function resolveDemoMode(
+  configured: string | undefined = process.env.EXPO_PUBLIC_VOX_DEMO_MODE
+): boolean {
+  return configured === "true";
+}
+
+export const DEMO_MODE = resolveDemoMode();
 
 // ---------------------------------------------------------------------------
 // Types (mirrors @voxlog/contracts field names, camelCase)
@@ -236,20 +246,6 @@ export interface TranslationFailedEvent extends TranslationEventBase {
 
 export type TranslationEvent = TranslationFinalEvent | TranslationFailedEvent;
 
-export interface TranslationClientFailedEvent {
-  type: "translation.client.failed";
-  payload: {
-    sourceLanguage: string;
-    targetLanguage: string;
-    code: "ENGINE_OFFLINE";
-    message: string;
-    retriable: true;
-    sourceSegments: TranslationSourceReference[];
-  };
-}
-
-export type TranslationClientEvent = TranslationEvent | TranslationClientFailedEvent;
-
 export type ConversationMode = "FACE_TO_FACE" | "REMOTE_QR";
 export type ConversationStatus = "WAITING" | "ACTIVE" | "ENDED";
 export type ConversationParticipantRole = "HOST" | "GUEST";
@@ -330,126 +326,32 @@ export interface ConversationReplay {
   status: "WAITING" | "ACTIVE";
 }
 
-export type ConversationResult<T> =
-  | { ok: true; offline: false; data: T }
-  | {
-      ok: false;
-      offline: boolean;
-      status?: number;
-      code: "ENGINE_OFFLINE" | "REQUEST_REJECTED" | "INVALID_RESPONSE";
-    };
+export type ApiFailureCode =
+  | "ENGINE_OFFLINE"
+  | "REQUEST_REJECTED"
+  | "INVALID_RESPONSE";
 
-// ---------------------------------------------------------------------------
-// Mock / seed fallback data
-// ---------------------------------------------------------------------------
-
-const nowIso = () => new Date().toISOString();
-
-function mockSession(mode: CaptureMode = "MEETING"): CaptureSession {
-  return {
-    id: `mock_cap_${Date.now()}`,
-    workspaceId: "ws_demo",
-    ownerUserId: "user_demo",
-    source: "MOBILE",
-    mode,
-    startedAt: nowIso(),
-    endedAt: null,
-    languageHints: ["auto"],
-    privacyLevel: "PERSONAL",
-    consentState: "UNKNOWN",
-    deviceIds: [],
-    localOnlyUntilSync: true,
-    status: "RECORDING",
-  };
+export interface ApiFailure {
+  ok: false;
+  offline: boolean;
+  status?: number;
+  code: ApiFailureCode;
 }
 
-export const MOCK_MEMORY_NODES: MemoryNode[] = [
-  {
-    id: "mock_mem_summary_1",
-    workspaceId: "ws_demo",
-    sourceSessionId: "mock_cap_japan_launch",
-    type: "SUMMARY",
-    title: "Japan launch meeting summary",
-    body: "Team aligned on the March timeline and localized onboarding flow for the Japan launch.",
-    tags: ["japan-launch"],
-    confidence: 0.91,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  },
-  {
-    id: "mock_mem_decision_1",
-    workspaceId: "ws_demo",
-    sourceSessionId: "mock_cap_japan_launch",
-    type: "DECISION",
-    title: "Ship the mobile companion this quarter",
-    body: "Decided to ship the VOXAGENT mobile companion alongside the Japan launch.",
-    tags: ["roadmap", "japan-launch"],
-    confidence: 0.9,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  },
-  {
-    id: "mock_mem_action_1",
-    workspaceId: "ws_demo",
-    sourceSessionId: "mock_cap_japan_launch",
-    type: "ACTION_ITEM",
-    title: "Follow up with customer on pricing",
-    body: "Send a follow up email with the finalized pricing tiers by Friday.",
-    tags: ["follow-up"],
-    confidence: 0.85,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  },
-  {
-    id: "mock_mem_action_2",
-    workspaceId: "ws_demo",
-    sourceSessionId: "mock_cap_japan_launch",
-    type: "ACTION_ITEM",
-    title: "Draft translated meeting minutes",
-    body: "Prepare Chinese, Japanese, and English minutes for distribution.",
-    tags: ["follow-up", "japan-launch"],
-    confidence: 0.82,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  },
-  {
-    id: "mock_mem_action_3",
-    workspaceId: "ws_demo",
-    sourceSessionId: "mock_cap_japan_launch",
-    type: "ACTION_ITEM",
-    title: "Schedule interview with design candidate",
-    body: "Book a 45 minute interview slot for next week.",
-    tags: ["hiring"],
-    confidence: 0.78,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  },
-  {
-    id: "mock_mem_note_1",
-    workspaceId: "ws_demo",
-    sourceSessionId: null,
-    type: "NOTE",
-    title: "Idea: on-device wake word",
-    body: "Explore an on-device wake word so VOXPIN can start capture without a button press.",
-    tags: ["idea"],
-    confidence: 0.6,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  },
-];
+export interface ApiSuccess<T> {
+  ok: true;
+  offline: false;
+  source: "live" | "demo";
+  data: T;
+}
 
-const MOCK_RECENT_SESSIONS: CaptureSession[] = [
-  {
-    ...mockSession("MEETING"),
-    id: "mock_cap_japan_launch",
-    status: "READY",
-  },
-  {
-    ...mockSession("INTERVIEW"),
-    id: "mock_cap_design_interview",
-    status: "READY",
-  },
-];
+export type ReadResult<T> = ApiSuccess<T> | ApiFailure;
+
+export type WriteResult<T> = ApiSuccess<T> | ApiFailure;
+
+export type ConversationResult<T> =
+  | { ok: true; offline: false; data: T }
+  | ApiFailure;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -457,11 +359,10 @@ const MOCK_RECENT_SESSIONS: CaptureSession[] = [
 
 const FETCH_TIMEOUT_MS = 4000;
 
-async function safeFetch<T>(
+async function safeRead<T>(
   input: string,
-  init: RequestInit | undefined,
-  fallback: () => T
-): Promise<T> {
+  init?: RequestInit
+): Promise<ReadResult<T>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -471,50 +372,70 @@ async function safeFetch<T>(
       signal: controller.signal,
     });
     if (!res.ok) {
-      return fallback();
+      return {
+        ok: false,
+        offline: false,
+        status: res.status,
+        code: "REQUEST_REJECTED",
+      };
     }
-    return (await res.json()) as T;
+    try {
+      return {
+        ok: true,
+        offline: false,
+        source: DEMO_MODE ? "demo" : "live",
+        data: (await res.json()) as T,
+      };
+    } catch {
+      return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+    }
   } catch {
-    return fallback();
+    return { ok: false, offline: true, code: "ENGINE_OFFLINE" };
   } finally {
     clearTimeout(timer);
   }
 }
 
 /**
- * Result of a write/ask call that needs to distinguish a live engine response
- * from an offline/error fallback. Read helpers keep using {@link safeFetch}
- * (silent mock fallback so screens render standalone); write callers use this
- * so a real failure surfaces instead of a fake success.
- *
- * - `ok: true`  → engine returned 2xx; `data` is live.
- * - `ok: false` → `offline: true`: engine unreachable (no `status`);
- *   `offline: false`: engine responded non-2xx (`status` set). `data` carries
- *   the typed fallback so the UI can still render it beneath an offline banner.
+ * Mutation helper. All failures are data-free so callers cannot accidentally
+ * display a fabricated object or interpret an offline path as a success.
  */
-export type WriteResult<T> =
-  | { ok: true; offline: false; data: T }
-  | { ok: false; offline: boolean; status?: number; data: T };
-
-async function safeFetchResult<T>(
+async function safeWrite<T>(
   input: string,
-  init: RequestInit | undefined,
-  fallback: () => T
+  init?: RequestInit
 ): Promise<WriteResult<T>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
+    const headers = new Headers(init?.headers);
+    if (init?.body !== undefined && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
     const res = await fetch(`${BASE_URL}${input}`, {
-      headers: { "Content-Type": "application/json" },
       ...init,
+      headers,
       signal: controller.signal,
     });
     if (!res.ok) {
-      return { ok: false, offline: false, status: res.status, data: fallback() };
+      return {
+        ok: false,
+        offline: false,
+        status: res.status,
+        code: "REQUEST_REJECTED",
+      };
     }
-    return { ok: true, offline: false, data: (await res.json()) as T };
+    try {
+      return {
+        ok: true,
+        offline: false,
+        source: DEMO_MODE ? "demo" : "live",
+        data: (await res.json()) as T,
+      };
+    } catch {
+      return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+    }
   } catch {
-    return { ok: false, offline: true, data: fallback() };
+    return { ok: false, offline: true, code: "ENGINE_OFFLINE" };
   } finally {
     clearTimeout(timer);
   }
@@ -575,7 +496,7 @@ export interface CreateCaptureSessionInput {
 
 export async function createCaptureSession(
   input: CreateCaptureSessionInput
-): Promise<CaptureSession> {
+): Promise<WriteResult<CaptureSession>> {
   const payload = {
     workspaceId: input.workspaceId ?? "ws_demo",
     ownerUserId: input.ownerUserId ?? "user_demo",
@@ -587,10 +508,9 @@ export async function createCaptureSession(
     deviceIds: [],
     localOnlyUntilSync: false,
   };
-  return safeFetch<CaptureSession>(
+  return safeWrite<CaptureSession>(
     "/v1/capture/sessions",
-    { method: "POST", body: JSON.stringify(payload) },
-    () => mockSession(input.mode)
+    { method: "POST", body: JSON.stringify(payload) }
   );
 }
 
@@ -606,16 +526,15 @@ const UPLOAD_TIMEOUT_MS = 30000;
 /**
  * Upload a recorded audio file to a capture session's /audio endpoint as
  * multipart form-data. Returns a {@link WriteResult} so the caller can tell a
- * live success from an offline/server-error fallback (reusing the same
- * live-vs-offline contract as {@link askAgent}). `fileUri` is the on-device
- * URI produced by the recorder (e.g. expo-audio's `recorder.uri`).
+ * live/demo success from an offline/server error without fallback data.
+ * `fileUri` is the on-device URI produced by the recorder (e.g. expo-audio's
+ * `recorder.uri`).
  */
 export async function uploadAudio(
   sessionId: string,
   fileUri: string,
   opts?: { fileName?: string; mimeType?: string }
 ): Promise<WriteResult<AudioUploadResult>> {
-  const fallback = (): AudioUploadResult => ({ sessionId, audioPath: "", bytes: 0 });
   const form = new FormData();
   // React Native's FormData accepts a { uri, name, type } file descriptor;
   // the cast satisfies the DOM FormData typings used by tsc.
@@ -634,32 +553,35 @@ export async function uploadAudio(
       { method: "POST", body: form, signal: controller.signal }
     );
     if (!res.ok) {
-      return { ok: false, offline: false, status: res.status, data: fallback() };
+      return {
+        ok: false,
+        offline: false,
+        status: res.status,
+        code: "REQUEST_REJECTED",
+      };
     }
-    return { ok: true, offline: false, data: (await res.json()) as AudioUploadResult };
+    try {
+      return {
+        ok: true,
+        offline: false,
+        source: DEMO_MODE ? "demo" : "live",
+        data: (await res.json()) as AudioUploadResult,
+      };
+    } catch {
+      return { ok: false, offline: false, code: "INVALID_RESPONSE" };
+    }
   } catch {
-    return { ok: false, offline: true, data: fallback() };
+    return { ok: false, offline: true, code: "ENGINE_OFFLINE" };
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function searchMemory(query: string): Promise<MemorySearchResponse> {
-  const fallback = (): MemorySearchResponse => {
-    const q = query.trim().toLowerCase();
-    const results = MOCK_MEMORY_NODES.filter(
-      (node) =>
-        !q ||
-        node.title.toLowerCase().includes(q) ||
-        node.body.toLowerCase().includes(q) ||
-        node.tags.some((tag) => tag.toLowerCase().includes(q))
-    ).map((node) => ({ node, score: 1 }));
-    return { results };
-  };
-  return safeFetch<MemorySearchResponse>(
-    `/v1/memory/search?q=${encodeURIComponent(query)}`,
-    undefined,
-    fallback
+export async function searchMemory(
+  query: string
+): Promise<ReadResult<MemorySearchResponse>> {
+  return safeRead<MemorySearchResponse>(
+    `/v1/memory/search?q=${encodeURIComponent(query)}`
   );
 }
 
@@ -668,74 +590,47 @@ export interface RecentContext {
   nodes: MemoryNode[];
 }
 
-export async function getRecent(): Promise<RecentContext> {
-  const nodes = await safeFetch<MemoryNode[]>(
-    "/v1/memory/recent",
-    undefined,
-    () => MOCK_MEMORY_NODES
-  );
-  return { sessions: MOCK_RECENT_SESSIONS, nodes };
-}
-
-export async function getActionItems(): Promise<MemoryNode[]> {
-  return safeFetch<MemoryNode[]>(
-    "/v1/memory/action-items",
-    undefined,
-    () => MOCK_MEMORY_NODES.filter((n) => n.type === "ACTION_ITEM")
-  );
-}
-
-export async function createPairingCode(): Promise<PairingCode> {
-  const fallback = (): PairingCode => {
-    const code = "MOCK42";
-    return {
-      code,
-      qrPayload: `voxagent://pair/${code}`,
-      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
-    };
+export async function getRecent(): Promise<ReadResult<RecentContext>> {
+  const [sessionsResult, nodesResult] = await Promise.all([
+    safeRead<CaptureSession[]>("/v1/capture/sessions?limit=50"),
+    safeRead<MemoryNode[]>("/v1/memory/recent"),
+  ]);
+  if (!sessionsResult.ok) return sessionsResult;
+  if (!nodesResult.ok) return nodesResult;
+  const data = {
+    sessions: sessionsResult.data,
+    nodes: nodesResult.data,
   };
-  return safeFetch<PairingCode>(
+  const source =
+    sessionsResult.source === "demo" || nodesResult.source === "demo"
+      ? "demo"
+      : "live";
+  return { ok: true, offline: false, source, data };
+}
+
+export async function getActionItems(): Promise<ReadResult<MemoryNode[]>> {
+  return safeRead<MemoryNode[]>("/v1/memory/action-items");
+}
+
+export async function createPairingCode(): Promise<WriteResult<PairingCode>> {
+  return safeWrite<PairingCode>(
     "/v1/devices/pairing-codes",
-    { method: "POST" },
-    fallback
+    { method: "POST" }
   );
 }
 
 export async function askAgent(query: string): Promise<WriteResult<AgentAnswer>> {
-  const fallback = (): AgentAnswer => ({
-    query,
-    answer: "(offline) engine unreachable — no answer.",
-    answerer: "mock",
-    citations: [],
-    contextNodeIds: [],
-  });
-  return safeFetchResult<AgentAnswer>(
+  return safeWrite<AgentAnswer>(
     "/v1/agents/query",
-    { method: "POST", body: JSON.stringify({ query }) },
-    fallback
+    { method: "POST", body: JSON.stringify({ query }) }
   );
 }
 
 export async function translateSegments(
   request: TranslationRequest,
   streamToken: string
-): Promise<WriteResult<TranslationClientEvent>> {
-  const fallback = (): TranslationClientFailedEvent => ({
-    type: "translation.client.failed",
-    payload: {
-      sourceLanguage: request.sourceLanguage,
-      targetLanguage: request.targetLanguage,
-      code: "ENGINE_OFFLINE",
-      message: "Vox Agent engine is offline.",
-      retriable: true,
-      sourceSegments: request.segments.map((segment) => ({
-        streamId: segment.streamId,
-        segmentId: segment.segmentId,
-        revision: segment.revision,
-      })),
-    },
-  });
-  return safeFetchResult<TranslationClientEvent>(
+): Promise<WriteResult<TranslationEvent>> {
+  return safeWrite<TranslationEvent>(
     "/v1/translations",
     {
       method: "POST",
@@ -744,25 +639,16 @@ export async function translateSegments(
         "X-VoxAgent-Stream-Token": streamToken,
       },
       body: JSON.stringify(request),
-    },
-    fallback
+    }
   );
 }
 
-export async function getTokenBalance(): Promise<TokenBalance> {
-  return safeFetch<TokenBalance>(
-    "/v1/tokens/balance",
-    undefined,
-    () => ({ balance: 5000, currency: "TOKENS" })
-  );
+export async function getTokenBalance(): Promise<ReadResult<TokenBalance>> {
+  return safeRead<TokenBalance>("/v1/tokens/balance");
 }
 
-export async function getTokenLedger(): Promise<TokenLedgerEntry[]> {
-  return safeFetch<TokenLedgerEntry[]>(
-    "/v1/tokens/ledger",
-    undefined,
-    () => []
-  );
+export async function getTokenLedger(): Promise<ReadResult<TokenLedgerEntry[]>> {
+  return safeRead<TokenLedgerEntry[]>("/v1/tokens/ledger");
 }
 
 export interface CreateConversationSessionInput {

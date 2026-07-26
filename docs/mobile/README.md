@@ -1,10 +1,11 @@
 # VOXAGENT Mobile Companion
 
 A functional Expo/React Native client for Vox Agent with `Converse`, `Capture`,
-`Memory`, and `Agents` tabs. Capture/Memory/Agents retain shell-era mock
-fallbacks; `Converse` is the P3.3 ephemeral two-person surface. This is not production
-audio capture and not a marketing page — see `CLAUDE_BUILD_INSTRUCTIONS.md`
-§10 for the scope this satisfies.
+`Memory`, and `Agents` tabs. `Converse` is the P3.3 ephemeral two-person
+surface. Capture, Memory, and Agents now fail closed in release behavior:
+offline and rejected requests are visible and cannot become fake entities or
+fake successes. This is not production audio capture and not a marketing page
+— see `CLAUDE_BUILD_INSTRUCTIONS.md` §10 for the scope this satisfies.
 
 Location: `mobile/voxagent-companion/`
 
@@ -31,10 +32,25 @@ vox-engine start
 python -m engine.cli start
 ```
 
-If the engine is not reachable (wrong host, not started, request fails for
-any reason), every API function in `src/api/client.ts` catches the failure
-and falls back to typed mock/seed data, so the three tabs still render and
-are fully interactive with no backend running.
+If the engine is not reachable, `src/api/client.ts` returns an explicit
+`ENGINE_OFFLINE` result. Mutations never carry fallback `data`; reads show an
+offline/unavailable state with empty content.
+
+An intentional demo build may point at a dedicated, seeded demo engine:
+
+```bash
+EXPO_PUBLIC_VOX_ENGINE_URL=https://demo-engine.example.test \
+EXPO_PUBLIC_VOX_DEMO_MODE=true \
+npm run start -- --clear
+```
+
+The demo-mode value must be exactly `true`. Successful read responses from
+that engine are returned with `source: "demo"` and shown under a textual
+**Demo data** banner. The app bundles no seed entities and still fails closed
+if the demo engine is offline or rejects a request. Internal and production
+TestFlight profiles must omit this variable or set it to `false`. Demo mode
+never fabricates capture creation, pairing, upload, translation, or
+agent-answer success.
 
 For a physical phone, bind the engine to the LAN and configure the bundle
 without editing tracked source:
@@ -69,13 +85,14 @@ falls back to the engine origin for trusted-LAN development. See the
 | --- | --- |
 | Converse (`FACE_TO_FACE`) | Creates one in-memory session with local host/guest capabilities, shows stable language panes, and replays versioned final speech/cited translation turns. No local mock success is fabricated. |
 | Converse (`REMOTE_QR`) | Creates/scans a single-use five-minute invite, keeps capabilities in memory-only refs, clears the QR on claim, and replays after background/network interruption. No token is persisted. |
-| Capture session creation | Calls `POST /v1/capture/sessions`; falls back to a locally generated mock session (`mock_cap_...`, status `RECORDING`) if the engine is unreachable. |
-| Device pairing code | Calls `POST /v1/devices/pairing-codes`; falls back to a static `MOCK42` code + `voxagent://pair/MOCK42` payload. |
-| Memory search | Calls `GET /v1/memory/search`; falls back to filtering an in-app seed list of memory nodes (summary, decision, action items, note). |
-| Recent sessions / memory nodes | Calls `GET /v1/memory/recent`; falls back to the same seed list. Recent *sessions* shown in the Memory tab are always the local mock sessions (no session-list endpoint exists yet). |
-| Action items | Calls `GET /v1/memory/action-items`; falls back to the `ACTION_ITEM`-typed seed nodes. |
-| Token balance / ledger | Client functions exist (`getTokenBalance`, `getTokenLedger`) but are not wired into a screen yet; they follow the same live-then-fallback pattern. |
-| Agents list, suggested prompts, MCP status row, pending-task status | Static placeholders — no agent execution is wired up in this shell. |
+| Capture session creation / upload | Calls the live endpoints and returns data only after a valid 2xx JSON response. Offline, rejected, and invalid responses are explicit failures. |
+| Device pairing code | Calls `POST /v1/devices/pairing-codes`; failures never produce a local code or QR payload. |
+| Memory search | Calls `GET /v1/memory/search`; a demo build labels successful data from its configured demo engine. |
+| Recent sessions / memory nodes | Calls both `GET /v1/capture/sessions?limit=50` and `GET /v1/memory/recent`; a demo build labels successful demo-engine data. |
+| Action items | Calls `GET /v1/memory/action-items`; a demo build labels successful demo-engine data. |
+| Token balance / ledger | Client functions exist but are not wired into a screen. They return discriminated live/demo/failure results. |
+| Agent query | Calls `POST /v1/agents/query`; an unavailable engine produces no answer object or placeholder answer. |
+| Agents list, suggested prompts, MCP status row | Static navigation/content affordances; query execution itself is live and fail-closed. |
 
 The app intentionally does **not** import `@voxlog/contracts`. The TS
 interfaces in `src/api/client.ts` (`CaptureSession`, `MemoryNode`,
@@ -147,9 +164,11 @@ mobile/voxagent-companion/
   tsconfig.json               extends expo/tsconfig.base, strict: true
   src/
     theme.ts                  Colors, spacing, radius, typography tokens
-    api/client.ts              Typed fetch client + local contract-mirroring interfaces + mock fallbacks
+    api/client.ts             Typed fail-closed client + explicit demo-only read boundary
+    components/
+      ConnectionBanner.tsx    Text-and-shape live/demo/offline/unavailable status
     screens/
-      CaptureScreen.tsx        Record button, mode/language/device chips, demo session, pairing
+      CaptureScreen.tsx        Record button, mode/language/device chips, live capture, pairing
       MemoryScreen.tsx         Search, Today/Inbox segmented control, sessions, action items, grouped nodes
       AgentsScreen.tsx         Query input, suggested prompts, agent list, recent-context preview, MCP status
 ```

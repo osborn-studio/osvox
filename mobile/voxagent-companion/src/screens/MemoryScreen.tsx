@@ -18,6 +18,10 @@ import {
   getRecent,
   searchMemory,
 } from "../api/client";
+import {
+  ConnectionBanner,
+  type ConnectionStatus,
+} from "../components/ConnectionBanner";
 import { colors, radius, spacing, typography } from "../theme";
 
 type Segment = "Today" | "Inbox";
@@ -41,6 +45,7 @@ export default function MemoryScreen() {
   const [nodes, setNodes] = useState<MemoryNode[]>([]);
   const [actionItems, setActionItems] = useState<MemoryNode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [dataState, setDataState] = useState<ConnectionStatus>("loading");
 
   useEffect(() => {
     let mounted = true;
@@ -50,9 +55,23 @@ export default function MemoryScreen() {
         getActionItems(),
       ]);
       if (!mounted) return;
-      setSessions(recent.sessions);
-      setNodes(recent.nodes);
-      setActionItems(actions);
+      if (!recent.ok || !actions.ok) {
+        const offline =
+          (!recent.ok && recent.offline) || (!actions.ok && actions.offline);
+        setSessions([]);
+        setNodes([]);
+        setActionItems([]);
+        setDataState(offline ? "offline" : "unavailable");
+      } else {
+        setSessions(recent.data.sessions);
+        setNodes(recent.data.nodes);
+        setActionItems(actions.data);
+        setDataState(
+          recent.source === "demo" || actions.source === "demo"
+            ? "demo"
+            : "live"
+        );
+      }
       setIsLoading(false);
     })();
     return () => {
@@ -68,8 +87,17 @@ export default function MemoryScreen() {
     }
     setIsSearching(true);
     try {
-      const response = await searchMemory(q);
-      setSearchResults(response.results);
+      const result = await searchMemory(q);
+      if (result.ok) {
+        setSearchResults(result.data.results);
+        setDataState(result.source === "demo" ? "demo" : "live");
+      } else {
+        setSearchResults([]);
+        setSessions([]);
+        setNodes([]);
+        setActionItems([]);
+        setDataState(result.offline ? "offline" : "unavailable");
+      }
     } finally {
       setIsSearching(false);
     }
@@ -90,6 +118,20 @@ export default function MemoryScreen() {
       showsVerticalScrollIndicator={false}
     >
       <Text style={styles.title}>Memory</Text>
+      <ConnectionBanner
+        status={dataState}
+        detail={
+          dataState === "live"
+            ? "Memory is loaded from the Vox Agent engine."
+            : dataState === "demo"
+              ? "Loaded from the configured demo engine, not production memory."
+              : dataState === "offline"
+                ? "Memory is unavailable; no demo data is shown."
+                : dataState === "unavailable"
+                  ? "The engine rejected the memory request."
+                  : "Connecting to the Vox Agent engine."
+        }
+      />
 
       <TextInput
         style={styles.searchInput}
@@ -109,7 +151,11 @@ export default function MemoryScreen() {
             Results ({searchResults.length})
           </Text>
           {searchResults.length === 0 && (
-            <Text style={styles.emptyText}>No matches yet.</Text>
+            <Text style={styles.emptyText}>
+              {dataState === "offline" || dataState === "unavailable"
+                ? "Memory search is unavailable; no demo results are shown."
+                : "No matches yet."}
+            </Text>
           )}
           {searchResults.map((result) => (
             <MemoryCard key={result.node.id} node={result.node} />
@@ -146,7 +192,11 @@ export default function MemoryScreen() {
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Recent sessions</Text>
                 {visibleSessions.length === 0 && (
-                  <Text style={styles.emptyText}>No sessions yet.</Text>
+                  <Text style={styles.emptyText}>
+                    {dataState === "offline" || dataState === "unavailable"
+                      ? "Recent sessions are unavailable."
+                      : "No sessions yet."}
+                  </Text>
                 )}
                 {visibleSessions.map((session) => (
                   <View key={session.id} style={styles.sessionRow}>
@@ -166,7 +216,11 @@ export default function MemoryScreen() {
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Action items</Text>
                 {actionItems.length === 0 && (
-                  <Text style={styles.emptyText}>Nothing pending.</Text>
+                  <Text style={styles.emptyText}>
+                    {dataState === "offline" || dataState === "unavailable"
+                      ? "Action items are unavailable."
+                      : "Nothing pending."}
+                  </Text>
                 )}
                 {actionItems.map((item) => (
                   <MemoryCard key={item.id} node={item} />
