@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Callable
+from typing import Annotated, Callable, TypeVar
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..app_context import AppContext
@@ -19,6 +19,12 @@ from ..streaming_speech import (
     StreamNotFound,
     StreamTerminal,
 )
+from ..speech_audio import (
+    AudioChunkConflict,
+    AudioChunkLimitExceeded,
+    SpeechAudioChunkStore,
+    SpeechAudioError,
+)
 
 NonnegativeInt = Annotated[int, Field(ge=0, strict=True)]
 PositiveInt = Annotated[int, Field(gt=0, strict=True)]
@@ -27,6 +33,7 @@ LanguageCode = Annotated[
     str,
     Field(min_length=2, max_length=35, pattern=r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"),
 ]
+T = TypeVar("T")
 
 
 def _to_camel(value: str) -> str:
@@ -106,6 +113,7 @@ class CompleteSpeechStreamRequest(ContractModel):
 def create_router(context: AppContext) -> APIRouter:
     router = APIRouter(prefix="/v1/speech/streams", tags=["speech-streaming"])
     broker = context.speech_stream_broker
+    audio_store = SpeechAudioChunkStore(broker)
 
     @router.post("", status_code=status.HTTP_201_CREATED)
     async def create_stream(
@@ -136,12 +144,67 @@ def create_router(context: AppContext) -> APIRouter:
         stream_id: str,
         after_sequence: int = Query(0, alias="afterSequence", ge=0),
         resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
+        principal: Principal = Depends(require_principal),
     ):
         return _call(
             lambda: broker.replay(
                 stream_id,
                 _require_token(resume_token),
                 after_sequence=after_sequence,
+            )
+        )
+
+    @router.post("/{stream_id}/audio/chunks")
+    async def append_audio_chunk(
+        stream_id: str,
+        request: Request,
+        resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
+        chunk_index: str | None = Header(
+            None,
+            alias="X-VoxAgent-Audio-Chunk-Index",
+        ),
+        sample_rate: str | None = Header(
+            None,
+            alias="X-VoxAgent-Audio-Sample-Rate",
+        ),
+        channels: str | None = Header(
+            None,
+            alias="X-VoxAgent-Audio-Channels",
+        ),
+        encoding: str | None = Header(
+            None,
+            alias="X-VoxAgent-Audio-Encoding",
+        ),
+        principal: Principal = Depends(require_principal),
+    ):
+        del principal
+        token = _require_token(resume_token)
+        _call(lambda: audio_store.authorize(stream_id, token))
+        content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
+        if content_type != "application/octet-stream":
+            raise HTTPException(
+                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                "speech audio chunks require application/octet-stream",
+            )
+        audio = await _read_bounded_body(request, audio_store.max_chunk_bytes)
+        return _call(
+            lambda: audio_store.append(
+                stream_id,
+                token,
+                chunk_index=_required_header_integer(
+                    chunk_index,
+                    "X-VoxAgent-Audio-Chunk-Index",
+                ),
+                sample_rate=_required_header_integer(
+                    sample_rate,
+                    "X-VoxAgent-Audio-Sample-Rate",
+                ),
+                channels=_required_header_integer(
+                    channels,
+                    "X-VoxAgent-Audio-Channels",
+                ),
+                encoding=(encoding or "").strip().lower(),
+                audio=audio,
             )
         )
 
@@ -174,7 +237,9 @@ def create_router(context: AppContext) -> APIRouter:
         stream_id: str,
         payload: SpeechTranscriptRequest,
         resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
+        principal: Principal = Depends(require_principal),
     ):
+        del principal
         return await publish_transcript(
             stream_id, payload, resume_token, "transcript.partial"
         )
@@ -184,7 +249,9 @@ def create_router(context: AppContext) -> APIRouter:
         stream_id: str,
         payload: SpeechTranscriptRequest,
         resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
+        principal: Principal = Depends(require_principal),
     ):
+        del principal
         return await publish_transcript(
             stream_id, payload, resume_token, "transcript.final"
         )
@@ -196,13 +263,17 @@ def create_router(context: AppContext) -> APIRouter:
         resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
         principal: Principal = Depends(require_principal),
     ):
+        token = _require_token(resume_token)
         event = _call(
-            lambda: broker.cancel(
+            lambda: audio_store.terminate(
                 stream_id,
-                _require_token(resume_token),
-                reason=payload.reason,
-                cancelled_by=payload.cancelled_by,
-                idempotency_key=payload.idempotency_key,
+                lambda: broker.cancel(
+                    stream_id,
+                    token,
+                    reason=payload.reason,
+                    cancelled_by=payload.cancelled_by,
+                    idempotency_key=payload.idempotency_key,
+                ),
             )
         )
         context.voice_audit_log.record(
@@ -225,12 +296,16 @@ def create_router(context: AppContext) -> APIRouter:
         resume_token: str | None = Header(None, alias="X-VoxAgent-Stream-Token"),
         principal: Principal = Depends(require_principal),
     ):
+        token = _require_token(resume_token)
         event = _call(
-            lambda: broker.complete(
+            lambda: audio_store.terminate(
                 stream_id,
-                _require_token(resume_token),
-                reason=payload.reason,
-                idempotency_key=payload.idempotency_key,
+                lambda: broker.complete(
+                    stream_id,
+                    token,
+                    reason=payload.reason,
+                    idempotency_key=payload.idempotency_key,
+                ),
             )
         )
         context.voice_audit_log.record(
@@ -251,7 +326,30 @@ def _require_token(value: str | None) -> str:
     return value
 
 
-def _call(operation: Callable[[], dict]) -> dict:
+def _required_header_integer(value: str | None, name: str) -> int:
+    if value is None or not value.isascii() or not value.isdecimal():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{name} must be an integer")
+    return int(value)
+
+
+async def _read_bounded_body(request: Request, max_bytes: int) -> bytes:
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > max_bytes:
+            raise HTTPException(
+                status.HTTP_413_CONTENT_TOO_LARGE,
+                "speech audio chunk exceeds the byte limit",
+            )
+        body.extend(chunk)
+    if not body:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "speech audio chunk is empty",
+        )
+    return bytes(body)
+
+
+def _call(operation: Callable[[], T]) -> T:
     try:
         return operation()
     except HTTPException:
@@ -266,6 +364,11 @@ def _call(operation: Callable[[], dict]) -> dict:
         ) from exc
     except InvalidResumeToken as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
+    except AudioChunkLimitExceeded as exc:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            str(exc),
+        ) from exc
     except ReplayGap as exc:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -275,7 +378,9 @@ def _call(operation: Callable[[], dict]) -> dict:
                 "nextSequence": exc.next_sequence,
             },
         ) from exc
-    except (InvalidCursor, RevisionConflict, StreamTerminal) as exc:
+    except (InvalidCursor, RevisionConflict, StreamTerminal, AudioChunkConflict) as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except SpeechAudioError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except SpeechStreamError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc

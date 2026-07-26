@@ -46,6 +46,37 @@ Version 1 reconnects within the engine process and retained replay window. The
 broker is intentionally process-local; durable cross-restart streams require a
 future storage-backed contract version or an additive persistence capability.
 
+## Authenticated PCM ingress
+
+The additive `voxagent.speech.audio-chunk` version 1 transport accepts ordered
+mono 16-bit little-endian PCM for an active speech stream:
+
+```text
+POST /v1/speech/streams/{streamId}/audio/chunks
+Content-Type: application/octet-stream
+Authorization: Bearer <product-principal>
+X-VoxAgent-Stream-Token: <stream-capability>
+X-VoxAgent-Audio-Chunk-Index: <zero-based-index>
+X-VoxAgent-Audio-Sample-Rate: <8000-48000>
+X-VoxAgent-Audio-Channels: 1
+X-VoxAgent-Audio-Encoding: pcm_s16le
+```
+
+The engine and TypeScript gateway enforce a 256 KiB chunk limit, 6 MiB stream
+limit, 60 second duration limit, complete PCM frames, one fixed format per
+stream, and strictly ordered indices. Retrying an accepted index with identical
+bytes returns the original acknowledgement; reusing it with different bytes or
+skipping an index fails with a conflict. The acknowledgement contains counts
+and duration only, never audio contents.
+
+Bytes are held only in a bounded process-local private buffer. They are erased
+when the stream completes or is cancelled and are not copied into speech
+events, conversation state, audit, analytics, or application logs. Terminal
+operations are serialized with appends so audio cannot arrive after disposal.
+This transport slice does not itself perform recognition: the mobile
+`AudioStream` producer and ASR adapter consumption are separate TFI-11A
+increments and must land before claiming end-to-end microphone speech.
+
 ## Event types
 
 | Type | Meaning | Terminal |
@@ -95,6 +126,11 @@ cursor remains the source of truth after any transport interruption.
 revision ordering, idempotency, token isolation, cancellation, replay gaps,
 principal auth, bounded stream/segment state, and a 3,600-segment/7,201-event
 loss test.
+
+`tests/test_speech_audio.py` and
+`services/api-ts/src/test/speech.test.ts` cover PCM ordering, idempotency,
+bounds, principal plus capability authentication, terminal disposal, gateway
+metadata filtering, and the absence of per-chunk audit data.
 
 Run the declared transport benchmark with:
 
