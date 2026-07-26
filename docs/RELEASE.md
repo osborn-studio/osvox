@@ -29,6 +29,51 @@ Expected result:
 - The package builds in Swift 5 language mode under the Swift 6.2 toolchain without project-owned compiler warnings.
 - The release bundle contains both the SwiftUI executable and the self-contained Python engine at `Contents/Resources/bin/voxagent-engine`.
 
+### Legacy data inventory and rollback backup
+
+Before replacing an owner installation, produce a read-only, secret-free
+inventory:
+
+```bash
+.venv/bin/python scripts/legacy_release_preflight.py inspect \
+  --output build/release-preflight.json
+```
+
+The manifest contains allowlisted paths, byte counts, hashes, JSON schema
+versions/item counts, and SQLite table counts. It never includes file contents,
+Keychain values, credentials files, environment files, models, caches, logs, or
+unrelated home directories. An allowlisted JSON file with a secret-like key is
+excluded as a whole.
+
+After reviewing the manifest, create the rollback backup outside all product
+data directories:
+
+```bash
+.venv/bin/python scripts/legacy_release_preflight.py backup \
+  --backup-root "$HOME/Documents/Vox Agent Backups"
+```
+
+The command snapshots SQLite through its online backup API so committed WAL
+pages are present without modifying the running source database. The generated
+backup directory is owner-only (`0700`) and its files are `0600`. Close VoxLog
+and Vox Agent before the install itself; the backup is a rollback guard, not
+permission to run old and new clients against shared data concurrently.
+
+Prove recovery into a new empty temporary home. Never point this command at the
+owner's live home:
+
+```bash
+RESTORE_HOME="$(mktemp -d)"
+.venv/bin/python scripts/legacy_release_preflight.py restore-test \
+  --manifest "$HOME/Documents/Vox Agent Backups/<backup-id>/manifest.json" \
+  --restore-home "$RESTORE_HOME"
+```
+
+The restore test verifies every copied hash and reopens each SQLite database to
+match the table counts declared by the backup manifest. Delete the temporary
+restore only after inspecting the result; retain the timestamped backup through
+the owner dogfood period.
+
 ## Local Mac App Deployment
 
 The current app bundle is installed by replacing the SwiftPM release binary inside `/Applications/Vox Agent.app`, refreshing app resources, and re-signing the bundle:
