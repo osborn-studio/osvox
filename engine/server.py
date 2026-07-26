@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
 from .api.admin import router as admin_router
+from .api.capture import create_router as create_capture_router
 from .api.core import create_router as create_core_router
 from .api.conversation_sessions import create_router as create_conversation_router
 from .api.integrations import create_router as create_integrations_router
@@ -116,6 +117,7 @@ def create_app(context: AppContext | None = None) -> FastAPI:
         create_integrations_router(app_context),
         dependencies=admin_dependencies,
     )
+    application.include_router(create_capture_router(app_context))
     application.include_router(create_org_router(app_context))
     application.include_router(
         create_speech_router(app_context),

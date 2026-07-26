@@ -190,9 +190,28 @@ class VoiceMemoryRepository:
     def get_session(self, session_id: str) -> dict | None:
         return self.sessions.get(session_id)
 
-    def list_sessions(self, limit: int = 50) -> list:
+    def list_sessions(
+        self,
+        limit: int = 50,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list:
         sessions = sorted(
-            self.sessions.values(), key=lambda s: s["createdAt"], reverse=True
+            (
+                session
+                for session in self.sessions.values()
+                if (
+                    workspace_id is None
+                    or session.get("workspaceId") == workspace_id
+                )
+                and (
+                    owner_user_id is None
+                    or session.get("ownerUserId") == owner_user_id
+                )
+            ),
+            key=lambda s: s["createdAt"],
+            reverse=True,
         )
         return sessions[:limit]
 

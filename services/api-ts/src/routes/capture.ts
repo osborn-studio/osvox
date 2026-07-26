@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   captureSessionSchema,
   captureSummarySchema,
@@ -8,19 +8,34 @@ import {
 
 import { pythonBackendClient, type BackendClient } from "../lib/backend-client.js";
 
+function captureInit(request: FastifyRequest): RequestInit {
+  return {
+    headers: {
+      // An explicit empty value prevents the engine client from attributing a
+      // caller's capture data to its own service credential.
+      Authorization: request.headers.authorization || ""
+    }
+  };
+}
+
 export async function registerCaptureRoutes(
   app: FastifyInstance,
   client: BackendClient = pythonBackendClient
 ) {
   app.post("/v1/capture/sessions", async (request) => {
-    const json = await client.postJsonToPython("/v1/capture/sessions", request.body);
+    const json = await client.postJsonToPython(
+      "/v1/capture/sessions",
+      request.body,
+      captureInit(request)
+    );
     return captureSessionSchema.parse(json);
   });
 
   app.get("/v1/capture/sessions/:id", async (request) => {
     const { id } = request.params as { id: string };
     const json = await client.getJsonFromPython(
-      `/v1/capture/sessions/${encodeURIComponent(id)}`
+      `/v1/capture/sessions/${encodeURIComponent(id)}`,
+      captureInit(request)
     );
     return captureSessionSchema.parse(json);
   });
@@ -29,7 +44,8 @@ export async function registerCaptureRoutes(
     const { id } = request.params as { id: string };
     const json = await client.patchJsonToPython(
       `/v1/capture/sessions/${encodeURIComponent(id)}`,
-      request.body
+      request.body,
+      captureInit(request)
     );
     return captureSessionSchema.parse(json);
   });
@@ -38,7 +54,8 @@ export async function registerCaptureRoutes(
     const { id } = request.params as { id: string };
     const json = await client.postJsonToPython(
       `/v1/capture/sessions/${encodeURIComponent(id)}/transcript-segments`,
-      request.body
+      request.body,
+      captureInit(request)
     );
     return transcriptSegmentSchema.parse(json);
   });
@@ -46,7 +63,8 @@ export async function registerCaptureRoutes(
   app.get("/v1/capture/sessions/:id/transcript-segments", async (request) => {
     const { id } = request.params as { id: string };
     const json = await client.getJsonFromPython(
-      `/v1/capture/sessions/${encodeURIComponent(id)}/transcript-segments`
+      `/v1/capture/sessions/${encodeURIComponent(id)}/transcript-segments`,
+      captureInit(request)
     );
     return transcriptSegmentListSchema.parse(json);
   });
@@ -55,7 +73,8 @@ export async function registerCaptureRoutes(
     const { id } = request.params as { id: string };
     const json = await client.postJsonToPython(
       `/v1/capture/sessions/${encodeURIComponent(id)}/process`,
-      request.body ?? {}
+      request.body ?? {},
+      captureInit(request)
     );
     return captureSessionSchema.parse(json);
   });
@@ -63,7 +82,8 @@ export async function registerCaptureRoutes(
   app.get("/v1/capture/sessions/:id/summary", async (request) => {
     const { id } = request.params as { id: string };
     const json = await client.getJsonFromPython(
-      `/v1/capture/sessions/${encodeURIComponent(id)}/summary`
+      `/v1/capture/sessions/${encodeURIComponent(id)}/summary`,
+      captureInit(request)
     );
     return captureSummarySchema.parse(json);
   });

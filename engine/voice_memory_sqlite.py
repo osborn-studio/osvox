@@ -88,12 +88,33 @@ class SqliteVoiceMemoryRepository:
         ).fetchone()
         return json.loads(row[0]) if row else None
 
-    def list_sessions(self, limit: int = 50) -> list:
+    def list_sessions(
+        self,
+        limit: int = 50,
+        *,
+        workspace_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list:
         rows = self._db.execute(
-            "SELECT data FROM capture_sessions ORDER BY created_at DESC LIMIT ?",
-            (limit,),
+            "SELECT data FROM capture_sessions ORDER BY created_at DESC",
         ).fetchall()
-        return [json.loads(r[0]) for r in rows]
+        sessions = []
+        for row in rows:
+            session = json.loads(row[0])
+            if (
+                workspace_id is not None
+                and session.get("workspaceId") != workspace_id
+            ):
+                continue
+            if (
+                owner_user_id is not None
+                and session.get("ownerUserId") != owner_user_id
+            ):
+                continue
+            sessions.append(session)
+            if len(sessions) >= limit:
+                break
+        return sessions
 
     def update_session(self, session_id: str, payload: dict) -> dict:
         session = self.get_session(session_id)
