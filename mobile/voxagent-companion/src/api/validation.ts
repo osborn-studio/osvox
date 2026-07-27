@@ -18,8 +18,12 @@ import type {
   PermissionDecision,
   PermissionRequest,
   SpeechFinalEvent,
+  SpeechErrorEvent,
   SpeechAudioChunkAck,
+  SpeechEvent,
   SpeechPartialEvent,
+  SpeechReplay,
+  SpeechStartedEvent,
   SpeechStreamCreated,
   SpeechTerminalEvent,
   TokenBalance,
@@ -583,6 +587,7 @@ export const isSpeechFinalEvent: Validator<SpeechFinalEvent> = (
 ): value is SpeechFinalEvent => {
   if (
     !isRecord(value) ||
+    !hasExactKeys(value, LIVE_SPEECH_EVENT_KEYS) ||
     value.schema !== "voxagent.speech.event" ||
     value.schemaVersion !== 1 ||
     value.type !== "transcript.final"
@@ -591,8 +596,8 @@ export const isSpeechFinalEvent: Validator<SpeechFinalEvent> = (
   }
   const payload = value.payload;
   return (
-    isNonEmptyString(value.eventId) &&
-    isNonEmptyString(value.streamId) &&
+    isSizedString(value.eventId, 1, 128) &&
+    isSizedString(value.streamId, 1, 128) &&
     isSizedString(value.sessionId, 1, 160) &&
     isPositiveInteger(value.sequence) &&
     isNonNegativeInteger(value.monotonicMs) &&
@@ -764,6 +769,110 @@ export const isSpeechTerminalEvent: Validator<SpeechTerminalEvent> = (
     isSizedString(value.payload.reason, 1, 256) &&
     isSizedString(value.payload.cancelledBy, 1, 128)
   );
+};
+
+const isSpeechStartedEvent: Validator<SpeechStartedEvent> = (
+  value
+): value is SpeechStartedEvent =>
+  isRecord(value) &&
+  hasExactKeys(value, [
+    "schema",
+    "schemaVersion",
+    "eventId",
+    "streamId",
+    "sessionId",
+    "sequence",
+    "type",
+    "monotonicMs",
+    "emittedAt",
+    "payload",
+  ]) &&
+  value.schema === "voxagent.speech.event" &&
+  value.schemaVersion === 1 &&
+  value.type === "stream.started" &&
+  isSizedString(value.eventId, 1, 128) &&
+  isSizedString(value.streamId, 1, 128) &&
+  isNullableSizedString(value.sessionId, 1, 160) &&
+  isPositiveInteger(value.sequence) &&
+  isNonNegativeInteger(value.monotonicMs) &&
+  isDateTimeWithOffset(value.emittedAt) &&
+  isRecord(value.payload) &&
+  hasExactKeys(value.payload, ["languageHints"]) &&
+  Array.isArray(value.payload.languageHints) &&
+  value.payload.languageHints.length <= 8 &&
+  value.payload.languageHints.every(isLanguageCode);
+
+const isSpeechErrorEvent: Validator<SpeechErrorEvent> = (
+  value
+): value is SpeechErrorEvent =>
+  isRecord(value) &&
+  hasExactKeys(value, [
+    "schema",
+    "schemaVersion",
+    "eventId",
+    "streamId",
+    "sessionId",
+    "sequence",
+    "type",
+    "monotonicMs",
+    "emittedAt",
+    "payload",
+  ]) &&
+  value.schema === "voxagent.speech.event" &&
+  value.schemaVersion === 1 &&
+  value.type === "stream.error" &&
+  isSizedString(value.eventId, 1, 128) &&
+  isSizedString(value.streamId, 1, 128) &&
+  isNullableSizedString(value.sessionId, 1, 160) &&
+  isPositiveInteger(value.sequence) &&
+  isNonNegativeInteger(value.monotonicMs) &&
+  isDateTimeWithOffset(value.emittedAt) &&
+  isRecord(value.payload) &&
+  hasExactKeys(value.payload, ["code", "message", "retriable"]) &&
+  isSizedString(value.payload.code, 1, 80) &&
+  isSizedString(value.payload.message, 1, 512) &&
+  isBoolean(value.payload.retriable);
+
+export const isSpeechEvent: Validator<SpeechEvent> = (
+  value
+): value is SpeechEvent =>
+  isSpeechStartedEvent(value) ||
+  isSpeechPartialEvent(value) ||
+  isSpeechFinalEvent(value) ||
+  isSpeechTerminalEvent(value) ||
+  isSpeechErrorEvent(value);
+
+export const isSpeechReplay: Validator<SpeechReplay> = (
+  value
+): value is SpeechReplay => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["streamId", "events", "nextSequence", "terminal"]) ||
+    !isSizedString(value.streamId, 1, 128) ||
+    !Array.isArray(value.events) ||
+    value.events.length > 10_000 ||
+    !value.events.every(isSpeechEvent) ||
+    !isPositiveInteger(value.nextSequence) ||
+    !isBoolean(value.terminal)
+  ) {
+    return false;
+  }
+  let previousSequence = 0;
+  for (const event of value.events) {
+    if (
+      event.streamId !== value.streamId ||
+      event.sequence <= previousSequence ||
+      event.sequence >= value.nextSequence
+    ) {
+      return false;
+    }
+    previousSequence = event.sequence;
+  }
+  const last = value.events.at(-1);
+  const lastIsTerminal =
+    last !== undefined &&
+    ["stream.completed", "stream.cancelled", "stream.error"].includes(last.type);
+  return value.terminal ? last === undefined || lastIsTerminal : !lastIsTerminal;
 };
 
 function translationMatchesSpeech(

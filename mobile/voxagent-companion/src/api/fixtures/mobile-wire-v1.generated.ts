@@ -315,6 +315,47 @@ export default {
       }
     },
     {
+      "id": "speech-replay",
+      "validator": "speechReplay",
+      "value": {
+        "streamId": "speech_stream_contract",
+        "events": [
+          {
+            "schema": "voxagent.speech.event",
+            "schemaVersion": 1,
+            "eventId": "speech_started_contract",
+            "streamId": "speech_stream_contract",
+            "sessionId": "conv_contract",
+            "sequence": 1,
+            "type": "stream.started",
+            "monotonicMs": 0,
+            "emittedAt": "2026-07-26T12:00:00Z",
+            "payload": {
+              "languageHints": [
+                "en"
+              ]
+            }
+          },
+          {
+            "schema": "voxagent.speech.event",
+            "schemaVersion": 1,
+            "eventId": "speech_terminal_contract",
+            "streamId": "speech_stream_contract",
+            "sessionId": "conv_contract",
+            "sequence": 2,
+            "type": "stream.completed",
+            "monotonicMs": 1000,
+            "emittedAt": "2026-07-26T12:00:02Z",
+            "payload": {
+              "reason": "input_finished"
+            }
+          }
+        ],
+        "nextSequence": 3,
+        "terminal": true
+      }
+    },
+    {
       "id": "translation-final",
       "validator": "translationEvent",
       "value": {
@@ -715,6 +756,16 @@ export default {
       ]
     },
     {
+      "id": "speech-event-id-limit",
+      "validator": "speechFinalEvent",
+      "from": "speech-final",
+      "operation": "replace",
+      "path": [
+        "eventId"
+      ],
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
       "id": "speech-created-required-token",
       "validator": "speechStreamCreated",
       "from": "speech-stream-created",
@@ -742,6 +793,18 @@ export default {
         "type"
       ],
       "value": "stream.error"
+    },
+    {
+      "id": "speech-replay-stream-drift",
+      "validator": "speechReplay",
+      "from": "speech-replay",
+      "operation": "replace",
+      "path": [
+        "events",
+        0,
+        "streamId"
+      ],
+      "value": "speech_foreign"
     },
     {
       "id": "translation-failure-enum",

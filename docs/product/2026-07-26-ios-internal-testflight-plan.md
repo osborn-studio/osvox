@@ -526,6 +526,19 @@ final turn.
 
 **Estimated scope:** M.
 
+**Implementation note (2026-07-26):** The focused Mobile adapter now replays
+strict `speechReplay` responses under the speech capability, publishes partials
+under the participant capability, requests final translations by immutable
+segment reference, and publishes stable `mobile-final:<speech-event-id>` turns.
+It rejects stream/session/language drift and mismatched citations, skips
+obsolete cold-replay partials, and keeps a failed final cursor available for a
+bounded retry. Shared fixtures cover replay drift and event-ID bounds; Mobile
+tests cover monotonic drafts, final citation, duplicate-safe IDs, late/cold
+delivery, translation failure, capability serialization, and cross-session
+rejection. The automation portion is implemented, but all checkboxes above
+remain open until the prerequisite TFI-11A stack lands and a named physical
+face-to-face run supplies end-to-end evidence.
+
 ### Task TFI-11C: Build the conversation voice-control lifecycle
 
 **Description:** Add the tester-facing speaking controls and deterministic UI
