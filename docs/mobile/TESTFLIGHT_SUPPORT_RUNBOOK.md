@@ -1,7 +1,7 @@
 # TestFlight Support and Privacy-Safe Diagnostics
 
-Status: automated implementation ready; feedback email, signed build, and
-named-device evidence pending.
+Status: automated implementation and owner-approved support contacts ready;
+signed build and named-device evidence pending.
 
 ## Purpose
 
@@ -9,6 +9,20 @@ This runbook lets an internal tester report a connection or request failure
 without sending voice content. Vox Agent does not include a crash-reporting
 SDK in the Internal TestFlight candidate. Support collection is manual and
 user initiated.
+
+## Approved support ownership
+
+- TestFlight feedback recipient: `gilberthello@126.com`
+- Privacy policy:
+  [vox-agent-privacy.gilberthello.chatgpt.site](https://vox-agent-privacy.gilberthello.chatgpt.site)
+- Incident owner: Apple Developer account holder / Vox Agent release owner,
+  reached at `gilberthello@126.com`
+- Apple Developer account region: mainland China
+
+The release owner must send a test feedback message and confirm receipt before
+inviting testers. A tester report that suggests unauthorized access,
+disclosure, alteration, or loss is an incident, not an ordinary support ticket;
+stop using the affected build and escalate it to the incident owner.
 
 ## What the diagnostic bundle contains
 
@@ -31,8 +45,8 @@ email, phone number, tester name, or other contact data.
 
 1. Reproduce the issue once. Do not paste private content into a bug title.
 2. While still signed in, tap **Diagnostics** in the secure workspace bar.
-3. Inspect the native share sheet. Share the generated JSON text with the
-   approved Internal TestFlight feedback recipient.
+3. Inspect the native share sheet. Share the generated JSON text with
+   `gilberthello@126.com`, the approved Internal TestFlight feedback recipient.
 4. In the human-written note, include only:
    - what control was tapped;
    - expected versus observed state;

@@ -1,7 +1,7 @@
 # Internal TestFlight Metadata Source
 
-Status: beta copy ready; owner-controlled contact and App Store Connect entry
-pending.
+Status: owner-approved contact, public privacy policy, incident owner, and beta
+copy ready; App Store Connect entry and processed-build verification pending.
 
 ## Beta app description
 
@@ -32,13 +32,29 @@ regulated data during the internal pilot.
 
 | Field | Source value | Owner | Gate |
 | --- | --- | --- | --- |
-| Feedback email | `PENDING_OWNER_INPUT` | repository/App Store Connect owner | Must be a monitored address approved for tester contact before TFI-15 upload |
+| Feedback email | `gilberthello@126.com` | Apple Developer account holder / release owner | Owner-approved and monitored; confirm receipt with a test message before inviting testers |
 | Marketing URL | Not used for Internal TestFlight | release owner | None |
-| Privacy policy URL | `PENDING_OWNER_INPUT` | privacy/release owner | Required before External TestFlight |
-| Incident owner | `PENDING_OWNER_INPUT` | release owner | Required before inviting any tester |
+| Privacy policy URL | [vox-agent-privacy.gilberthello.chatgpt.site](https://vox-agent-privacy.gilberthello.chatgpt.site) | privacy/release owner | Publicly reachable; copy exactly into App Store Connect |
+| Incident owner | Apple Developer account holder / Vox Agent release owner (`gilberthello@126.com`) | release owner | Primary privacy, security-incident, and release contact for this beta |
 
-Contact values are deliberately not inferred from local Git configuration or
-embedded in diagnostic payloads. The owner must provide and approve them.
+These values were explicitly approved by the owner on 2026-07-26. They are not
+embedded in diagnostic payloads.
+
+## Apple release identity
+
+| Field | Recorded value | Verification state |
+| --- | --- | --- |
+| Apple Developer Program | Purchased/active membership | Owner-confirmed on 2026-07-26 |
+| Apple Account | `gilberthello@126.com` | Owner-provided |
+| Account region | Mainland China | Owner-provided |
+| iOS bundle identifier | `com.voxagent.companion` | Declared in `mobile/voxagent-companion/app.json` |
+| Apple Developer Team ID | `PENDING_APPLE_ACCOUNT_LOGIN` | Read from Apple Developer membership details before signing |
+| Local signing identity | None available on this Mac | `security find-identity -v -p codesigning` reported zero valid identities on 2026-07-26 |
+| Processed TestFlight build | `PENDING_TFI_15` | Must be linked after App Store Connect finishes processing the uploaded build |
+
+Program membership does not prove that this Mac has the certificate,
+provisioning profile, App Store Connect app record, or processed build required
+for release. Do not replace the pending values with assumptions.
 
 ## Feedback instructions
 
@@ -50,8 +66,8 @@ private content.
 
 ## Release-owner checklist
 
-- [ ] Replace `PENDING_OWNER_INPUT` with the approved monitored feedback email.
-- [ ] Record the privacy-policy URL and incident owner.
+- [x] Record the approved monitored feedback email.
+- [x] Record the public privacy-policy URL and incident owner.
 - [ ] Copy the beta description and test instructions into App Store Connect.
 - [ ] Verify the values against the processed build, not a local development
       bundle.

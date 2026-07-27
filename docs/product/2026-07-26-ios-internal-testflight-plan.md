@@ -704,9 +704,16 @@ concrete path parameters, headers, bodies, response bodies, or exception
 messages. Representative private error payloads and the independent
 `scripts/verify_mobile_diagnostics.py` scanner are covered by automated tests.
 No crash SDK is configured; the manual support runbook and beta description
-are written. The feedback email, privacy-policy URL, incident owner, processed
-TestFlight build, and named-device correlation evidence remain external owner
-gates, so acceptance checkboxes stay open.
+are written. The owner approved `gilberthello@126.com` as the monitored
+TestFlight feedback and incident contact, and the bilingual privacy policy is
+publicly reachable at
+[vox-agent-privacy.gilberthello.chatgpt.site](https://vox-agent-privacy.gilberthello.chatgpt.site).
+The Apple Developer Program membership, China-mainland account region, and
+bundle ID `com.voxagent.companion` are recorded in
+`docs/mobile/TESTFLIGHT_METADATA.md`. Apple Team ID, a processed TestFlight
+build, and named iPhone/iPad correlation evidence remain external release
+gates. TFI-13 cannot close until a report from the processed build is
+correlated to content-free server metadata.
 
 ### Task TFI-14: Add iOS privacy manifest and release metadata
 
