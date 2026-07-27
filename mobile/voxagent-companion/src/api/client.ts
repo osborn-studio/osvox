@@ -35,6 +35,8 @@ import {
   isMemoryNodeArray,
   isMemorySearchResponse,
   isPairingCode,
+  isPermissionDecision,
+  isPermissionRequestArray,
   isSpeechAudioChunkAck,
   isSpeechReplay,
   isSpeechStreamCreated,
@@ -271,7 +273,7 @@ export interface AgentAnswer {
   contextNodeIds: string[];
 }
 
-/** Current engine control-plane wire shape; TFI-12 will principal-scope it. */
+/** Principal-scoped permission wire shape shared by engine and gateway. */
 export interface PermissionRequest {
   approval_id: string;
   task_id: string;
@@ -950,6 +952,36 @@ export async function getRecent(): Promise<ReadResult<RecentContext>> {
 
 export async function getActionItems(): Promise<ReadResult<MemoryNode[]>> {
   return safeRead<MemoryNode[]>("/v1/memory/action-items", isMemoryNodeArray);
+}
+
+export async function listPendingPermissions(): Promise<
+  ReadResult<PermissionRequest[]>
+> {
+  return safeRead<PermissionRequest[]>(
+    "/v1/permissions/pending",
+    isPermissionRequestArray
+  );
+}
+
+export async function decidePermission(
+  approvalId: string,
+  approved: boolean
+): Promise<WriteResult<PermissionDecision>> {
+  if (!isBoundedClientText(approvalId, 1, 160)) {
+    return rejectedClientWrite();
+  }
+  return safeWrite<PermissionDecision>(
+    "/v1/permissions/approve",
+    isPermissionDecision,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        approval_id: approvalId,
+        approved,
+        remember_scope: false,
+      }),
+    }
+  );
 }
 
 export async function createPairingCode(): Promise<WriteResult<PairingCode>> {

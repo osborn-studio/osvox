@@ -1,7 +1,7 @@
 # TFI-12 Principal-Scoped Remote Approvals
 
-Status: TFI-12A implemented locally; merge and physical-device evidence
-pending.
+Status: TFI-12A engine/gateway and TFI-12B Mobile review surface implemented
+locally; merge and physical-device evidence pending.
 
 ## Security objective
 
@@ -70,6 +70,15 @@ or redacted. Denial remains available so a tester can safely stop an opaque
 request. Notifications may announce only that an approval exists; tool scope
 is reviewed inside the approval card.
 
+The Mobile review surface applies the same scope-key allowlist and an
+independent sensitive-value guard before rendering. Unexpected keys are not
+rendered and disable approval. Empty, overlong, truncated, redacted,
+authorization-bearing, credential-bearing, and token-bearing values render
+only a protected-value placeholder and disable approval. The app keeps request
+state in memory only; it does not write permission payloads or participant
+credentials to storage. The tab bar navigates to the review screen and has no
+approve or deny action.
+
 ## Verified cases
 
 Automated tests cover:
@@ -85,6 +94,12 @@ Automated tests cover:
 - sensitive display-scope omission/redaction;
 - gateway credential forwarding, strict input validation, shared response
   validation, and upstream `404` preservation.
+- Mobile authenticated reads/decisions with non-persistent scope;
+- offline/reconnect reconciliation and duplicate-tap collapse;
+- pending, resolving, approved, denied, expired, and resolved-elsewhere
+  presentation;
+- fail-closed approval with a still-available denial for opaque scope;
+- Mobile suppression of unexpected and sensitive response fields.
 
 Physical-device approval and denial evidence belongs in the Internal
 TestFlight evidence pack and does not become complete from simulator or unit

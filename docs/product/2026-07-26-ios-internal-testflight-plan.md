@@ -645,6 +645,21 @@ acceptance checkboxes remain open until the stack lands, the Mobile approval
 screen/reconciliation state machine is implemented in TFI-12B, and a named
 iPhone records one approval and one denial.
 
+**Implementation note (2026-07-26, TFI-12B):** The Mobile companion now has
+an `Approvals` tab whose tab-bar action only opens the review screen. It polls
+and reconciles principal-authenticated pending requests while active, retries
+after foreground/reconnect, deduplicates an in-flight decision, and retains
+bounded text-labelled approved, denied, expired, and resolved-elsewhere rows
+for the current in-memory session. Every card shows tool, action, resource,
+request duration, request/task/agent identity, timestamps, and the complete
+allowlisted display scope before its approve/deny buttons. Approval fails
+closed for offline, expired, missing, unexpected, empty, truncated, redacted,
+overlong, or sensitive scope; denial remains available for a live opaque
+request. No notification action or permission-payload persistence was added.
+Mobile fixtures, strict typecheck, and all 138 Mobile tests pass locally.
+Acceptance remains open until the stacked PRs land and a named iPhone records
+one approval plus one denial with audit evidence.
+
 ### Task TFI-13: Add privacy-safe diagnostics and TestFlight feedback
 
 **Description:** Provide enough build and error context to support internal
