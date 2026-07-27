@@ -114,7 +114,7 @@ export class SpeechPcmTransport {
   async start(input: {
     sessionId: string;
     languageHints: string[];
-  }): Promise<void> {
+  }): Promise<SpeechStreamCreated> {
     if (this.stream || this.accepting) {
       throw new SpeechPcmTransportError("speech transport is already started");
     }
@@ -133,6 +133,7 @@ export class SpeechPcmTransport {
     this.stream = result.data;
     this.accepting = true;
     this.cancelled = false;
+    return result.data;
   }
 
   accept(buffer: NativePcmBuffer): Promise<void> {
@@ -313,7 +314,7 @@ export interface NativeAudioStream {
 export class SpeechAudioStreamSession {
   private started = false;
   private cancelRequested = false;
-  private startInFlight: Promise<void> | null = null;
+  private startInFlight: Promise<SpeechStreamCreated> | null = null;
 
   constructor(
     private readonly transport: SpeechPcmTransport,
@@ -324,7 +325,7 @@ export class SpeechAudioStreamSession {
   start(input: {
     sessionId: string;
     languageHints: string[];
-  }): Promise<void> {
+  }): Promise<SpeechStreamCreated> {
     if (this.startInFlight || this.started) {
       return Promise.reject(
         new SpeechPcmTransportError("speech audio session is already started")
@@ -342,7 +343,7 @@ export class SpeechAudioStreamSession {
   private async startInternal(input: {
     sessionId: string;
     languageHints: string[];
-  }): Promise<void> {
+  }): Promise<SpeechStreamCreated> {
     const permission = await this.requestPermission();
     if (!permission.granted) {
       throw new SpeechPcmTransportError(
@@ -352,7 +353,7 @@ export class SpeechAudioStreamSession {
     if (this.cancelRequested) {
       throw new SpeechPcmTransportError("speech audio session was cancelled");
     }
-    await this.transport.start(input);
+    const created = await this.transport.start(input);
     if (this.cancelRequested) {
       await this.transport.cancel();
       throw new SpeechPcmTransportError("speech audio session was cancelled");
@@ -365,6 +366,7 @@ export class SpeechAudioStreamSession {
         throw new SpeechPcmTransportError("speech audio session was cancelled");
       }
       this.started = true;
+      return created;
     } catch (error) {
       await this.transport.cancel();
       throw error;

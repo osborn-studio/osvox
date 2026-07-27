@@ -279,9 +279,18 @@ participant capabilities remain in closure memory and are never serialized.
 Cold replay skips obsolete partials when the matching final is already present;
 a translation failure leaves the final cursor retryable.
 
-TFI-11C still owns the conversation-screen controls and lifecycle binding. Node
-tests prove transport ordering, retry, bounds, cross-session rejection, response
-drift rejection, citation matching, idempotent final keys, network abort, and
-microphone cleanup. The native callback, OS permission path, real on-device
-Sherpa event delivery, and two-pane convergence still require the named-device
-matrix.
+TFI-11C binds that path to the conversation screen with explicit start,
+stop-and-translate, cancel, and one-retry controls. Its deterministic state
+machine prevents overlapping capture/finalization, cancels capture on
+background, serializes foreground reconciliation before another start, and
+announces every state with text through the accessibility API. Remote
+translation stays off until the participant checks the per-conversation consent
+control. A non-retriable or exhausted failure can be dismissed without ending
+the conversation.
+
+Node tests prove transport ordering, retry bounds, cross-session rejection,
+response drift rejection, citation matching, idempotent final keys, background
+preemption, foreground serialization, network abort, microphone cleanup, and
+accessible text controls. The native callback, OS permission path, real
+on-device Sherpa event delivery, VoiceOver behavior, microphone indicator, and
+two-pane convergence still require the named-device matrix.

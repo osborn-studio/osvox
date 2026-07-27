@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import {
+  AccessibilityInfo,
   AppState,
   ScrollView,
   StyleSheet,
@@ -36,6 +37,15 @@ import {
   parseConversationInvite,
   remainingConversationSeconds,
 } from "../conversation/state";
+import { useConversationVoiceControl } from "../conversation/useConversationVoiceControl";
+import {
+  canCancelConversationVoice,
+  canRetryConversationVoice,
+  canStartConversationVoice,
+  canStopConversationVoice,
+  presentConversationVoice,
+  type ConversationVoiceState,
+} from "../conversation/voiceState";
 import { colors, radius, spacing, typography } from "../theme";
 
 const LANGUAGES = [
@@ -70,6 +80,7 @@ export default function ConversationScreen() {
   const [scanError, setScanError] = useState<string | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [inviteSeconds, setInviteSeconds] = useState(0);
+  const [allowRemoteTranslation, setAllowRemoteTranslation] = useState(false);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const linkingUrl = useLinkingURL();
 
@@ -79,8 +90,11 @@ export default function ConversationScreen() {
   const guestAccessToken = useRef<string | null>(null);
   const handledIncomingInvite = useRef(false);
   const sessionRequestInFlight = useRef(false);
-  const refreshInFlight = useRef(false);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
   const liveRefreshInFlight = useRef(false);
+  const resetVoiceRef = useRef<() => Promise<void>>(
+    () => Promise.resolve()
+  );
 
   const clearCapabilities = useCallback(() => {
     hostAccessToken.current = null;
@@ -88,11 +102,13 @@ export default function ConversationScreen() {
   }, []);
 
   const reset = useCallback(() => {
+    void resetVoiceRef.current();
     clearCapabilities();
     handledIncomingInvite.current = false;
     setInvite(null);
     setScannerOpen(false);
     setScanError(null);
+    setAllowRemoteTranslation(false);
     dispatch({ type: "RESET" });
   }, [clearCapabilities]);
 
@@ -173,39 +189,47 @@ export default function ConversationScreen() {
 
   const refresh = useCallback(
     async (showReconnectState: boolean) => {
-      if (!state.session || refreshInFlight.current) return;
+      if (!state.session) return;
+      if (refreshInFlight.current) return refreshInFlight.current;
       const token =
         state.role === "HOST"
           ? hostAccessToken.current
           : guestAccessToken.current;
       if (!token) return;
-      refreshInFlight.current = true;
-      if (showReconnectState) dispatch({ type: "REPLAYING" });
-      const result = await replayConversationTurns(
-        state.session.id,
-        token,
-        Math.max(0, state.nextSequence - 1)
-      );
-      if (result.ok) {
-        dispatch({
-          type: "REPLAYED",
-          status: result.data.status,
-          turns: result.data.turns,
-          nextSequence: result.data.nextSequence,
-        });
-      } else if (result.status === 401 || result.status === 404) {
-        clearCapabilities();
-        setInvite(null);
-        dispatch({ type: "EXPIRED" });
-      } else {
-        dispatch({
-          type: "REPLAY_FAILED",
-          error: result.offline
-            ? "Network interrupted. Reconnecting…"
-            : "Could not refresh this conversation.",
-        });
-      }
-      refreshInFlight.current = false;
+      let operation: Promise<void>;
+      operation = (async () => {
+        if (showReconnectState) dispatch({ type: "REPLAYING" });
+        const result = await replayConversationTurns(
+          state.session!.id,
+          token,
+          Math.max(0, state.nextSequence - 1)
+        );
+        if (result.ok) {
+          dispatch({
+            type: "REPLAYED",
+            status: result.data.status,
+            turns: result.data.turns,
+            nextSequence: result.data.nextSequence,
+          });
+        } else if (result.status === 401 || result.status === 404) {
+          clearCapabilities();
+          setInvite(null);
+          dispatch({ type: "EXPIRED" });
+        } else {
+          dispatch({
+            type: "REPLAY_FAILED",
+            error: result.offline
+              ? "Network interrupted. Reconnecting…"
+              : "Could not refresh this conversation.",
+          });
+        }
+      })().finally(() => {
+        if (refreshInFlight.current === operation) {
+          refreshInFlight.current = null;
+        }
+      });
+      refreshInFlight.current = operation;
+      return operation;
     },
     [clearCapabilities, state.nextSequence, state.role, state.session]
   );
@@ -240,6 +264,23 @@ export default function ConversationScreen() {
     state.session,
   ]);
 
+  const refreshAfterSpeech = useCallback(async () => {
+    await refresh(false);
+    await refreshLive();
+  }, [refresh, refreshLive]);
+  const {
+    state: voiceState,
+    start: startVoice,
+    stop: stopVoice,
+    cancel: cancelVoice,
+    retry: retryVoice,
+    reconcile: reconcileVoice,
+    reset: resetVoice,
+  } = useConversationVoiceControl({
+    onConversationChanged: refreshAfterSpeech,
+  });
+  resetVoiceRef.current = resetVoice;
+
   useEffect(() => {
     if (!state.session || !["WAITING", "ACTIVE", "RECONNECTING"].includes(state.connection)) {
       return;
@@ -268,10 +309,20 @@ export default function ConversationScreen() {
   // https://reactnative.dev/docs/appstate#addeventlistener
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") void refresh(true);
+      if (nextState === "active") {
+        void reconcileVoice(() => refresh(true));
+      } else {
+        void cancelVoice();
+      }
     });
     return () => subscription.remove();
-  }, [refresh]);
+  }, [cancelVoice, reconcileVoice, refresh]);
+
+  useEffect(() => {
+    if (state.connection === "EXPIRED" || state.connection === "ENDED") {
+      void resetVoice();
+    }
+  }, [resetVoice, state.connection]);
 
   useEffect(() => {
     if (!state.session) {
@@ -311,6 +362,7 @@ export default function ConversationScreen() {
 
   const endSession = useCallback(async () => {
     if (!state.session || !hostAccessToken.current) return;
+    await cancelVoice();
     const result = await endConversationSession(
       state.session.id,
       hostAccessToken.current
@@ -325,7 +377,44 @@ export default function ConversationScreen() {
         error: "Could not end the conversation. Try again.",
       });
     }
-  }, [clearCapabilities, state.session]);
+  }, [cancelVoice, clearCapabilities, state.session]);
+
+  const startSpeaking = useCallback(async () => {
+    if (
+      !state.session ||
+      !state.role ||
+      state.connection !== "ACTIVE"
+    ) {
+      return;
+    }
+    const participantAccessToken =
+      state.role === "HOST"
+        ? hostAccessToken.current
+        : guestAccessToken.current;
+    if (!participantAccessToken) return;
+    const sourceLanguage =
+      state.role === "HOST"
+        ? state.session.hostLanguage
+        : state.session.guestLanguage;
+    const targetLanguage =
+      state.role === "HOST"
+        ? state.session.guestLanguage
+        : state.session.hostLanguage;
+    await startVoice({
+      sessionId: state.session.id,
+      participantRole: state.role,
+      participantAccessToken,
+      sourceLanguage,
+      targetLanguage,
+      allowRemoteTranslation,
+    });
+  }, [
+    allowRemoteTranslation,
+    startVoice,
+    state.connection,
+    state.role,
+    state.session,
+  ]);
 
   if (scannerOpen) {
     return (
@@ -444,11 +533,26 @@ export default function ConversationScreen() {
             state.connection !== "WAITING" &&
             state.connection !== "EXPIRED" &&
             state.connection !== "ENDED" && (
-              <ConversationPanes
-                session={state.session}
-                turns={state.turns}
-                liveDrafts={state.liveDrafts}
-              />
+              <>
+                <ConversationPanes
+                  session={state.session}
+                  turns={state.turns}
+                  liveDrafts={state.liveDrafts}
+                />
+                <ConversationVoiceControls
+                  state={voiceState}
+                  conversationReady={state.connection === "ACTIVE"}
+                  allowRemoteTranslation={allowRemoteTranslation}
+                  onAllowRemoteTranslationChange={
+                    setAllowRemoteTranslation
+                  }
+                  onStart={() => void startSpeaking()}
+                  onStop={() => void stopVoice()}
+                  onCancel={() => void cancelVoice()}
+                  onRetry={() => void retryVoice()}
+                  onDismiss={() => void resetVoice()}
+                />
+              </>
             )}
 
           {state.error && (
@@ -479,6 +583,136 @@ export default function ConversationScreen() {
         </>
       )}
     </ScrollView>
+  );
+}
+
+export function ConversationVoiceControls({
+  state,
+  conversationReady,
+  allowRemoteTranslation,
+  onAllowRemoteTranslationChange,
+  onStart,
+  onStop,
+  onCancel,
+  onRetry,
+  onDismiss,
+}: {
+  state: ConversationVoiceState;
+  conversationReady: boolean;
+  allowRemoteTranslation: boolean;
+  onAllowRemoteTranslationChange: (allowed: boolean) => void;
+  onStart: () => void;
+  onStop: () => void;
+  onCancel: () => void;
+  onRetry: () => void;
+  onDismiss: () => void;
+}) {
+  const statePresentation = presentConversationVoice(state);
+  const presentation =
+    state.phase === "idle" && !conversationReady
+      ? {
+          symbol: "↻",
+          status: "Waiting for conversation connection",
+          tone: "working" as const,
+        }
+      : statePresentation;
+  const canStart =
+    conversationReady && canStartConversationVoice(state);
+  const canStop = canStopConversationVoice(state);
+  const canRetry = canRetryConversationVoice(state);
+  const canCancel = canCancelConversationVoice(state);
+  const action = canStart
+    ? { label: "Start speaking", onPress: onStart }
+    : canStop
+      ? { label: "Stop and translate", onPress: onStop }
+      : canRetry
+        ? { label: "Retry once", onPress: onRetry }
+        : state.phase === "failed"
+          ? { label: "Dismiss error", onPress: onDismiss }
+        : null;
+
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(presentation.status);
+  }, [presentation.status]);
+
+  return (
+    <View style={styles.voiceCard}>
+      <View
+        style={styles.voiceStatus}
+        accessible={true}
+        accessibilityRole="text"
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={`Speech status: ${presentation.status}`}
+      >
+        <Text
+          style={[
+            styles.voiceStatusSymbol,
+            presentation.tone === "active" && styles.voiceStatusActive,
+            presentation.tone === "working" && styles.voiceStatusWorking,
+            presentation.tone === "error" && styles.voiceStatusError,
+          ]}
+        >
+          {presentation.symbol}
+        </Text>
+        <View style={styles.voiceStatusCopy}>
+          <Text style={styles.voiceStatusTitle}>{presentation.status}</Text>
+          <Text style={styles.voiceStatusDetail}>
+            Raw audio stays in the authenticated speech stream.
+          </Text>
+        </View>
+      </View>
+
+      <TouchableOpacity
+        style={[
+          styles.consentRow,
+          !canStart && styles.controlDisabled,
+        ]}
+        disabled={!canStart}
+        onPress={() =>
+          onAllowRemoteTranslationChange(!allowRemoteTranslation)
+        }
+        accessibilityRole="checkbox"
+        accessibilityState={{
+          checked: allowRemoteTranslation,
+          disabled: !canStart,
+        }}
+        accessibilityLabel="Allow configured remote translation for this conversation"
+      >
+        <Text style={styles.consentMark}>
+          {allowRemoteTranslation ? "☑" : "☐"}
+        </Text>
+        <Text style={styles.consentText}>
+          Allow configured remote translation for this conversation
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[
+          styles.voicePrimaryButton,
+          !action && styles.controlDisabled,
+        ]}
+        disabled={!action}
+        onPress={action?.onPress}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !action }}
+        accessibilityLabel={action?.label ?? presentation.status}
+      >
+        <Text style={styles.voicePrimaryButtonText}>
+          {action?.label ?? presentation.status}
+        </Text>
+      </TouchableOpacity>
+
+      {canCancel && (
+        <TouchableOpacity
+          style={styles.voiceCancelButton}
+          onPress={onCancel}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel speaking and discard this utterance"
+        >
+          <Text style={styles.voiceCancelButtonText}>Cancel utterance</Text>
+        </TouchableOpacity>
+      )}
+    </View>
   );
 }
 
@@ -771,6 +1005,77 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   panes: { gap: spacing.md },
+  voiceCard: {
+    marginTop: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+  },
+  voiceStatus: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  voiceStatusSymbol: {
+    color: colors.textMuted,
+    fontSize: 22,
+    fontWeight: "800",
+    minWidth: 24,
+    textAlign: "center",
+  },
+  voiceStatusActive: { color: colors.warning },
+  voiceStatusWorking: { color: colors.accent },
+  voiceStatusError: { color: colors.danger },
+  voiceStatusCopy: { flex: 1 },
+  voiceStatusTitle: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: "700",
+  },
+  voiceStatusDetail: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginTop: spacing.xs,
+  },
+  consentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  consentMark: { fontSize: 20, color: colors.accent },
+  consentText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    flex: 1,
+    lineHeight: 18,
+  },
+  voicePrimaryButton: {
+    backgroundColor: colors.accent,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    alignItems: "center",
+    marginTop: spacing.sm,
+  },
+  voicePrimaryButtonText: {
+    ...typography.body,
+    color: colors.surface,
+    fontWeight: "700",
+  },
+  voiceCancelButton: {
+    paddingVertical: spacing.md,
+    alignItems: "center",
+    marginTop: spacing.xs,
+  },
+  voiceCancelButtonText: {
+    ...typography.body,
+    color: colors.danger,
+    fontWeight: "600",
+  },
+  controlDisabled: { opacity: 0.45 },
   pane: {
     backgroundColor: colors.surface,
     borderWidth: 1,

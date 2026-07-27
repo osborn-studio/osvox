@@ -80,7 +80,7 @@ describe("SpeechPcmTransport", () => {
       maxTotalBytes: 16,
       maxDurationMs: 1_000,
     });
-    await transport.start({
+    const stream = await transport.start({
       sessionId: "conversation-1",
       languageHints: ["en", "zh-CN"],
     });
@@ -101,6 +101,7 @@ describe("SpeechPcmTransport", () => {
       [3, 0],
     ]);
     expect(api.complete).toHaveBeenCalledTimes(1);
+    expect(stream).toEqual(created);
   });
 
   it("retries one idempotent chunk with the same index and bytes", async () => {

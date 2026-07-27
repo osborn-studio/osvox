@@ -6,8 +6,10 @@ import { describe, expect, it, vi } from "vitest";
   .IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("react-native", () => ({
+  AccessibilityInfo: { announceForAccessibility: vi.fn() },
   StyleSheet: { create: <T,>(styles: T) => styles },
   Text: "Text",
+  TouchableOpacity: "TouchableOpacity",
   View: "View",
 }));
 
@@ -18,6 +20,22 @@ vi.mock("expo-camera", () => ({
 
 vi.mock("expo-linking", () => ({ useLinkingURL: () => null }));
 vi.mock("react-native-qrcode-svg", () => ({ default: "QRCode" }));
+vi.mock("../conversation/useConversationVoiceControl", async () => {
+  const { initialConversationVoiceState } = await import("./voiceState");
+  return {
+    useConversationVoiceControl: () => ({
+      state: initialConversationVoiceState,
+      nativePhase: "idle",
+      isNativeStreaming: false,
+      start: vi.fn(async () => undefined),
+      stop: vi.fn(async () => undefined),
+      cancel: vi.fn(async () => undefined),
+      retry: vi.fn(async () => undefined),
+      reconcile: vi.fn(async (task: () => Promise<void>) => task()),
+      reset: vi.fn(async () => undefined),
+    }),
+  };
+});
 
 import type {
   ConversationLiveDraft,
@@ -26,8 +44,13 @@ import type {
 } from "../api/client";
 import {
   ConversationPanes,
+  ConversationVoiceControls,
   retainConversationInvite,
 } from "../screens/ConversationScreen";
+import {
+  conversationVoiceReducer,
+  initialConversationVoiceState,
+} from "./voiceState";
 
 const session: ConversationSession = {
   schema: "voxagent.conversation.session",
@@ -184,5 +207,116 @@ describe("retainConversationInvite", () => {
 
     expect(retainConversationInvite(invite, "WAITING")).toBe(invite);
     expect(retainConversationInvite(invite, "ACTIVE")).toBeNull();
+  });
+});
+
+describe("ConversationVoiceControls", () => {
+  const callbacks = {
+    onAllowRemoteTranslationChange: vi.fn(),
+    onStart: vi.fn(),
+    onStop: vi.fn(),
+    onCancel: vi.fn(),
+    onRetry: vi.fn(),
+    onDismiss: vi.fn(),
+  };
+
+  it("shows explicit consent and a labelled idle action", async () => {
+    const root = createRoot();
+    await act(async () => {
+      root.render(
+        <ConversationVoiceControls
+          state={initialConversationVoiceState}
+          conversationReady={true}
+          allowRemoteTranslation={false}
+          {...callbacks}
+        />
+      );
+    });
+
+    const output = JSON.stringify(root.container.toJSON());
+    expect(output).toContain("Ready to speak");
+    expect(output).toContain("Start speaking");
+    expect(output).toContain("Allow configured remote translation");
+    expect(output).toContain('"checked":false');
+    expect(output).toContain('"accessibilityLiveRegion":"polite"');
+
+    await act(async () => {
+      root.render(
+        <ConversationVoiceControls
+          state={initialConversationVoiceState}
+          conversationReady={false}
+          allowRemoteTranslation={false}
+          {...callbacks}
+        />
+      );
+    });
+    const reconnectingOutput = JSON.stringify(root.container.toJSON());
+    expect(reconnectingOutput).toContain(
+      "Waiting for conversation connection"
+    );
+    expect(reconnectingOutput).not.toContain("Start speaking");
+  });
+
+  it("uses textual listening, stop, cancel, and retry states", async () => {
+    const root = createRoot();
+    const listening = conversationVoiceReducer(
+      conversationVoiceReducer(initialConversationVoiceState, {
+        type: "BEGIN",
+      }),
+      { type: "STARTED" }
+    );
+    await act(async () => {
+      root.render(
+        <ConversationVoiceControls
+          state={listening}
+          conversationReady={true}
+          allowRemoteTranslation={true}
+          {...callbacks}
+        />
+      );
+    });
+    const listeningOutput = JSON.stringify(root.container.toJSON());
+    expect(listeningOutput).toContain("Listening");
+    expect(listeningOutput).toContain("Stop and translate");
+    expect(listeningOutput).toContain("Cancel utterance");
+
+    const failed = conversationVoiceReducer(listening, {
+      type: "FAIL",
+      error: "Speech transport was interrupted.",
+      retriable: true,
+      retryPhase: "starting",
+    });
+    await act(async () => {
+      root.render(
+        <ConversationVoiceControls
+          state={failed}
+          conversationReady={true}
+          allowRemoteTranslation={true}
+          {...callbacks}
+        />
+      );
+    });
+    const failedOutput = JSON.stringify(root.container.toJSON());
+    expect(failedOutput).toContain("Speech transport was interrupted.");
+    expect(failedOutput).toContain("Retry once");
+    expect(failedOutput).not.toContain("Cancel utterance");
+
+    const blocked = conversationVoiceReducer(listening, {
+      type: "FAIL",
+      error: "Translation is not configured.",
+      retriable: false,
+      retryPhase: "finalizing",
+    });
+    await act(async () => {
+      root.render(
+        <ConversationVoiceControls
+          state={blocked}
+          conversationReady={true}
+          allowRemoteTranslation={true}
+          {...callbacks}
+        />
+      );
+    });
+    expect(JSON.stringify(root.container.toJSON())).toContain("Dismiss error");
   });
 });
