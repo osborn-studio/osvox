@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisco
 from pydantic import BaseModel, Field
 
 from ..app_context import AppContext
-from ..auth import Principal, require_admin
-from ..models import ActivityEntry, TaskPriority
+from ..auth import Principal, require_principal
+from ..models import TaskPriority
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +32,6 @@ class CreateTaskRequest(BaseModel):
     provider: str = "claude"
 
 
-class ApproveRequest(BaseModel):
-    approval_id: str
-    approved: bool
-    remember_scope: bool = False
-
-
 class MessageRequest(BaseModel):
     text: str
     agent_id: str | None = None
@@ -55,7 +49,10 @@ def create_router(context: AppContext) -> APIRouter:
     router = APIRouter(tags=["core"])
 
     @router.post("/v1/tasks")
-    async def create_task(req: CreateTaskRequest):
+    async def create_task(
+        req: CreateTaskRequest,
+        principal: Principal = Depends(require_principal),
+    ):
         if req.task_id:
             existing = context.store.get_task(req.task_id)
             if existing:
@@ -63,6 +60,8 @@ def create_router(context: AppContext) -> APIRouter:
                     existing["agent_id"] == req.agent_id
                     and existing["title"] == req.title
                     and existing["prompt"] == req.prompt
+                    and existing["requester_user_id"] == principal.user_id
+                    and existing["workspace_id"] == principal.org_id
                 )
                 if not same_request:
                     raise HTTPException(409, "task_id already belongs to another task")
@@ -77,6 +76,8 @@ def create_router(context: AppContext) -> APIRouter:
             source_agent=req.source_agent,
             provider=req.provider,
             task_id=req.task_id,
+            requester_user_id=principal.user_id,
+            workspace_id=principal.org_id,
         )
         return {"task_id": task.id, "status": task.status.value}
 
@@ -144,39 +145,6 @@ def create_router(context: AppContext) -> APIRouter:
             "status": "ok",
             "active_tasks": len(context.agent_engine._processes),
         }
-
-    @router.get("/v1/permissions/pending")
-    async def list_pending_permissions(
-        _principal: Principal = Depends(require_admin),
-    ):
-        return context.permission_manager.list_pending_requests()
-
-    @router.post("/v1/permissions/approve")
-    async def approve_permission(
-        req: ApproveRequest,
-        principal: Principal = Depends(require_admin),
-    ):
-        if not context.permission_manager.resolve_approval(
-            req.approval_id,
-            req.approved,
-            remember_scope=req.remember_scope,
-        ):
-            raise HTTPException(404, "approval request not found or expired")
-        decision = "approved" if req.approved else "denied"
-        context.store.insert_activity(ActivityEntry(
-            actor_type="user",
-            actor_id=principal.user_id,
-            action=f"permission:{decision}",
-            target_type="permission",
-            target_id=req.approval_id,
-            details={
-                "decision": decision,
-                "remember_scope": req.remember_scope,
-                "workspace_id": principal.org_id,
-                "auth_method": principal.auth_method,
-            },
-        ))
-        return {"ok": True, "decision": decision}
 
     @router.post("/v1/message")
     async def process_message(req: MessageRequest):

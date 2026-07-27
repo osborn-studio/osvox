@@ -89,20 +89,39 @@ def test_engine_event_websocket_requires_an_admin_principal(tmp_path):
     assert member.value.code == 1008
 
 
-def test_permission_decision_is_admin_only_and_records_verified_actor(tmp_path):
+def test_permission_decision_accepts_request_owner_and_records_verified_actor(tmp_path):
     context, member, member_token, client = _enterprise_client(tmp_path)
-    context.permission_manager.resolve_approval = lambda *args, **kwargs: True
+    resolved = []
+
+    def resolve_for_principal(*args, **kwargs):
+        resolved.append((args, kwargs))
+        return kwargs["requester_user_id"] == member["id"]
+
+    context.permission_manager.resolve_approval_for_principal = resolve_for_principal
 
     with client:
-        denied = client.post(
+        missing = client.post(
             "/v1/permissions/approve",
-            headers=_bearer(member_token),
             json={"approval_id": "approval-1", "approved": True},
         )
         approved = client.post(
             "/v1/permissions/approve",
-            headers=_bearer(ADMIN_TOKEN),
+            headers=_bearer(member_token),
             json={"approval_id": "approval-1", "approved": True},
+        )
+        coerced = client.post(
+            "/v1/permissions/approve",
+            headers=_bearer(member_token),
+            json={"approval_id": "approval-2", "approved": "true"},
+        )
+        hidden = client.post(
+            "/v1/permissions/approve",
+            headers=_bearer(member_token),
+            json={
+                "approval_id": "approval-3",
+                "approved": False,
+                "unexpected": "value",
+            },
         )
     with sqlite3.connect(tmp_path / "activity.db") as connection:
         connection.row_factory = sqlite3.Row
@@ -112,50 +131,103 @@ def test_permission_decision_is_admin_only_and_records_verified_actor(tmp_path):
                ORDER BY created_at DESC"""
         ).fetchone()
 
-    assert denied.status_code == 403
-    assert denied.json()["detail"]["code"] == "ADMIN_REQUIRED"
+    assert missing.status_code == 401
+    assert missing.json()["detail"]["code"] == "AUTH_REQUIRED"
     assert approved.status_code == 200
-    assert row["actor_id"] != member["id"]
-    assert row["actor_id"] == context.auth_service.authenticate(ADMIN_TOKEN).user_id
+    assert coerced.status_code == 422
+    assert hidden.status_code == 422
+    assert len(resolved) == 1
+    assert resolved[0][1]["requester_user_id"] == member["id"]
+    assert resolved[0][1]["workspace_id"] == "default-org"
+    assert row["actor_id"] == member["id"]
     assert row["action"] == "permission:approved"
     assert json.loads(row["details"])["workspace_id"] == "default-org"
 
 
-def test_pending_permission_snapshot_is_admin_only(tmp_path):
-    context, _member, member_token, client = _enterprise_client(tmp_path)
-    context.permission_manager._pending_requests["approval-pending"] = PermissionRequest(
-        approval_id="approval-pending",
-        task_id="task-pending",
+def test_pending_permission_snapshot_is_principal_scoped(tmp_path):
+    context, member, member_token, client = _enterprise_client(tmp_path)
+    admin = context.auth_service.authenticate(ADMIN_TOKEN)
+    member_request = PermissionRequest(
+        approval_id="approval-member",
+        task_id="task-member",
         agent_id="codex",
         tool="write",
-        scope={"file_path": "/tmp/pending.txt"},
+        scope={"file_path": "/tmp/member.txt"},
         requested_at="2026-07-19T00:00:00+00:00",
         expires_at="2026-07-19T00:02:00+00:00",
     )
+    admin_request = PermissionRequest(
+        approval_id="approval-admin",
+        task_id="task-admin",
+        agent_id="codex",
+        tool="edit",
+        scope={"file_path": "/tmp/admin.txt"},
+        requested_at="2026-07-19T00:01:00+00:00",
+        expires_at="2026-07-19T00:03:00+00:00",
+    )
+    context.permission_manager._pending_requests.update({
+        member_request.approval_id: member_request,
+        admin_request.approval_id: admin_request,
+    })
+    context.permission_manager._pending_principals.update({
+        member_request.approval_id: (member["id"], "default-org"),
+        admin_request.approval_id: (admin.user_id, admin.org_id),
+    })
 
     with client:
-        denied = client.get(
+        missing = client.get("/v1/permissions/pending")
+        member_response = client.get(
             "/v1/permissions/pending",
             headers=_bearer(member_token),
         )
-        allowed = client.get(
+        admin_response = client.get(
             "/v1/permissions/pending",
             headers=_bearer(ADMIN_TOKEN),
         )
 
-    assert denied.status_code == 403
-    assert allowed.status_code == 200
-    assert allowed.json() == [
+    assert missing.status_code == 401
+    assert member_response.status_code == 200
+    assert admin_response.status_code == 200
+    assert member_response.json() == [
         {
-            "approval_id": "approval-pending",
-            "task_id": "task-pending",
+            "approval_id": "approval-member",
+            "task_id": "task-member",
             "agent_id": "codex",
             "tool": "write",
-            "scope": {"file_path": "/tmp/pending.txt"},
+            "scope": {"file_path": "/tmp/member.txt"},
             "requested_at": "2026-07-19T00:00:00+00:00",
             "expires_at": "2026-07-19T00:02:00+00:00",
         }
     ]
+    assert [item["approval_id"] for item in admin_response.json()] == ["approval-admin"]
+
+
+def test_created_task_persists_the_verified_requester_principal(tmp_path):
+    context, _member, _member_token, client = _enterprise_client(tmp_path)
+    admin = context.auth_service.authenticate(ADMIN_TOKEN)
+
+    with client:
+        response = client.post(
+            "/v1/tasks",
+            headers=_bearer(ADMIN_TOKEN),
+            json={
+                "task_id": "principal-owned-task",
+                "agent_id": "codex",
+                "title": "Principal ownership",
+                "prompt": "inspect ownership",
+                "provider": "noop",
+            },
+        )
+
+    assert response.status_code == 200
+    with sqlite3.connect(tmp_path / "tasks.db") as connection:
+        connection.row_factory = sqlite3.Row
+        row = connection.execute(
+            "SELECT requester_user_id, workspace_id FROM task WHERE id = ?",
+            ("principal-owned-task",),
+        ).fetchone()
+    assert row["requester_user_id"] == admin.user_id
+    assert row["workspace_id"] == admin.org_id
 
 
 def test_personal_control_plane_remains_local_without_bearer(tmp_path):

@@ -629,6 +629,22 @@ duration, and request identity.
 
 **Estimated scope:** Split engine/gateway and mobile UI into separate M PRs.
 
+**Implementation note (2026-07-26, TFI-12A):** The engine/gateway increment
+now persists the verified task requester and workspace through SQLite,
+scheduler dispatch, direct Agent execution, and permission creation. Pending
+reads and decisions match that principal; wrong-principal, duplicate, unknown,
+and expired decisions share the same `404` response. Personal edition keeps an
+explicit compatibility path for unowned local requests, while Enterprise
+fails those requests closed. Permission display scope now uses a bounded
+allowlist and removes transcript/content, prompt, credential, token, password,
+and secret fields; sensitive command or URL values are redacted. The
+TypeScript gateway forwards the caller credential (never its service
+credential) and validates decision input plus pending/decision output with the
+shared contracts. Automated Python and gateway coverage is implemented. The
+acceptance checkboxes remain open until the stack lands, the Mobile approval
+screen/reconciliation state machine is implemented in TFI-12B, and a named
+iPhone records one approval and one denial.
+
 ### Task TFI-13: Add privacy-safe diagnostics and TestFlight feedback
 
 **Description:** Provide enough build and error context to support internal

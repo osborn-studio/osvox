@@ -47,6 +47,8 @@ class AgentEngine:
         task_id: str = "",
         provider: str = "claude",
         skill_names: list[str] | None = None,
+        requester_user_id: str = "",
+        workspace_id: str = "",
     ) -> AsyncGenerator[EngineEvent, None]:
         """Execute a task, yielding streaming events."""
         if provider in ("claude", "codex", "opencode"):
@@ -66,6 +68,8 @@ class AgentEngine:
                 provider,
                 loaded_skills,
                 task_id=task_id,
+                requester_user_id=requester_user_id,
+                workspace_id=workspace_id,
             ):
                 yield event
 
@@ -185,6 +189,8 @@ class AgentEngine:
         skills: list[Skill],
         *,
         task_id: str = "",
+        requester_user_id: str = "",
+        workspace_id: str = "",
     ) -> AsyncGenerator[EngineEvent, None]:
 
         messages = [{"role": "user", "content": prompt}]
@@ -218,6 +224,8 @@ class AgentEngine:
                     tool_call,
                     task_id=task_id,
                     agent_id=agent_id,
+                    requester_user_id=requester_user_id,
+                    workspace_id=workspace_id,
                 ):
                     yield EngineEvent(
                         type=EventType.ERROR,

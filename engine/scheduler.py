@@ -59,6 +59,8 @@ class TaskScheduler:
         provider: str = "claude",
         auto_dispatch: bool = True,
         task_id: str | None = None,
+        requester_user_id: str = "",
+        workspace_id: str = "",
     ) -> Task:
         task = Task(
             agent_id=agent_id,
@@ -68,6 +70,8 @@ class TaskScheduler:
             priority=priority,
             trigger_message_id=trigger_message_id,
             source_agent=source_agent,
+            requester_user_id=requester_user_id,
+            workspace_id=workspace_id,
         )
         if task_id is not None:
             task.id = task_id
@@ -168,6 +172,8 @@ class TaskScheduler:
                     task.agent_id,
                     task.prompt,
                     provider,
+                    task.requester_user_id,
+                    task.workspace_id,
                     config=self.retry_config,
                     on_retry=lambda attempt, error, delay: self._record_retry(
                         task_id, attempt, error, delay
@@ -207,6 +213,8 @@ class TaskScheduler:
         agent_id: str,
         prompt: str,
         provider: str,
+        requester_user_id: str,
+        workspace_id: str,
     ) -> tuple[AsyncIterator[EngineEvent], EngineEvent]:
         """Open an engine stream and obtain its first event without persisting it.
 
@@ -218,6 +226,8 @@ class TaskScheduler:
             prompt,
             task_id=task_id,
             provider=provider,
+            requester_user_id=requester_user_id,
+            workspace_id=workspace_id,
         )
         first_event = await anext(events)
         return events, first_event

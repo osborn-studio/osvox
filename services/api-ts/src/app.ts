@@ -24,6 +24,7 @@ import { registerDigestRoutes } from "./routes/digest.js";
 import { registerHistoryRoutes } from "./routes/history.js";
 import { registerMemoryRoutes } from "./routes/memory.js";
 import { registerMigrationRoutes } from "./routes/migration.js";
+import { registerPermissionRoutes } from "./routes/permissions.js";
 import { registerRecentRoutes } from "./routes/recent.js";
 import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerSpeechRoutes } from "./routes/speech.js";
@@ -83,6 +84,7 @@ export async function createApp(
   await registerVoiceRoutes(app, legacy);
   await registerCaptureRoutes(app, engine);
   await registerMemoryRoutes(app, engine);
+  await registerPermissionRoutes(app, engine);
   await registerDeviceRoutes(app, engine);
   await registerTokenRoutes(app, engine);
   await registerSpeechRoutes(app, engine);
