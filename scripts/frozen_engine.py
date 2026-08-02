@@ -20,7 +20,13 @@ def main() -> None:
 
     args = parse_args()
     try:
-        uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
+        uvicorn.run(
+            app,
+            host=args.host,
+            port=args.port,
+            log_level=args.log_level,
+            access_log=False,
+        )
     except KeyboardInterrupt:
         pass
 

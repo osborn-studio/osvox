@@ -166,7 +166,13 @@ def _start_server(args):
 
     from engine.server import app
 
-    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    uvicorn.run(
+        app,
+        host=args.host,
+        port=args.port,
+        log_level="info",
+        access_log=False,
+    )
 
 
 def _run_client_command(args):

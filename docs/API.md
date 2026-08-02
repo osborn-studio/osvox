@@ -3,6 +3,20 @@
 Base URL: `http://127.0.0.1:{port}`
 WebSocket: `ws://127.0.0.1:{port}/ws`
 
+## Request correlation and log boundary
+
+HTTP clients may send `X-Request-ID` using 8–64 ASCII letters, digits,
+underscores, or hyphens. The engine and TypeScript gateway echo the accepted
+value on every HTTP response; missing or invalid values are replaced with a
+generated ID. The gateway propagates the same ID to the engine.
+
+Request logs contain only the timestamp, correlation ID, HTTP method, route
+template, status, and duration. They do not log process or host identity, query
+strings, concrete path parameters, headers, bodies, response bodies, or
+exception messages. A Mobile diagnostic report can therefore be joined to
+server metadata by correlation ID without collecting a transcript, prompt,
+memory body, capability, credential, or session identifier.
+
 ## Core
 
 | Method | Endpoint | Description |

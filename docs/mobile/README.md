@@ -229,6 +229,28 @@ invalid/revoked credential, authorization denial, and unhealthy engine
 responses. Error objects, UI state, URLs, and diagnostics never contain the
 credential.
 
+## Privacy-safe diagnostics
+
+Every Mobile request sends a bounded `X-Request-ID`. The engine and gateway
+echo and propagate it while logging only the route template and transport
+metadata. Mobile retains at most 20 content-free outcomes in process memory.
+The signed-in **Diagnostics** action builds a report with app/build,
+OS/device class, network outcome, endpoint class, bounded error code, and
+correlation ID, runs a local privacy scan, then opens the native share sheet.
+
+No audio, transcript, translation, memory body, prompt, token, capability, QR
+payload, concrete URL/session path, credential, or user contact field enters
+the report. No crash SDK is configured; use the
+[TestFlight support runbook](TESTFLIGHT_SUPPORT_RUNBOOK.md) and validate a
+saved report with:
+
+```bash
+uv run python scripts/verify_mobile_diagnostics.py /absolute/path/report.json
+```
+
+The canonical beta copy and unresolved contact-owner gates live in
+[Internal TestFlight metadata](TESTFLIGHT_METADATA.md).
+
 ## Audio recording & upload
 
 `CaptureScreen`'s **Record & upload audio** section records from the phone

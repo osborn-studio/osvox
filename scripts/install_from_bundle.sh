@@ -150,7 +150,7 @@ if [ ! -x "$TARGET_RUNTIME/$BACKEND_BINARY_REL" ] || [ ! -x "$TARGET_RUNTIME/$GA
   "$TARGET_RUNTIME/.venv/bin/pip" install --upgrade pip >/dev/null
   "$TARGET_RUNTIME/.venv/bin/pip" install -e "$TARGET_RUNTIME" >/dev/null
   BACKEND_COMMAND="\"\$ROOT_DIR/.venv/bin/python\" -m apps.desktop.server"
-  GATEWAY_COMMAND="\"\$ROOT_DIR/.venv/bin/python\" -m uvicorn apps.gateway.server:app --host 127.0.0.1 --port \"\${VOXLOG_GATEWAY_PORT:-7903}\""
+  GATEWAY_COMMAND="\"\$ROOT_DIR/.venv/bin/python\" -m uvicorn apps.gateway.server:app --host 127.0.0.1 --port \"\${VOXLOG_GATEWAY_PORT:-7903}\" --no-access-log"
 fi
 
 cat > "$BIN_DIR/start-backend.sh" <<SH

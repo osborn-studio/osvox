@@ -1,6 +1,6 @@
 import formbody from "@fastify/formbody";
 import multipart from "@fastify/multipart";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { LogController, type FastifyInstance } from "fastify";
 import {
   DESKTOP_CONTRACT_VERSION,
   DESKTOP_PRODUCT_NAME,
@@ -31,6 +31,12 @@ import { registerSpeechRoutes } from "./routes/speech.js";
 import { registerTokenRoutes } from "./routes/tokens.js";
 import { registerTranslationRoutes } from "./routes/translation.js";
 import { registerVoiceRoutes } from "./routes/voice.js";
+import {
+  resolveRequestId,
+  runWithRequestId,
+  safeErrorCode,
+  safeRequestSerializer
+} from "./lib/request-correlation.js";
 
 export async function createApp(
   client?: BackendClient,
@@ -42,11 +48,49 @@ export async function createApp(
   const legacy = client || pythonBackendClient;
   const engine = engineClient || (client ? client : voxAgentEngineClient);
   const app = Fastify({
-    logger: true
+    genReqId: (request) =>
+      resolveRequestId(request.headers["x-request-id"]),
+    logController: new LogController({ disableRequestLogging: true }),
+    logger: {
+      base: null,
+      serializers: {
+        req: safeRequestSerializer
+      }
+    }
   });
 
   await app.register(multipart);
   await app.register(formbody);
+  app.addHook("onRequest", (request, _reply, done) => {
+    runWithRequestId(request.id, done);
+  });
+  app.addHook("onSend", (request, reply, payload, done) => {
+    reply.header("x-request-id", request.id);
+    done(null, payload);
+  });
+  app.addHook("onError", (request, reply, error, done) => {
+    request.log.warn(
+      {
+        method: safeRequestSerializer(request).method,
+        route: request.routeOptions.url,
+        errorCode: safeErrorCode(error)
+      },
+      "request failed"
+    );
+    done();
+  });
+  app.addHook("onResponse", (request, reply, done) => {
+    request.log.info(
+      {
+        method: safeRequestSerializer(request).method,
+        route: request.routeOptions.url,
+        statusCode: reply.statusCode,
+        responseTimeMs: Math.round(reply.elapsedTime)
+      },
+      "request completed"
+    );
+    done();
+  });
 
   app.get("/health", async () => {
     return healthResponseSchema.parse({
