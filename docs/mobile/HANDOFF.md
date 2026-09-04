@@ -91,11 +91,11 @@ These values do not yet exist in verified repository evidence:
 
 | Required value | Current state |
 | --- | --- |
-| Apple Developer Team ID | `PENDING_APPLE_ACCOUNT_LOGIN` |
-| Apple signing authority | Not selected; current Mac reported zero valid code-signing identities |
-| App Store Connect app numeric ID | Unknown |
-| Expo account/project | Unknown; no EAS project ID is configured |
-| `eas.json` | Missing |
+| Apple Developer Team ID | `649N58ZGKX` (verified 2026-09-04) |
+| Apple signing authority | EAS-managed remote App Store signing configured; first-build team approval and credential record pending |
+| App Store Connect app numeric ID | `6808531206` (`Vox Agent`, iOS) |
+| Expo account/project | `@osbornhello/voxagent-companion` (`fc02b99c-538c-42b6-862b-cf0b4c4b8a4a`) |
+| `eas.json` | Present; production profile resolves to App Store distribution with remote credentials and auto-increment |
 | Production/private engine origin | Not selected for the signed build |
 | Production/private conversation origin | Not selected for the signed build |
 | EAS build ID | Missing |

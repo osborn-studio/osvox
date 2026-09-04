@@ -1,7 +1,8 @@
 # Internal TestFlight Metadata Source
 
-Status: owner-approved contact, public privacy policy, incident owner, and beta
-copy ready; App Store Connect entry and processed-build verification pending.
+Status: owner-approved contact, public privacy policy, incident owner, beta
+copy, App Store Connect app record, and EAS project are ready; signing,
+processed-build, and device verification remain pending.
 
 ## Beta app description
 
@@ -44,17 +45,20 @@ embedded in diagnostic payloads.
 
 | Field | Recorded value | Verification state |
 | --- | --- | --- |
-| Apple Developer Program | Purchased/active membership | Owner-confirmed on 2026-07-26 |
+| Apple Developer Program | Active individual membership | Verified in Apple Developer Account on 2026-09-04 |
 | Apple Account | `gilberthello@126.com` | Owner-provided |
 | Account region | Mainland China | Owner-provided |
 | iOS bundle identifier | `com.voxagent.companion` | Declared in `mobile/voxagent-companion/app.json` |
-| Apple Developer Team ID | `PENDING_APPLE_ACCOUNT_LOGIN` | Read from Apple Developer membership details before signing |
-| Local signing identity | None available on this Mac | `security find-identity -v -p codesigning` reported zero valid identities on 2026-07-26 |
+| Apple Developer Team ID | `649N58ZGKX` | Verified in Apple Developer Account on 2026-09-04 |
+| App Store Connect app record | `6808531206` (`Vox Agent`, iOS, SKU `voxagent-companion-ios`) | Created and verified on 2026-09-04 |
+| EAS project | `@osbornhello/voxagent-companion` (`fc02b99c-538c-42b6-862b-cf0b4c4b8a4a`) | Created and linked on 2026-09-04 |
+| App Store signing | EAS-managed remote credentials configured for store distribution | Exact certificate and provisioning-profile record remain pending first-build approval |
+| Local signing identity | Apple Development identity available; not used for App Store distribution | Verified locally on 2026-09-04 |
 | Processed TestFlight build | `PENDING_TFI_15` | Must be linked after App Store Connect finishes processing the uploaded build |
 
-Program membership does not prove that this Mac has the certificate,
-provisioning profile, App Store Connect app record, or processed build required
-for release. Do not replace the pending values with assumptions.
+Program membership and an app record do not prove that EAS has created the
+App Store certificate and provisioning profile or that Apple has processed a
+build. Do not replace the remaining pending values with assumptions.
 
 ## Feedback instructions
 

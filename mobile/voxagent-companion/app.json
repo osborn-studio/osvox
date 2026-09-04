@@ -40,6 +40,12 @@
       "expo-secure-store",
       "expo-status-bar",
       "expo-asset"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "fc02b99c-538c-42b6-862b-cf0b4c4b8a4a"
+      }
+    },
+    "owner": "osbornhello"
   }
 }
