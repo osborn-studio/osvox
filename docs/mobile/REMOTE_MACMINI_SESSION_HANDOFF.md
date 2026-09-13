@@ -99,10 +99,10 @@ git push -u origin codex/tfi-14-15-testflight-build
 
 ### 3.2 Mac mini：新目录、干净 checkout
 
-下面的 <REPO_ROOT> 是 Mac mini 的真实目录，故意不写死为 MacBook 路径。repository 可 clone 到任何有足够空间、受 owner 控制且受备份策略保护的目录。
+下面的 <REPO_ROOT> 是 Mac mini 的真实目录，故意不写死为 MacBook 路径。repository 可 clone 到任何有足够空间、受 owner 控制且受备份策略保护的目录。2026-09-13 推送时 GitHub 已提示旧 gilosbornhello/vox-agents 地址迁移；请使用新的规范地址 osborn-studio/osvox，而不是依赖旧地址的重定向。
 
 ~~~bash
-git clone https://github.com/gilosbornhello/vox-agents.git <REPO_ROOT>
+git clone https://github.com/osborn-studio/osvox.git <REPO_ROOT>
 cd <REPO_ROOT>
 git fetch origin --prune
 git switch --track origin/codex/tfi-14-15-testflight-build
@@ -116,6 +116,7 @@ git merge-base --is-ancestor 43248fb HEAD
 ~~~bash
 cd <REPO_ROOT>
 git remote -v
+git remote set-url origin https://github.com/osborn-studio/osvox.git
 git fetch origin --prune
 git switch codex/tfi-14-15-testflight-build
 git pull --ff-only
