@@ -1,0 +1,219 @@
+"""Isolated input archive and transactional delivery outbox.
+
+Single-host SQLite only. Records contain private text; use an encrypted local
+volume. Never place this database or its WAL in a general diagnostic bundle.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sqlite3
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class BackupInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    eventId: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
+    targetId: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1, max_length=8192)
+    repository: str | None = Field(default=None, max_length=200, pattern=r"^[a-zA-Z0-9_./-]+$")
+
+
+@dataclass(frozen=True)
+class Target:
+    id: str
+    version: int
+    org_id: str
+    chat_id: str
+    allowed_users: frozenset[str]
+
+    def __post_init__(self):
+        if type(self.version) is not int or self.version < 1 or not self.chat_id.startswith("oc_"):
+            raise ValueError("invalid target configuration")
+
+
+class DeliveryPaused(Exception):
+    pass
+
+
+class BackupConflict(Exception):
+    pass
+
+
+class BackupTooLarge(Exception):
+    pass
+
+
+class BackupStore:
+    def __init__(self, path: Path):
+        self.path = path.resolve()
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Create privately before SQLite can write a single byte; existing stores
+        # and sidecars may have been created under a permissive umask.
+        descriptor = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(self.path) + suffix)
+            if sidecar.exists():
+                sidecar.chmod(0o600)
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(self.path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+            PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=FULL;
+            PRAGMA foreign_keys=ON;
+            PRAGMA busy_timeout=5000;
+            CREATE TABLE IF NOT EXISTS backup_records (
+                id TEXT PRIMARY KEY, org TEXT NOT NULL, actor TEXT NOT NULL,
+                event TEXT NOT NULL, fingerprint TEXT NOT NULL,
+                rendered TEXT NOT NULL, created REAL NOT NULL, raw_payload TEXT NOT NULL,
+                UNIQUE(org, actor, event)
+            );
+            CREATE TABLE IF NOT EXISTS backup_outbox (
+                id TEXT PRIMARY KEY REFERENCES backup_records(id),
+                target TEXT NOT NULL, version INTEGER NOT NULL, chat TEXT NOT NULL,
+                delivery_uuid TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'pending',
+                first_attempt REAL, next_attempt REAL NOT NULL DEFAULT 0,
+                attempts INTEGER NOT NULL DEFAULT 0, message_id TEXT
+            );
+        """)
+
+    def close(self):
+        with self.lock:
+            self.db.close()
+
+    def count(self):
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM backup_records").fetchone()[0]
+
+    def accept(self, org: str, actor: str, value: BackupInput, target: Target, *, now=None):
+        if target.org_id != org or actor not in target.allowed_users or target.id != value.targetId:
+            raise PermissionError("target denied")
+        canonical = json.dumps(value.model_dump(), ensure_ascii=False, sort_keys=True)
+        fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+        key = json.dumps([org, actor, value.eventId], separators=(",", ":"))
+        record_id = str(uuid5(NAMESPACE_URL, "vox-backup-record:" + key))
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            existing = self.db.execute(
+                "SELECT fingerprint FROM backup_records WHERE id=?", (record_id,)
+            ).fetchone()
+            if existing:
+                if existing["fingerprint"] != fingerprint:
+                    raise BackupConflict()
+                return self.status(org, actor, value.eventId)
+            created = time.time() if now is None else now
+            rendered = (
+                f"Vox Agent input backup\nAuthor: {actor}\nOrganization: {org}\n"
+                f"Event: {value.eventId}\nSubmitted at (Unix UTC): {created}\n"
+                f"Repository (user supplied, unverified): {value.repository or 'unknown'}\n\n"
+                + "User text (quoted):\n"
+                + "\n".join(
+                    "│ " + line
+                    for line in value.text.replace("<", "＜").replace(">", "＞").splitlines()
+                )
+            )
+            if len(rendered.encode("utf-8")) > 8192:
+                raise BackupTooLarge()
+            delivery_uuid = str(
+                uuid5(
+                    NAMESPACE_URL,
+                    json.dumps(
+                        [
+                            "vox-backup-delivery-v1",
+                            org,
+                            actor,
+                            value.eventId,
+                            target.id,
+                            target.version,
+                            target.chat_id,
+                        ]
+                    ),
+                )
+            )
+            self.db.execute(
+                "INSERT INTO backup_records VALUES (?,?,?,?,?,?,?,?)",
+                (record_id, org, actor, value.eventId, fingerprint, rendered, created, canonical),
+            )
+            self.db.execute(
+                """INSERT INTO backup_outbox
+                (id,target,version,chat,delivery_uuid) VALUES (?,?,?,?,?)""",
+                (record_id, target.id, target.version, target.chat_id, delivery_uuid),
+            )
+        return self.status(org, actor, value.eventId)
+
+    def status(self, org, actor, event):
+        with self.lock:
+            row = self.db.execute(
+                """SELECT r.event AS eventId, o.status, o.message_id AS messageId
+                FROM backup_records r JOIN backup_outbox o ON r.id=o.id
+                WHERE r.org=? AND r.actor=? AND r.event=?""",
+                (org, actor, event),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def recover(self):
+        """Only call after obtaining the worker process lock."""
+        with self.lock, self.db:
+            self.db.execute("UPDATE backup_outbox SET status='unknown' WHERE status='sending'")
+
+    def claim(self, *, now=None):
+        now = time.time() if now is None else now
+        with self.lock, self.db:
+            # IMMEDIATE serializes competing connections, not just this instance.
+            self.db.execute("BEGIN IMMEDIATE")
+            row = self.db.execute(
+                """SELECT o.*, r.rendered, r.org, r.actor FROM backup_outbox o
+                JOIN backup_records r ON r.id=o.id
+                WHERE status IN ('pending','unknown') AND next_attempt<=?
+                AND (first_attempt IS NULL OR (? >= first_attempt AND ?-first_attempt<3000))
+                ORDER BY r.created, r.id LIMIT 1""",
+                (now, now, now),
+            ).fetchone()
+            if row is None:
+                return None
+            self.db.execute(
+                """UPDATE backup_outbox SET status='sending',
+                first_attempt=COALESCE(first_attempt,?), attempts=attempts+1 WHERE id=?""",
+                (now, row["id"]),
+            )
+            job = dict(row)
+            job["previous_first_attempt"] = row["first_attempt"]
+            job["first_attempt"] = row["first_attempt"] if row["first_attempt"] is not None else now
+            job["attempts"] += 1
+            return job
+
+    def defer(self, job, *, now=None):
+        """No message POST was attempted this time. Preserve any earlier uncertainty."""
+        now = time.time() if now is None else now
+        previous = job["previous_first_attempt"]
+        with self.lock, self.db:
+            self.db.execute(
+                """UPDATE backup_outbox SET status=?, first_attempt=?, next_attempt=?
+                WHERE id=? AND status='sending' """,
+                ("unknown" if previous is not None else "pending", previous, now + 60, job["id"]),
+            )
+
+    def finish(self, record_id, status, *, message_id=None, now=None):
+        if status not in {"delivered", "unknown", "rejected", "blocked"}:
+            raise ValueError("invalid delivery result")
+        now = time.time() if now is None else now
+        with self.lock, self.db:
+            self.db.execute(
+                """UPDATE backup_outbox SET status=?,message_id=?,next_attempt=?
+                WHERE id=? AND status='sending' """,
+                (status, message_id, now + 60, record_id),
+            )

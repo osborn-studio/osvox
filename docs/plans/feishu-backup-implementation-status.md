@@ -29,7 +29,7 @@ python scripts/verify_feishu_backup.py --chat-id oc_TEST --live
 
 ## 尚待实现
 
-独立backup_app、飞书登录/员工会话、记录/outbox、HTTP投递worker/对账、macOS缓冲与提交接入、仓库标识、部署脚本及真实环境验收均未完成。完整方案仍见2026-09-26-feishu-input-backup.md，不能把本P0工具当作已经上线的备份服务。
+独立backup_app、企业credential身份校验、原子记录/outbox、HTTP投递worker已实现组件级增量。飞书登录/员工会话、人工对账、macOS缓冲与提交接入、可信仓库识别、部署入口及真实环境验收仍未完成。完整方案仍见2026-09-26-feishu-input-backup.md，不能把本P0工具当作已经上线的备份服务。
 
 ## P0代码审计与实际验证
 
@@ -57,3 +57,28 @@ Claude CLI modelUsage确认claude-opus-5-5。审计发现读回未检测重复�
 这 4 条都不涉及产品队列或 SSO。其余部分，如分页上限、错误分类脱敏、`not_verified` 声明，符合要求。
 
 </details>
+
+## 服务端增量（开发中，未上线）
+
+新增 engine/backup_app.py、engine/input_backup.py、engine/input_backup_worker.py。服务默认关闭且拒绝personal身份；目标白名单按组织/员工控制；记录与outbox同事务；状态查询不返回正文；仓库标签明确为未验证输入。群、版本和UUID固定保存，worker重查员工与目的地权限；只在50分钟窗口内重试unknown，超时停止自动发送。
+
+当前暴露的是组件工厂，不包含自动启动的生产服务。部署集成、门禁与回滚见 [服务端runbook](feishu-backup-server-runbook.md)。未运行真实飞书发送；MockTransport结果不等于租户联调通过。
+
+### 本增量验证证据
+
+- 完整Python回归单独运行：1334 passed、4 skipped（70.78秒）；之后新增令牌刷新测试，专项32项通过。
+- osstack专项任务 task_d0eea90f 成功；loop_88500393-6cae-4a78-ad5c-01bd04f24835 包含32项测试与Ruff验证，proof保留在本工作树release目录。
+- osstack全量任务 task_10970934 的进程门禁失败（Command leader exited with surviving descendants）；独立pytest成功不能覆盖掉这条失败证据。未更改osstack进程清理策略。
+- 这些是离线证据；未部署、未验证真实群、未运行客户端端到端。
+
+### Opus服务端代码审计
+
+常规模式两次无输出后停止；safe-mode保留认证、隔离本地插件/启动钩子后成功返回，modelUsage确认claude-opus-5-5。不能仅凭此断定此前挂起的根因。
+
+审计提出并发幂等事务、确定未发出的失败处理、非200 token失效、暂停误隔离、正文伪造头部五项意见，均作了修正。特别是确定未发送的重试仅恢复该次认领之前的first_attempt，不能清空此前POST的不确定性。新增多连接并发、超过50分钟的token故障、既有unknown不重置、暂停和多HTTP错误码测试。复审与最终测试结果见后续记录。
+
+第二轮Opus复审核对前五项修正，又指出at标签及Unicode换行绕过；已修复并加入回归。详细原始意见与处理见 [服务端审计](feishu-backup-server-audit.md)。最终展示和原始提交分开保存，原文不因防提醒渲染丢失。未进行第三轮模型复审。
+
+### 最终代码验证
+
+1342 passed、4 skipped（71.73秒）；专项39 passed；Ruff与diff检查通过。osstack task_40cf4404成功，loop_325fba9d-0f6b-4efe-afce-33bdd05c4937生成最终专项proof。前述中间测试数字保留为过程记录，以本段为最终版本。没有真实群发送或生产部署证据。
