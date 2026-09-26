@@ -9,6 +9,7 @@ struct InputBackupSettingsView: View {
     @State private var result: String?
 
     var body: some View {
+        FeishuAccountView()
         GroupBox(L("飞书开发输入备份（预发布）", "Feishu input backup (preview)")) {
             VStack(alignment: .leading, spacing: TF.spacingSM) {
                 Text(L("仅备份聊天窗口点击发送的最终文字。记录先保存到本机，再由企业服务投递飞书；不采集外部应用回复或语音草稿。", "Backs up final text submitted in this chat window. Saved locally, then sent through your enterprise service. Excludes external app replies and voice drafts."))
@@ -17,10 +18,10 @@ struct InputBackupSettingsView: View {
                 TextField(L("企业备份服务 HTTPS 地址", "Enterprise backup HTTPS URL"), text: $endpoint)
                 TextField(L("管理员配置的目标 ID", "Administrator configured target ID"), text: $target)
                 SecureField(L("个人备份凭据（留空保留原凭据）", "Personal credential (blank keeps current)"), text: $token)
-                Text(L("此处不是飞书 app secret 或扫码 token。飞书登录尚未接入，需管理员签发个人凭据；更换凭据时旧待同步项会保留，须人工核对迁移。", "Not a Feishu app secret or scan token. SSO is not connected yet; use an administrator-issued personal credential. Credential changes retain old pending items for manual reconciliation."))
+                Text(L("此处不是飞书 app secret 或扫码 token。可在上方使用飞书登录，或使用管理员签发的个人凭据；更换凭据时旧待同步项会保留，须人工核对迁移。", "Not a Feishu app secret or scan token. Sign in with Feishu above, or use an administrator-issued personal credential. Credential changes retain old pending items for manual reconciliation."))
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button(L("保存", "Save")) { save() }
+                    Button(L("保存", "Save")) { Task { await save() } }
                     Button(L("立即重试", "Retry now")) {
                         Task {
                             if let configuration = appState.inputBackup.configuration {
@@ -40,23 +41,32 @@ struct InputBackupSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(TF.spacingSM)
         }
+        .onChange(of: appState.feishuAccount.profile?.userId) {
+            if appState.feishuAccount.profile != nil {
+                endpoint = appState.feishuAccount.endpoint
+                if appState.feishuAccount.targetIDs.count == 1 { target = appState.feishuAccount.targetIDs[0] }
+                enabled = appState.inputBackup.configuration != nil
+            }
+        }
         .onAppear {
             let config = appState.inputBackup.configuration
             enabled = config != nil
-            endpoint = config?.endpoint.absoluteString ?? ""
-            target = config?.targetID ?? ""
+            endpoint = config?.endpoint.absoluteString ?? (appState.feishuAccount.profile != nil ? appState.feishuAccount.endpoint : "")
+            target = config?.targetID ?? (appState.feishuAccount.targetIDs.count == 1 ? appState.feishuAccount.targetIDs[0] : "")
         }
     }
 
-    private func save() {
+    private func save() async {
         do {
             let configuration = enabled ? try InputBackupConfiguration(endpoint: endpoint, targetID: target) : nil
             if enabled {
                 if !token.isEmpty {
-                    try KeychainService.save(key: InputBackupClient.credentialKey, value: token)
+                    let stored = try InputBackupClient.bindCredential(token, to: configuration!.endpoint)
+                    try await Task.detached { try KeychainService.save(key: InputBackupClient.credentialKey, value: stored) }.value
                     token = ""
                 }
-                guard KeychainService.load(key: InputBackupClient.credentialKey)?.isEmpty == false else {
+                let stored = await Task.detached { KeychainService.load(key: InputBackupClient.credentialKey) }.value
+                guard let stored, InputBackupClient.credentialToken(stored, for: configuration!.endpoint) != nil else {
                     throw InputBackupError.credential
                 }
             }

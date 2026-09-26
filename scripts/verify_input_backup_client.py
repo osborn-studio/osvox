@@ -21,7 +21,7 @@ import Foundation
         let config = try InputBackupConfiguration(endpoint: "https://backup.example.test", targetID: "archive")
         let equivalent = try InputBackupConfiguration(endpoint: "https://BACKUP.example.test:443/", targetID: "archive")
         precondition(equivalent == config)
-        let queue = InputBackupClient(directory: root, credential: { "original-token" })
+        let queue = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) })
         try queue.enqueue(eventID: "event-1", text: "我想打通 Vox Agent 和飞书。", configuration: config)
         try queue.enqueue(eventID: "event-1", text: "我想打通 Vox Agent 和飞书。", configuration: config)
         precondition(queue.pendingCount == 1)
@@ -33,27 +33,27 @@ import Foundation
         precondition(!String(decoding: bytes, as: UTF8.self).contains("original-token"))
         let permissions = try FileManager.default.attributesOfItem(atPath: root.appendingPathComponent("pending.json").path)
         precondition((permissions[.posixPermissions] as? NSNumber)?.intValue == 0o600)
-        let other = InputBackupClient(directory: root, credential: { "another-account-token" }, send: { _ in
+        let other = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("another-account-token", to: config.endpoint) }, send: { _ in
             fatalError("sent previous account data")
         })
         await other.flush(configuration: config)
         precondition(other.pendingCount == 1)
-        let wrongReply = InputBackupClient(directory: root, credential: { "original-token" }, send: { _ in
+        let wrongReply = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { _ in
             (Data(#"{"eventId":"wrong","status":"pending"}"#.utf8), 202)
         })
         await wrongReply.flush(configuration: config)
         precondition(wrongReply.pendingCount == 1)
-        let offline = InputBackupClient(directory: root, credential: { "original-token" }, send: { _ in
+        let offline = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { _ in
             throw URLError(.timedOut)
         })
         await offline.flush(configuration: config)
         precondition(offline.pendingCount == 1)
-        let blocked = InputBackupClient(directory: root, credential: { "original-token" }, send: { _ in
+        let blocked = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { _ in
             (Data(#"{"eventId":"event-1","status":"blocked"}"#.utf8), 202)
         })
         await blocked.flush(configuration: config)
         precondition(blocked.pendingCount == 1 && blocked.statusText.contains("blocked"))
-        let accepted = InputBackupClient(directory: root, credential: { "original-token" }, send: { request in
+        let accepted = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { request in
             precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer original-token")
             let payload = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
             precondition(payload["eventId"] == "event-1")
@@ -62,7 +62,7 @@ import Foundation
         })
         await accepted.flush(configuration: config)
         precondition(accepted.pendingCount == 0)
-        precondition(InputBackupClient(directory: root, credential: { "original-token" }).pendingCount == 0)
+        precondition(InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }).pendingCount == 0)
         for address in ["http://remote.example.test", "https://user:password@example.test", "https://example.test?token=secret", "https://example.test/other"] {
             do { _ = try InputBackupConfiguration(endpoint: address, targetID: "archive"); fatalError("unsafe URL") }
             catch InputBackupError.configuration {}
@@ -71,13 +71,13 @@ import Foundation
         let corrupt = root.appendingPathComponent("corrupt")
         try FileManager.default.createDirectory(at: corrupt, withIntermediateDirectories: true)
         try Data("broken".utf8).write(to: corrupt.appendingPathComponent("pending.json"))
-        let damaged = InputBackupClient(directory: corrupt, credential: { "original-token" })
+        let damaged = InputBackupClient(directory: corrupt, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) })
         do { try damaged.enqueue(eventID: "event-2", text: "text", configuration: config); fatalError("overwrote corruption") }
         catch InputBackupError.storage {}
         precondition(try Data(contentsOf: corrupt.appendingPathComponent("pending.json")) == Data("broken".utf8))
         var pausing: InputBackupClient!
         var calls = 0
-        pausing = InputBackupClient(directory: root.appendingPathComponent("pause"), credential: { "original-token" }, send: { request in
+        pausing = InputBackupClient(directory: root.appendingPathComponent("pause"), credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { request in
             calls += 1
             try pausing.configure(nil)
             let data = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
@@ -87,7 +87,13 @@ import Foundation
         try pausing.enqueue(eventID: "two", text: "second", configuration: config)
         await pausing.flush(configuration: config)
         precondition(calls == 1 && pausing.pendingCount == 1)
-        print("PASS: durable replay, conflict, private storage, no stored credential, identity isolation, wrong receipt, timeout retention, accepted receipt, URL validation, corruption retention, pause during flush, equivalent URL, blocked retention")
+        let bound = try InputBackupClient.bindCredential("vox_sso_secret", to: config.endpoint)
+        precondition(InputBackupClient.credentialToken(bound, for: config.endpoint) == "vox_sso_secret")
+        precondition(InputBackupClient.credentialToken(bound, for: URL(string: "https://attacker.test")!) == nil)
+        precondition(InputBackupClient.credentialToken("vox_sso_unbound", for: config.endpoint) == nil)
+        let empty = InputBackupClient(directory: root.appendingPathComponent("empty"), credential: { fatalError("empty queue accessed Keychain") })
+        await empty.flush(configuration: config)
+        print("PASS: empty queue skips Keychain; durable replay, conflict, private storage, no stored credential, identity isolation, wrong receipt, timeout retention, accepted receipt, URL validation, corruption retention, pause during flush, equivalent URL, blocked retention")
     }
 }
 '''

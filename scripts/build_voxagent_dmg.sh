@@ -5,7 +5,12 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MACOS_DIR="$ROOT_DIR/macos"
 DIST_DIR="$ROOT_DIR/dist"
-BUILD_DIR="$ROOT_DIR/build/voxagent-release"
+BUILD_FLAVOR="${BUILD_FLAVOR:-voxagent-release}"
+if [[ ! "$BUILD_FLAVOR" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+  echo "BUILD_FLAVOR must be a simple directory name" >&2
+  exit 1
+fi
+BUILD_DIR="$ROOT_DIR/build/$BUILD_FLAVOR"
 APP_NAME="Vox Agent"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 PYINSTALLER_DIST_DIR="$BUILD_DIR/python-dist"

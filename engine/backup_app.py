@@ -41,14 +41,54 @@ class BackupAppContext:
             and t.id == job["target"]
             and t.version == job["version"]
             and t.chat_id == job["chat"]
-            and job["actor"] in t.allowed_users
+            and self.allowed_user(t, job["actor"])
             for t in self.targets
         )
 
+    def allowed_user(self, target, user_id):
+        if user_id in target.allowed_users:
+            return True
+        login = getattr(self.auth_service, "feishu_login", None)
+        return bool(
+            login
+            and target.id in login.settings.backup_target_ids
+            and login.permits(user_id, target.org_id)
+        )
 
-def create_backup_app(context: BackupAppContext | None = None, *, lifespan=None) -> FastAPI:
+
+def create_backup_app(
+    context: BackupAppContext | None = None, *, lifespan=None, enable_feishu_login=False
+) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.context = context
+    from .feishu_login import login_router
+
+    if enable_feishu_login:
+        app.include_router(login_router())
+
+    @app.middleware("http")
+    async def protect_login_responses(request, call_next):
+        login = getattr(request.app.state, "feishu_login", None)
+        if login:
+            from urllib.parse import urlsplit
+
+            expected = urlsplit(login.settings.public_base_url)
+            if request.headers.get("host", "") != expected.netloc:
+                return JSONResponse(status_code=400, content={"detail": "INVALID_HOST"})
+            if (
+                request.url.path.startswith("/v1/auth/")
+                and request.method == "POST"
+                and request.headers.get("origin")
+            ):
+                return JSONResponse(status_code=403, content={"detail": "NATIVE_CLIENT_REQUIRED"})
+        response = await call_next(request)
+        if request.url.path.startswith("/v1/auth/"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; frame-ancestors 'none'"
+            )
+        return response
 
     def current_context(request: Request) -> BackupAppContext:
         return request.app.state.context
@@ -79,8 +119,13 @@ def create_backup_app(context: BackupAppContext | None = None, *, lifespan=None)
             (t for t in context.targets if t.id == value.targetId and t.org_id == principal.org_id),
             None,
         )
-        if target is None or principal.user_id not in target.allowed_users:
+        if target is None or not context.allowed_user(target, principal.user_id):
             raise HTTPException(403, "TARGET_DENIED")
+        # Store keeps its own explicit principal/target guard.
+        if principal.user_id not in target.allowed_users:
+            from dataclasses import replace
+
+            target = replace(target, allowed_users=target.allowed_users | {principal.user_id})
         try:
             return context.backup_store.accept(principal.org_id, principal.user_id, value, target)
         except BackupConflict:

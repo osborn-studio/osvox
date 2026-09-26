@@ -19,6 +19,7 @@ from .input_backup import BackupStore, Target
 from .input_backup_worker import BackupWorker, FeishuTransport
 from .org_store import OrgStore
 from .voice_audit import VoiceAuditLog
+from .feishu_login import FeishuLoginSettings, FeishuLoginService, FeishuIdentityProvider
 
 
 class TargetSettings(BaseModel):
@@ -38,6 +39,7 @@ class RuntimeSettings(BaseModel):
     bootstrap_secret_ref: str | None = None
     enabled: bool = False
     targets: list[TargetSettings] = Field(default_factory=list)
+    feishu_login: FeishuLoginSettings | None = None
 
 
 def read_keyring_secret(reference: str) -> str:
@@ -67,10 +69,13 @@ class RuntimeAuthService(AuthService):
 
     def __init__(self, **kwargs):
         self.identity_lock = threading.RLock()
+        self.feishu_login = None
         super().__init__(**kwargs)
 
     def authenticate(self, token):
         with self.identity_lock:
+            if token.startswith("vox_sso_"):
+                return self.feishu_login.authenticate(token) if self.feishu_login else None
             return super().authenticate(token)
 
 
@@ -153,6 +158,19 @@ def create_runtime_app(
             context = BackupAppContext(auth, store, targets, enabled=settings.enabled)
             app.state.context = context
             client = resources.enter_context(httpx.Client(trust_env=False))
+            if settings.feishu_login:
+                login = FeishuLoginService(
+                    settings.feishu_login,
+                    settings.app_id,
+                    auth,
+                    root / "feishu-login.sqlite",
+                    FeishuIdentityProvider(
+                        settings.app_id, lambda: read_secret(settings.app_secret_ref), client
+                    ),
+                )
+                resources.callback(login.close)
+                auth.feishu_login = login
+                app.state.feishu_login = login
             try:
                 if settings.enabled:
                     # Validate protected credential availability at startup, not on
@@ -172,8 +190,11 @@ def create_runtime_app(
             finally:
                 await asyncio.to_thread(runtime.close)
                 app.state.context = None
+                app.state.feishu_login = None
 
-    app = create_backup_app(lifespan=lifespan)
+    app = create_backup_app(
+        lifespan=lifespan, enable_feishu_login=settings.feishu_login is not None
+    )
     app.state.runtime = runtime
     return app
 
@@ -195,7 +216,12 @@ def main():
     import uvicorn
 
     uvicorn.run(
-        create_runtime_app(settings), host=args.host, port=args.port, workers=1, access_log=False
+        create_runtime_app(settings),
+        host=args.host,
+        port=args.port,
+        workers=1,
+        access_log=False,
+        proxy_headers=False,
     )
 
 

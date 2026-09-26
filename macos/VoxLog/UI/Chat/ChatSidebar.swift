@@ -175,7 +175,7 @@ struct ChatSidebar: View {
 
                 Spacer()
 
-                Text(OwnerIdentity.displayName)
+                Text(appState.feishuAccount.profile?.name ?? OwnerIdentity.displayName)
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.tertiary)
             }

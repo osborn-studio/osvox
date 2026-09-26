@@ -2,6 +2,7 @@ import Foundation
 
 enum LoginMode: String {
     case localTeam = "local_team"
+    case feishu = "feishu"
 }
 
 struct LoginSession {
@@ -33,6 +34,13 @@ struct LoginSession {
         defaults.set(LoginMode.localTeam.rawValue, forKey: loginModeKey)
         defaults.set(defaultOrgId, forKey: activeOrgIdKey)
         defaults.set(defaultOrgName, forKey: activeOrgNameKey)
+    }
+
+    static func completeFeishuLogin(orgID: String, name: String, in defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: completedKey)
+        defaults.set(LoginMode.feishu.rawValue, forKey: loginModeKey)
+        defaults.set(orgID, forKey: activeOrgIdKey)
+        defaults.set(name, forKey: activeOrgNameKey)
     }
 
     static func resetLogin(in defaults: UserDefaults = .standard) {

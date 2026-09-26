@@ -132,8 +132,28 @@ final class InputBackupClient {
         statusText = L("已保存在本机，等待备份服务接收", "Saved locally; awaiting backup service")
     }
 
+    nonisolated static func bindCredential(_ token: String, to endpoint: URL) throws -> String {
+        let data = try JSONEncoder().encode(["token": token, "origin": endpoint.absoluteString])
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    nonisolated static func credentialToken(_ raw: String, for endpoint: URL) -> String? {
+        if raw.hasPrefix("{") {
+            guard let value = try? JSONDecoder().decode([String: String].self, from: Data(raw.utf8)),
+                  value["origin"] == endpoint.absoluteString, let token = value["token"], !token.isEmpty else { return nil }
+            return token
+        }
+        // Unbound legacy credentials must be explicitly re-entered or replaced by sign-in.
+        return nil
+    }
+
+    private func token(for configuration: InputBackupConfiguration) -> String? {
+        guard let raw = credential() else { return nil }
+        return Self.credentialToken(raw, for: configuration.endpoint)
+    }
+
     private func scopeKey(_ configuration: InputBackupConfiguration) throws -> String {
-        guard let token = credential(), !token.isEmpty else { throw InputBackupError.credential }
+        guard let token = token(for: configuration), !token.isEmpty else { throw InputBackupError.credential }
         if salt == nil {
             try prepareDirectory()
             let fresh = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
@@ -176,7 +196,7 @@ final class InputBackupClient {
     }
 
     func flush(configuration: InputBackupConfiguration) async {
-        guard readable, !flushing else { return }
+        guard readable, !flushing, !pending.isEmpty else { return }
         flushing = true
         let activeGeneration = generation
         var acknowledged: [PendingInputBackup] = []
@@ -193,7 +213,7 @@ final class InputBackupClient {
             let batch = pending.filter { $0.scope == scope }.prefix(20)
             for item in batch {
                 try Task.checkCancellation()
-                guard generation == activeGeneration, try scopeKey(configuration) == scope, let token = credential() else { return }
+                guard generation == activeGeneration, try scopeKey(configuration) == scope, let token = token(for: configuration) else { return }
                 var request = URLRequest(url: configuration.endpoint.appendingPathComponent("v1/input-backups"))
                 request.httpMethod = "POST"
                 request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
