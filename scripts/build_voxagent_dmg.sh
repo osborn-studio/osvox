@@ -5,7 +5,12 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MACOS_DIR="$ROOT_DIR/macos"
 DIST_DIR="$ROOT_DIR/dist"
-BUILD_DIR="$ROOT_DIR/build/voxagent-release"
+BUILD_FLAVOR="${BUILD_FLAVOR:-voxagent-release}"
+if [[ ! "$BUILD_FLAVOR" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+  echo "BUILD_FLAVOR must be a simple directory name" >&2
+  exit 1
+fi
+BUILD_DIR="$ROOT_DIR/build/$BUILD_FLAVOR"
 APP_NAME="Vox Agent"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 PYINSTALLER_DIST_DIR="$BUILD_DIR/python-dist"
@@ -14,6 +19,11 @@ PYTHON_BIN="${PYTHON_BIN:-python3}"
 VERSION="${VERSION:-}"
 if [ -z "$VERSION" ]; then
   VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$MACOS_DIR/VoxLog/Resources/Info.plist")"
+fi
+BUILD_NUMBER="${BUILD_NUMBER:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$MACOS_DIR/VoxLog/Resources/Info.plist")}"
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ ! "$BUILD_NUMBER" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+  echo "VERSION must be x.y.z; BUILD_NUMBER must contain one to three numeric components" >&2
+  exit 1
 fi
 
 DMG_NAME="VoxAgent-v${VERSION}-cloud.dmg"
@@ -43,7 +53,11 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$DIST_DI
 
 (
   cd "$MACOS_DIR"
-  swift build -c release
+  SWIFT_ARGS=(-c release)
+  if [ -n "${MACOS_SDK:-}" ]; then
+    SWIFT_ARGS+=(--sdk "$MACOS_SDK")
+  fi
+  swift build "${SWIFT_ARGS[@]}"
 )
 
 (
@@ -69,6 +83,8 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$DIST_DI
 cp "$MACOS_DIR/.build/release/VoxLog" "$APP_BUNDLE/Contents/MacOS/VoxLog"
 chmod +x "$APP_BUNDLE/Contents/MacOS/VoxLog"
 cp "$MACOS_DIR/VoxLog/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP_BUNDLE/Contents/Info.plist"
 cp "$MACOS_DIR/VoxLog/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 mkdir -p "$APP_BUNDLE/Contents/Resources/bin"
 cp "$PYINSTALLER_DIST_DIR/voxagent-engine" "$APP_BUNDLE/Contents/Resources/bin/voxagent-engine"

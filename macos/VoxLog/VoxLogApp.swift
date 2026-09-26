@@ -227,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.startHotkeyWithRetry()
         }
 
+        Task { await appState.feishuAccount.restore() }
         let loginSession = LoginSession.load()
         // Show login first. It preserves existing history/config and only records the selected workspace mode.
         if !loginSession.hasCompletedLogin {

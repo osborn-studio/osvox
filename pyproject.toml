@@ -20,6 +20,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+backup = [
+    "keyring>=25.0,<26",
+]
 local = [
     "pywhispercpp>=1.4.0",
     "faster-whisper>=1.0.0",

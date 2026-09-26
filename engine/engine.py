@@ -13,6 +13,7 @@ from .hooks import HookChain
 from .skills import Skill, SkillLoader
 from .tools import ToolRegistry
 from .agent_memory import AgentMemory
+from .cli_environment import cli_environment
 
 logger = logging.getLogger(__name__)
 
@@ -49,11 +50,12 @@ class AgentEngine:
         skill_names: list[str] | None = None,
         requester_user_id: str = "",
         workspace_id: str = "",
+        working_directory: str | None = None,
     ) -> AsyncGenerator[EngineEvent, None]:
         """Execute a task, yielding streaming events."""
         if provider in ("claude", "codex", "opencode"):
             async for event in self._run_cli(
-                agent_id, prompt, provider, task_id=task_id
+                agent_id, prompt, provider, task_id=task_id, working_directory=working_directory
             ):
                 yield event
         else:
@@ -82,7 +84,8 @@ class AgentEngine:
     # -- Mode 1: CLI subprocess (Multica-style) ------------------------------
 
     async def _run_cli(
-        self, agent_id: str, prompt: str, provider: str, *, task_id: str = ""
+        self, agent_id: str, prompt: str, provider: str, *, task_id: str = "",
+        working_directory: str | None = None
     ) -> AsyncGenerator[EngineEvent, None]:
         cmd = self._build_cli_command(provider, prompt)
         logger.info("spawning CLI: %s", cmd[0])
@@ -91,6 +94,8 @@ class AgentEngine:
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=cli_environment(),
+            cwd=working_directory,
         )
         process_key = task_id or agent_id
         self._processes[process_key] = proc

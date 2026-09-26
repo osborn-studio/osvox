@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
@@ -33,6 +34,7 @@ class CreateTaskRequest(BaseModel):
 
 
 class MessageRequest(BaseModel):
+    working_directory: str | None = Field(default=None, strict=True, max_length=4096)
     text: str
     agent_id: str | None = None
     provider: str = "claude"
@@ -147,7 +149,27 @@ def create_router(context: AppContext) -> APIRouter:
         }
 
     @router.post("/v1/message")
-    async def process_message(req: MessageRequest):
+    async def process_message(
+        req: MessageRequest, principal: Principal = Depends(require_principal),
+    ):
+        if req.working_directory is not None:
+            directory = Path(req.working_directory)
+            if not directory.is_absolute() or not directory.is_dir():
+                raise HTTPException(422, "Choose an existing absolute repository directory")
+            directory = directory.resolve()
+            if not (directory / ".git").exists() or any(
+                part.endswith(".app") for part in directory.parts
+            ):
+                raise HTTPException(422, "Choose a Git repository root outside an application bundle")
+            if req.provider != "claude" or not req.agent_id or not req.text.strip():
+                raise HTTPException(422, "Repository execution requires Claude and a selected agent")
+            task = await context.scheduler.create_task(
+                agent_id=req.agent_id, title=req.text[:50], prompt=req.text,
+                provider=req.provider, working_directory=str(directory),
+                requester_user_id=principal.user_id, workspace_id=principal.org_id,
+            )
+            return {"action": "task_created", "message": "", "task_id": task.id, "data": {}}
+
         result = await context.orchestrator.process_message(
             text=req.text,
             agent_id=req.agent_id,

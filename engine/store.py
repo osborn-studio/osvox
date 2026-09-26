@@ -16,7 +16,7 @@ from .models import Task, TaskMessage, ActivityEntry, TaskStatus
 logger = logging.getLogger(__name__)
 
 DEFAULT_DATA_DIR = resolve_vox_agent_data_dir()
-TASKS_SCHEMA_VERSION = 4
+TASKS_SCHEMA_VERSION = 5
 ACTIVITY_SCHEMA_VERSION = 1
 
 
@@ -61,13 +61,13 @@ class StoreManager:
             """INSERT INTO task
                (id, agent_id, trigger_message_id, source_agent, status, priority,
                 title, description, prompt, requester_user_id, workspace_id,
-                created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                created_at, working_directory)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 task.id, task.agent_id, task.trigger_message_id, task.source_agent,
                 task.status.value, task.priority.value,
                 task.title, task.description, task.prompt,
-                task.requester_user_id, task.workspace_id, task.created_at,
+                task.requester_user_id, task.workspace_id, task.created_at, task.working_directory,
             ),
         )
         self._tasks_db.commit()
@@ -173,6 +173,7 @@ class StoreManager:
             2: self._migrate_tasks_v2,
             3: self._migrate_tasks_v3,
             4: self._migrate_tasks_v4,
+            5: self._migrate_tasks_v5,
         }
         for version in range(current + 1, TASKS_SCHEMA_VERSION + 1):
             migrations[version]()
@@ -285,6 +286,9 @@ class StoreManager:
             self._tasks_db.execute(
                 "ALTER TABLE task ADD COLUMN workspace_id TEXT NOT NULL DEFAULT ''"
             )
+
+    def _migrate_tasks_v5(self) -> None:
+        self._tasks_db.execute("ALTER TABLE task ADD COLUMN working_directory TEXT")
 
     def _migrate_activity(self) -> None:
         # called from connect(), do not call _ensure_connected here

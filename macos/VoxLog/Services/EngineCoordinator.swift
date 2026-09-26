@@ -180,7 +180,8 @@ final class EngineCoordinator {
     func sendCommand(
         text: String,
         agentId: String?,
-        provider: String = "claude"
+        provider: String = "claude",
+        workingDirectory: String? = nil
     ) async throws -> EngineCommandResponse {
         guard state == .running, port > 0 else {
             throw EngineOperationsClientError.engineUnavailable
@@ -189,7 +190,8 @@ final class EngineCoordinator {
             port: port,
             text: text,
             agentId: agentId,
-            provider: provider
+            provider: provider,
+            workingDirectory: workingDirectory
         )
     }
 

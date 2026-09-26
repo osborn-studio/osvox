@@ -1,0 +1,8 @@
+{
+  "data_dir": "/var/lib/vox-agent-backup",
+  "app_id": "cli_REPLACE",
+  "app_secret_ref": "feishu-app",
+  "bootstrap_secret_ref": "bootstrap",
+  "enabled": false,
+  "targets": []
+}

@@ -7,7 +7,7 @@ struct ChatInputBar: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Binding var textInput: String
     let selectedAgent: String
-    var onSend: (String) -> Void
+    var onSend: (String) -> Bool
 
     @State private var voiceState = VoiceInputStateMachine()
     @State private var voiceSamplerTask: Task<Void, Never>?
@@ -319,7 +319,7 @@ struct ChatInputBar: View {
     private func sendCurrentText() {
         let text = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        onSend(text)
+        guard onSend(text) else { return }
         resetInputAfterSend()
     }
 

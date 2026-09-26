@@ -285,6 +285,9 @@ final class AudioLevelMeter: @unchecked Sendable {
 @MainActor
 final class AppState {
 
+    let inputBackup = InputBackupClient(defaults: .standard)
+    let feishuAccount = FeishuAccountClient()
+
     // MARK: Floating Bar
 
     var barPhase: FloatingBarPhase = .hidden
