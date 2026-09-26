@@ -112,3 +112,15 @@ osstack客户端离线验证task_dca14f54成功（loop_fb2e7043-3126-44c8-ae83-f
 本轮全Python回归1353 passed、4 skipped（92.35秒）；随后诊断调整专项17 passed，真实Swift队列验证13项通过。osstack loop_723ba511-f98c-4cde-9702-43a9eed15977通过。用户确认能管理飞书应用，已打开Terminal隐藏输入流程保存App Secret到macOS Keychain；不从CLI登录缓存提取凭据。此记录不表示凭据已输入或服务已部署。
 
 预览产物已完成：dist/VoxAgent-v4.1.1-cloud.dmg，App版本4.1.1、构建4.1.1001。codesign --verify --deep --strict和hdiutil verify通过（本机ad-hoc签名，未公证，不是公开发行）。包内引擎使用临时HOME/数据目录、Finder式PATH实启动，GET /health返回200、status=ok、active_tasks=0，随后关闭；证据reports/preview-packaged-smoke.json。未替换/退出用户正在使用的4.1.0，未启动新UI，未验证完整Swift XCTest。安装包内提供备份入口但默认关闭，独立服务凭据仍待用户终端输入。
+
+## 本机预发布服务实机联调
+
+用户从已登录的飞书开放平台复制App Secret并在隐藏终端提示中保存。原生Keychain读取成功，目标app_id验证通过，目标群名Vox读回成功；未输出密钥或令牌。真实应用名为“飞书 CLI”，与“陈斌的飞书 CLI”和OS Tag不同。
+
+本机专用目录：~/Library/Application Support/VoxAgentBackupPreview（0700）。通过用户LaunchAgent com.osborn.voxagent.backup-preview启动工作树.venv内的backup_runtime，监听127.0.0.1:8766，RunAtLoad=true、KeepAlive=false，无远程网络暴露。此为依赖工作树路径和登录钥匙串的本机预发布服务，不是团队生产部署。
+
+创建专用普通成员验收身份（Local acceptance, not SSO verified），独立组织vox-local-preview，仅允许目标vox-preview；首次bootstrap管理员凭据已撤销。个人凭据分别存于备份服务和桌面使用的Keychain服务，未写入配置。App配置已指向本机endpoint及vox-preview，待切换新App生效；旧版仍运行，未退出。
+
+经此前用户明确批准的合成测试文字，本次通过真实本机API提交两次：eventId=d107cff8-47f8-4a58-a468-0048148b849b，messageId=om_x100b644ed69584a4c371776ff06e43a，最终delivered，飞书原生消息接口读回核对群和事件编号通过；SQLite仅1条对应record。未认证API返回401。证据reports/local-backend-acceptance.json。尚未进行新App聊天窗口点击发送验收，不能把此API测试表述为UI端到端通过。
+
+停用：先在新版同步设置关闭备份，再执行launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.osborn.voxagent.backup-preview.plist；保留配置、身份库、outbox及客户端队列。若需跨登录持续停用，还须禁用该LaunchAgent；不要删除身份或改用新的eventId重发unknown。
