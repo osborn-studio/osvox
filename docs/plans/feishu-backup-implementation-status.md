@@ -130,3 +130,11 @@ osstack客户端离线验证task_dca14f54成功（loop_fb2e7043-3126-44c8-ae83-f
 用户明确确认保存草稿并切换后，使用UI退出原4.1.0并启动工作树4.1.1。进程路径已核对，新版引擎启动，备份服务healthz仍正常。尚未发送聊天窗口测试：窗口辅助功能读取超时；对新版进程采样显示主线程停在InputBackupClient.flush → scopeKey → KeychainService.loadSecureData → SecItemCopyMatching，等待系统钥匙串操作。自动化访问SecurityAgent被系统工具安全限制拒绝，已要求用户直接处理系统授权；未使用其他路径绕过。
 
 发现客户端体验缺陷：空队列定时flush仍同步读取钥匙串；凭据读取可阻塞MainActor。需将凭据授权/读取移到异步路径，并使空队列flush不读取凭据，再增加相应回归。此处仅记录，尚未修复或重新打包；UI端到端仍未通过。
+
+## macOS聊天窗口端到端验收通过
+
+用户继续后，新版窗口恢复响应，聊天输入栏显示Backup enabled。通过原生UI选择Code Master，填入此前批准的合成探针（标识vox-ui-20260926-acceptance-01），真实点击Send。输入框清空，聊天记录出现，状态显示Backup service accepted；没有使用API代替点击，也没有复制历史员工输入。
+
+应用生成eventId=DC249B86-DD13-4A82-9649-0218268C771B。真实服务SQLite中对应一条记录，outbox状态delivered，messageId=om_x100b644e8366eca4dfe9d6fdce7fe6e。使用目标应用凭据从飞书消息API读回，群ID及合成标识均一致。证据reports/desktop-ui-feishu-acceptance.json。由此验证当前Mac上的“聊天窗口Send→客户端持久队列→本机认证备份服务→Vox群”链路成功。AI也在聊天窗口回复收到探针，说明CLI启动路径修复在实际任务中生效；AI回复本身不作为飞书送达证据。
+
+仍是本机预发布：账户为明确标记的验收成员、不是SSO绑定员工；仅备份新提交文字，不回填历史、不采集AI回复；登录Keychain可阻塞主线程的体验缺陷尚未修复。完整Swift XCTest、团队SSO/配额/保留删除与远程TLS部署门禁未解除。不要将一次本机端到端验收等同团队生产发布。
