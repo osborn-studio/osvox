@@ -124,3 +124,9 @@ osstack客户端离线验证task_dca14f54成功（loop_fb2e7043-3126-44c8-ae83-f
 经此前用户明确批准的合成测试文字，本次通过真实本机API提交两次：eventId=d107cff8-47f8-4a58-a468-0048148b849b，messageId=om_x100b644ed69584a4c371776ff06e43a，最终delivered，飞书原生消息接口读回核对群和事件编号通过；SQLite仅1条对应record。未认证API返回401。证据reports/local-backend-acceptance.json。尚未进行新App聊天窗口点击发送验收，不能把此API测试表述为UI端到端通过。
 
 停用：先在新版同步设置关闭备份，再执行launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.osborn.voxagent.backup-preview.plist；保留配置、身份库、outbox及客户端队列。若需跨登录持续停用，还须禁用该LaunchAgent；不要删除身份或改用新的eventId重发unknown。
+
+## 新版UI实机验收阻塞
+
+用户明确确认保存草稿并切换后，使用UI退出原4.1.0并启动工作树4.1.1。进程路径已核对，新版引擎启动，备份服务healthz仍正常。尚未发送聊天窗口测试：窗口辅助功能读取超时；对新版进程采样显示主线程停在InputBackupClient.flush → scopeKey → KeychainService.loadSecureData → SecItemCopyMatching，等待系统钥匙串操作。自动化访问SecurityAgent被系统工具安全限制拒绝，已要求用户直接处理系统授权；未使用其他路径绕过。
+
+发现客户端体验缺陷：空队列定时flush仍同步读取钥匙串；凭据读取可阻塞MainActor。需将凭据授权/读取移到异步路径，并使空队列flush不读取凭据，再增加相应回归。此处仅记录，尚未修复或重新打包；UI端到端仍未通过。
