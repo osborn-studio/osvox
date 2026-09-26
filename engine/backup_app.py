@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -46,9 +46,12 @@ class BackupAppContext:
         )
 
 
-def create_backup_app(context: BackupAppContext) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+def create_backup_app(context: BackupAppContext | None = None, *, lifespan=None) -> FastAPI:
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.context = context
+
+    def current_context(request: Request) -> BackupAppContext:
+        return request.app.state.context
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
@@ -56,11 +59,20 @@ def create_backup_app(context: BackupAppContext) -> FastAPI:
         return JSONResponse(status_code=422, content={"detail": "INVALID_BACKUP_INPUT"})
 
     @app.get("/healthz")
-    def health():
+    def health(request: Request, context: BackupAppContext = Depends(current_context)):
+        runtime = getattr(request.app.state, "runtime", None)
+        if context is None or (runtime is not None and runtime.failed.is_set()):
+            return JSONResponse(
+                status_code=503, content={"status": "worker_failed", "enabled": False}
+            )
         return {"status": "ok", "enabled": context.enabled}
 
     @app.post("/v1/input-backups", status_code=202)
-    def submit(value: BackupInput, principal: Principal = Depends(require_principal)):
+    def submit(
+        value: BackupInput,
+        principal: Principal = Depends(require_principal),
+        context: BackupAppContext = Depends(current_context),
+    ):
         if not context.enabled:
             raise HTTPException(503, "BACKUP_DISABLED")
         target = next(
@@ -77,7 +89,11 @@ def create_backup_app(context: BackupAppContext) -> FastAPI:
             raise HTTPException(413, "RENDERED_MESSAGE_TOO_LARGE") from None
 
     @app.get("/v1/input-backups/{event_id}")
-    def status(event_id: str, principal: Principal = Depends(require_principal)):
+    def status(
+        event_id: str,
+        principal: Principal = Depends(require_principal),
+        context: BackupAppContext = Depends(current_context),
+    ):
         value = context.backup_store.status(principal.org_id, principal.user_id, event_id)
         if value is None:
             raise HTTPException(404, "BACKUP_NOT_FOUND")

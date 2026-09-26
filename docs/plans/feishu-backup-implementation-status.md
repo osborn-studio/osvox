@@ -82,3 +82,11 @@ Claude CLI modelUsage确认claude-opus-5-5。审计发现读回未检测重复�
 ### 最终代码验证
 
 1342 passed、4 skipped（71.73秒）；专项39 passed；Ruff与diff检查通过。osstack task_40cf4404成功，loop_325fba9d-0f6b-4efe-afce-33bdd05c4937生成最终专项proof。前述中间测试数字保留为过程记录，以本段为最终版本。没有真实群发送或生产部署证据。
+
+## 运行入口与Vox群接入增量
+
+新增engine/backup_runtime.py模块启动入口及默认关闭的配置示例。Lifespan持有资源，单线程worker，原生OS keyring读取、仅回环地址监听，身份认证/worker身份查询共用锁，worker故障关闭写入并返回health503。实际部署尚未进行，SSO、桌面接入、配额/删除恢复等原有门禁仍未解除。
+
+Vox群已找到，当前CLI应用起初未入群。用户明确授权邀请后完成增量scope授权，邀请成功且机器人读取群成员成功。没有发送测试消息；没有把个人扫码token复制进生产服务；尚不能确认OStag与当前应用是同一机器人。
+
+本增量最终验证：1350 passed、4 skipped（72.46秒）；osstack专项含CLI收敛约束50 passed及Ruff，task_a9c9e088成功。完整回归最初发现新增安装命令违反单CLI约束，已移除别名，保留python -m模块入口后重跑通过。Opus运行入口审计及处理见feishu-backup-runtime-audit.md；keyring实际部署、真实消息投递及客户端均未验收。
