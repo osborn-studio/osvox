@@ -167,11 +167,13 @@ struct EngineOperationsClient {
     typealias DataLoader = (URLRequest) async throws -> (Data, URLResponse)
 
     private struct CommandBody: Encodable {
+        let workingDirectory: String?
         let text: String
         let agentId: String?
         let provider: String
 
         enum CodingKeys: String, CodingKey {
+            case workingDirectory = "working_directory"
             case text, provider
             case agentId = "agent_id"
         }
@@ -211,13 +213,15 @@ struct EngineOperationsClient {
         text: String,
         agentId: String?,
         provider: String = "claude",
-        bearerToken: String? = nil
+        bearerToken: String? = nil,
+        workingDirectory: String? = nil
     ) async throws -> EngineCommandResponse {
         var request = try Self.makeCommandRequest(
             port: port,
             text: text,
             agentId: agentId,
-            provider: provider
+            provider: provider,
+            workingDirectory: workingDirectory
         )
         Self.authorize(&request, bearerToken: bearerToken)
         return try await perform(request)
@@ -227,7 +231,8 @@ struct EngineOperationsClient {
         port: Int,
         text: String,
         agentId: String?,
-        provider: String
+        provider: String,
+        workingDirectory: String? = nil
     ) throws -> URLRequest {
         let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !command.isEmpty else { throw EngineOperationsClientError.emptyCommand }
@@ -236,6 +241,7 @@ struct EngineOperationsClient {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(CommandBody(
+            workingDirectory: workingDirectory,
             text: command,
             agentId: agentId?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
             provider: provider.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "claude"

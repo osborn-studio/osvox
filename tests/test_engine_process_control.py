@@ -40,6 +40,7 @@ async def test_cli_process_is_indexed_by_task_id_for_cancellation(monkeypatch):
     process = FakeProcess()
 
     async def fake_subprocess(*args, **kwargs):
+        assert kwargs["cwd"] == "/tmp/repo with spaces"
         return process
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_subprocess)
@@ -49,7 +50,8 @@ async def test_cli_process_is_indexed_by_task_id_for_cancellation(monkeypatch):
         return [
             event
             async for event in engine.run(
-                "agent-1", "work", task_id="task-123", provider="codex"
+                "agent-1", "work", task_id="task-123", provider="codex",
+                working_directory="/tmp/repo with spaces"
             )
         ]
 

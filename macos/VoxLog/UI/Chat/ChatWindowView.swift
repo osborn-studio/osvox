@@ -739,6 +739,19 @@ struct ChatWindowView: View {
     }
 
     private func saveTextMessage(_ text: String) -> Bool {
+        let repository: String?
+        do { repository = try ChatSubmissionSettings.repository() }
+        catch {
+            backupSubmissionError = error.localizedDescription
+            return false
+        }
+        if repository != nil && engine?.state != .running {
+            backupSubmissionError = L("引擎未连接，输入尚未发送。", "Engine disconnected; input has not been sent.")
+            return false
+        }
+        let targetAgent = selectedAgent
+        backupSubmissionError = nil
+
         let record = HistoryRecord(
             id: UUID().uuidString,
             createdAt: Date(),
@@ -767,17 +780,19 @@ struct ChatWindowView: View {
             await loadMessages()
             await loadCounts()
 
-            // Send to engine orchestrator for intent classification + agent routing
+            // Record-only submissions never enter agent routing.
+            guard let repository else { return }
             if let engine = engine, engine.state == .running {
                 do {
                     let result = try await engine.sendCommand(
                         text: text,
-                        agentId: selectedAgent
+                        agentId: targetAgent,
+                        workingDirectory: repository
                     )
                     if !result.message.isEmpty {
                         agentMessages.append(AgentChatMessage(
                             taskId: result.taskId ?? "",
-                            agentId: selectedAgent,
+                            agentId: targetAgent,
                             type: .text,
                             content: result.message,
                             seq: 0,

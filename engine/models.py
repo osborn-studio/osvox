@@ -58,6 +58,7 @@ class Task:
     source_agent: str | None = None
     requester_user_id: str = ""
     workspace_id: str = ""
+    working_directory: str | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
     created_at: str = field(

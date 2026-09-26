@@ -274,3 +274,48 @@ class TestPermissionsAPI:
         })
 
         assert response.status_code == 404
+
+@pytest.mark.asyncio
+async def test_explicit_repository_execution_bypasses_intent_and_keeps_directory(client, context, tmp_path):
+    repository = tmp_path / "repo with spaces"
+    repository.mkdir()
+    (repository / ".git").write_text("gitdir: /unused/worktree")
+    seen = []
+
+    async def capture(agent_id, prompt, **kwargs):
+        seen.append(kwargs)
+        yield EngineEvent(type=EventType.DONE, result={})
+
+    context.scheduler.engine.run = capture
+    response = await client.post("/v1/message", json={
+        "text": "记录一下今天的工作", "agent_id": "code-master",
+        "working_directory": str(repository),
+    })
+    assert response.status_code == 200
+    task_id = response.json()["task_id"]
+    await context.scheduler._dispatch_tasks[task_id]
+    assert seen[0]["working_directory"] == str(repository)
+    row = context.store.get_task(task_id)
+    assert row["working_directory"] == str(repository)
+    assert row["requester_user_id"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["relative", "missing", "ordinary", "bundle", "symlink_bundle"])
+async def test_repository_execution_rejects_invalid_directory(client, context, tmp_path, kind):
+    directory = tmp_path / "ordinary"
+    directory.mkdir()
+    if kind in {"bundle", "symlink_bundle"}:
+        directory = tmp_path / "Unsafe.app" / "repo"
+        directory.mkdir(parents=True)
+        (directory / ".git").mkdir()
+        if kind == "symlink_bundle":
+            link = tmp_path / "alias"
+            link.symlink_to(directory)
+            directory = link
+    path = "relative" if kind == "relative" else str(tmp_path / "missing" if kind == "missing" else directory)
+    response = await client.post("/v1/message", json={
+        "text": "run", "agent_id": "code-master", "working_directory": path,
+    })
+    assert response.status_code == 422
+    assert context.store.list_tasks() == []

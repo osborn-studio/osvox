@@ -24,6 +24,9 @@ struct SyncSettingsTab: View {
                 )
             )
 
+            ChatSubmissionSettingsView()
+                .padding(.bottom, TF.spacingLG)
+
             InputBackupSettingsView()
                 .padding(.bottom, TF.spacingLG)
 

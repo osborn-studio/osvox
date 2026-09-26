@@ -61,6 +61,7 @@ class TaskScheduler:
         task_id: str | None = None,
         requester_user_id: str = "",
         workspace_id: str = "",
+        working_directory: str | None = None,
     ) -> Task:
         task = Task(
             agent_id=agent_id,
@@ -72,6 +73,7 @@ class TaskScheduler:
             source_agent=source_agent,
             requester_user_id=requester_user_id,
             workspace_id=workspace_id,
+            working_directory=working_directory,
         )
         if task_id is not None:
             task.id = task_id
@@ -174,6 +176,7 @@ class TaskScheduler:
                     provider,
                     task.requester_user_id,
                     task.workspace_id,
+                    task.working_directory,
                     config=self.retry_config,
                     on_retry=lambda attempt, error, delay: self._record_retry(
                         task_id, attempt, error, delay
@@ -215,12 +218,14 @@ class TaskScheduler:
         provider: str,
         requester_user_id: str,
         workspace_id: str,
+        working_directory: str | None = None,
     ) -> tuple[AsyncIterator[EngineEvent], EngineEvent]:
         """Open an engine stream and obtain its first event without persisting it.
 
         Retrying is safe only in this window: after the first event, a provider
         may already have run tools or the scheduler may have stored messages.
         """
+        directory_kwargs = {"working_directory": working_directory} if working_directory else {}
         events = self.engine.run(
             agent_id,
             prompt,
@@ -228,6 +233,7 @@ class TaskScheduler:
             provider=provider,
             requester_user_id=requester_user_id,
             workspace_id=workspace_id,
+            **directory_kwargs,
         )
         first_event = await anext(events)
         return events, first_event
