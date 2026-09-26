@@ -112,9 +112,11 @@ class ConfigValidator:
 
     def _check_cli_tools(self, result: ValidationResult) -> None:
         import shutil
+        from .cli_environment import cli_environment
+        search_path = cli_environment().get("PATH")
         tools = {"claude": False, "codex": False}
         for tool in tools:
-            tools[tool] = shutil.which(tool) is not None
+            tools[tool] = shutil.which(tool, path=search_path) is not None
 
         available = [t for t, v in tools.items() if v]
         if available:

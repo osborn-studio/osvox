@@ -13,6 +13,7 @@ from .hooks import HookChain
 from .skills import Skill, SkillLoader
 from .tools import ToolRegistry
 from .agent_memory import AgentMemory
+from .cli_environment import cli_environment
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,7 @@ class AgentEngine:
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=cli_environment(),
         )
         process_key = task_id or agent_id
         self._processes[process_key] = proc

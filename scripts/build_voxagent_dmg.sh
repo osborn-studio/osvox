@@ -15,6 +15,11 @@ VERSION="${VERSION:-}"
 if [ -z "$VERSION" ]; then
   VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$MACOS_DIR/VoxLog/Resources/Info.plist")"
 fi
+BUILD_NUMBER="${BUILD_NUMBER:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$MACOS_DIR/VoxLog/Resources/Info.plist")}"
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ ! "$BUILD_NUMBER" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+  echo "VERSION must be x.y.z; BUILD_NUMBER must contain one to three numeric components" >&2
+  exit 1
+fi
 
 DMG_NAME="VoxAgent-v${VERSION}-cloud.dmg"
 DMG_PATH="$DIST_DIR/$DMG_NAME"
@@ -43,7 +48,11 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$DIST_DI
 
 (
   cd "$MACOS_DIR"
-  swift build -c release
+  SWIFT_ARGS=(-c release)
+  if [ -n "${MACOS_SDK:-}" ]; then
+    SWIFT_ARGS+=(--sdk "$MACOS_SDK")
+  fi
+  swift build "${SWIFT_ARGS[@]}"
 )
 
 (
@@ -69,6 +78,8 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$DIST_DI
 cp "$MACOS_DIR/.build/release/VoxLog" "$APP_BUNDLE/Contents/MacOS/VoxLog"
 chmod +x "$APP_BUNDLE/Contents/MacOS/VoxLog"
 cp "$MACOS_DIR/VoxLog/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP_BUNDLE/Contents/Info.plist"
 cp "$MACOS_DIR/VoxLog/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 mkdir -p "$APP_BUNDLE/Contents/Resources/bin"
 cp "$PYINSTALLER_DIST_DIR/voxagent-engine" "$APP_BUNDLE/Contents/Resources/bin/voxagent-engine"
