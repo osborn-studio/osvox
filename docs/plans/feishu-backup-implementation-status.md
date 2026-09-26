@@ -104,3 +104,11 @@ Vox群已找到，当前CLI应用起初未入群。用户明确授权邀请后�
 用户正在运行build/voxagent-release/Vox Agent.app，原生4.1.0，二进制2026-07-26构建；现有DMG副本二进制一致。今天的开发工作树代码不在这份App内。截图中的引擎找不到claude是独立运行环境问题，未在本增量修改。
 
 osstack客户端离线验证task_dca14f54成功（loop_fb2e7043-3126-44c8-ae83-f134b3c1462d）。验证程序不替代XCTest，也不代表已安装端到端通过。
+
+## macOS CLI启动修复与预览打包准备
+
+复现Finder式PATH无法发现/opt/homebrew/bin/claude；新增仅macOS生效的子进程环境补充，保留原PATH优先级，同时用于启动诊断。真实Claude --version在最小Finder PATH下成功（2.1.280），不代表AI任务完整执行。Opus 5.5审计后分离营销版本与数字构建号，拒绝非法版本。详情见feishu-backup-preview-audit.md。
+
+本轮全Python回归1353 passed、4 skipped（92.35秒）；随后诊断调整专项17 passed，真实Swift队列验证13项通过。osstack loop_723ba511-f98c-4cde-9702-43a9eed15977通过。用户确认能管理飞书应用，已打开Terminal隐藏输入流程保存App Secret到macOS Keychain；不从CLI登录缓存提取凭据。此记录不表示凭据已输入或服务已部署。
+
+预览产物已完成：dist/VoxAgent-v4.1.1-cloud.dmg，App版本4.1.1、构建4.1.1001。codesign --verify --deep --strict和hdiutil verify通过（本机ad-hoc签名，未公证，不是公开发行）。包内引擎使用临时HOME/数据目录、Finder式PATH实启动，GET /health返回200、status=ok、active_tasks=0，随后关闭；证据reports/preview-packaged-smoke.json。未替换/退出用户正在使用的4.1.0，未启动新UI，未验证完整Swift XCTest。安装包内提供备份入口但默认关闭，独立服务凭据仍待用户终端输入。
