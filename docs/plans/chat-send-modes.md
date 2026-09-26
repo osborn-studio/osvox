@@ -13,3 +13,5 @@ Verification: osstack loop_32745d9f-1574-42c7-81c0-83c201d88a2c passed both focu
 This preview also includes the preceding Feishu-login changes. Their pending callback whitelist approval and real OAuth acceptance remain separate gates. Opening the preview does not itself complete SSO deployment.
 
 Final Python full regression: 1372 passed, 4 skipped (99.31s).
+
+Preview 4.2.1 (build 4.2.5) packaged at build/voxagent-chat-modes and dist/VoxAgent-v4.2.1-cloud.dmg. Ad-hoc signature verification and DMG checksum passed. Packaged engine health returned 200/ok using an isolated temporary HOME/data directory. Current app has not been replaced; real UI interaction remains unverified.
