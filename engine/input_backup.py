@@ -116,16 +116,10 @@ class BackupStore:
                     raise BackupConflict()
                 return self.status(org, actor, value.eventId)
             created = time.time() if now is None else now
-            rendered = (
-                f"Vox Agent input backup\nAuthor: {actor}\nOrganization: {org}\n"
-                f"Event: {value.eventId}\nSubmitted at (Unix UTC): {created}\n"
-                f"Repository (user supplied, unverified): {value.repository or 'unknown'}\n\n"
-                + "User text (quoted):\n"
-                + "\n".join(
-                    "│ " + line
-                    for line in value.text.replace("<", "＜").replace(">", "＞").splitlines()
-                )
-            )
+            # Chat is a readable copy of the input. Identity, time and repository
+            # remain in the record, not in the user-facing message. Neutralize
+            # Feishu mention markup so pasted text cannot notify the whole group.
+            rendered = value.text.replace("<", "＜").replace(">", "＞")
             if len(rendered.encode("utf-8")) > 8192:
                 raise BackupTooLarge()
             delivery_uuid = str(

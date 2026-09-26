@@ -326,7 +326,7 @@ def test_parallel_connections_replay_one_record(tmp_path):
         store.close()
 
 
-def test_message_markup_and_unicode_linebreaks_are_inert(setup):
+def test_plain_text_preserves_linebreaks_and_neutralizes_mentions(setup):
     import json
 
     client, store, headers, _, _ = setup
@@ -336,7 +336,15 @@ def test_message_markup_and_unicode_linebreaks_are_inert(setup):
     )
     job = store.claim()
     assert "<at" not in job["rendered"]
-    assert "\r" not in job["rendered"] and "\u2028" not in job["rendered"]
-    assert "\n│ Author: fake\n│ Vox Agent input backup" in job["rendered"]
+    assert job["rendered"] == source.replace("<", "＜").replace(">", "＞")
     raw = store.db.execute("SELECT raw_payload FROM backup_records").fetchone()[0]
     assert json.loads(raw)["text"] == source
+
+
+def test_group_message_contains_only_submitted_text(setup):
+    client, store, headers, _, _ = setup
+    text = "I want have a test about coding group"
+    assert client.post("/v1/input-backups", headers=headers, json=body(text=text)).status_code == 202
+    assert store.claim()["rendered"] == text
+    record = store.db.execute("SELECT actor, org, event, created FROM backup_records").fetchone()
+    assert all(record)

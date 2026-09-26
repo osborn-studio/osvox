@@ -138,3 +138,8 @@ osstack客户端离线验证task_dca14f54成功（loop_fb2e7043-3126-44c8-ae83-f
 应用生成eventId=DC249B86-DD13-4A82-9649-0218268C771B。真实服务SQLite中对应一条记录，outbox状态delivered，messageId=om_x100b644e8366eca4dfe9d6fdce7fe6e。使用目标应用凭据从飞书消息API读回，群ID及合成标识均一致。证据reports/desktop-ui-feishu-acceptance.json。由此验证当前Mac上的“聊天窗口Send→客户端持久队列→本机认证备份服务→Vox群”链路成功。AI也在聊天窗口回复收到探针，说明CLI启动路径修复在实际任务中生效；AI回复本身不作为飞书送达证据。
 
 仍是本机预发布：账户为明确标记的验收成员、不是SSO绑定员工；仅备份新提交文字，不回填历史、不采集AI回复；登录Keychain可阻塞主线程的体验缺陷尚未修复。完整Swift XCTest、团队SSO/配额/保留删除与远程TLS部署门禁未解除。不要将一次本机端到端验收等同团队生产发布。
+
+
+## 群消息精简为正文
+
+按用户反馈，后续新事件的飞书消息只显示提交正文，移除所有机器头部与引用竖线；作者、组织、事件、时间、原始payload仍保存在后台。保留尖括号全角化以防Feishu mention标签触发通知。既有outbox快照及已发消息不重写、不补发。精确正文/元数据保留与mention回归覆盖，备份及运行入口34项测试通过，Ruff通过。已优雅停止并重新启动本机preview LaunchAgent，healthz返回ok且enabled=true，无需客户端重启。
