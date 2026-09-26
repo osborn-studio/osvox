@@ -1,0 +1,231 @@
+import CryptoKit
+import Foundation
+import Observation
+
+struct InputBackupConfiguration: Codable, Equatable {
+    let endpoint: URL
+    let targetID: String
+
+    init(endpoint: String, targetID: String) throws {
+        guard let url = URL(string: endpoint), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
+              parts.query == nil, parts.fragment == nil, parts.path.isEmpty || parts.path == "/",
+              parts.scheme == "https" || (parts.scheme == "http" && ["127.0.0.1", "[::1]", "::1"].contains(host)),
+              !targetID.isEmpty, targetID.utf8.count <= 80 else { throw InputBackupError.configuration }
+        var normalized = parts
+        normalized.scheme = parts.scheme?.lowercased()
+        normalized.host = host.lowercased()
+        normalized.path = ""
+        if (normalized.scheme == "https" && normalized.port == 443) || (normalized.scheme == "http" && normalized.port == 80) {
+            normalized.port = nil
+        }
+        guard let normalizedURL = normalized.url else { throw InputBackupError.configuration }
+        self.endpoint = normalizedURL
+        self.targetID = targetID
+    }
+
+    // Decoded persisted settings pass the same trust-boundary validation.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(endpoint: values.decode(String.self, forKey: .endpoint),
+                      targetID: values.decode(String.self, forKey: .targetID))
+    }
+}
+
+enum InputBackupError: Error, LocalizedError {
+    case configuration, credential, storage, limit, conflict
+    var errorDescription: String? {
+        switch self {
+        case .configuration: return L("备份地址或目标无效（远程服务必须使用 HTTPS）", "Invalid backup destination; remote service requires HTTPS")
+        case .credential: return L("请先配置个人备份凭据", "Configure your personal backup credential first")
+        case .storage: return L("无法保存待同步记录，原文件已保留", "Cannot save pending backup; existing file preserved")
+        case .limit: return L("备份文字或待同步队列超过限制", "Backup text or pending queue exceeds its limit")
+        case .conflict: return L("备份编号已关联其他内容", "Backup event ID is already associated with different content")
+        }
+    }
+}
+
+private struct PendingInputBackup: Codable, Equatable {
+    let eventID: String
+    let text: String
+    let scope: String
+}
+
+private final class BackupRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+@MainActor @Observable
+final class InputBackupClient {
+    nonisolated static let credentialKey = "vox_input_backup_personal_token"
+    private(set) var configuration: InputBackupConfiguration?
+    private(set) var pendingCount = 0
+    private(set) var statusText = L("备份未启用", "Backup disabled")
+    private var pending: [PendingInputBackup] = []
+    private var readable = true
+    private var flushing = false
+    private var generation = 0
+    private var salt: Data?
+    private let directory: URL
+    private let credential: () -> String?
+    private let send: (URLRequest) async throws -> (Data, Int)
+    private let defaults: UserDefaults?
+    private let settingsKey = "vox_input_backup_configuration_v1"
+    private var file: URL { directory.appendingPathComponent("pending.json") }
+
+    init(directory: URL? = nil, defaults: UserDefaults? = nil,
+         credential: @escaping () -> String? = { KeychainService.load(key: InputBackupClient.credentialKey) },
+         send: @escaping (URLRequest) async throws -> (Data, Int) = InputBackupClient.performRequest) {
+        self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("VoxLog/InputBackup", isDirectory: true)
+        self.defaults = defaults
+        self.credential = credential
+        self.send = send
+        if let data = defaults?.data(forKey: settingsKey) {
+            configuration = try? JSONDecoder().decode(InputBackupConfiguration.self, from: data)
+        }
+        do {
+            let saltURL = self.directory.appendingPathComponent("scope-salt")
+            if FileManager.default.fileExists(atPath: saltURL.path) {
+                let stored = try Data(contentsOf: saltURL)
+                guard stored.count == 32 else { throw InputBackupError.storage }
+                salt = stored
+            }
+            if FileManager.default.fileExists(atPath: file.path) {
+                guard salt != nil else { throw InputBackupError.storage }
+                let data = try Data(contentsOf: file)
+                guard data.count <= 4_000_000 else { throw InputBackupError.limit }
+                pending = try JSONDecoder().decode([PendingInputBackup].self, from: data)
+            }
+            pendingCount = pending.count
+            if configuration != nil { statusText = L("备份已启用", "Backup enabled") }
+        } catch {
+            readable = false
+            statusText = InputBackupError.storage.localizedDescription
+        }
+    }
+
+    func configure(_ value: InputBackupConfiguration?) throws {
+        let data = try value.map { try JSONEncoder().encode($0) }
+        defaults?.set(data, forKey: settingsKey)
+        configuration = value
+        generation += 1
+        statusText = value == nil ? L("备份已暂停，待同步记录保留", "Backup paused; pending records retained") : L("备份已启用", "Backup enabled")
+    }
+
+    func enqueue(eventID: String, text: String, configuration: InputBackupConfiguration) throws {
+        guard readable else { throw InputBackupError.storage }
+        guard !text.isEmpty, text.utf8.count <= 7000, eventID.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil else { throw InputBackupError.limit }
+        let scope = try scopeKey(configuration)
+        let item = PendingInputBackup(eventID: eventID, text: text, scope: scope)
+        if let prior = pending.first(where: { $0.eventID == eventID && $0.scope == scope }) {
+            guard prior == item else { throw InputBackupError.conflict }
+            return
+        }
+        guard pending.count < 500 else { throw InputBackupError.limit }
+        try persist(pending + [item])
+        statusText = L("已保存在本机，等待备份服务接收", "Saved locally; awaiting backup service")
+    }
+
+    private func scopeKey(_ configuration: InputBackupConfiguration) throws -> String {
+        guard let token = credential(), !token.isEmpty else { throw InputBackupError.credential }
+        if salt == nil {
+            try prepareDirectory()
+            let fresh = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+            let saltURL = directory.appendingPathComponent("scope-salt")
+            try fresh.write(to: saltURL, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: saltURL.path)
+            salt = fresh
+        }
+        let data = salt! + (try JSONEncoder().encode([configuration.endpoint.absoluteString, configuration.targetID, token]))
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    var currentScopePendingCount: Int {
+        // Rendering settings must not create or mutate a salt file.
+        guard salt != nil else { return 0 }
+        guard let config = configuration, let scope = try? scopeKey(config) else { return 0 }
+        return pending.filter { $0.scope == scope }.count
+    }
+
+    private func prepareDirectory() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        var protected = directory
+        var resources = URLResourceValues()
+        resources.isExcludedFromBackup = true
+        try protected.setResourceValues(resources)
+    }
+
+    private func persist(_ values: [PendingInputBackup]) throws {
+        do {
+            let data = try JSONEncoder().encode(values)
+            guard data.count <= 4_000_000 else { throw InputBackupError.limit }
+            try prepareDirectory()
+            try data.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            pending = values
+            pendingCount = values.count
+        } catch { throw InputBackupError.storage }
+    }
+
+    func flush(configuration: InputBackupConfiguration) async {
+        guard readable, !flushing else { return }
+        flushing = true
+        let activeGeneration = generation
+        var acknowledged: [PendingInputBackup] = []
+        defer {
+            if !acknowledged.isEmpty {
+                do { try persist(pending.filter { !acknowledged.contains($0) }) }
+                catch { statusText = L("本机确认尚未保存，记录保留待重试", "Local acknowledgement not saved; retained for retry") }
+            }
+            flushing = false
+        }
+        do {
+            let scope = try scopeKey(configuration)
+            // Each pass is bounded. A future pass resumes after any error.
+            let batch = pending.filter { $0.scope == scope }.prefix(20)
+            for item in batch {
+                try Task.checkCancellation()
+                guard generation == activeGeneration, try scopeKey(configuration) == scope, let token = credential() else { return }
+                var request = URLRequest(url: configuration.endpoint.appendingPathComponent("v1/input-backups"))
+                request.httpMethod = "POST"
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = try JSONSerialization.data(withJSONObject: ["eventId": item.eventID, "targetId": configuration.targetID, "text": item.text])
+                let (data, code) = try await send(request)
+                guard code == 202, let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      reply["eventId"] as? String == item.eventID,
+                      let state = reply["status"] as? String,
+                      ["pending", "sending", "delivered", "unknown", "blocked", "rejected"].contains(state) else {
+                    statusText = L("备份未确认，记录已保留；请检查凭据、目标或大小限制", "Backup unconfirmed; retained locally. Check credentials, target and size limit")
+                    return
+                }
+                if ["blocked", "rejected"].contains(state) {
+                    statusText = L("飞书投递被阻止，原文已留在本机；请联系管理员核对", "Delivery blocked; retained locally. Contact your administrator")
+                    return
+                }
+                acknowledged.append(item)
+                statusText = state == "unknown"
+                    ? L("服务端已保存，但飞书投递结果未知", "Server saved the input; Feishu delivery is unknown")
+                    : L("备份服务已接收；飞书投递状态以服务端为准", "Backup service accepted; Feishu delivery is tracked by the server")
+            }
+        } catch { statusText = L("备份暂未完成，记录已保留", "Backup incomplete; records retained") }
+    }
+
+    private static func performRequest(_ request: URLRequest) async throws -> (Data, Int) {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: config, delegate: BackupRedirectPolicy(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let (data, response) = try await session.data(for: request)
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+}

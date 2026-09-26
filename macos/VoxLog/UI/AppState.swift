@@ -285,6 +285,8 @@ final class AudioLevelMeter: @unchecked Sendable {
 @MainActor
 final class AppState {
 
+    let inputBackup = InputBackupClient(defaults: .standard)
+
     // MARK: Floating Bar
 
     var barPhase: FloatingBarPhase = .hidden

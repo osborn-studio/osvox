@@ -24,6 +24,9 @@ struct SyncSettingsTab: View {
                 )
             )
 
+            InputBackupSettingsView()
+                .padding(.bottom, TF.spacingLG)
+
             // This device
             GroupBox {
                 VStack(alignment: .leading, spacing: 6) {

@@ -90,3 +90,17 @@ Claude CLI modelUsage确认claude-opus-5-5。审计发现读回未检测重复�
 Vox群已找到，当前CLI应用起初未入群。用户明确授权邀请后完成增量scope授权，邀请成功且机器人读取群成员成功。没有发送测试消息；没有把个人扫码token复制进生产服务；尚不能确认OStag与当前应用是同一机器人。
 
 本增量最终验证：1350 passed、4 skipped（72.46秒）；osstack专项含CLI收敛约束50 passed及Ruff，task_a9c9e088成功。完整回归最初发现新增安装命令违反单CLI约束，已移除别名，保留python -m模块入口后重跑通过。Opus运行入口审计及处理见feishu-backup-runtime-audit.md；keyring实际部署、真实消息投递及客户端均未验收。
+
+## macOS聊天窗口接入与真实飞书探针
+
+用户明确批准合成消息后，Vox群真实探针通过：同event_id重复发送返回同message_id、历史读回正文一致且仅一条匹配。event_id=9034bcb6-01bc-4d4a-aac7-d5a5b5290b5b，message_id=om_x100b644db66d00b8de76a494be0b4ee；原始证据在本工作树reports/feishu-live-probe.json。这仅证明即时发送/去重/读回，不证明1小时边界、员工身份或生产端到端。
+
+用户确认测试入口是Vox自己的聊天窗口。新增InputBackupClient、同步设置入口与明确发送hook。默认关闭；需要企业备份URL、目标ID和管理员签发的个人凭据（Keychain），不能使用飞书app secret或扫码token替代。明确发送时先保存本机队列；失败保留草稿；与原任务执行非分布式事务，记录表示用户确认提交，不表示Agent执行成功。不采集ASR finalized、外部应用回复或全局语音注入。
+
+客户端7000字节预检、500条/4MB配额，服务器仍按最终渲染8KiB校验；超限/未授权/拒绝保留原记录待核对。队列私有权限，排除系统备份，按规范化endpoint/target/凭据加本机随机盐隔离，换账号/凭据不自动迁移。开启聊天窗口时每30秒和发送后重试；服务返回202仅显示服务已接收，不当作飞书已送达。
+
+本机默认SDK27缺SwiftUIMacros；显式SDK26.5可编译链接整个App。但本机缺XCTest，因此完整Swift测试未运行。新增XCTest用例供完整Xcode环境使用；CLT可执行验证覆盖真实客户端代码的持久重放、冲突、隐私权限、账号隔离、异常回执、超时、暂停、URL规范化与blocked保留。未打包/安装到用户正在运行的App。
+
+用户正在运行build/voxagent-release/Vox Agent.app，原生4.1.0，二进制2026-07-26构建；现有DMG副本二进制一致。今天的开发工作树代码不在这份App内。截图中的引擎找不到claude是独立运行环境问题，未在本增量修改。
+
+osstack客户端离线验证task_dca14f54成功（loop_fb2e7043-3126-44c8-ae83-f134b3c1462d）。验证程序不替代XCTest，也不代表已安装端到端通过。

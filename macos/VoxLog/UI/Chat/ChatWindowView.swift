@@ -44,6 +44,7 @@ struct ChatWindowView: View {
     @State private var focusedApprovalID: String?
     @State private var lastEngineRevision: UInt64 = 0
     @State private var isReconcilingEngine = false
+    @State private var backupSubmissionError: String?
 
     @Environment(EngineCoordinator.self) private var engine: EngineCoordinator?
     @Environment(AgentStatusStore.self) private var agentStatusStore
@@ -62,6 +63,14 @@ struct ChatWindowView: View {
             syncVoiceTarget()
             startEngineMessagePolling()
             await runEngineReconciliationLoop()
+        }
+        .task {
+            while !Task.isCancelled {
+                if let configuration = appState.inputBackup.configuration {
+                    await appState.inputBackup.flush(configuration: configuration)
+                }
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            }
         }
         .onDisappear {
             engineMessageTimer?.invalidate()
@@ -313,6 +322,14 @@ struct ChatWindowView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             Divider()
+
+            if appState.inputBackup.configuration != nil || backupSubmissionError != nil {
+                Text(backupSubmissionError ?? appState.inputBackup.statusText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, TF.spacingMD)
+                    .padding(.vertical, TF.spacingXS)
+            }
 
             ChatInputBar(
                 textInput: $textInput,
@@ -721,7 +738,7 @@ struct ChatWindowView: View {
         }
     }
 
-    private func saveTextMessage(_ text: String) {
+    private func saveTextMessage(_ text: String) -> Bool {
         let record = HistoryRecord(
             id: UUID().uuidString,
             createdAt: Date(),
@@ -735,6 +752,16 @@ struct ChatWindowView: View {
             asrProvider: nil,
             agent: selectedAgent
         )
+        if let configuration = appState.inputBackup.configuration {
+            do {
+                try appState.inputBackup.enqueue(eventID: record.id, text: text, configuration: configuration)
+                backupSubmissionError = nil
+                Task { await appState.inputBackup.flush(configuration: configuration) }
+            } catch {
+                backupSubmissionError = L("尚未发送：", "Not sent: ") + error.localizedDescription
+                return false
+            }
+        }
         Task {
             await historyStore.insert(record)
             await loadMessages()
@@ -774,5 +801,6 @@ struct ChatWindowView: View {
                 )
             }
         }
+        return true
     }
 }
