@@ -237,36 +237,14 @@ actor SenseVoiceServerManager {
     // MARK: - Qwen3-ASR
 
     private func configureQwen3Server(proc: Process, args: inout [String]) throws {
-        let serverScript: String
-        let executable: String
-
-        // Dev mode: qwen3-asr-server/.venv/bin/python + server.py
-        // Production: bundled binary at Contents/MacOS/qwen3-asr-server
         let devDir = findDevServerDir(name: "qwen3-asr-server")
-        if let dir = devDir {
-            // Try multiple venv locations
-            let candidates = [
-                (dir as NSString).appendingPathComponent(".venv/bin/python"),
-                NSHomeDirectory() + "/.voxlog-venv/bin/python",   // Portable install
-                NSHomeDirectory() + "/voxlog/.venv/bin/python",   // Dev install
-            ]
-            if let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) {
-                executable = found
-            } else {
-                throw ServerError.venvNotFound
-            }
-            serverScript = (dir as NSString).appendingPathComponent("server.py")
-        } else {
-            let bundledBinary = Bundle.main.executableURL?
-                .deletingLastPathComponent()
-                .appendingPathComponent("qwen3-asr-server")
-                .path
-            guard let bin = bundledBinary, FileManager.default.fileExists(atPath: bin) else {
-                throw ServerError.serverNotFound
-            }
-            executable = bin
-            serverScript = ""
-        }
+        let bundled = Bundle.main.executableURL?.deletingLastPathComponent()
+            .appendingPathComponent("qwen3-asr-server").path
+        let candidates = devDir.map { [$0 + "/.venv/bin/python"] } ?? []
+        let (executable, serverScript) = try Self.resolveServerLaunch(
+            bundledBinary: bundled, devDirectory: devDir,
+            pythonCandidates: candidates + ModelManager.qwen3PythonPaths(home: NSHomeDirectory())
+        )
 
         // Model path: bundled or ModelScope cache
         guard let modelPath = resolveQwen3ModelPath() else {
@@ -291,6 +269,24 @@ actor SenseVoiceServerManager {
             "--hotwords-file", hotwordsFile,
         ]
         logger.info("Starting Qwen3-ASR server")
+    }
+
+    nonisolated static func resolveServerLaunch(
+        bundledBinary: String?, devDirectory: String?, pythonCandidates: [String]
+    ) throws -> (executable: String, script: String) {
+        let fm = FileManager.default
+        // Installed offline apps must use their bundled runtime, even when an
+        // older developer checkout happens to exist on this machine.
+        if let bundledBinary, fm.isExecutableFile(atPath: bundledBinary) {
+            return (bundledBinary, "")
+        }
+        if let devDirectory {
+            guard let python = pythonCandidates.first(where: { fm.isExecutableFile(atPath: $0) }) else {
+                throw ServerError.venvNotFound
+            }
+            return (python, devDirectory + "/server.py")
+        }
+        throw ServerError.serverNotFound
     }
 
     private func resolveQwen3ModelPath() -> String? {
