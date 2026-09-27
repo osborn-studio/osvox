@@ -119,9 +119,9 @@ def test_credential_not_stored_plaintext(service):
     assert result["token"] not in str(tuple(row))
 
 
-def test_provider_v3_contract():
+def test_provider_v2_pkce_contract():
     def handle(request):
-        if request.url.path == "/oauth/v3/token":
+        if request.url.path == "/open-apis/authen/v2/oauth/token":
             import json
 
             body = json.loads(request.content)
