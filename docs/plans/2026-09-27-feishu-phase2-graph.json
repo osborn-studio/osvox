@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "template": "code-delivery-v1",
+  "input": {
+    "taskRef": "docs/plans/2026-09-27-feishu-phase2-execution-plan.md",
+    "repositoryRef": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations",
+    "baseRevision": "149c48c1de833dbf1fd8fe438cdb8fc0257db1ff",
+    "acceptanceRef": "docs/plans/2026-09-27-feishu-phase2-execution-plan.md"
+  },
+  "limits": {
+    "maxEpochs": 1,
+    "maxBranchAttempts": 1,
+    "maxConcurrentReaders": 1,
+    "maxConcurrentWritersPerRepo": 1,
+    "maxActionStarts": 7,
+    "deadlineSeconds": 3600,
+    "tokenReservationLimit": 49152
+  },
+  "publication": "artifact_only"
+}
