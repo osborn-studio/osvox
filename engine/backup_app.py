@@ -126,8 +126,14 @@ def create_backup_app(
             from dataclasses import replace
 
             target = replace(target, allowed_users=target.allowed_users | {principal.user_id})
+        user = context.auth_service.org_store.get_user(principal.user_id)
+        if not user or user["org_id"] != principal.org_id or user["status"] != "active":
+            raise HTTPException(403, "ACCOUNT_DISABLED")
         try:
-            return context.backup_store.accept(principal.org_id, principal.user_id, value, target)
+            return context.backup_store.accept(
+                principal.org_id, principal.user_id, value, target,
+                sender_name=user["display_name"],
+            )
         except BackupConflict:
             raise HTTPException(409, "EVENT_PAYLOAD_CONFLICT") from None
         except BackupTooLarge:
