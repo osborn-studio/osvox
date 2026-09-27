@@ -336,15 +336,37 @@ def test_plain_text_preserves_linebreaks_and_neutralizes_mentions(setup):
     )
     job = store.claim()
     assert "<at" not in job["rendered"]
-    assert job["rendered"] == source.replace("<", "＜").replace(">", "＞")
+    assert job["rendered"] == "发言者：A\n\n" + source.replace("<", "＜").replace(">", "＞")
     raw = store.db.execute("SELECT raw_payload FROM backup_records").fetchone()[0]
     assert json.loads(raw)["text"] == source
 
 
-def test_group_message_contains_only_submitted_text(setup):
+def test_group_message_includes_server_authenticated_sender(setup):
     client, store, headers, _, _ = setup
     text = "I want have a test about coding group"
     assert client.post("/v1/input-backups", headers=headers, json=body(text=text)).status_code == 202
-    assert store.claim()["rendered"] == text
+    assert store.claim()["rendered"] == "发言者：A\n\n" + text
     record = store.db.execute("SELECT actor, org, event, created FROM backup_records").fetchone()
     assert all(record)
+
+
+def test_client_cannot_override_sender_name(setup):
+    client, store, headers, _, _ = setup
+    assert client.post("/v1/input-backups", headers=headers, json=body(senderName="CEO")).status_code == 422
+    assert store.count() == 0
+
+
+def test_sender_name_is_safe_and_replay_keeps_original_attribution(setup):
+    client, store, headers, target, context = setup
+    user_id = next(iter(target.allowed_users))
+    db = context.auth_service.org_store._db
+    db.execute("UPDATE user SET display_name=? WHERE id=?", ('陈斌\n<at user_id="all">\u202e', user_id))
+    db.commit()
+    assert client.post("/v1/input-backups", headers=headers, json=body()).status_code == 202
+    first = store.db.execute("SELECT rendered FROM backup_records").fetchone()[0]
+    assert first.startswith('发言者：陈斌 ＜at user_id="all"＞\n\n')
+    assert "\u202e" not in first
+    db.execute("UPDATE user SET display_name='Changed' WHERE id=?", (user_id,))
+    db.commit()
+    assert client.post("/v1/input-backups", headers=headers, json=body()).status_code == 202
+    assert store.db.execute("SELECT rendered FROM backup_records").fetchone()[0] == first
