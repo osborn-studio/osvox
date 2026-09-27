@@ -106,7 +106,15 @@ final class FeishuAccountClient {
         } catch {
             guard active == generation else { return }
             busy = false
-            status = L("无法开始登录，请检查服务地址和飞书配置。", "Cannot start login. Check the service URL and Feishu configuration.")
+            if let networkError = error as? URLError,
+               [.cannotConnectToHost, .cannotFindHost, .timedOut, .notConnectedToInternet].contains(networkError.code) {
+                status = L(
+                    "无法连接飞书登录服务。请先启动已配置的本机服务，或填写管理员提供的团队登录服务地址；服务连接成功后才会打开飞书扫码页面。",
+                    "Cannot reach the Feishu sign-in service. Start your configured local service or enter your team's service URL. The Feishu sign-in page opens after the service connects."
+                )
+            } else {
+                status = L("无法开始登录，请检查服务地址和飞书配置。", "Cannot start login. Check the service URL and Feishu configuration.")
+            }
         }
     }
 

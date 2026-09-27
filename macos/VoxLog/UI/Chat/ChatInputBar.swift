@@ -108,16 +108,7 @@ struct ChatInputBar: View {
                     .allowsHitTesting(false)
             }
 
-            if voiceState.stage == .idle, voiceError == nil {
-                Text(idleProviderDetail)
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .padding(.top, 5)
-                    .padding(.trailing, ChatLayoutMetrics.inputButtonReserveWidth + TF.spacingSM)
-                    .frame(maxWidth: .infinity, alignment: .topTrailing)
-                    .allowsHitTesting(false)
-            }
+
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -530,14 +521,6 @@ struct ChatInputBar: View {
                 "\(fixedWordCount) WORDS FIXED · ↩ SEND · ESC RE-RECORD\(latency)"
             )
         }
-    }
-
-    private var idleProviderDetail: String {
-        let provider = KeychainService.selectedASRProvider.displayName
-        if let firstTranscriptLatency {
-            return "\(provider) · \(Int(firstTranscriptLatency * 1_000))ms"
-        }
-        return L("\(provider) · 就绪", "\(provider) · ready")
     }
 
     private var micSystemImage: String {
