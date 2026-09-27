@@ -136,3 +136,18 @@ v3 默认规则（与 D2 选项无关，始终成立）：
 - 第二轮补齐：单 app/单 tenant 边界、异目标 409、outbox 崩溃恢复、mention 转义、时间线隔离与 generation 校验、origin 切换与失效范围、备份/会话独立开关、roster 合并细则、未核实事实改为"尚未验证"、编辑/撤回对账机制、阶段 1 不被阶段 0 阻塞。
 - 删除的设计：HMAC id、首次观测历史窗口、backfill_days、实时尾流、"接受越权风险"选项、最近活跃排序、200 条 ring buffer、解析前缀识别作者。
 - Codex 第二轮结论：修订后"可以作为分期计划实施，但不能承诺本期完成所有共同群的双向镜像"。
+
+## 9. 阶段 0 官方证据补充（2026-09-27）
+
+此前“官方原页未读取”的描述是设计起草时的历史状态。本次已从官方 `https://open.feishu.cn/llms.txt` → 消息/群组索引 → 具体 `.md` 文档直接取回内容（未携带凭据，非租户 API）。以下升级为**官方文档已核对，真实租户尚未验证**，不改变既定授权政策。
+
+| 接口 | 官方原页 | 本期选用 scope / 附加条件 | 文档频控 | 证据状态 |
+|---|---|---|---|---|
+| `GET /open-apis/im/v1/chats` | [获取用户或机器人所在群](https://open.feishu.cn/document/server-docs/group/chat/list.md) | `im:chat:readonly` 是允许的权限之一；需机器人能力 | 1000 次/分钟、50 次/秒 | 文档列出 external、tenant_key、has_more/page_token；未实测 |
+| `GET /open-apis/im/v1/chats/{chat_id}/members` | [获取群成员列表](https://open.feishu.cn/document/server-docs/group/chat-member/get.md) | `im:chat:readonly` 或更窄的 `im:chat.members:read` 等任选其一；操作者在群内；member_id_type=open_id | 1000 次/分钟、50 次/秒 | 文档说明过滤机器人成员；未实测 |
+| `GET /open-apis/im/v1/messages` | [获取会话历史](https://open.feishu.cn/document/server-docs/im-v1/message/list.md) | 应用身份可选 `im:message:readonly`；群历史还必须 `im:message.group_msg`；机器人在群内 | 1000 次/分钟、50 次/秒 | 文档明确额外群权限；未实测非 @ 消息 |
+| `POST /open-apis/im/v1/messages?receive_id_type=open_id` | [发送消息](https://open.feishu.cn/document/server-docs/im-v1/message/create.md) | 应用身份可选 `im:message:send_as_bot`；用户在应用可用范围内 | 1000 次/分钟、50 次/秒；同一用户 5 QPS、同一群内机器人共享 5 QPS | 文档响应有 chat_id，UUID 去重窗为 1 小时；本期仅 dry-run，没有发送 |
+
+注意：历史消息文档仍列出 `im:message.history:readonly`，本方案不申请它；其“停止新增”的生命周期结论本次未获得额外官方证据，不作为实现前提。以上 scope 是本方案选项，不声称每个端点仅接受这一项权限。
+
+协议、错误/分页规则、探针使用见 [阶段 0 协议文档](2026-09-27-feishu-conversations-protocol.md)。发布门禁仍包含真实租户验证，官方文档核对与 fake transport 测试不替代该门禁。
