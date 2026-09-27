@@ -8,6 +8,8 @@ import AVFoundation
 
 struct GeneralSettingsTab: View, SettingsCardHelpers {
 
+    @AppStorage(MissionControlNavigation.preferenceKey) private var showMissionControl = false
+
     // MARK: - Global
 
     @AppStorage("tf_startSound") private var startSound = StartSoundStyle.chime.rawValue
@@ -140,6 +142,14 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
             settingsGroupCard(L("高级设置", "Advanced"), icon: "wrench.and.screwdriver") {
+                settingsToggleRow(
+                    L("显示任务总览（高级）", "Show Mission Control (advanced)"),
+                    subtitle: L("显示工作区导航与任务总览；关闭后仍可在 Agent 会话中处理审批。",
+                                "Show workspace navigation and Mission Control. Approvals remain available in agent conversations."),
+                    isOn: $showMissionControl
+                )
+                SettingsDivider()
+
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("绕过系统代理", "Bypass System Proxy").uppercased())
                         .font(.system(size: 10, weight: .semibold))

@@ -923,6 +923,7 @@ struct MenuBarContent: View {
 
     private func focusPendingApproval() {
         guard let approval = engine.eventHandler.pendingApprovals.first else { return }
+        appState.pendingApprovalFocusID = approval.id
         openSettingsWindow(id: "chat")
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async {

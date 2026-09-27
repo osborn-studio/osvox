@@ -285,6 +285,9 @@ final class AudioLevelMeter: @unchecked Sendable {
 @MainActor
 final class AppState {
 
+    // Retained until the chat window is ready to navigate to the inline approval.
+    var pendingApprovalFocusID: String?
+
     let inputBackup = InputBackupClient(defaults: .standard)
     let feishuAccount = FeishuAccountClient()
 

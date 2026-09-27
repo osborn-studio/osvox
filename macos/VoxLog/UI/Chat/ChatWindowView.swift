@@ -27,7 +27,8 @@ struct ChatWindowView: View {
     @Environment(AppState.self) private var appState
 
     @State private var selectedAgent = "general"
-    @State private var selectedWorkspace: AgentWorkspace = .missionControl
+    @AppStorage(MissionControlNavigation.preferenceKey) private var showMissionControl = false
+    @State private var selectedWorkspace = MissionControlNavigation.initialWorkspace()
     @State private var agents: [Agent] = Agent.defaults
     @State private var messageCounts: [String: Int] = [:]
     @State private var messages: [VoiceMessage] = []
@@ -42,6 +43,9 @@ struct ChatWindowView: View {
     @State private var isLeftSidebarCollapsed = false
     @State private var isInspectorCollapsed = false
     @State private var focusedApprovalID: String?
+    @State private var approvalConversationAgentID: String?
+    @State private var approvalFocusRevision: UInt64 = 0
+    @State private var isNavigationReady = false
     @State private var lastEngineRevision: UInt64 = 0
     @State private var isReconcilingEngine = false
     @State private var backupSubmissionError: String?
@@ -60,6 +64,8 @@ struct ChatWindowView: View {
         .background(TF.appBackground)
         .task {
             await loadData()
+            isNavigationReady = true
+            consumePendingApprovalFocus()
             syncVoiceTarget()
             startEngineMessagePolling()
             await runEngineReconciliationLoop()
@@ -82,11 +88,24 @@ struct ChatWindowView: View {
             appState.performSync()
         }
         .onChange(of: selectedAgent) {
+            if approvalConversationAgentID != selectedAgent {
+                approvalConversationAgentID = nil
+            }
+            if let id = focusedApprovalID,
+               engine?.eventHandler.permissionRequests.first(where: { $0.id == id })?.agentId != selectedAgent {
+                focusedApprovalID = nil
+            }
             syncVoiceTarget()
             Task {
                 await loadMessages()
                 await loadTasks()
             }
+        }
+        .onChange(of: showMissionControl) {
+            selectedWorkspace = MissionControlNavigation.workspace(selectedWorkspace, enabled: showMissionControl)
+        }
+        .onChange(of: appState.pendingApprovalFocusID) {
+            consumePendingApprovalFocus()
         }
         .onChange(of: selectedWorkspace) {
             if selectedWorkspace == .missionControl {
@@ -100,11 +119,27 @@ struct ChatWindowView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .focusPermissionApproval)) { note in
-            focusedApprovalID = note.object as? String
+            guard let id = note.object as? String else { return }
+            appState.pendingApprovalFocusID = id
+            consumePendingApprovalFocus()
         }
         .sheet(isPresented: $showAddAgent) {
             addAgentSheet
         }
+    }
+
+    private func consumePendingApprovalFocus() {
+        // Loading the roster must finish before routing a cold-window request.
+        guard isNavigationReady else { return }
+        guard let route = MissionControlNavigation.consumeApprovalFocus(
+            request: &appState.pendingApprovalFocusID,
+            approvals: engine?.eventHandler.pendingApprovals ?? []
+        ) else { return }
+        approvalConversationAgentID = route.agentID
+        selectedAgent = route.agentID
+        selectedWorkspace = route.workspace
+        focusedApprovalID = route.approvalID
+        approvalFocusRevision &+= 1
     }
 
     // MARK: - Layout
@@ -159,6 +194,7 @@ struct ChatWindowView: View {
         ChatSidebar(
             selectedWorkspace: $selectedWorkspace,
             selectedAgent: $selectedAgent,
+            showMissionControl: showMissionControl,
             agents: agents,
             messageCounts: messageCounts,
             statusSnapshot: agentStatusStore.snapshot,
@@ -180,7 +216,7 @@ struct ChatWindowView: View {
 
     @ViewBuilder
     private var centerPane: some View {
-        switch selectedWorkspace {
+        switch MissionControlNavigation.workspace(selectedWorkspace, enabled: showMissionControl) {
         case .missionControl:
             MissionControlView(
                 tasks: allTasks,
@@ -201,11 +237,8 @@ struct ChatWindowView: View {
                     selectedWorkspace = .command
                 },
                 onOpenApproval: { approval in
-                    if agents.contains(where: { $0.id == approval.agentId }) {
-                        selectedAgent = approval.agentId
-                    }
-                    selectedWorkspace = .command
-                    focusedApprovalID = approval.id
+                    appState.pendingApprovalFocusID = approval.id
+                    consumePendingApprovalFocus()
                 }
             )
         case .command:
@@ -296,24 +329,27 @@ struct ChatWindowView: View {
                 .overlay(alignment: .bottom) {
                     if shouldShowScrollToBottomButton {
                         scrollToBottomButton {
+                            focusedApprovalID = nil
                             proxy.scrollTo("conversation-bottom", anchor: .bottom)
                         }
                         .padding(.bottom, 12)
                     }
                 }
                 .onChange(of: messages.count) {
-                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                    proxy.scrollTo(pendingApprovalScrollID.map { "permission-\($0)" } ?? "conversation-bottom",
+                                   anchor: pendingApprovalScrollID == nil ? .bottom : .center)
                 }
                 .onChange(of: agentMessages.count) {
-                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                    proxy.scrollTo(pendingApprovalScrollID.map { "permission-\($0)" } ?? "conversation-bottom",
+                                   anchor: pendingApprovalScrollID == nil ? .bottom : .center)
                 }
-                .onChange(of: focusedApprovalID) {
-                    guard let focusedApprovalID else { return }
-                    proxy.scrollTo("permission-\(focusedApprovalID)", anchor: .center)
+                .onChange(of: approvalFocusRevision) {
+                    guard let pendingApprovalScrollID else { return }
+                    proxy.scrollTo("permission-\(pendingApprovalScrollID)", anchor: .center)
                 }
                 .onAppear {
-                    if let focusedApprovalID {
-                        proxy.scrollTo("permission-\(focusedApprovalID)", anchor: .center)
+                    if let pendingApprovalScrollID {
+                        proxy.scrollTo("permission-\(pendingApprovalScrollID)", anchor: .center)
                     } else {
                         proxy.scrollTo("conversation-bottom", anchor: .bottom)
                     }
@@ -364,6 +400,12 @@ struct ChatWindowView: View {
         .keyboardShortcut("i", modifiers: [.command, .option])
     }
 
+    private var pendingApprovalScrollID: String? {
+        MissionControlNavigation.pendingFocusID(
+            focusedApprovalID, approvals: engine?.eventHandler.permissionRequests ?? []
+        )
+    }
+
     private var shouldShowScrollToBottomButton: Bool {
         !conversationTimelineItems.isEmpty
     }
@@ -372,7 +414,9 @@ struct ChatWindowView: View {
         var items = messages.map(ConversationTimelineItem.voice)
         items.append(contentsOf: agentMessages.map(ConversationTimelineItem.agent))
         if let engine {
-            items.append(contentsOf: engine.eventHandler.permissionRequests.map(ConversationTimelineItem.permission))
+            items.append(contentsOf: engine.eventHandler.permissionRequests
+                .filter { $0.agentId == selectedAgent }
+                .map(ConversationTimelineItem.permission))
         }
         return items.sorted { lhs, rhs in
             if lhs.timestamp == rhs.timestamp {
@@ -416,6 +460,7 @@ struct ChatWindowView: View {
                             approved: approved,
                             rememberScope: rememberScope
                         )
+                        if pendingApprovalScrollID == nil { focusedApprovalID = nil }
                     }
                 )
                 .padding(.horizontal, TF.spacingMD)
@@ -542,7 +587,10 @@ struct ChatWindowView: View {
             let canonicalAgents = snapshot.agents.map(\.agent)
             if !canonicalAgents.isEmpty {
                 agents = canonicalAgents
-                if !canonicalAgents.contains(where: { $0.id == selectedAgent }) {
+                // Preserve the conversation opened by an approval, including its audit
+                // record after resolution. A deliberate agent change clears this pin.
+                if !canonicalAgents.contains(where: { $0.id == selectedAgent })
+                    && approvalConversationAgentID != selectedAgent {
                     selectedAgent = canonicalAgents.first(where: { $0.id == "osborn" })?.id
                         ?? canonicalAgents[0].id
                 }
@@ -595,13 +643,15 @@ struct ChatWindowView: View {
     }
 
     private func loadMessages() async {
-        let records = await historyStore.fetchByAgent(selectedAgent, limit: 200).reversed()
+        let requestedAgent = selectedAgent
+        let records = await historyStore.fetchByAgent(requestedAgent, limit: 200).reversed()
+        guard requestedAgent == selectedAgent, !Task.isCancelled else { return }
         messages = records.map { record in
             VoiceMessage(
                 id: record.id,
                 text: record.finalText,
                 rawText: record.rawText != record.finalText ? record.rawText : nil,
-                agent: record.agent ?? selectedAgent,
+                agent: record.agent ?? requestedAgent,
                 createdAt: record.createdAt,
                 durationSeconds: record.durationSeconds,
                 latencyMs: 0,
@@ -609,6 +659,8 @@ struct ChatWindowView: View {
                 isMe: true
             )
         }
+        // Equal message counts can still change row heights and the approval position.
+        if pendingApprovalScrollID != nil { approvalFocusRevision &+= 1 }
     }
 
     // MARK: - Task Bar

@@ -6,6 +6,7 @@ struct ChatSidebar: View {
     @Environment(AppState.self) private var appState
     @Binding var selectedWorkspace: AgentWorkspace
     @Binding var selectedAgent: String
+    let showMissionControl: Bool
     let agents: [Agent]
     let messageCounts: [String: Int]
     let statusSnapshot: AgentStatusSnapshot
@@ -59,16 +60,18 @@ struct ChatSidebar: View {
 
             Divider()
 
-            VStack(spacing: 2) {
-                sectionLabel(L("工作区", "Workspace"))
-                workspaceRow(.missionControl, shortcut: "⌘1")
-                    .keyboardShortcut("1", modifiers: [.command])
-                workspaceRow(.command, shortcut: "⌘2")
-                    .keyboardShortcut("2", modifiers: [.command])
-            }
-            .padding(.bottom, TF.spacingXS)
+            if showMissionControl {
+                VStack(spacing: 2) {
+                    sectionLabel(L("工作区", "Workspace"))
+                    workspaceRow(.missionControl, shortcut: "⌘1")
+                        .keyboardShortcut("1", modifiers: [.command])
+                    workspaceRow(.command, shortcut: "⌘2")
+                        .keyboardShortcut("2", modifiers: [.command])
+                }
+                .padding(.bottom, TF.spacingXS)
 
-            Divider()
+                Divider()
+            }
 
             // Agent list
             ScrollView {
