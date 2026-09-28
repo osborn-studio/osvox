@@ -8,8 +8,8 @@ approved Singapore instance. Native applications have not been replaced.
 
 - Independent `vox-team` system user and systemd service, single worker on
   loopback port 8766, behind an added Nginx virtual host. Existing sites preserved.
-- Application code release: `3c99c3e`; deployment files in `deploy/feishu-team/`.
-  Server release path: `/opt/vox-agent/releases/3c99c3e-cloud1` with `current` symlink.
+- Application code release: `f73daff`; deployment files in `deploy/feishu-team/`.
+  Server release path: `/opt/vox-agent/releases/f73daff` with `current` symlink.
   Dependencies installed from the hash-pinned Linux lockfile into a separate venv.
 - Health endpoint returns 200. Unauthenticated identity and renewal endpoints
   return 401. Host-bound validation remains enabled. No Feishu API requests were
@@ -118,3 +118,10 @@ encrypted backups in place. Remove only the new Nginx site symlink, run `nginx -
 and reload Nginx. Existing sites and containers must remain running. DNS can be
 disabled separately. Future version rollback changes the release symlink after
 schema compatibility review; do not overwrite databases with old snapshots.
+
+## Latest deployment verification
+
+Release `f73daff` includes mainline PKCE login integration. A verified encrypted
+snapshot was taken before the atomic release-symlink swap. Restart and HTTPS
+health succeeded; prior release retained for rollback. COS bucket provisioned;
+activation remains gated as recorded in [COS backup plan](2026-09-28-cos-backup.md).
