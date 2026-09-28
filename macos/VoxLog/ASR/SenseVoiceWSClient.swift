@@ -1,15 +1,19 @@
 import Foundation
 import os
 
-/// ASR client that sends audio to the local Qwen3-ASR Python server for final transcription.
-/// SenseVoice streaming is now handled natively via SenseVoiceASRClient (sherpa-onnx).
-/// This client is only used for Qwen3 final calibration.
+/// Local Qwen3-ASR client with periodic live previews and final transcription.
 actor SenseVoiceWSClient: SpeechRecognizer {
 
     private let logger = Logger(subsystem: "com.voxlog.asr", category: "SenseVoiceWS")
 
     private var eventContinuation: AsyncStream<RecognitionEvent>.Continuation?
     private var _events: AsyncStream<RecognitionEvent>?
+
+    private let http: URLSession
+
+    init(http: URLSession = .shared) {
+        self.http = http
+    }
 
     private var confirmedSegments: [String] = []
 
@@ -79,7 +83,10 @@ actor SenseVoiceWSClient: SpeechRecognizer {
     // MARK: - End Audio
 
     func endAudio() async throws {
-        qwen3DebounceTask?.cancel()
+        let pending = qwen3DebounceTask
+        pending?.cancel()
+        await pending?.value
+        qwen3DebounceTask = nil
 
         let port = SenseVoiceServerManager.currentQwen3Port
 
@@ -136,7 +143,7 @@ actor SenseVoiceWSClient: SpeechRecognizer {
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.httpBody = audio
         request.timeoutInterval = timeout
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
+        guard let (data, _) = try? await http.data(for: request),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let text = json["text"] as? String, !text.isEmpty else { return nil }
         return text
@@ -145,40 +152,48 @@ actor SenseVoiceWSClient: SpeechRecognizer {
     // MARK: - Qwen3 Speculative
 
     private func scheduleSpeculativeQwen3() {
-        qwen3DebounceTask?.cancel()
+        // Audio keeps arriving even during silence. Debouncing each packet would
+        // postpone recognition forever; allow one scheduled/in-flight request.
+        guard qwen3DebounceTask == nil else { return }
         qwen3DebounceTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled else { return }
             guard let self else { return }
-            guard await self.qwen3HasPendingAudio else { return }
-            guard let port = SenseVoiceServerManager.currentQwen3Port else { return }
+            await self.transcribePendingAudio()
+        }
+    }
 
-            let deltaAudio = await self.allAudioData.suffix(from: self.qwen3ConfirmedOffset)
-            guard deltaAudio.count > 3200 else { return }  // at least 100ms of audio
+    private func transcribePendingAudio() async {
+        defer { qwen3DebounceTask = nil }
+        guard !Task.isCancelled else { return }
+        guard self.qwen3HasPendingAudio else { return }
+        guard let port = SenseVoiceServerManager.currentQwen3Port else { return }
 
-            // Snapshot the offset before the HTTP round-trip so audio arriving
-            // during the request doesn't get silently marked as processed.
-            let offsetSnapshot = await self.allAudioData.count
+        let deltaAudio = self.allAudioData.suffix(from: self.qwen3ConfirmedOffset)
+        guard deltaAudio.count > 3200 else { return }  // at least 100ms of audio
 
-            let url = URL(string: "http://127.0.0.1:\(port)/transcribe")!
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-            request.httpBody = Data(deltaAudio)
-            request.timeoutInterval = 30
+        // Snapshot the offset before the HTTP round-trip so audio arriving
+        // during the request doesn't get silently marked as processed.
+        let offsetSnapshot = self.allAudioData.count
 
-            DebugFileLogger.log("Qwen3 speculative: sending \(deltaAudio.count) bytes (offset \(await self.qwen3ConfirmedOffset))")
+        let url = URL(string: "http://127.0.0.1:\(port)/transcribe")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(deltaAudio)
+        request.timeoutInterval = 30
 
-            do {
-                let (data, _) = try await URLSession.shared.data(for: request)
-                guard !Task.isCancelled else { return }
-                if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let text = json["text"] as? String, !text.isEmpty {
-                    await self.confirmQwen3Segment(text, offset: offsetSnapshot)
-                }
-            } catch {
-                DebugFileLogger.log("Qwen3 speculative: failed \(error)")
+        DebugFileLogger.log("Qwen3 speculative: sending \(deltaAudio.count) bytes (offset \(self.qwen3ConfirmedOffset))")
+
+        do {
+            let (data, _) = try await self.http.data(for: request)
+            guard !Task.isCancelled else { return }
+            if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let text = json["text"] as? String, !text.isEmpty {
+                self.confirmQwen3Segment(text, offset: offsetSnapshot)
             }
+        } catch {
+            DebugFileLogger.log("Qwen3 speculative: failed \(error)")
         }
     }
 
@@ -186,7 +201,7 @@ actor SenseVoiceWSClient: SpeechRecognizer {
         qwen3ConfirmedSegments.append(text)
         qwen3ConfirmedOffset = offset
         qwen3LatestText = nil
-        qwen3HasPendingAudio = false
+        qwen3HasPendingAudio = allAudioData.count > offset
 
         // Emit live transcript so the UI shows real-time text
         let fullText = qwen3ConfirmedSegments.joined()

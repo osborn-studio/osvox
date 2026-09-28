@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import secrets
 import sqlite3
 import threading
@@ -74,8 +75,10 @@ class FeishuIdentityProvider:
             client.close()
 
     def exchange(self, code, verifier, redirect):
+        # v3 rejects valid S256 PKCE with 20049 (larksuite/oapi-sdk-go#230).
+        # Keep PKCE on the compatibility endpoint until v3 is verified again.
         response = self.client.post(
-            "https://accounts.feishu.cn/oauth/v3/token",
+            "https://open.feishu.cn/open-apis/authen/v2/oauth/token",
             json={
                 "grant_type": "authorization_code",
                 "client_id": self.app_id,
@@ -237,7 +240,19 @@ class FeishuLoginService(RenewableSessions):
                 self.attempt(state)
                 completion = secrets.token_urlsafe(32)
                 item.update(status="ready", profile=profile, completion=digest(completion))
-        except Exception:
+        except Exception as exc:
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            code = None
+            if isinstance(exc, httpx.HTTPStatusError):
+                try:
+                    value = exc.response.json().get("code")
+                    code = value if type(value) is int else None
+                except Exception:
+                    pass
+            logging.getLogger(__name__).warning(
+                "Feishu login failed: type=%s http_status=%s provider_code=%s",
+                type(exc).__name__, status, code,
+            )
             with self.lock:
                 item["status"] = "failed"
         if item["status"] == "ready":

@@ -12,6 +12,7 @@ import os
 import sqlite3
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
@@ -99,7 +100,7 @@ class BackupStore:
         with self.lock:
             return self.db.execute("SELECT COUNT(*) FROM backup_records").fetchone()[0]
 
-    def accept(self, org: str, actor: str, value: BackupInput, target: Target, *, now=None):
+    def accept(self, org: str, actor: str, value: BackupInput, target: Target, *, sender_name: str | None = None, now=None):
         if target.org_id != org or actor not in target.allowed_users or target.id != value.targetId:
             raise PermissionError("target denied")
         canonical = json.dumps(value.model_dump(), ensure_ascii=False, sort_keys=True)
@@ -116,10 +117,13 @@ class BackupStore:
                     raise BackupConflict()
                 return self.status(org, actor, value.eventId)
             created = time.time() if now is None else now
-            # Chat is a readable copy of the input. Identity, time and repository
-            # remain in the record, not in the user-facing message. Neutralize
-            # Feishu mention markup so pasted text cannot notify the whole group.
-            rendered = value.text.replace("<", "＜").replace(">", "＞")
+            # Attribution is supplied by the trusted server, never the request body.
+            # Snapshot it once so retries after a profile rename remain idempotent.
+            name = " ".join((sender_name or actor).split())
+            name = "".join(c for c in name if not unicodedata.category(c).startswith("C"))
+            name = (name[:120].strip() or actor).replace("<", "＜").replace(">", "＞")
+            text = value.text.replace("<", "＜").replace(">", "＞")
+            rendered = f"发言者：{name}\n\n{text}"
             if len(rendered.encode("utf-8")) > 8192:
                 raise BackupTooLarge()
             delivery_uuid = str(
