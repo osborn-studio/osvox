@@ -1,7 +1,10 @@
 # Inline Chinese translation acceptance fixtures
 
-Status: **NOT RUN** for model quality, latency and GUI. No live provider or tenant
-requests are authorized by this fixture. The 30 synthetic bilingual cases are in
+Status: **PARTIAL**. Native component render matrix completed on 2026-09-28;
+interactive GUI, model quality and latency remain NOT RUN. The user authorized
+the 30 synthetic samples on the current Polish model, but preflight is blocked
+because the current version’s configuration file is absent. No model request was
+sent; no Feishu call is authorized by this fixture. The 30 synthetic bilingual cases are in
 `tests/fixtures/message_translation_quality.json`. Reference wording is illustrative;
 a bilingual reviewer must assess meaning rather than require exact string equality.
 
@@ -23,7 +26,7 @@ named model needs p95 and complete-output evidence before enabling for normal us
 reduce the input budget or explicitly revise the total deadline if the upper end is
 unreliable. Never count a length-limited response as a successful translation.
 
-## GUI matrix (all NOT RUN)
+## GUI matrix (interactive checks NOT RUN)
 
 Run each applicable case in light/dark appearance, narrow/minimum and wide windows,
 with keyboard-only navigation, VoiceOver and Reduce Motion enabled/disabled.
@@ -65,3 +68,63 @@ record a new version/audit reference. It allows each member's configured endpoin
 including remote Ollama; it does not constrain the destination to a provider brand.
 No live policy was changed. Bot personal mirrors and server-attributed own originals
 remain eligible without enabling model processing for other group members.
+
+## 2026-09-28 reproducible acceptance runners
+
+`scripts/verify_translation_acceptance.py` compiles production components into
+isolated runners. `--render` and `--live` are mutually exclusive. Neither starts
+Vox’s agent engine or Feishu integration. Outputs remain under ignored `build/`.
+
+```bash
+python scripts/verify_translation_acceptance.py --render \
+  --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk \
+  --output build/translation-acceptance/render
+
+# Run only with operator authorization and a confirmed active preference domain.
+python scripts/verify_translation_acceptance.py --live \
+  --preferences-domain com.osborn.vox-agents \
+  --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk \
+  --output build/translation-acceptance/live
+```
+
+Render result: **24/24 generated**, six states × light/dark × 480/800 pt widths.
+The production ChatArea, AgentTimelineTurn, action bar and translation block are
+used. Review of eight representative images found no clipping or horizontal
+text overflow, with original copy and translate adjacent and framed Chinese text
+beneath its source. This is component rendering with injected synthetic states;
+it does not verify clicks, hover, focus, VoiceOver, clipboard, scrolling or a
+running app. Those checks remain in the matrix above.
+
+Live preflight: `com.osborn.voxagent` has no explicit selected provider;
+`com.osborn.vox-agents` contains `bailianUS`, but the production storage path
+`~/Library/Application Support/VoxLog/credentials.json` is missing. User confirmed
+configuration is local and will save Polish settings. No fallback provider or
+credential migration was attempted. The runner exits nonzero on blocked config,
+refuses an output directory containing prior results, uses two concurrent requests
+at most, and writes incremental synthetic-only results. A transport success is
+labelled pending semantic review, never quality PASS. No latency claim is possible
+until actual requests complete; 30 short samples alone do not calibrate 6 KB p95.
+
+### Independent review and offline scope
+
+Claude CLI `claude-opus-5-5` reviewed the new runners with tools disabled. Its
+findings were assessed against production code:
+
+- Fixed first-batch crash/retry gap with exclusive initial report creation before
+  requests; pre-existing results prevent rerun. Default file creation mode is 0600.
+- Pinned the authorized synthetic fixture SHA-256; changed fixtures require review.
+- Reused production `MessageTranslationService.validate` and completion injection;
+  store lifecycle remains covered by the separate offline production harness.
+- Confirmed transport has no application retry loop and refuses HTTP redirects.
+- Added native NSAppearance selection alongside SwiftUI colorScheme for rendering.
+- Added clean nonzero blocked exits and `--compile-only` for offline CI compilation.
+- Retained pending semantic-review status; PNG generation is never a GUI pass.
+- No Vox/TypeFlow container was found in this host’s container listing. No installed
+  Vox bundle was found in the inspected Applications/worktree build locations, so
+  installed signing/Keychain ACL verification remains unavailable. The observed
+  missing production-path file does not prove every installed version lacks config.
+
+osstack task `task_d7f8ad34` passed three **offline** verifiers (Ruff, production
+translation harness, renderer). That runtime success does not cover the live portion
+of its original task description. Task `task_5e23cbc1` passed all three audit-repair verifiers with
+Ruff, live-runner compile-only, and renderer. No loop verifier performs paid requests.
