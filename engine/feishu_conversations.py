@@ -241,7 +241,10 @@ def conversation_router():
         if context.conversation_store is not None:
             items = [{**item, "capability": "text_send"} for item in items]
         if context.conversation_reading is not None:
-            items = [{**item, "readCapability": "authorized_text"} for item in items]
+            items = [
+                {**item, "readCapability": "authorized_text", "translationCapability": "explicit_per_item"}
+                for item in items
+            ]
         return {
             "identity": {
                 "appId": identity["app_id"],

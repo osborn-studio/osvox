@@ -356,6 +356,8 @@ final class AppState {
         set { UserDefaults.standard.set(newValue, forKey: "tf_hasCompletedSetup") }
     }
 
+    let messageTranslations = MessageTranslationStore()
+
     init() {
         let conversations = FeishuConversationStore()
         feishuConversations = conversations
@@ -365,8 +367,14 @@ final class AppState {
         feishuOutbox = outbox
         feishuAccount = FeishuAccountClient(conversations: conversations, outbox: outbox, effects: .live(pauseBackup: { [inputBackup] in try? inputBackup.configure(nil) }))
         let timeline = feishuAccount.timeline
+        let translations = messageTranslations
+        TranslationSourceLifecycle.connect(translations, timeline: timeline, outbox: outbox)
+        var translationSelection = conversations.selection
         conversations.onNavigationChange = { [weak conversations, weak outbox, weak timeline] in
             guard let conversations else { return }
+            if translationSelection != conversations.selection {
+                translations.clear(); translationSelection = conversations.selection
+            }
             let selected = conversations.conversations.first { conversations.selection == .feishu($0.id) }
             outbox?.select(selected)
             timeline?.select(selected?.id)

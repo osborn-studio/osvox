@@ -82,6 +82,7 @@ class ConversationReading:
         chat = ctx.conversation_store.dm_binding(identity) if target == "dm" else target
         mode, cutoff = ("personal", 0) if target == "dm" and chat else ("own_submissions", 0)
         now = self.clock()
+        allow_model_translation = False
         for entry in policy["shared_read_chat_ids"]:
             effective = datetime.fromisoformat(entry["effective_at"]).timestamp()
             revoked = (
@@ -91,8 +92,9 @@ class ConversationReading:
             )
             if entry["chat_id"] == target and effective <= now < revoked:
                 mode, cutoff = "shared_policy", cutoff_ms(entry["effective_at"])
+                allow_model_translation = entry["allow_model_translation"]
         revision = digest([identity, policy, target, chat, mode, cutoff])
-        return identity, target, chat, mode, cutoff, revision
+        return identity, target, chat, mode, cutoff, revision, allow_model_translation
 
     def read(self, principal, conversation, *, cursor=None, page_size=50):
         if (
@@ -118,7 +120,7 @@ class ConversationReading:
         client = ctx.conversation_discovery.client
         deadline = client.clock() + 8
         auth = self._authorization(principal, conversation, deadline)
-        identity, target, chat, mode, cutoff, revision = auth
+        identity, target, chat, mode, cutoff, revision, shared_translation = auth
         # Traversal itself may race with canonical identity/policy changes.
         if self._authorization(principal, conversation, deadline, fresh=False) != auth:
             raise ReadingError("AUTHORIZATION_RESET")
@@ -220,7 +222,22 @@ class ConversationReading:
                 self.cursors.pop(next(iter(self.cursors)))
             next_cursor = secrets.token_urlsafe(32)
             self.cursors[next_cursor] = next_state
+        # This capability applies only to the already-authorized page. Own actor
+        # attribution was established server-side; rendered name prefixes confer nothing.
+        for item in items:
+            own = (
+                item["source"] == "submission"
+                or (item["authorKind"] == "vox" and item["authorId"] == identity["user_id"])
+                or (item["authorKind"] == "feishu_user" and item["authorId"] == identity["open_id"])
+            )
+            item["modelTranslationAllowed"] = bool(
+                item["text"] is not None
+                and not item["deleted"]
+                and not item["placeholder"]
+                and (own or mode == "personal" or shared_translation)
+            )
         return dict(
+            translationCapability="explicit_per_item",
             conversationId=conversation,
             mode=mode,
             policyRevision=revision,

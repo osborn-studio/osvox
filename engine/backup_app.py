@@ -38,6 +38,8 @@ class SharedReadPolicy(BaseModel):
     audit_ref: PolicyText
     scope: Literal["current_members"]
     revoked_at: str | None = None
+    # Explicit operator policy; display sharing alone does not authorize model processing.
+    allow_model_translation: bool = False
 
     @field_validator("created_by", "audit_ref")
     @classmethod

@@ -2,39 +2,6 @@ import SwiftUI
 
 // MARK: - Chat Message
 
-struct VoiceMessage: Identifiable, Hashable {
-    let id: String
-    let text: String
-    let rawText: String?
-    let agent: String
-    let createdAt: Date
-    let durationSeconds: Double
-    let latencyMs: Int
-    let asrProvider: String?
-    let isMe: Bool
-    let forwardedFrom: String?
-
-    init(id: String, text: String, rawText: String? = nil, agent: String,
-         createdAt: Date, durationSeconds: Double, latencyMs: Int,
-         asrProvider: String?, isMe: Bool, forwardedFrom: String? = nil) {
-        self.id = id; self.text = text; self.rawText = rawText; self.agent = agent
-        self.createdAt = createdAt; self.durationSeconds = durationSeconds
-        self.latencyMs = latencyMs; self.asrProvider = asrProvider
-        self.isMe = isMe; self.forwardedFrom = forwardedFrom
-    }
-
-    var timeString: String {
-        let fmt = DateFormatter()
-        fmt.dateFormat = "HH:mm"
-        return fmt.string(from: createdAt)
-    }
-
-    /// Can recall within 2 minutes
-    var canRecall: Bool {
-        Date().timeIntervalSince(createdAt) < 120
-    }
-}
-
 // MARK: - Chat Area View
 
 struct ChatArea: View {
@@ -45,6 +12,9 @@ struct ChatArea: View {
     var onForward: (VoiceMessage, String) -> Void = { _, _ in }
     var onCreateTask: (VoiceMessage, String) -> Void = { _, _ in }
     var onRecall: (VoiceMessage) -> Void = { _ in }
+
+    var translationContent: AnyView? = nil
+    var translationActions: AnyView? = nil
 
     @State private var copiedId: String?
 
@@ -72,6 +42,7 @@ struct ChatArea: View {
                     .font(.system(size: ChatLayoutMetrics.messageFontSize))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                translationContent
             }
         }
         .padding(.horizontal, TF.spacingMD)
@@ -119,6 +90,7 @@ struct ChatArea: View {
             }
             .buttonStyle(.plain)
             .help(L("复制全文", "Copy full text"))
+            if message.isMe { translationActions }
         }
     }
 
