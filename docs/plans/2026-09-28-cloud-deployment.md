@@ -8,8 +8,8 @@ approved Singapore instance. Native applications have not been replaced.
 
 - Independent `vox-team` system user and systemd service, single worker on
   loopback port 8766, behind an added Nginx virtual host. Existing sites preserved.
-- Application code release: `240b10c`; deployment files in `deploy/feishu-team/`.
-  Server release path: `/opt/vox-agent/releases/240b10c` with `current` symlink.
+- Application code release: `f492b2a`; deployment files in `deploy/feishu-team/`.
+  Server release path: `/opt/vox-agent/releases/f492b2a` with `current` symlink.
   Dependencies installed from the hash-pinned Linux lockfile into a separate venv.
 - Health endpoint returns 200. Unauthenticated identity and renewal endpoints
   return 401. Host-bound validation remains enabled. No Feishu API requests were
@@ -151,3 +151,11 @@ before restart, and verified archives are fsynced before retention.
 The reviewer's unit-name and interpreter concerns were checked against the live
 host: the installed unit is `vox-team.service`, Python is 3.12.3, release code is
 root-owned 0755, and health/backup timers are present. These required no change.
+
+Follow-up deployment `f492b2a` passed on the actual Ubuntu host: pre-switch
+backup, service restart, HTTPS health, new backup encryption/decrypt verification,
+and post-backup health. Backup Result=success / ExecMainStatus=0; service active.
+Previous `240b10c` retained for rollback. Delivery remains disabled. Fifteen
+backup/COS regression tests and osstack verification passed; Claude Opus 5.5
+final static review found no blocking code issues. External alerting is still
+a release gate, not an implemented guarantee.
