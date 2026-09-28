@@ -158,6 +158,14 @@ final class TranslationWire: URLProtocol, @unchecked Sendable {
             }
         }
         check(!TranslationProtocol.supports(.openai, model: "gpt-4o-realtime-preview"), "reject non-chat endpoint model")
+        let omni = try TranslationConfiguration(provider: .bailian, baseURL: LLMProvider.bailian.defaultBaseURL,
+            model: "qwen3.8-omni-flash", credential: "synthetic", generation: 0, bypassProxy: false)
+        let omniRequest = try TranslationProtocol.request("literal text", config: omni)
+        let omniBody = try JSONSerialization.jsonObject(with: omniRequest.httpBody!) as! [String: Any]
+        check(omniBody["reasoning_effort"] as? String == "none" && omniBody["enable_thinking"] == nil,
+              "Qwen 3.8 uses reasoning_effort, not legacy thinking toggle")
+        check(omniBody["modalities"] as? [String] == ["text"], "Omni requests text only")
+        check(!TranslationProtocol.supports(.bailian, model: "qwen3.8-omni-flash-realtime"), "reject realtime protocol")
         rejects("remote cleartext") { _ = try TranslationConfiguration(provider: .ollama, baseURL: "http://remote.test/v1", model: "m", credential: "", generation: 0, bypassProxy: false) }
         rejects("userinfo") { _ = try TranslationConfiguration(provider: .openai, baseURL: "https://key@fixture.test/v1", model: "m", credential: "x", generation: 0, bypassProxy: false) }
         rejects("query credentials") { _ = try TranslationConfiguration(provider: .openai, baseURL: "https://fixture.test/v1?key=x", model: "m", credential: "x", generation: 0, bypassProxy: false) }

@@ -22,6 +22,7 @@ enum TranslationProtocol {
         guard !model.isEmpty else { return false }
         if provider == .ollama || provider == .openrouter { return true }
         if provider.modelOptions.contains(where: { $0.value == model }) { return true }
+        if [.bailian, .bailianUS].contains(provider), model == "qwen3.8-omni-flash" { return true }
         return provider == .deepseek && ["deepseek-flash", "deepseek-v4-pro"].contains(model)
             || provider == .openai && model == "gpt-4o"
     }
@@ -42,7 +43,12 @@ enum TranslationProtocol {
             body["thinking"] = ["type": "disabled"]
         case .bailian, .bailianUS:
             body["max_tokens"] = 4096
-            if config.model.hasPrefix("qwen3") { body["enable_thinking"] = false }
+            if config.model == "qwen3.8-omni-flash" {
+                // Qwen 3.8's documented Chat Completions profile uses effort,
+                // unlike the legacy Qwen 3 enable_thinking parameter.
+                body["reasoning_effort"] = "none"
+                body["modalities"] = ["text"]
+            } else if config.model.hasPrefix("qwen3") { body["enable_thinking"] = false }
         case .deepseek, .zhipu:
             body["max_tokens"] = 4096
             body["thinking"] = ["type": "disabled"]
