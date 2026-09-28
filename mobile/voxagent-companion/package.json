@@ -10,7 +10,7 @@
     "web": "expo start --web",
     "fixtures:check": "node ../../scripts/mobile_contract_fixtures.mjs --check",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run && node ../../scripts/verify_mobile_asset_parser.cjs"
   },
   "dependencies": {
     "expo": "~57.0.2",
@@ -31,5 +31,10 @@
     "test-renderer": "^1.2.0",
     "typescript": "~6.0.3",
     "vitest": "^4.1.10"
+  },
+  "overrides": {
+    "metro": {
+      "image-size": "2.0.4"
+    }
   }
 }
