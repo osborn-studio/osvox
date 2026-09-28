@@ -21,4 +21,13 @@ high/critical and 10 moderate dependency nodes rooted in old uuid/xcode.
 No force downgrade of Expo was accepted. Those moderate advisories remain debt;
 physical mobile-device verification is not implied by these tests.
 
-Rust live audit and final pinned revision evidence are recorded after completion.
+RustSec pinned revision: `ef03605143a913024f864d2edf476adad5720c93`, committed
+2026-09-28T09:30:11Z. cargo-audit remains 0.22.2; local Apple Silicon archive
+SHA-256 `ec7ca4263769593df4d909be85b94a6b79efa2897be5d2bb8ebd516e823175af`
+was verified against the official release asset digest before execution.
+
+New audit found RUSTSEC-2026-0285 in rustls 0.23.37. Updated rustls to 0.23.45
+and rustls-webpki to 0.103.15. Live gate now passes: 588 crates, one lockfile,
+zero vulnerability exceptions. Twelve allowed warnings remain (unmaintained or
+unsound dependency advisories); passing the vulnerability gate does not clear
+those warnings. Full platform compilation is tracked by PR CI.
