@@ -74,6 +74,8 @@ enum RecognitionEvent: Sendable {
     case completed
     case processingResult(text: String)
     case finalized(text: String, injection: InjectionOutcome)
+    case feishuDraftFinalized(id: UUID, text: String)
+    indirect case feishuDraftEvent(id: UUID, event: RecognitionEvent)
 }
 
 struct LLMConfig: Sendable {

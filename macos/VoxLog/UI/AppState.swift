@@ -292,6 +292,7 @@ final class AppState {
     let feishuConversations: FeishuConversationStore
     let feishuAccount: FeishuAccountClient
     let feishuOutbox: FeishuConversationOutbox
+    var activeFeishuVoiceID: UUID?
 
     // MARK: Floating Bar
 
@@ -476,6 +477,7 @@ final class AppState {
     }
 
     func showError(_ message: String) {
+        feishuOutbox.cancelVoiceDraft()
         feedbackMessage = message
         audioLevel.current = 0
         recordingStartDate = nil
@@ -485,6 +487,8 @@ final class AppState {
     }
 
     func cancel() {
+        activeFeishuVoiceID = nil
+        feishuOutbox.cancelVoiceDraft()
         barPhase = .hidden
         segments = []
         audioLevel.current = 0
@@ -492,6 +496,8 @@ final class AppState {
     }
 
     func showCancelled() {
+        activeFeishuVoiceID = nil
+        feishuOutbox.cancelVoiceDraft()
         feedbackMessage = L("已取消", "Cancelled")
         audioLevel.current = 0
         recordingStartDate = nil

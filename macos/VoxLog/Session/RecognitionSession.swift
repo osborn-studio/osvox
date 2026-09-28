@@ -13,6 +13,9 @@ private final class UploadFailureFlag: Sendable {
 enum RecognitionOutputDestination: Sendable, Equatable {
     case systemInput
     case composer
+    case feishuDraft(UUID)
+
+    var isFeishuDraft: Bool { if case .feishuDraft = self { return true }; return false }
 }
 
 actor RecognitionSession {
@@ -58,6 +61,7 @@ actor RecognitionSession {
 
     /// Get the raw PCM audio data captured so far (for external ASR like qwen3-asr-flash).
     func getRecordedAudioData() -> Data? {
+        guard !outputDestination.isFeishuDraft else { return nil }
         let data = audioEngine.getRecordedAudio()
         return data.isEmpty ? nil : data
     }
@@ -138,9 +142,16 @@ actor RecognitionSession {
     /// When true, skip text injection (paste) but still save to clipboard & history.
     private var injectionAborted = false
 
+    private func emitEvent(_ event: RecognitionEvent) {
+        if case .feishuDraft(let id) = outputDestination {
+            onASREvent?(.feishuDraftEvent(id: id, event: event))
+        } else { onASREvent?(event) }
+    }
+
     // MARK: - Toggle
 
     func toggleRecording() async {
+        guard !outputDestination.isFeishuDraft else { return }
         switch state {
         case .idle:
             await startRecording()
@@ -153,6 +164,22 @@ actor RecognitionSession {
 
     // MARK: - Start
 
+    func startFeishuDraft(_ id: UUID) async -> Bool {
+        guard state == .idle else { return false }
+        await startRecording(mode: .direct, outputDestination: .feishuDraft(id))
+        return outputDestination == .feishuDraft(id) && state != .idle
+    }
+
+    func stopFeishuDraft(_ id: UUID) async {
+        guard outputDestination == .feishuDraft(id) else { return }
+        await stopRecording()
+    }
+
+    func cancelFeishuDraft(_ id: UUID) async {
+        guard outputDestination == .feishuDraft(id) else { return }
+        await forceReset()
+    }
+
     func startRecording(
         mode: ProcessingMode = .direct,
         outputDestination: RecognitionOutputDestination = .systemInput
@@ -161,12 +188,13 @@ actor RecognitionSession {
             NSLog("[Session] startRecording: forcing reset from state=%@", String(describing: state))
             DebugFileLogger.log("session forcing reset from state=\(state)")
             await forceReset()
+            guard state == .idle else { return }
         }
 
         let provider = KeychainService.selectedASRProvider
         activeProvider = provider
 
-        let effectiveMode = ASRProviderRegistry.resolvedMode(for: mode, provider: provider)
+        let effectiveMode = outputDestination.isFeishuDraft ? .direct : ASRProviderRegistry.resolvedMode(for: mode, provider: provider)
         sessionGeneration &+= 1
         let myGeneration = sessionGeneration
 
@@ -193,8 +221,9 @@ actor RecognitionSession {
                 NSLog("[Session] Failed to create default config for %@!", provider.rawValue)
                 SoundFeedback.playError()
                 state = .idle
-                onASREvent?(.error(NSError(domain: "VoxLog", code: -1, userInfo: [NSLocalizedDescriptionKey: L("本地模型未配置", "Local model not configured")])))
-                onASREvent?(.completed)
+                emitEvent(.error(NSError(domain: "VoxLog", code: -1, userInfo: [NSLocalizedDescriptionKey: L("本地模型未配置", "Local model not configured")])))
+                emitEvent(.completed)
+                clearFailedStart()
                 return
             }
             // Verify required models are downloaded
@@ -202,8 +231,9 @@ actor RecognitionSession {
                 NSLog("[Session] Required local models not downloaded for %@", provider.rawValue)
                 SoundFeedback.playError()
                 state = .idle
-                onASREvent?(.error(NSError(domain: "VoxLog", code: -3, userInfo: [NSLocalizedDescriptionKey: L("请先下载识别模型", "Please download ASR models first")])))
-                onASREvent?(.completed)
+                emitEvent(.error(NSError(domain: "VoxLog", code: -3, userInfo: [NSLocalizedDescriptionKey: L("请先下载识别模型", "Please download ASR models first")])))
+                emitEvent(.completed)
+                clearFailedStart()
                 return
             }
         } else if let savedConfig = KeychainService.loadASRConfig(for: provider) {
@@ -224,8 +254,9 @@ actor RecognitionSession {
             NSLog("[Session] No ASR credentials found for provider=%@!", provider.rawValue)
             SoundFeedback.playError()
             state = .idle
-            onASREvent?(.error(NSError(domain: "VoxLog", code: -1, userInfo: [NSLocalizedDescriptionKey: L("未配置 API 凭证", "API credentials not configured")])))
-            onASREvent?(.completed)
+            emitEvent(.error(NSError(domain: "VoxLog", code: -1, userInfo: [NSLocalizedDescriptionKey: L("未配置 API 凭证", "API credentials not configured")])))
+            emitEvent(.completed)
+            clearFailedStart()
             return
         }
 
@@ -235,8 +266,9 @@ actor RecognitionSession {
             NSLog("[Session] No client implementation for provider=%@", provider.rawValue)
             SoundFeedback.playError()
             state = .idle
-            onASREvent?(.error(NSError(domain: "VoxLog", code: -2, userInfo: [NSLocalizedDescriptionKey: L("\(provider.displayName) 暂不支持", "\(provider.displayName) not yet supported")])))
-            onASREvent?(.completed)
+            emitEvent(.error(NSError(domain: "VoxLog", code: -2, userInfo: [NSLocalizedDescriptionKey: L("\(provider.displayName) 暂不支持", "\(provider.displayName) not yet supported")])))
+            emitEvent(.completed)
+            clearFailedStart()
             return
         }
         self.asrClient = client
@@ -253,12 +285,14 @@ actor RecognitionSession {
         )
 
         // Capture prompt context while the user's selection is still active.
-        promptContext = await PromptContext.capture()
+        let capturedPrompt = outputDestination.isFeishuDraft
+            ? PromptContext(selectedText: "", clipboardText: "") : await PromptContext.capture()
         guard sessionGeneration == myGeneration else {
             DebugFileLogger.log("startRecording: zombie detected after capture, bailing")
             return
         }
 
+        promptContext = capturedPrompt
         // Reset text state and clean up previous pipeline
         currentTranscript = .empty
         await finishAudioChunkPipeline(timeout: .milliseconds(100))
@@ -292,10 +326,12 @@ actor RecognitionSession {
             DebugFileLogger.log("audio engine start failed: \(String(describing: error))")
             SoundFeedback.playError()
             await client.disconnect()
+            guard sessionGeneration == myGeneration else { return }
             self.asrClient = nil
             state = .idle
-            onASREvent?(.error(error))
-            onASREvent?(.completed)
+            emitEvent(.error(error))
+            emitEvent(.completed)
+            clearFailedStart()
             return
         }
 
@@ -317,18 +353,23 @@ actor RecognitionSession {
             )
             DebugFileLogger.log("ASR connected OK provider=\(provider.rawValue)")
         } catch {
+            guard sessionGeneration == myGeneration else { return }
+            guard state == .recording else { await client.disconnect(); return }
             NSLog("[Session] ASR connect FAILED provider=%@ error=%@", provider.rawValue, String(describing: error))
             DebugFileLogger.log("ASR connect failed provider=\(provider.rawValue): \(String(describing: error))")
             SoundFeedback.playError()
             audioEngine.stop()
             audioEngine.onAudioChunk = nil
             audioEngine.onAudioLevel = nil
+            if outputDestination.isFeishuDraft { audioEngine.clearRecordedAudio() }
             await client.disconnect()
+            guard sessionGeneration == myGeneration, state == .recording else { return }
             self.asrClient = nil
             state = .idle
             hasEmittedReadyForCurrentSession = false
-            onASREvent?(.error(error))
-            onASREvent?(.completed)
+            emitEvent(.error(error))
+            emitEvent(.completed)
+            clearFailedStart()
             SystemVolumeManager.restore()
             return
         }
@@ -337,14 +378,18 @@ actor RecognitionSession {
         guard sessionGeneration == myGeneration, state == .recording else {
             DebugFileLogger.log("startRecording: zombie or state change after connect (gen=\(myGeneration) current=\(sessionGeneration) state=\(state)), bailing")
             await client.disconnect()
-            self.asrClient = nil
+            if sessionGeneration == myGeneration { self.asrClient = nil }
             return
         }
 
         // ── Phase 3: Flush buffer → switch to live pipeline ──
 
         let events = await client.events
-        let expectedGeneration = sessionGeneration
+        guard sessionGeneration == myGeneration, state == .recording else {
+            await client.disconnect()
+            return
+        }
+        let expectedGeneration = myGeneration
         eventConsumptionTask = Task { [weak self] in
             for await event in events {
                 guard let self else { break }
@@ -353,7 +398,7 @@ actor RecognitionSession {
             }
         }
 
-        let chunkContinuation = setupAudioChunkPipeline()
+        let chunkContinuation = setupAudioChunkPipeline(client: client)
 
         // Flush all chunks buffered during connect
         let bufferedChunks = audioBuffer.drain()
@@ -385,8 +430,22 @@ actor RecognitionSession {
         }
     }
 
+    /// Clear failed startup only after terminal events have captured draft ownership.
+    private func clearFailedStart() {
+        audioEngine.onAudioChunk = nil
+        audioEngine.onAudioLevel = nil
+        if outputDestination.isFeishuDraft { audioEngine.clearRecordedAudio() }
+        outputDestination = .systemInput
+        asrClient = nil
+        currentConfig = nil
+        currentTranscript = .empty
+        uploadFailureFlag = nil
+        promptContext = PromptContext(selectedText: "", clipboardText: "")
+    }
+
     /// Switch the processing mode before stopping. Used for cross-mode hotkey stops.
     func switchMode(to mode: ProcessingMode) {
+        guard !outputDestination.isFeishuDraft else { return }
         currentMode = ASRProviderRegistry.resolvedMode(for: mode, provider: activeProvider)
     }
 
@@ -409,8 +468,13 @@ actor RecognitionSession {
         DebugFileLogger.log("abortInjection: injection will be skipped")
     }
 
-    func stopRecording() async {
+    func stopRecording(expectedGeneration: Int? = nil) async {
+        if let expectedGeneration, expectedGeneration != sessionGeneration { return }
         let myGeneration = sessionGeneration
+        let frozenDestination = outputDestination
+        let frozenAgent = currentAgent
+        let capturedClient = asrClient
+        let capturedEventTask = eventConsumptionTask
         guard state == .recording else {
             logger.warning("stopRecording called but state is \(String(describing: self.state))")
             return
@@ -427,6 +491,7 @@ actor RecognitionSession {
         // Stop capture first so flushRemaining() can emit the tail audio chunk.
         audioEngine.stop()
         audioEngine.onAudioChunk = nil
+        audioEngine.onAudioLevel = nil
         await finishAudioChunkPipeline()
         DebugFileLogger.log("stop: audio stopped +\(ContinuousClock.now - stopT0)")
         guard sessionGeneration == myGeneration else {
@@ -444,7 +509,7 @@ actor RecognitionSession {
         // Uses detached tasks + continuation so a stuck client can't block stopRecording.
         let providerIsStreaming = ASRProviderRegistry.capabilities(for: provider).isStreaming
         var asrTeardownClean = true
-        if let client = asrClient {
+        if let client = capturedClient {
             let endAudioTimeout: Duration = providerIsStreaming ? .seconds(3) : .seconds(60)
             let endAudioOK = await withTimeout(endAudioTimeout) {
                 try await client.endAudio()
@@ -456,7 +521,7 @@ actor RecognitionSession {
 
             // Always try to drain events — even if endAudio failed, the server
             // may have already queued transcript events before the connection broke.
-            if let evtTask = eventConsumptionTask {
+            if let evtTask = capturedEventTask {
                 let drainTimeout: Duration = providerIsStreaming ? .seconds(5) : .seconds(5)
                 let drained = await withTimeout(drainTimeout) {
                     await evtTask.value
@@ -468,10 +533,11 @@ actor RecognitionSession {
             }
 
             await client.disconnect()
-            eventConsumptionTask?.cancel()
+            capturedEventTask?.cancel()
             DebugFileLogger.log("stop: ASR teardown complete (clean=\(asrTeardownClean)) +\(ContinuousClock.now - stopT0)")
         }
 
+        guard sessionGeneration == myGeneration else { return }
         // Now that we have the final transcript, decide whether to reuse
         // the speculative LLM result or fire a fresh request.
         let canEarlyLLM = providerIsStreaming
@@ -507,7 +573,7 @@ actor RecognitionSession {
                             return result
                         } catch {
                             DebugFileLogger.log("stop: fresh LLM FAILED +\(ContinuousClock.now - stopT0) error=\(error)")
-                            self.setPendingLLMError(error)
+                            self.setPendingLLMError(error, expectedGeneration: myGeneration)
                             return nil
                         }
                     }
@@ -536,8 +602,9 @@ actor RecognitionSession {
             DebugFileLogger.log("stop: streaming failed (partial=\(partialText.count) chars, uploadFailed=\(uploadFailed)), attempting batch fallback")
             let fullAudio = audioEngine.getRecordedAudio()
             if !fullAudio.isEmpty, let config = currentConfig {
-                onASREvent?(.processingResult(text: partialText.isEmpty ? "重新识别中..." : partialText))
+                emitEvent(.processingResult(text: partialText.isEmpty ? "重新识别中..." : partialText))
                 if let batchText = await attemptBatchFallback(audio: fullAudio, config: config) {
+                    guard sessionGeneration == myGeneration else { return }
                     currentTranscript = RecognitionTranscript(
                         confirmedSegments: [batchText],
                         partialText: "",
@@ -550,6 +617,7 @@ actor RecognitionSession {
                 }
             }
         }
+        guard sessionGeneration == myGeneration else { return }
         uploadFailureFlag = nil
 
         // Combine confirmed segments + any trailing unconfirmed partial.
@@ -563,7 +631,7 @@ actor RecognitionSession {
             var llmFailed = false
 
             // Apply snippet replacements before LLM (e.g. "我的邮箱" → actual email)
-            finalText = SnippetStorage.applyEffective(to: finalText)
+            if !frozenDestination.isFeishuDraft { finalText = SnippetStorage.applyEffective(to: finalText) }
 
             // LLM post-processing: prefer early result (fired at stop time),
             // fall back to synchronous call for very short recordings where
@@ -591,18 +659,19 @@ actor RecognitionSession {
                     }
                 }
 
+                guard sessionGeneration == myGeneration else { return }
                 if let result = earlyResult, !result.isEmpty {
                     DebugFileLogger.log("stop: early LLM result received \(result.count) chars +\(ContinuousClock.now - stopT0)")
                     let cleaned = result.collapsingExtraSpaces
                     processedText = cleaned
                     finalText = cleaned
-                    onASREvent?(.processingResult(text: cleaned))
+                    emitEvent(.processingResult(text: cleaned))
                 } else {
                     let err = pendingLLMError ?? LLMError.emptyResponse(nil)
                     DebugFileLogger.log("stop: early LLM failed, falling back to raw text: \(err)")
                     pendingLLMError = nil
                     llmFailed = true
-                    onASREvent?(.processingResult(text: rawText))
+                    emitEvent(.processingResult(text: rawText))
                 }
             } else if needsLLM {
                 state = .postProcessing
@@ -641,100 +710,117 @@ actor RecognitionSession {
                         }
                     }
 
+                    guard sessionGeneration == myGeneration else { return }
                     if let result = llmResult {
                         let cleaned = result.collapsingExtraSpaces
                         processedText = cleaned
                         finalText = cleaned
-                        onASREvent?(.processingResult(text: cleaned))
+                        emitEvent(.processingResult(text: cleaned))
                     } else {
                         llmFailed = true
-                        onASREvent?(.processingResult(text: rawText))
+                        emitEvent(.processingResult(text: rawText))
                     }
                 } else {
                     DebugFileLogger.log("stop: no LLM credentials, falling back to raw text")
                     llmFailed = true
-                    onASREvent?(.processingResult(text: rawText))
+                    emitEvent(.processingResult(text: rawText))
                 }
             }
 
+            guard sessionGeneration == myGeneration else { return }
             finalText = finalText.removingCJKLatinSpaces
 
-            state = .injecting
-            let defaults = UserDefaults.standard
-            injectionEngine.preserveClipboard = defaults.object(forKey: "tf_preserveClipboard") != nil
-                ? defaults.bool(forKey: "tf_preserveClipboard")
-                : true
+            if case .feishuDraft(let id) = frozenDestination {
+                // This path must never enter clipboard injection or generic history:
+                // history is exported through Git/Notion, outside Feishu isolation.
+                emitEvent(.feishuDraftFinalized(id: id, text: finalText))
+            } else {
 
-            // Run injection on a detached task to avoid blocking the actor with usleep().
-            // .finalized is emitted directly from the detached task so the UI updates
-            // immediately after paste, without waiting for actor re-scheduling.
-            let engine = injectionEngine
-            let aborted = injectionAborted
-            let destination = outputDestination
-            let onEvent = self.onASREvent
-            let injectLog = "stop: injecting method=clipboard len=\(finalText.count) +\(ContinuousClock.now - stopT0)"
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                Task.detached {
-                    let outcome: InjectionOutcome
-                    if destination == .composer {
-                        outcome = .retainedInComposer
-                        DebugFileLogger.log("stop: final text retained in Vox Agent composer")
-                    } else if aborted {
-                        engine.copyToClipboard(finalText)
-                        DebugFileLogger.log("stop: injection aborted by ESC, text saved to clipboard & history")
-                        outcome = .copiedToClipboard
-                    } else {
-                        DebugFileLogger.log(injectLog)
-                        outcome = engine.inject(finalText)
+                state = .injecting
+                let defaults = UserDefaults.standard
+                injectionEngine.preserveClipboard = defaults.object(forKey: "tf_preserveClipboard") != nil
+                    ? defaults.bool(forKey: "tf_preserveClipboard")
+                    : true
+
+                // Run injection on a detached task to avoid blocking the actor with usleep().
+                // .finalized is emitted directly from the detached task so the UI updates
+                // immediately after paste, without waiting for actor re-scheduling.
+                let engine = injectionEngine
+                let aborted = injectionAborted
+                let destination = frozenDestination
+                let frozenMode = currentMode
+                let frozenProvider = activeProvider
+                let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
+                let onEvent = self.onASREvent
+                let injectLog = "stop: injecting method=clipboard len=\(finalText.count) +\(ContinuousClock.now - stopT0)"
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    Task.detached {
+                        let outcome: InjectionOutcome
+                        if destination == .composer {
+                            outcome = .retainedInComposer
+                            DebugFileLogger.log("stop: final text retained in Vox Agent composer")
+                        } else if aborted {
+                            engine.copyToClipboard(finalText)
+                            DebugFileLogger.log("stop: injection aborted by ESC, text saved to clipboard & history")
+                            outcome = .copiedToClipboard
+                        } else {
+                            DebugFileLogger.log(injectLog)
+                            outcome = engine.inject(finalText)
+                        }
+                        // Notify UI immediately from this thread, before actor resumes
+                        onEvent?(.finalized(text: finalText, injection: outcome))
+                        DebugFileLogger.log("stop: finalized emitted from injection task")
+                        // Clipboard restore can happen after UI is notified
+                        if destination == .systemInput {
+                            engine.finishClipboardRestore()
+                        }
+                        continuation.resume()
                     }
-                    // Notify UI immediately from this thread, before actor resumes
-                    onEvent?(.finalized(text: finalText, injection: outcome))
-                    DebugFileLogger.log("stop: finalized emitted from injection task")
-                    // Clipboard restore can happen after UI is notified
-                    if destination == .systemInput {
-                        engine.finishClipboardRestore()
-                    }
-                    continuation.resume()
                 }
-            }
 
-            // Save to history
-            let recordId = UUID().uuidString
-            let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
-            let status: String
-            if outputDestination == .composer { status = "composer" }
-            else if injectionAborted { status = "aborted" }
-            else if llmFailed { status = "llm_error" }
-            else if needsBatchFallback { status = "stream_recovered" }
-            else { status = "completed" }
-            await historyStore.insert(HistoryRecord(
-                id: recordId,
-                createdAt: Date(),
-                durationSeconds: duration,
-                rawText: rawText,
-                processingMode: currentMode == .direct ? nil : currentMode.name,
-                processedText: processedText,
-                finalText: finalText,
-                status: status,
-                characterCount: finalText.count,
-                asrProvider: activeProvider.displayName,
-                agent: currentAgent
-            ))
+                // Save to history
+                let recordId = UUID().uuidString
+                let status: String
+                if destination == .composer { status = "composer" }
+                else if aborted { status = "aborted" }
+                else if llmFailed { status = "llm_error" }
+                else if needsBatchFallback { status = "stream_recovered" }
+                else { status = "completed" }
+                await historyStore.insert(HistoryRecord(
+                    id: recordId,
+                    createdAt: Date(),
+                    durationSeconds: duration,
+                    rawText: rawText,
+                    processingMode: frozenMode == .direct ? nil : frozenMode.name,
+                    processedText: processedText,
+                    finalText: finalText,
+                    status: status,
+                    characterCount: finalText.count,
+                    asrProvider: frozenProvider.displayName,
+                    agent: frozenAgent
+                ))
+            }
 
             // Note: injectionAborted and llmFailed info is already conveyed
             // through the .finalized event's InjectionOutcome / completionMessage.
             // No separate .error emission here to avoid green→red UI flash.
 
         } else {
-            // No text recognized: skip history entry (don't save empty records)
-            let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
-            DebugFileLogger.log("stop: no text recognized (duration=\(duration)s), skipping history entry")
-            onASREvent?(.processingResult(text: ""))
-            onASREvent?(.completed)
+            if case .feishuDraft(let id) = frozenDestination {
+                emitEvent(.feishuDraftFinalized(id: id, text: ""))
+            } else {
+                // No text recognized: skip history entry (don't save empty records)
+                let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
+                DebugFileLogger.log("stop: no text recognized (duration=\(duration)s), skipping history entry")
+                emitEvent(.processingResult(text: ""))
+                emitEvent(.completed)
+            }
         }
 
-        // Only reset to idle if this is still the active session.
-        if sessionGeneration == myGeneration, state != .idle {
+        // A suspended history write must not reset a newer recording.
+        guard sessionGeneration == myGeneration else { return }
+        if state != .idle {
+            if frozenDestination.isFeishuDraft { audioEngine.clearRecordedAudio() }
             state = .idle
             outputDestination = .systemInput
             hasEmittedReadyForCurrentSession = false
@@ -765,7 +851,7 @@ actor RecognitionSession {
         }
 
         // Notify UI layer for all non-ready events
-        onASREvent?(event)
+        emitEvent(event)
 
         switch event {
         case .ready:
@@ -773,7 +859,7 @@ actor RecognitionSession {
 
         case .transcript(let transcript):
             currentTranscript = transcript
-            logger.info("Transcript updated: \(transcript.displayText)")
+            logger.info("Transcript updated: \(transcript.displayText.count) characters")
             if state == .recording && !currentMode.prompt.isEmpty {
                 scheduleSpeculativeLLM()
             }
@@ -786,10 +872,10 @@ actor RecognitionSession {
             if state == .recording {
                 NSLog("[Session] Server closed ASR while recording, initiating stop")
                 DebugFileLogger.log("server-initiated stop from recording state")
-                Task { await self.stopRecording() }
+                Task { await self.stopRecording(expectedGeneration: expectedGeneration) }
             }
 
-        case .processingResult, .finalized:
+        case .processingResult, .finalized, .feishuDraftFinalized, .feishuDraftEvent:
             break
         }
     }
@@ -832,7 +918,7 @@ actor RecognitionSession {
 
     // MARK: - Internal helpers
 
-    private func setupAudioChunkPipeline() -> AsyncStream<Data>.Continuation {
+    private func setupAudioChunkPipeline(client: any SpeechRecognizer) -> AsyncStream<Data>.Continuation {
         audioChunkContinuation?.finish()
         audioChunkSenderTask?.cancel()
 
@@ -842,7 +928,6 @@ actor RecognitionSession {
         // Capture everything needed for sending so the Task body
         // does NOT hop back to the actor.  This prevents a blocking
         // WebSocket send from starving stopRecording().
-        let client = asrClient
         let audioInput = ASRProviderRegistry.capabilities(for: activeProvider).audioInput
 
         let failureFlag = UploadFailureFlag()
@@ -852,7 +937,6 @@ actor RecognitionSession {
             var chunkCount = 0
             var lastLogTime: ContinuousClock.Instant?
             for await data in stream {
-                guard let client else { break }
                 let t0 = ContinuousClock.now
                 do {
                     switch audioInput {
@@ -890,6 +974,7 @@ actor RecognitionSession {
         // (especially the tail audio from flushRemaining). Since it's detached,
         // this wait does NOT block the actor.
         guard let senderTask = audioChunkSenderTask else { return }
+        audioChunkSenderTask = nil
         let drained = await withTimeout(timeout) {
             await senderTask.value
         }
@@ -897,7 +982,6 @@ actor RecognitionSession {
             senderTask.cancel()
             DebugFileLogger.log("audio chunk pipeline drain timeout; sender cancelled")
         }
-        audioChunkSenderTask = nil
     }
 
     private func markReadyIfNeeded() {
@@ -905,7 +989,7 @@ actor RecognitionSession {
         hasEmittedReadyForCurrentSession = true
         recordingStartTime = Date()
         DebugFileLogger.log("session emitting ready")
-        onASREvent?(.ready)
+        emitEvent(.ready)
         logger.info("Recording started")
     }
 
@@ -937,6 +1021,7 @@ actor RecognitionSession {
 
         let client = currentLLMClient()
         DebugFileLogger.log("speculative LLM: firing mode=\(currentMode.name) model=\(llmConfig.model) with \(text.count) chars")
+        let expectedGeneration = sessionGeneration
         speculativeLLMTask = Task {
             do {
                 let result = try await client.process(
@@ -946,7 +1031,7 @@ actor RecognitionSession {
                 return result
             } catch {
                 DebugFileLogger.log("speculative LLM: failed \(error)")
-                self.setPendingLLMError(error)
+                self.setPendingLLMError(error, expectedGeneration: expectedGeneration)
                 return nil
             }
         }
@@ -958,7 +1043,8 @@ actor RecognitionSession {
         // Don't cancel speculativeLLMTask here — stopRecording may reuse it
     }
 
-    private func setPendingLLMError(_ error: Error) {
+    private func setPendingLLMError(_ error: Error, expectedGeneration: Int) {
+        guard sessionGeneration == expectedGeneration else { return }
         pendingLLMError = error
     }
 
@@ -1112,10 +1198,18 @@ actor RecognitionSession {
         eventConsumptionTask = nil
         resetSpeculativeLLM()
 
+        sessionGeneration &+= 1 // Invalidate late ASR/LLM work before any suspension.
+        let resetGeneration = sessionGeneration
+        let privateDraft = outputDestination.isFeishuDraft
+        state = .finishing
+        outputDestination = .systemInput
         audioEngine.stop()
         audioEngine.onAudioChunk = nil
         audioEngine.onAudioLevel = nil
+        if privateDraft { audioEngine.clearRecordedAudio() }
         await finishAudioChunkPipeline(timeout: .milliseconds(100))
+        guard sessionGeneration == resetGeneration else { return }
+        promptContext = PromptContext(selectedText: "", clipboardText: "")
 
         if let client = asrClient {
             Task.detached { await client.disconnect() }  // fire-and-forget: detached to avoid blocking actor
@@ -1128,6 +1222,7 @@ actor RecognitionSession {
         currentTranscript = .empty
         hasEmittedReadyForCurrentSession = false
         currentConfig = nil
+        uploadFailureFlag = nil
         SystemVolumeManager.restore()
     }
 

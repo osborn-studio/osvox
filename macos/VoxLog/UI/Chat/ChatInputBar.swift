@@ -219,6 +219,7 @@ struct ChatInputBar: View {
     }
 
     private func startRecording() {
+        guard appState.activeFeishuVoiceID == nil else { return }
         guard let delegate = AppDelegate.shared else { return }
         voiceInputPrefix = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
         rawTranscript = ""

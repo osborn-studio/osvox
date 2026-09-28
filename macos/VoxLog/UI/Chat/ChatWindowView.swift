@@ -305,7 +305,8 @@ struct ChatWindowView: View {
             }
             FeishuTextComposer(outbox: appState.feishuOutbox, account: appState.feishuAccount,
                 translationContent: { AnyView(originalTranslationActions($0).resultBlock) },
-                translationActions: { AnyView(originalTranslationActions($0)) })
+                translationActions: { AnyView(originalTranslationActions($0)) },
+                voiceControls: { AnyView(FeishuVoiceDraftControls(appState: appState)) })
 
         }
         .padding(TF.spacingLG)

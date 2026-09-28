@@ -144,6 +144,9 @@ struct FeishuRecoveredDraft: Identifiable {
     private(set) var destination: FeishuConversation? { didSet { onTranslationSourcesChanged?() } }
     private(set) var recoveredDrafts: [FeishuRecoveredDraft] = []
     var draft = ""
+    private(set) var voiceDraftID: UUID?
+    private var voiceDestination: FeishuConversation?
+    var onVoiceDraftCancelled: ((UUID) -> Void)?
     private(set) var failure: FeishuSendingFailure?
     private(set) var flushing = false
     private let persistence: FeishuOutboxPersistence
@@ -163,6 +166,7 @@ struct FeishuRecoveredDraft: Identifiable {
     func bind(_ value: FeishuConversationIdentity?) {
         guard identity != value else { return }
         generation &+= 1
+        cancelVoiceDraft()
         identity = value
         records = []; draft = ""; destination = nil; failure = nil; recoveredDrafts = []
         active = nil; flushing = false; storageReady = false; nextBatch = 0; uncertainCapture = nil
@@ -209,6 +213,35 @@ struct FeishuRecoveredDraft: Identifiable {
     }
 
     func discardRecovery(_ id: UUID) { recoveredDrafts.removeAll { $0.id == id } }
+
+    /// Capture before recording. A renewed token keeps this stable account binding;
+    /// bind(nil), even followed by the same account, invalidates the capture.
+    func beginVoiceDraft() -> UUID? {
+        guard voiceDraftID == nil, identity != nil,
+              let destination, destination.capability == "text_send" else { return nil }
+        let id = UUID()
+        voiceDraftID = id; voiceDestination = destination
+        return id
+    }
+
+    func cancelVoiceDraft() {
+        let id = voiceDraftID
+        voiceDraftID = nil; voiceDestination = nil
+        if let id { onVoiceDraftCancelled?(id) }
+    }
+
+    @discardableResult func finishVoiceDraft(_ id: UUID, text: String) -> Bool {
+        guard voiceDraftID == id, identity != nil, let frozen = voiceDestination else { return false }
+        voiceDraftID = nil; voiceDestination = nil
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+        // Memory only. Never enqueue, persist a HistoryRecord, or change selection.
+        if destination?.id == frozen.id && destination?.capability == "text_send" {
+            draft += draft.isEmpty ? text : "\n" + text
+        } else {
+            recoveredDrafts.append(FeishuRecoveredDraft(conversationId: frozen.id, name: frozen.name, text: text))
+        }
+        return true
+    }
 
     private func compacted(_ rows: [FeishuPendingText]) -> [FeishuPendingText] {
         // This is a transport cache, not history. Only authoritative terminal

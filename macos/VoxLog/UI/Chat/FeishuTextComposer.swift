@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Phase 4 isolated text entry: no recognition, polish, HistoryRecord or agent effects.
+/// Isolated entry: optional voice controls produce drafts; only explicit send enqueues.
 struct FeishuTextComposer: View {
     @Bindable var outbox: FeishuConversationOutbox
     let account: FeishuAccountClient
     var translationContent: (FeishuPendingText) -> AnyView = { _ in AnyView(EmptyView()) }
     var translationActions: (FeishuPendingText) -> AnyView = { _ in AnyView(EmptyView()) }
+    var voiceControls: () -> AnyView = { AnyView(EmptyView()) }
 
     @State private var visibleTranslationAnchor: String?
 
@@ -28,7 +29,7 @@ struct FeishuTextComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TF.spacingMD) {
-            Label(L("个人频道为镜像，不提供 AI 回答。当前仅支持文字。", "The personal channel is a mirror, without AI replies. Text only."), systemImage: "info.circle")
+            Label(L("个人频道为镜像，不提供 AI 回答。语音转写需确认后发送。", "The personal channel is a mirror, without AI replies. Review voice drafts before sending."), systemImage: "info.circle")
                 .foregroundStyle(.secondary)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: TF.spacingMD) {
@@ -67,6 +68,7 @@ struct FeishuTextComposer: View {
                 }.disabled(outbox.flushing)
             }
             if outbox.destination?.capability == "text_send" {
+                voiceControls()
                 TextEditor(text: $outbox.draft)
                     .font(.body)
                     .frame(minHeight: ChatLayoutMetrics.inputMinHeight, maxHeight: ChatLayoutMetrics.inputMaxHeight)
@@ -97,7 +99,7 @@ struct FeishuDraftRecoveryView: View {
             VStack(alignment: .leading, spacing: TF.spacingSM) {
                 ForEach(outbox.recoveredDrafts) { item in
                     HStack(spacing: TF.spacingSM) {
-                        Label(L("会话已撤权，草稿已保留：", "Conversation revoked; draft retained: ") + item.name, systemImage: "doc.text")
+                        Label(L("原会话草稿已保留：", "Draft retained for original conversation: ") + item.name, systemImage: "doc.text")
                         Button(L("复制草稿", "Copy draft")) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(item.text, forType: .string)
