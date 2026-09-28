@@ -1,5 +1,10 @@
 # Feishu durable login and cloud team endpoint
 
+Deployment update: the infrastructure has since been deployed to the approved cloud
+host. See [cloud deployment record](2026-09-28-cloud-deployment.md) for current state
+and remaining real-login acceptance gates. The initial implementation record below
+describes the state before that deployment.
+
 Status: implemented and verified offline; cloud deployment and real-device acceptance pending. No cloud server, DNS,
 TLS certificate, Feishu permission or installed desktop app changed. User confirmed
 there is currently no shared HTTPS team endpoint. Translation live quality testing

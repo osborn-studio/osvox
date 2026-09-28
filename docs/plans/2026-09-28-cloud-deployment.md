@@ -42,6 +42,7 @@ restart count was zero.
 Let's Encrypt issued a certificate expiring 2026-12-27. Existing certbot timer and
 its Nginx test/reload deploy hook are reused. HTTP bootstrap config is separate from
 the TLS config to avoid referencing absent certificates. Nginx config tests passed;
+certificate renewal dry-run with deploy hooks also passed.
 new site uses the same HTTP/2 listen options as existing sites. Access/error request
 logging is disabled for this site to avoid retaining OAuth codes. Request body
 buffer is bounded at 1 MB, response temp files disabled, and an edge per-IP rate
