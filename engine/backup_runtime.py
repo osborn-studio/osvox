@@ -209,6 +209,8 @@ def create_runtime_app(
                 conversation_store = ConversationStore(root / "conversation-outbox.sqlite")
                 resources.callback(conversation_store.close)
                 context.conversation_store = conversation_store
+                from .feishu_conversation_reading import ConversationReading
+                context.conversation_reading = ConversationReading(context)
             try:
                 if settings.conversations_enabled:
                     await asyncio.to_thread(conversation_runtime.start, context)

@@ -51,8 +51,13 @@ struct FeishuAccountEffects {
         let http = URLSession(configuration: config, delegate: AccountRedirectPolicy(), delegateQueue: nil)
         let presentation = FeishuAuthPresentation()
         return Self(send: { req in
-            let (data, response) = try await http.data(for: req)
+            let (bytes, response) = try await http.bytes(for: req)
             guard let response = response as? HTTPURLResponse else { throw InputBackupError.credential }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < 1_048_576, !Task.isCancelled else { throw InputBackupError.credential }
+                data.append(byte)
+            }
             return (data, response.statusCode)
         }, load: {
             await Task.detached { KeychainService.load(key: InputBackupClient.credentialKey) }.value
@@ -83,6 +88,7 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
             }
         }
     }
+    let timeline = FeishuTimelineModel()
     private let conversations: FeishuConversationStore
     private let outbox: FeishuConversationOutbox?
     private let effects: FeishuAccountEffects
@@ -135,6 +141,7 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
         cancelBrowser?()
     }
     private func invalidate(_ reason: FeishuDiscoveryFailure) {
+        timeline.invalidate()
         sessionEpoch += 1
         session = nil; profile = nil; targetIDs = []; origin = nil
         resetAttempt()
@@ -144,6 +151,7 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
         effects.resetLogin()
     }
     private func bindDiscovery() {
+        timeline.bind(conversationIdentity)
         outbox?.bind(conversationIdentity)
         if conversationIdentity == nil { conversations.invalidate(.unsupported) }
         else {
@@ -210,6 +218,42 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
         }
         return result
     }
+    func readMessages(conversation: String, cursor: String?, for identity: FeishuConversationIdentity, accept: () -> Bool = { true }) async throws -> FeishuReadPage {
+        guard identity == conversationIdentity, let base = origin, let token = session else { throw CancellationError() }
+        guard conversation.range(of: "^fc_[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil,
+              cursor.map({ $0.range(of: "^[A-Za-z0-9_-]{32,64}$", options: .regularExpression) != nil }) ?? true else {
+            throw FeishuReadingFailure.invalid
+        }
+        let epoch = sessionEpoch
+        var parts = URLComponents(url: base.appendingPathComponent("v1/conversations/" + conversation + "/messages"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "pageSize", value: "50")]
+        if let cursor { parts.queryItems!.append(URLQueryItem(name: "cursor", value: cursor)) }
+        var req = URLRequest(url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData)
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        let (data, status) = try await effects.send(req)
+        guard epoch == sessionEpoch, identity == conversationIdentity, !Task.isCancelled, accept() else { throw CancellationError() }
+        if status == 401 { await expireSession(); throw CancellationError() }
+        if status == 403 {
+            let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if payload?["detail"] as? String == "FEISHU_PRINCIPAL_REQUIRED" {
+                await expireSession(); throw CancellationError()
+            }
+            timeline.forbidden(conversation)
+            outbox?.revoke(conversation)
+            if !conversations.forbiddenConversations.contains(conversation) { conversations.conversationForbidden(conversation) }
+            throw FeishuReadingFailure.permission
+        }
+        if status == 409 { throw FeishuReadingFailure.reset }
+        if status == 429 { throw FeishuReadingFailure.limit }
+        guard status == 200 else { throw FeishuReadingFailure.unavailable }
+        guard data.count <= 1_048_576,
+              let page = try? JSONDecoder().decode(FeishuReadPage.self, from: data), page.validates(conversation) else {
+            throw FeishuReadingFailure.invalid
+        }
+        return page
+    }
+
     func submitText(_ record: FeishuPendingText, for identity: FeishuConversationIdentity) async throws -> FeishuSendReceipt {
         try await conversationRequest(record, identity: identity, submit: true)
     }
@@ -351,6 +395,8 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
         guard mutations == 0, !signingOut, !cleanupRequired, !busy,
               let attempt, let base = attemptOrigin, base == canonical(endpoint),
               let completion, let candidate else { return }
+        timeline.invalidate()
+        sessionEpoch += 1
         mutations += 1
         let op = startOperation()
         let active = generation

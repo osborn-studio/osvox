@@ -24,11 +24,11 @@ struct FeishuTextComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TF.spacingMD) {
-            Label(L("个人频道为镜像，不提供 AI 回答。当前仅支持文字发送。", "The personal channel is a mirror, without AI replies. Text sending only."), systemImage: "info.circle")
+            Label(L("个人频道为镜像，不提供 AI 回答。当前仅支持文字。", "The personal channel is a mirror, without AI replies. Text only."), systemImage: "info.circle")
                 .foregroundStyle(.secondary)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: TF.spacingMD) {
-                    ForEach(outbox.visibleRecords) { record in
+                    ForEach(outbox.visibleRecords.filter { !account.timeline.suppresses(event: $0.eventId, message: $0.messageId, sent: $0.status == "sent") }) { record in
                         HStack(alignment: .top, spacing: TF.spacingSM) {
                             Rectangle().fill(TF.accent).frame(width: TF.spacingXS / 2)
                             VStack(alignment: .leading, spacing: TF.spacingXS) {

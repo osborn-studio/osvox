@@ -53,6 +53,7 @@ enum KeychainService {
 sources = [
     "Services/InputBackupClient.swift",
     "Services/FeishuAccountClient.swift",
+    "Services/FeishuTimelineModel.swift",
     "Services/FeishuConversationStore.swift",
     "Services/FeishuConversationOutbox.swift",
     "UI/Chat/SidebarSelection.swift",

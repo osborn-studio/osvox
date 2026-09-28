@@ -92,6 +92,7 @@ class BackupAppContext:
 
     conversation_discovery: object | None = None
     conversation_store: object | None = None
+    conversation_reading: object | None = None
 
     def __post_init__(self):
         if self.auth_service.edition is not Edition.ENTERPRISE:

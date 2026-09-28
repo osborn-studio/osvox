@@ -41,6 +41,7 @@ subprocess.run(
                 "macos/VoxLog/UI/Chat/SidebarSelection.swift",
                 "macos/VoxLog/Services/FeishuConversationStore.swift",
                 "macos/VoxLog/Services/FeishuAccountClient.swift",
+                "macos/VoxLog/Services/FeishuTimelineModel.swift",
                 "macos/VoxLog/Services/FeishuConversationOutbox.swift",
                 "macos/VoxLogTests/FeishuAccountHarness.swift",
             ]

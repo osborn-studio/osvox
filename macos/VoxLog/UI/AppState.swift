@@ -363,12 +363,18 @@ final class AppState {
             .appendingPathComponent("VoxLog/feishu-pending", isDirectory: true)
         let outbox = FeishuConversationOutbox(persistence: .directory(pendingRoot))
         feishuOutbox = outbox
-        conversations.onNavigationChange = { [weak conversations, weak outbox] in
-            guard let conversations else { return }
-            outbox?.select(conversations.conversations.first { conversations.selection == .feishu($0.id) })
-        }
-        outbox.onForbidden = { [weak conversations] id in conversations?.conversationForbidden(id) }
         feishuAccount = FeishuAccountClient(conversations: conversations, outbox: outbox, effects: .live(pauseBackup: { [inputBackup] in try? inputBackup.configure(nil) }))
+        let timeline = feishuAccount.timeline
+        conversations.onNavigationChange = { [weak conversations, weak outbox, weak timeline] in
+            guard let conversations else { return }
+            let selected = conversations.conversations.first { conversations.selection == .feishu($0.id) }
+            outbox?.select(selected)
+            timeline?.select(selected?.id)
+        }
+        outbox.onForbidden = { [weak conversations, weak timeline] id in
+            timeline?.forbidden(id)
+            conversations?.conversationForbidden(id)
+        }
         let modes = ModeStorage().load()
         availableModes = modes
         currentMode = modes.first(where: { $0.id == ProcessingMode.smartDirectId })

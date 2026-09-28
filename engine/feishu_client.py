@@ -68,12 +68,15 @@ class FeishuClient:
         if now < self.blocked_until:
             raise DiscoveryError("RATE_LIMITED")
         keys = [("app", self.app_id), ("tenant", self.tenant), ("endpoint", endpoint)]
+        if endpoint.startswith("read:"):
+            keys.append(("read", self.app_id))
         for key in keys:
             window = self.windows.setdefault(key, deque())
             while window and window[0] <= now - 60:
                 window.popleft()
             # Conservative local budgets, not a claim of live tenant capacity.
-            if len(window) >= 300 or sum(t > now - 1 for t in window) >= 20:
+            minute_limit, second_limit = (150, 10) if key[0] == "read" else (300, 20)
+            if len(window) >= minute_limit or sum(t > now - 1 for t in window) >= second_limit:
                 raise DiscoveryError("RATE_LIMITED")
         for key in keys:
             self.windows[key].append(now)
@@ -244,23 +247,43 @@ class FeishuClient:
         finally:
             self.lock.release()
 
-    def chats(self, *, deadline=None):
+    def chats(self, *, deadline=None, for_read=False):
         return self._pages(
             "/open-apis/im/v1/chats",
-            "chats",
+            "read:chats" if for_read else "chats",
             {"page_size": 50, "user_id_type": "open_id"},
             deadline,
         )
 
-    def members(self, chat_id, *, deadline=None):
+    def members(self, chat_id, *, deadline=None, for_read=False):
         if not isinstance(chat_id, str) or not re.fullmatch(CHAT_ID_PATTERN, chat_id):
             raise DiscoveryError("UPSTREAM_PROTOCOL_ERROR")
         return self._pages(
             f"/open-apis/im/v1/chats/{chat_id}/members",
-            "members",
+            "read:members" if for_read else "members",
             {"page_size": 50, "member_id_type": "open_id"},
             deadline,
         )
+
+    def history_page(self, params, *, deadline):
+        if not self.lock.acquire(blocking=False):
+            raise DiscoveryError("DISCOVERY_BUSY")
+        try:
+            token = self._token(deadline)
+            result = self._request("GET", "/open-apis/im/v1/messages", "read:history",
+                params=params, deadline=deadline, headers={"Authorization": "Bearer " + token})
+            data = result.get("data")
+            if (not isinstance(data, dict) or type(data.get("has_more")) is not bool
+                    or not isinstance(data.get("items"), list) or len(data["items"]) > params["page_size"]
+                    or not all(isinstance(x, dict) for x in data["items"])):
+                raise DiscoveryError("UPSTREAM_PROTOCOL_ERROR")
+            if data["has_more"] and (not isinstance(data.get("page_token"), str)
+                    or not 1 <= len(data["page_token"]) <= 4096
+                    or not data["page_token"].isascii() or not data["page_token"].isprintable()):
+                raise DiscoveryError("UPSTREAM_PROTOCOL_ERROR")
+            return data
+        finally:
+            self.lock.release()
 
     def send_text(self, target, text, delivery_uuid, *, before_wire=None):
         """Send-specific business codes; all local preparation precedes durable begin.

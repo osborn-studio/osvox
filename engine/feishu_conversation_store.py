@@ -122,6 +122,8 @@ class ConversationStore:
             PRIMARY KEY(app_id, tenant, org_id, user_id));
         """)
         columns = {r[1] for r in self.db.execute("PRAGMA table_info(submissions)")}
+        if "author_name" not in columns:
+            self.db.execute("ALTER TABLE submissions ADD COLUMN author_name TEXT")
         if "final" not in columns:
             self.db.execute("ALTER TABLE submissions ADD COLUMN final INTEGER NOT NULL DEFAULT 0")
         self.db.execute("UPDATE submissions SET final=1 WHERE status IN ('sent','failed','membership_lost')")
@@ -178,8 +180,8 @@ class ConversationStore:
             self.db.execute(
                 """INSERT INTO submissions
                 (app_id,tenant,org_id,user_id,event,conversation,target,open_id,text,rendered,
-                 delivery_uuid,status,reason,created,next_attempt,render_version)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending','QUEUED',?,?,2)""",
+                 delivery_uuid,status,reason,created,next_attempt,render_version,author_name)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending','QUEUED',?,?,2,?)""",
                 (
                     *scope(identity),
                     value.eventId,
@@ -191,6 +193,7 @@ class ConversationStore:
                     str(uuid.uuid4()),
                     self.clock(),
                     self.clock(),
+                    identity["name"][:80],
                 ),
             )
             return self.receipt(identity, conversation, value.eventId)
@@ -320,3 +323,42 @@ class ConversationStore:
                 message_id=?,chat_id=? WHERE app_id=? AND tenant=? AND org_id=? AND user_id=? AND event=?""",
                 (response["message_id"], response["chat_id"], *self.key(job)),
             )
+
+    def dm_binding(self, identity):
+        with self.lock:
+            row = self.db.execute("SELECT chat_id FROM dm_bindings WHERE app_id=? AND tenant=? AND org_id=? AND user_id=?", scope(identity)).fetchone()
+            if row is None:
+                return None
+            # Legacy bindings carry no open_id. Recover proof only from immutable
+            # successful receipts; missing/ambiguous ownership fails to own-only.
+            owners = self.db.execute(
+                """SELECT DISTINCT open_id FROM submissions WHERE app_id=? AND tenant=?
+                AND org_id=? AND user_id=? AND target='dm' AND chat_id=? AND status='sent' LIMIT 2""",
+                (*scope(identity), row[0]),
+            ).fetchall()
+            return row[0] if len(owners) == 1 and owners[0][0] == identity["open_id"] else None
+
+    def read_highwater(self):
+        with self.lock:
+            return self.db.execute("SELECT COALESCE(MAX(rowid),0) FROM submissions").fetchone()[0]
+
+    def original_page(self, identity, conversation, target, highwater, before, limit):
+        with self.lock:
+            sql = """SELECT * FROM submissions WHERE app_id=? AND tenant=? AND org_id=? AND user_id=?
+                AND conversation=? AND target=? AND rowid<=?"""
+            args = [*scope(identity), conversation, target, highwater]
+            if before:
+                sql += " AND (created < ? OR (created = ? AND event < ?))"
+                args += [before[0], before[0], before[1]]
+            return self.db.execute(sql + " ORDER BY created DESC,event DESC LIMIT ?", (*args, limit)).fetchall()
+
+    def message_actor(self, identity, target, chat, message):
+        with self.lock:
+            sql = """SELECT event,user_id,author_name FROM submissions WHERE app_id=? AND tenant=? AND org_id=?
+                AND target=? AND chat_id=? AND message_id=? AND status='sent'"""
+            args = [identity["app_id"], identity["tenant"], identity["org_id"], target, chat, message]
+            if target == "dm":
+                sql += " AND user_id=?"
+                args.append(identity["user_id"])
+            rows = self.db.execute(sql + " LIMIT 2", args).fetchall()
+            return rows[0] if len(rows) == 1 else None

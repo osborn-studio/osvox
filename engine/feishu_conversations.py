@@ -240,6 +240,8 @@ def conversation_router():
             raise HTTPException(503, "CONVERSATIONS_UNAVAILABLE") from None
         if context.conversation_store is not None:
             items = [{**item, "capability": "text_send"} for item in items]
+        if context.conversation_reading is not None:
+            items = [{**item, "readCapability": "authorized_text"} for item in items]
         return {
             "identity": {
                 "appId": identity["app_id"],
@@ -274,6 +276,30 @@ def conversation_router():
             raise HTTPException(status, code) from None
         except Exception:
             raise HTTPException(503, "TEXT_SEND_UNAVAILABLE") from None
+
+    @router.get("/v1/conversations/{conversation}/messages")
+    def read_messages(conversation: str, request: Request,
+                      principal: Principal = Depends(require_feishu_principal)):
+        from .feishu_conversation_reading import ReadingError
+        context = request.app.state.context
+        query = request.query_params
+        if (set(query) - {"cursor", "pageSize"} or len(query.multi_items()) != len(query)
+                or not re.fullmatch(r"[0-9]{1,2}", query.get("pageSize", "50"))):
+            raise HTTPException(422, "INVALID_READ_QUERY")
+        if context.conversation_reading is None or context.conversation_store is None:
+            raise HTTPException(503, "READ_UNAVAILABLE")
+        try:
+            return context.conversation_reading.read(principal, conversation,
+                cursor=query.get("cursor"), page_size=int(query.get("pageSize", "50")))
+        except ReadingError as error:
+            code = str(error)
+            status = {"CONVERSATION_DENIED": 403, "AUTHORIZATION_RESET": 409,
+                      "INVALID_CURSOR": 409, "INVALID_READ_QUERY": 422, "READ_LIMIT": 429}.get(code, 503)
+            raise HTTPException(status, code) from None
+        except DiscoveryError as error:
+            raise HTTPException(429 if error.code == "RATE_LIMITED" else 503, error.code) from None
+        except Exception:
+            raise HTTPException(503, "READ_UNAVAILABLE") from None
 
     @router.get("/v1/conversations/{conversation}/receipts/{event}")
     def receipt(conversation: str, event: str, request: Request,

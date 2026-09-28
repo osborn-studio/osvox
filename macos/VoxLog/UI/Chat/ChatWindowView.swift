@@ -288,6 +288,9 @@ struct ChatWindowView: View {
                 sidebarToggleButton(systemImage: "sidebar.right", isActive: !isInspectorCollapsed,
                                     help: L("操作台", "Operations")) { isInspectorCollapsed.toggle() }
             }
+            if case .feishu(let id) = selection {
+                FeishuTimeline(model: appState.feishuAccount.timeline, account: appState.feishuAccount, conversation: id)
+            }
             FeishuTextComposer(outbox: appState.feishuOutbox, account: appState.feishuAccount)
         }
         .padding(TF.spacingLG)
