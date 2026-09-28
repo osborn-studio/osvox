@@ -291,6 +291,7 @@ final class AppState {
     let inputBackup = InputBackupClient(defaults: .standard)
     let feishuConversations: FeishuConversationStore
     let feishuAccount: FeishuAccountClient
+    let feishuOutbox: FeishuConversationOutbox
 
     // MARK: Floating Bar
 
@@ -358,7 +359,16 @@ final class AppState {
     init() {
         let conversations = FeishuConversationStore()
         feishuConversations = conversations
-        feishuAccount = FeishuAccountClient(conversations: conversations, effects: .live(pauseBackup: { [inputBackup] in try? inputBackup.configure(nil) }))
+        let pendingRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("VoxLog/feishu-pending", isDirectory: true)
+        let outbox = FeishuConversationOutbox(persistence: .directory(pendingRoot))
+        feishuOutbox = outbox
+        conversations.onNavigationChange = { [weak conversations, weak outbox] in
+            guard let conversations else { return }
+            outbox?.select(conversations.conversations.first { conversations.selection == .feishu($0.id) })
+        }
+        outbox.onForbidden = { [weak conversations] id in conversations?.conversationForbidden(id) }
+        feishuAccount = FeishuAccountClient(conversations: conversations, outbox: outbox, effects: .live(pauseBackup: { [inputBackup] in try? inputBackup.configure(nil) }))
         let modes = ModeStorage().load()
         availableModes = modes
         currentMode = modes.first(where: { $0.id == ProcessingMode.smartDirectId })

@@ -1,4 +1,4 @@
-"""Bounded discovery-only tenant client. No message endpoints or response logging."""
+"""Bounded tenant discovery and text transport, without response logging."""
 
 from collections import deque
 from concurrent.futures import Future, TimeoutError
@@ -54,10 +54,14 @@ class FeishuClient:
         self.blocked_until = 0
         # One client per application context, shared across users and endpoints.
         self.windows = {}
+        self.recipient_windows = {}
 
     def close(self):
         self.token = None
-        self.http.close()
+        # A bounded wire attempt may outlive its caller deadline. Join it before
+        # closing resources, including on service shutdown.
+        with self.wire_lock:
+            self.http.close()
 
     def _reserve(self, endpoint):
         now = self.clock()
@@ -257,3 +261,129 @@ class FeishuClient:
             {"page_size": 50, "member_id_type": "open_id"},
             deadline,
         )
+
+    def send_text(self, target, text, delivery_uuid, *, before_wire=None):
+        """Send-specific business codes; all local preparation precedes durable begin.
+
+        Shared quota backoff deliberately affects backup and conversations. There
+        are no hidden message retries and no retained upstream exception/body.
+        """
+        import json
+
+        if not re.fullmatch(r"(?:ou_[A-Za-z0-9_-]{1,253}|oc_[A-Za-z0-9]{1,253})", target):
+            raise SendFailure(kind="failed")
+        if not self.lock.acquire(blocking=False):
+            raise SendFailure(kind="no_wire")
+        kind, result = "no_wire", None
+        owns_wire = False
+        try:
+            token = self._token()
+            now = self.clock()
+            self.recipient_windows = {k: v for k, v in self.recipient_windows.items()
+                                      if v and v[-1] > now - 1}
+            window = self.recipient_windows.setdefault(target, deque())
+            while window and window[0] <= now - 1:
+                window.popleft()
+            if len(window) < 5 and len(self.recipient_windows) <= 4096:
+                self._reserve("send")
+                owns_wire = self.wire_lock.acquire(blocking=False)
+                if owns_wire:
+                    window.append(now)
+                    payload = {"receive_id": target, "msg_type": "text",
+                               "content": json.dumps({"text": text}, ensure_ascii=False),
+                               "uuid": delivery_uuid}
+                    # Last gate before actual HTTP. Token, reservations and locks
+                    # cannot consume an attempted submission or its UUID window.
+                    if before_wire is not None and not before_wire():
+                        kind = "retired"
+                    else:
+                        kind = "uncertain"
+                        deadline = self.clock() + 10
+                        with self.http.stream("POST", ORIGIN + "/open-apis/im/v1/messages",
+                            params={"receive_id_type": "open_id" if target.startswith("ou_") else "chat_id"},
+                            headers={"Authorization": "Bearer " + token, "Accept-Encoding": "identity"},
+                            json=payload, timeout=10) as stream:
+                            status = stream.status_code
+                            if status == 401:
+                                self.token = None
+                                kind = "backoff"
+                            elif status == 429:
+                                self.blocked_until = self.clock() + 60
+                                kind = "backoff"
+                            elif status in (200, 400, 403) and stream.headers.get("content-encoding", "identity").lower() == "identity":
+                                body = bytearray()
+                                chunks = [stream.content] if stream.is_stream_consumed else stream.iter_raw()
+                                for chunk in chunks:
+                                    if self.clock() >= deadline or len(body) + len(chunk) > 1_048_576:
+                                        raise ValueError("INVALID_SEND_RESPONSE")
+                                    body.extend(chunk)
+                                response = httpx.Response(status, content=bytes(body)).json()
+                                if isinstance(response, dict) and type(response.get("code")) is int:
+                                    code = response["code"]
+                                    if code == 0 and status == 200:
+                                        result = response.get("data")
+                                        kind = None if isinstance(result, dict) else "uncertain"
+                                    elif code in (99991661, 99991663):
+                                        self.token = None
+                                        kind = "backoff"
+                                    elif code in (230020, 99991400):
+                                        self.blocked_until = self.clock() + 60
+                                        kind = "backoff"
+                                    elif code in (230002, 232009):
+                                        kind = "membership"
+                                    elif code in (230001, 230006, 230013, 230015, 230017,
+                                                  230018, 230019, 230022, 230025, 230027,
+                                                  230099, 230028, 230029, 230034, 230035,
+                                                  230036, 230038, 230053, 230054, 230055,
+                                                  230075, 99991672):
+                                        kind = "failed"
+                                    elif code == 230049:
+                                        kind = "uncertain"  # Explicitly still being sent.
+        except Exception:
+            # Keep the pre-wire / wire distinction, without an exception chain.
+            pass
+        finally:
+            if owns_wire:
+                self.wire_lock.release()
+            self.lock.release()
+        if kind:
+            raise SendFailure(kind=kind)
+        return result
+
+
+class SendFailure(Exception):
+    def __init__(self, *, kind=None, definitive=False, retryable=False):
+        # Legacy test/fake callers remain compatible; production uses kind.
+        self.kind = kind or ("membership" if definitive else "no_wire" if retryable else "uncertain")
+        if self.kind not in ("membership", "failed", "backoff", "no_wire", "retired", "uncertain"):
+            self.kind = "uncertain"
+        self.definitive = self.kind in ("membership", "failed")
+        self.retryable = self.kind in ("backoff", "no_wire")
+        super().__init__("SEND_REJECTED" if self.definitive else "SEND_UNAVAILABLE")
+
+
+class SharedFeishuBackupTransport:
+    """HTTP-only adapter: keep BackupStore/worker semantics and immutable target.
+
+    When both features run, both paths share one app/tenant/endpoint/recipient
+    budget and token. This never routes a backup through the conversation outbox.
+    """
+
+    def __init__(self, client):
+        self.client = client
+
+    def send(self, job):
+        result, failure = None, None
+        try:
+            result = self.client.send_text(job["chat"], job["rendered"], job["delivery_uuid"])
+        except SendFailure as error:
+            failure = "not_sent" if error.kind in ("no_wire", "backoff", "membership", "failed", "retired") else "unknown"
+        except Exception:
+            failure = "unknown"
+        if failure:
+            return failure, None
+        if (isinstance(result, dict) and result.get("chat_id") == job["chat"]
+                and isinstance(result.get("message_id"), str)
+                and re.fullmatch(r"om_[A-Za-z0-9_-]{1,253}", result["message_id"])):
+            return "delivered", result["message_id"]
+        return "unknown", None

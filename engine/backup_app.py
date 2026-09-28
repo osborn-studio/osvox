@@ -91,6 +91,7 @@ class BackupAppContext:
     conversation_policy: ConversationPolicy = field(default_factory=ConversationPolicy)
 
     conversation_discovery: object | None = None
+    conversation_store: object | None = None
 
     def __post_init__(self):
         if self.auth_service.edition is not Edition.ENTERPRISE:
@@ -192,12 +193,18 @@ def create_backup_app(
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
         # Pydantic's default error includes input, possibly private transcript text.
-        return JSONResponse(status_code=422, content={"detail": "INVALID_BACKUP_INPUT"})
+        return JSONResponse(status_code=422, content={"detail": "INVALID_CONVERSATION_INPUT" if request.url.path.startswith("/v1/conversations") else "INVALID_BACKUP_INPUT"})
 
     @app.get("/healthz")
     def health(request: Request, context: BackupAppContext = Depends(current_context)):
         runtime = getattr(request.app.state, "runtime", None)
-        if context is None or (runtime is not None and runtime.failed.is_set()):
+        conversation_runtime = getattr(request.app.state, "conversation_runtime", None)
+        if (context is None or (runtime is not None and runtime.failed.is_set())
+                or (conversation_runtime is not None and
+                    (conversation_runtime.failed.is_set() or
+                     (conversation_runtime.thread is not None and
+                      not conversation_runtime.stop.is_set() and
+                      not conversation_runtime.thread.is_alive())))) :
             return JSONResponse(
                 status_code=503, content={"status": "worker_failed", "enabled": False}
             )

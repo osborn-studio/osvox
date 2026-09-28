@@ -6,9 +6,10 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--sdk", required=True)
+parser.add_argument("--output", type=Path)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-out = root / "build/phase3-loop/repair"
+out = args.output or root / "build/phase3-loop/repair"
 out.mkdir(parents=True, exist_ok=True)
 stubs = """import Foundation
 func L(_ zh: String, _ en: String) -> String { en }
@@ -40,6 +41,7 @@ subprocess.run(
                 "macos/VoxLog/UI/Chat/SidebarSelection.swift",
                 "macos/VoxLog/Services/FeishuConversationStore.swift",
                 "macos/VoxLog/Services/FeishuAccountClient.swift",
+                "macos/VoxLog/Services/FeishuConversationOutbox.swift",
                 "macos/VoxLogTests/FeishuAccountHarness.swift",
             ]
         ],

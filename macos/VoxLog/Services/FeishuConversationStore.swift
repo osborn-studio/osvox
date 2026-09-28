@@ -9,6 +9,7 @@ protocol FeishuConversationTransport: AnyObject {
 
 @MainActor @Observable
 final class FeishuConversationStore {
+    var onNavigationChange: (() -> Void)?
     private(set) var navigation = FeishuConversationNavigation()
     private(set) var loading = false
     private(set) var failure: FeishuDiscoveryFailure?
@@ -31,10 +32,12 @@ final class FeishuConversationStore {
         failure = nil
         forbiddenConversations = []
         navigation.bind(identity)
+        onNavigationChange?()
     }
 
     func select(_ selection: SidebarSelection) {
         navigation.select(selection)
+        onNavigationChange?()
         // Keep the old network request alive until its response releases the
         // server's single-flight slot. Its selection-bound ticket is stale;
         // coalesce changes into one fresh request after completion.
@@ -50,12 +53,14 @@ final class FeishuConversationStore {
         navigation.bind(nil)
         forbiddenConversations = []
         failure = reason
+        onNavigationChange?()
     }
 
     // Future per-conversation routes can revoke one destination without signing out.
     func conversationForbidden(_ id: String) {
         forbiddenConversations.insert(id)
         navigation.revoke(id)
+        onNavigationChange?()
         if loading { pendingRefresh = true }
     }
 
@@ -85,6 +90,7 @@ final class FeishuConversationStore {
                 let response = try await account.discoverConversations(for: identity)
                 guard let self, !Task.isCancelled, self.navigation.isCurrent(ticket) else { return }
                 _ = self.navigation.accept(response.conversations.filter { !self.forbiddenConversations.contains($0.id) }, ticket: ticket)
+                self.onNavigationChange?()
             } catch {
                 guard let self, !Task.isCancelled, self.navigation.isCurrent(ticket) else { return }
                 if error is CancellationError { return }
@@ -94,6 +100,7 @@ final class FeishuConversationStore {
                 else {
                     if case .permission = failure { _ = self.navigation.accept([], ticket: ticket) }
                     self.failure = failure
+                    self.onNavigationChange?()
                 }
             }
         }

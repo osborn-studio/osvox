@@ -13,9 +13,10 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--sdk", required=True)
+parser.add_argument("--output", type=Path)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-out = root / "build/phase1-verification"
+out = args.output or root / "build/phase1-verification"
 out.mkdir(parents=True, exist_ok=True)
 view = (root / "macos/VoxLog/UI/Chat/MissionControlView.swift").read_text()
 event = (root / "macos/VoxLog/Services/EngineEventHandler.swift").read_text()
@@ -47,6 +48,7 @@ source += f'\nprint("PASS: {len(methods)} navigation scenarios (standalone asser
 subprocess.run(
     [
         "swiftc",
+        "-module-cache-path", str(out / "module-cache"),
         "-sdk",
         args.sdk,
         str(root / "macos/VoxLog/UI/Chat/MissionControlNavigation.swift"),

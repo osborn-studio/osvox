@@ -9,9 +9,10 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--sdk", required=True)
+parser.add_argument("--output", type=Path)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-out = root / "build/phase3-loop"
+out = args.output or root / "build/phase3-loop"
 out.mkdir(parents=True, exist_ok=True)
 tests = (root / "macos/VoxLogTests/FeishuConversationNavigationTests.swift").read_text()
 tests = tests.replace("import XCTest", "").replace("@testable import VoxLog", "")

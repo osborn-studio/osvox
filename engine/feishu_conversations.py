@@ -10,6 +10,7 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from .feishu_conversation_store import SendInput, SendingError
 from .auth import Principal
 from .backup_app import require_feishu_principal
 from .feishu_client import CHAT_ID_PATTERN, DiscoveryError
@@ -22,6 +23,9 @@ class ConversationMappings:
         self.db.execute("""CREATE TABLE IF NOT EXISTS conversation_ids (
             app TEXT, tenant TEXT, user TEXT, target TEXT, id TEXT UNIQUE NOT NULL,
             PRIMARY KEY(app, tenant, user, target))""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS conversation_scopes (
+            id TEXT PRIMARY KEY, app TEXT, tenant TEXT, org TEXT, user TEXT, target TEXT,
+            UNIQUE(app,tenant,org,user,target))""")
         self.db.commit()
 
     def identifiers(self, identity, targets):
@@ -39,7 +43,24 @@ class ConversationMappings:
                         key,
                     ).fetchone()[0]
                 )
+            if "org_id" in identity:
+                for index, target in enumerate(targets):
+                    key = (identity["app_id"], identity["tenant"], identity["org_id"], identity["user_id"], target)
+                    self.db.execute("INSERT OR IGNORE INTO conversation_scopes VALUES (?,?,?,?,?,?)",
+                                    (result[index], *key))
+                    row = self.db.execute("SELECT id FROM conversation_scopes WHERE app=? AND tenant=? AND org=? AND user=? AND target=?", key).fetchone()
+                    if row is None:
+                        self.db.execute("INSERT INTO conversation_scopes VALUES (?,?,?,?,?,?)",
+                                        ("fc_" + secrets.token_urlsafe(24), *key))
+                        row = self.db.execute("SELECT id FROM conversation_scopes WHERE app=? AND tenant=? AND org=? AND user=? AND target=?", key).fetchone()
+                    result[index] = row[0]
             return result
+
+    def resolve(self, identity, conversation):
+        with self.lock:
+            row = self.db.execute("SELECT target FROM conversation_scopes WHERE id=? AND app=? AND tenant=? AND org=? AND user=?",
+                (conversation, identity["app_id"], identity["tenant"], identity["org_id"], identity["user_id"])).fetchone()
+            return row[0] if row else None
 
     def close(self):
         self.db.close()
@@ -97,13 +118,15 @@ class ConversationDiscovery:
         self.cache[key] = (self.clock() + 300, value)
         return value
 
-    def _validated_chats(self, chats):
+    def _validated_chats(self, chats, *, strict_eligibility=False):
         # Validate complete eligible metadata before caching. A transient bad page
         # must be refetched after cooldown, never poison the five-minute cache.
         result, seen = [], {}
         for chat in chats:
             cid, name = chat.get("chat_id"), chat.get("name")
             if not isinstance(cid, str) or not re.fullmatch(CHAT_ID_PATTERN, cid):
+                raise DiscoveryError("UPSTREAM_PROTOCOL_ERROR")
+            if strict_eligibility and (type(chat.get("external")) is not bool or not isinstance(chat.get("tenant_key"), str) or not chat["tenant_key"]):
                 raise DiscoveryError("UPSTREAM_PROTOCOL_ERROR")
             eligible = chat.get("external") is False and chat.get("tenant_key") == self.client.tenant
             repeated = cid in seen
@@ -215,6 +238,8 @@ def conversation_router():
             raise HTTPException(status, category) from None
         except Exception:
             raise HTTPException(503, "CONVERSATIONS_UNAVAILABLE") from None
+        if context.conversation_store is not None:
+            items = [{**item, "capability": "text_send"} for item in items]
         return {
             "identity": {
                 "appId": identity["app_id"],
@@ -223,5 +248,40 @@ def conversation_router():
             },
             "conversations": items,
         }
+
+    def sending_context(request, principal, conversation):
+        context = request.app.state.context
+        identity = context.auth_service.feishu_login.conversation_identity(principal)
+        if identity is None:
+            raise HTTPException(403, "FEISHU_PRINCIPAL_REQUIRED")
+        if context.conversation_store is None or context.conversation_discovery is None:
+            raise HTTPException(503, "TEXT_SEND_UNAVAILABLE")
+        target = context.conversation_discovery.mappings.resolve(identity, conversation)
+        if target is None:
+            raise HTTPException(403, "CONVERSATION_DENIED")
+        return context, identity, target
+
+    @router.post("/v1/conversations/{conversation}/messages", status_code=202)
+    def submit(conversation: str, value: SendInput, request: Request,
+               principal: Principal = Depends(require_feishu_principal)):
+        context, identity, target = sending_context(request, principal, conversation)
+        try:
+            return context.conversation_store.accept(identity, conversation, target, value)
+        except SendingError as error:
+            code = str(error)
+            status = {"EVENT_PAYLOAD_CONFLICT": 409, "RENDERED_MESSAGE_TOO_LARGE": 413,
+                      "QUEUE_FULL": 429}.get(code, 503)
+            raise HTTPException(status, code) from None
+        except Exception:
+            raise HTTPException(503, "TEXT_SEND_UNAVAILABLE") from None
+
+    @router.get("/v1/conversations/{conversation}/receipts/{event}")
+    def receipt(conversation: str, event: str, request: Request,
+                principal: Principal = Depends(require_feishu_principal)):
+        context, identity, _ = sending_context(request, principal, conversation)
+        result = context.conversation_store.receipt(identity, conversation, event)
+        if result is None:
+            raise HTTPException(404, "RECEIPT_NOT_FOUND")
+        return result
 
     return router

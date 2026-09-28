@@ -66,6 +66,7 @@ struct ChatWindowView: View {
 
     var body: some View {
         chatLayout
+        .safeAreaInset(edge: .bottom) { FeishuDraftRecoveryView(outbox: appState.feishuOutbox, account: appState.feishuAccount) }
         .frame(minWidth: windowMinWidth, minHeight: 620)
         .background(TF.appBackground)
         .task {
@@ -75,6 +76,12 @@ struct ChatWindowView: View {
             syncVoiceTarget()
             startEngineMessagePolling()
             await runEngineReconciliationLoop()
+        }
+        .task(id: appState.feishuAccount.conversationIdentity) {
+            while !Task.isCancelled {
+                await appState.feishuOutbox.flush(using: appState.feishuAccount)
+                do { try await Task.sleep(for: .seconds(5)) } catch { break }
+            }
         }
         .task(id: appState.feishuAccount.conversationIdentity) {
             if selectedWorkspace != .command { appState.feishuConversations.select(selection) }
@@ -281,11 +288,7 @@ struct ChatWindowView: View {
                 sidebarToggleButton(systemImage: "sidebar.right", isActive: !isInspectorCollapsed,
                                     help: L("操作台", "Operations")) { isInspectorCollapsed.toggle() }
             }
-            Label(L("当前仅支持会话发现。个人频道为镜像，不提供回答。", "Discovery only. The personal channel is a mirror and does not answer."), systemImage: "info.circle")
-                .foregroundStyle(.secondary)
-            Text(L("消息发送、读取和语音尚未启用。", "Sending, reading, and voice are not enabled."))
-                .foregroundStyle(.secondary)
-            Spacer()
+            FeishuTextComposer(outbox: appState.feishuOutbox, account: appState.feishuAccount)
         }
         .padding(TF.spacingLG)
         .frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth, maxHeight: .infinity, alignment: .topLeading)

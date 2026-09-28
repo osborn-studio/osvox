@@ -75,7 +75,7 @@ struct FeishuAccountEffects {
 }
 
 @MainActor @Observable
-final class FeishuAccountClient: FeishuConversationTransport {
+final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTransport {
     var endpoint: String {
         didSet {
             if canonical(endpoint) != canonical(oldValue) {
@@ -84,6 +84,7 @@ final class FeishuAccountClient: FeishuConversationTransport {
         }
     }
     private let conversations: FeishuConversationStore
+    private let outbox: FeishuConversationOutbox?
     private let effects: FeishuAccountEffects
     // All credential effects, including compensating stale-save cleanup, run in order.
     private var credentialTail: Task<Void, Never>?
@@ -96,10 +97,11 @@ final class FeishuAccountClient: FeishuConversationTransport {
     private var operation: UUID?
     private var attemptOrigin: URL?
 
-    init(conversations: FeishuConversationStore,
+    init(conversations: FeishuConversationStore, outbox: FeishuConversationOutbox? = nil,
          endpoint: String = UserDefaults.standard.string(forKey: "vox_feishu_login_endpoint") ?? "http://127.0.0.1:8766",
          effects: FeishuAccountEffects) {
         self.conversations = conversations
+        self.outbox = outbox
         self.endpoint = endpoint
         self.effects = effects
     }
@@ -137,10 +139,12 @@ final class FeishuAccountClient: FeishuConversationTransport {
         session = nil; profile = nil; targetIDs = []; origin = nil
         resetAttempt()
         conversations.invalidate(reason)
+        outbox?.bind(nil)
         effects.pauseBackup()
         effects.resetLogin()
     }
     private func bindDiscovery() {
+        outbox?.bind(conversationIdentity)
         if conversationIdentity == nil { conversations.invalidate(.unsupported) }
         else {
             let wasLoading = conversations.loading
@@ -201,11 +205,57 @@ final class FeishuAccountClient: FeishuConversationTransport {
               result.conversations.filter({ $0.kind == "personal" }).count == 1,
               Set(result.conversations.map(\.id)).count == result.conversations.count,
               result.conversations.allSatisfy({ $0.id.hasPrefix("fc_") && !$0.name.isEmpty &&
-                  ["personal", "group"].contains($0.kind) && $0.capability == "discovery_only" }) else {
+                  ["personal", "group"].contains($0.kind) && ["discovery_only", "text_send"].contains($0.capability) }) else {
             throw FeishuDiscoveryFailure.invalid
         }
         return result
     }
+    func submitText(_ record: FeishuPendingText, for identity: FeishuConversationIdentity) async throws -> FeishuSendReceipt {
+        try await conversationRequest(record, identity: identity, submit: true)
+    }
+
+    func textReceipt(_ record: FeishuPendingText, for identity: FeishuConversationIdentity) async throws -> FeishuSendReceipt {
+        try await conversationRequest(record, identity: identity, submit: false)
+    }
+
+    private func conversationRequest(_ record: FeishuPendingText, identity: FeishuConversationIdentity, submit: Bool) async throws -> FeishuSendReceipt {
+        guard identity == conversationIdentity, let base = origin, let token = session else { throw FeishuSendingFailure.signedOut }
+        guard record.conversationId.range(of: "^fc_[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil,
+              record.eventId.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil else { throw FeishuSendingFailure.invalid }
+        let epoch = sessionEpoch
+        let path = "v1/conversations/" + record.conversationId + (submit ? "/messages" : "/receipts/" + record.eventId)
+        var req = URLRequest(url: base.appendingPathComponent(path), cachePolicy: .reloadIgnoringLocalCacheData)
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        if submit {
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONEncoder().encode(["eventId": record.eventId, "text": record.text])
+        }
+        let result: (Data, Int)
+        do { result = try await effects.send(req) }
+        catch { throw FeishuSendingFailure.unavailable }
+        guard epoch == sessionEpoch, identity == conversationIdentity, !Task.isCancelled else { throw CancellationError() }
+        let (data, status) = result
+        if status == 401 { await expireSession(); throw FeishuSendingFailure.expired }
+        if status == 403 {
+            let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if payload?["detail"] as? String == "FEISHU_PRINCIPAL_REQUIRED" {
+                await expireSession(); throw FeishuSendingFailure.expired
+            }
+            throw FeishuSendingFailure.permission
+        }
+        if status == 409 { throw FeishuSendingFailure.conflict }
+        if status == 413 || status == 422 { throw FeishuSendingFailure.rejected }
+        if status == 404 && submit { throw FeishuSendingFailure.unsupported }
+        guard status == (submit ? 202 : 200), data.count <= 1_048_576,
+              let receipt = try? JSONDecoder().decode(FeishuSendReceipt.self, from: data) else {
+            throw FeishuSendingFailure.unavailable
+        }
+        guard receipt.validates(record) else { throw FeishuSendingFailure.invalid }
+        return receipt
+    }
+
     private(set) var profile: FeishuAccountProfile?
     private(set) var candidate: FeishuAccountProfile?
     private(set) var targetIDs: [String] = []

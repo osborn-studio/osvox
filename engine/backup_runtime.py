@@ -142,6 +142,9 @@ def create_runtime_app(
     async def lifespan(app):
         runtime = WorkerRuntime()
         app.state.runtime = runtime
+        from .feishu_conversation_worker import ConversationRuntime
+        conversation_runtime = ConversationRuntime()
+        app.state.conversation_runtime = conversation_runtime
         with ExitStack() as resources:
             root = Path(settings.data_dir).expanduser().resolve()
             root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -190,7 +193,7 @@ def create_runtime_app(
                 auth.feishu_login = login
                 app.state.feishu_login = login
             if settings.conversations_enabled:
-                from .feishu_client import FeishuClient
+                from .feishu_client import FeishuClient, SharedFeishuBackupTransport
                 from .feishu_conversations import ConversationDiscovery, ConversationMappings
 
                 mappings = ConversationMappings(root / "conversation-mappings.sqlite")
@@ -202,7 +205,13 @@ def create_runtime_app(
                 )
                 resources.callback(discovery_client.close)
                 context.conversation_discovery = ConversationDiscovery(discovery_client, mappings)
+                from .feishu_conversation_store import ConversationStore
+                conversation_store = ConversationStore(root / "conversation-outbox.sqlite")
+                resources.callback(conversation_store.close)
+                context.conversation_store = conversation_store
             try:
+                if settings.conversations_enabled:
+                    await asyncio.to_thread(conversation_runtime.start, context)
                 if settings.enabled:
                     # Validate protected credential availability at startup, not on
                     # the first employee's submission. Never store it in config.
@@ -210,6 +219,8 @@ def create_runtime_app(
                     transport = (
                         transport_factory(client, lambda: read_secret(settings.app_secret_ref))
                         if transport_factory
+                        else SharedFeishuBackupTransport(discovery_client)
+                        if settings.conversations_enabled
                         else FeishuTransport(
                             settings.app_id,
                             lambda: read_secret(settings.app_secret_ref),
@@ -219,6 +230,7 @@ def create_runtime_app(
                     await asyncio.to_thread(runtime.start, context, transport)
                 yield
             finally:
+                await asyncio.to_thread(conversation_runtime.close)
                 await asyncio.to_thread(runtime.close)
                 app.state.context = None
                 app.state.feishu_login = None

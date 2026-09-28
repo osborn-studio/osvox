@@ -367,7 +367,8 @@ class FeishuLoginService:
                 (principal.user_id, self.app_id),
             ).fetchone()
             return {"app_id": self.app_id, "tenant": row["tenant"],
-                    "user_id": principal.user_id, "open_id": row["open_id"]}
+                    "user_id": principal.user_id, "open_id": row["open_id"],
+                    "org_id": principal.org_id, "name": row["name"]}
 
     def permits(self, user_id, org_id):
         with self.lock:
