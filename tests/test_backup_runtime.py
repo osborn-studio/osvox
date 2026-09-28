@@ -211,7 +211,7 @@ def test_feature_switches_are_independent(tmp_path, backup, conversations):
             json={"eventId": "independent", "targetId": "archive", "text": "synthetic"},
         )
         assert response.status_code == (202 if backup else 503)
-        assert client.get("/v1/conversations").status_code == 404
+        assert client.get("/v1/conversations").status_code == (401 if conversations else 404)
 
 
 def policy():

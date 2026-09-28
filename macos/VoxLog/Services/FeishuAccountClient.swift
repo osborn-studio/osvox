@@ -6,6 +6,7 @@ struct FeishuAccountProfile: Codable, Sendable {
     let name: String
     let tenantKey: String
     let openId: String
+    let appId: String?
     let userId: String?
     let orgId: String?
 }
@@ -27,9 +28,184 @@ private struct FeishuLoginResult: Decodable {
     let targetIds: [String]
 }
 
+// Normal effect injection keeps the production state machine testable without
+// opening a browser, touching Keychain, or mutating the process login session.
+@MainActor
+struct FeishuAccountEffects {
+    var send: (URLRequest) async throws -> (Data, Int)
+    var load: () async -> String?
+    var save: (String) async throws -> Void
+    var delete: () async -> Bool
+    var pauseBackup: () -> Void
+    var resetLogin: () -> Void
+    var completeLogin: (FeishuAccountProfile) -> Void
+    var persistEndpoint: (String) -> Void
+    var browser: (URL, @escaping @MainActor (URL?) -> Void) -> (() -> Void)?
+
+    static func live(pauseBackup: @escaping () -> Void) -> Self {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 20
+        let http = URLSession(configuration: config, delegate: AccountRedirectPolicy(), delegateQueue: nil)
+        let presentation = FeishuAuthPresentation()
+        return Self(send: { req in
+            let (data, response) = try await http.data(for: req)
+            guard let response = response as? HTTPURLResponse else { throw InputBackupError.credential }
+            return (data, response.statusCode)
+        }, load: {
+            await Task.detached { KeychainService.load(key: InputBackupClient.credentialKey) }.value
+        }, save: { value in
+            try await Task.detached { try KeychainService.save(key: InputBackupClient.credentialKey, value: value) }.value
+        }, delete: {
+            await Task.detached { KeychainService.delete(key: InputBackupClient.credentialKey) }.value
+        }, pauseBackup: pauseBackup, resetLogin: { LoginSession.resetLogin() }, completeLogin: { profile in
+            LoginSession.completeFeishuLogin(orgID: profile.orgId ?? "", name: profile.name)
+        }, persistEndpoint: { UserDefaults.standard.set($0, forKey: "vox_feishu_login_endpoint") }, browser: { url, callback in
+            let auth = ASWebAuthenticationSession(url: url, callbackURLScheme: "com.osborn.voxagent.auth") { url, error in
+                Task { @MainActor in callback(error == nil ? url : nil) }
+            }
+            auth.presentationContextProvider = presentation
+            auth.prefersEphemeralWebBrowserSession = true
+            guard auth.start() else { return nil }
+            return { auth.cancel() }
+        })
+    }
+}
+
 @MainActor @Observable
-final class FeishuAccountClient {
-    var endpoint = UserDefaults.standard.string(forKey: "vox_feishu_login_endpoint") ?? "http://127.0.0.1:8766"
+final class FeishuAccountClient: FeishuConversationTransport {
+    var endpoint: String {
+        didSet {
+            if canonical(endpoint) != canonical(oldValue) {
+                invalidate(.signedOut)
+            }
+        }
+    }
+    private let conversations: FeishuConversationStore
+    private let effects: FeishuAccountEffects
+    // All credential effects, including compensating stale-save cleanup, run in order.
+    private var credentialTail: Task<Void, Never>?
+    private var mutations = 0
+    private var signingOut = false
+    private var cleanupRequired = false
+    var needsCredentialCleanup: Bool { cleanupRequired }
+    var loginBlocked: Bool { mutations > 0 || signingOut || cleanupRequired }
+    private var sessionEpoch = 0
+    private var operation: UUID?
+    private var attemptOrigin: URL?
+
+    init(conversations: FeishuConversationStore,
+         endpoint: String = UserDefaults.standard.string(forKey: "vox_feishu_login_endpoint") ?? "http://127.0.0.1:8766",
+         effects: FeishuAccountEffects) {
+        self.conversations = conversations
+        self.endpoint = endpoint
+        self.effects = effects
+    }
+
+    private func canonical(_ value: String) -> URL? {
+        try? InputBackupConfiguration(endpoint: value, targetID: "login").endpoint
+    }
+
+    private func credential<T>(_ body: @escaping () async throws -> T) async throws -> T {
+        let previous = credentialTail
+        let task = Task { @MainActor in
+            await previous?.value
+            return try await body()
+        }
+        credentialTail = Task { _ = try? await task.value }
+        return try await task.value
+    }
+
+    private func startOperation() -> UUID {
+        let id = UUID(); operation = id; busy = true; return id
+    }
+    private func finishOperation(_ id: UUID) {
+        if operation == id { operation = nil; busy = false }
+    }
+    private func resetAttempt() {
+        generation += 1
+        let cancelBrowser = authentication
+        authentication = nil
+        attempt = nil; attemptOrigin = nil; candidate = nil; completion = nil
+        operation = nil; busy = false
+        cancelBrowser?()
+    }
+    private func invalidate(_ reason: FeishuDiscoveryFailure) {
+        sessionEpoch += 1
+        session = nil; profile = nil; targetIDs = []; origin = nil
+        resetAttempt()
+        conversations.invalidate(reason)
+        effects.pauseBackup()
+        effects.resetLogin()
+    }
+    private func bindDiscovery() {
+        if conversationIdentity == nil { conversations.invalidate(.unsupported) }
+        else {
+            let wasLoading = conversations.loading
+            conversations.bind(conversationIdentity)
+            if wasLoading { conversations.refresh(using: self) }
+        }
+    }
+    private func removeCredential() async {
+        let deleted = (try? await credential { await self.effects.delete() }) ?? false
+        cleanupRequired = !deleted
+    }
+    private func expireSession() async {
+        invalidate(.expired)
+        mutations += 1
+        defer { mutations -= 1 }
+        await removeCredential()
+    }
+
+    var conversationIdentity: FeishuConversationIdentity? {
+        guard session != nil, let base = origin, let profile,
+              let appId = profile.appId, !appId.isEmpty, let userId = profile.userId, !userId.isEmpty else { return nil }
+        return FeishuConversationIdentity(origin: base.absoluteString, appId: appId,
+                                          tenantKey: profile.tenantKey, userId: userId)
+    }
+
+    func discoverConversations(for identity: FeishuConversationIdentity) async throws -> FeishuDiscoveryResponse {
+        guard identity == conversationIdentity, let base = origin, let token = session else {
+            throw FeishuDiscoveryFailure.signedOut
+        }
+        let active = sessionEpoch
+        var req = URLRequest(url: base.appendingPathComponent("v1/conversations"), cachePolicy: .reloadIgnoringLocalCacheData)
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        let (data, response) = try await effects.send(req)
+        guard active == sessionEpoch, identity == conversationIdentity, !Task.isCancelled else {
+            throw CancellationError()
+        }
+        switch response {
+        case 401:
+            await expireSession()
+            throw FeishuDiscoveryFailure.expired
+        case 403: throw FeishuDiscoveryFailure.permission
+        case 404: throw FeishuDiscoveryFailure.disabled
+        case 503:
+            // Static server category, never show upstream bodies to the UI.
+            if let payload = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+               payload["detail"] == "CONVERSATIONS_DISABLED" { throw FeishuDiscoveryFailure.disabled }
+            throw FeishuDiscoveryFailure.unavailable
+        case 200: break
+        default: throw FeishuDiscoveryFailure.unavailable
+        }
+        guard data.count <= 1_048_576,
+              let result = try? JSONDecoder().decode(FeishuDiscoveryResponse.self, from: data),
+              result.identity.appId == identity.appId, result.identity.tenantKey == identity.tenantKey,
+              result.identity.userId == identity.userId,
+              result.conversations.count <= 2001,
+              result.conversations.first?.kind == "personal",
+              result.conversations.filter({ $0.kind == "personal" }).count == 1,
+              Set(result.conversations.map(\.id)).count == result.conversations.count,
+              result.conversations.allSatisfy({ $0.id.hasPrefix("fc_") && !$0.name.isEmpty &&
+                  ["personal", "group"].contains($0.kind) && $0.capability == "discovery_only" }) else {
+            throw FeishuDiscoveryFailure.invalid
+        }
+        return result
+    }
     private(set) var profile: FeishuAccountProfile?
     private(set) var candidate: FeishuAccountProfile?
     private(set) var targetIDs: [String] = []
@@ -38,18 +214,9 @@ final class FeishuAccountClient {
     private var attempt: FeishuLoginStart?
     private var origin: URL?
     private var generation = 0
-    private var authentication: ASWebAuthenticationSession?
-    private let presentation = FeishuAuthPresentation()
+    private var authentication: (() -> Void)?
     private var completion: String?
-    private var committing = false
     private var session: String?
-    private let http: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 20
-        return URLSession(configuration: config, delegate: AccountRedirectPolicy(), delegateQueue: nil)
-    }()
-
     private func baseURL() throws -> URL {
         try InputBackupConfiguration(endpoint: endpoint, targetID: "login").endpoint
     }
@@ -62,50 +229,46 @@ final class FeishuAccountClient {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONEncoder().encode(body)
         }
-        let (data, response) = try await http.data(for: req)
-        if (response as? HTTPURLResponse)?.statusCode == 401 { throw FeishuAccountError.rejected }
-        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
+        let (data, response) = try await effects.send(req)
+        if response == 401 { throw FeishuAccountError.rejected }
+        guard data.count <= 1_048_576, response == 200 else {
             throw InputBackupError.credential
         }
         return data
     }
 
     func begin() async {
-        guard !committing else { return }
-        cancel()
-        busy = true
+        guard mutations == 0, !signingOut, !cleanupRequired else { return }
+        resetAttempt()
+        let op = startOperation()
         let active = generation
         do {
             let base = try baseURL()
             let data = try await request("begin", base: base)
+            guard active == generation, !Task.isCancelled else { finishOperation(op); return }
             let start = try JSONDecoder().decode(FeishuLoginStart.self, from: data)
-            guard active == generation else { return }
-            // Do not let a server response redirect the desktop to an arbitrary origin.
             guard start.browserURL.scheme == base.scheme, start.browserURL.host == base.host,
                   start.browserURL.port == base.port,
                   start.browserURL.path == "/v1/auth/feishu/browser" else { throw InputBackupError.configuration }
-            origin = base
+            attemptOrigin = base
             attempt = start
             status = L("请用飞书扫码或确认登录。", "Scan with Feishu or confirm sign-in.")
-            let auth = ASWebAuthenticationSession(url: start.browserURL, callbackURLScheme: "com.osborn.voxagent.auth") { [weak self] callback, error in
+            authentication = effects.browser(start.browserURL) { [weak self] callback in
                 Task { @MainActor in
                     guard let self, active == self.generation else { return }
-                    guard error == nil, let callback else {
-                        self.busy = false
+                    guard let callback else {
+                        self.resetAttempt()
                         self.status = L("登录已取消或未完成。", "Login cancelled or incomplete.")
                         return
                     }
                     await self.completeBrowser(callback, start: start, base: base, generation: active)
+                    self.finishOperation(op)
                 }
             }
-            auth.presentationContextProvider = presentation
-            auth.prefersEphemeralWebBrowserSession = true
-            authentication = auth
-            guard auth.start() else { throw InputBackupError.configuration }
-
+            guard authentication != nil else { throw InputBackupError.configuration }
         } catch {
             guard active == generation else { return }
-            busy = false
+            finishOperation(op)
             status = L("无法开始登录，请检查服务地址和飞书配置。", "Cannot start login. Check the service URL and Feishu configuration.")
         }
     }
@@ -135,90 +298,105 @@ final class FeishuAccountClient {
     }
 
     func confirm(backup: InputBackupClient) async {
-        guard let attempt, let base = origin, let completion, candidate != nil, !committing else { return }
-        committing = true
-        defer { committing = false }
-        busy = true
+        guard mutations == 0, !signingOut, !cleanupRequired, !busy,
+              let attempt, let base = attemptOrigin, base == canonical(endpoint),
+              let completion, let candidate else { return }
+        mutations += 1
+        let op = startOperation()
         let active = generation
+        let epoch = sessionEpoch
+        defer { mutations -= 1; finishOperation(op) }
         do {
-            let data = try await request("redeem", base: base, token: attempt.pollSecret, body: ["requestId": attempt.requestId, "completion": completion])
+            let data = try await request("redeem", base: base, token: attempt.pollSecret,
+                                         body: ["requestId": attempt.requestId, "completion": completion])
+            guard active == generation, epoch == sessionEpoch, !Task.isCancelled else { return }
             let result = try JSONDecoder().decode(FeishuLoginResult.self, from: data)
-            guard let token = result.token, token.hasPrefix("vox_sso_"), active == generation else { throw InputBackupError.credential }
+            guard let token = result.token, token.hasPrefix("vox_sso_"),
+                  result.profile.openId == candidate.openId,
+                  result.profile.tenantKey == candidate.tenantKey,
+                  result.profile.appId == candidate.appId,
+                  base == canonical(endpoint) else { throw InputBackupError.credential }
             try backup.configure(nil)
-            // Keychain may ask the OS for permission; never block the UI thread.
+            effects.pauseBackup()
             let stored = try InputBackupClient.bindCredential(token, to: base)
-            try await Task.detached {
-                try KeychainService.save(key: InputBackupClient.credentialKey, value: stored)
-            }.value
-            guard active == generation else { return }
-            session = token
-            targetIDs = result.targetIds
-            profile = result.profile
-            candidate = nil
-            self.attempt = nil
-            UserDefaults.standard.set(base.absoluteString, forKey: "vox_feishu_login_endpoint")
-            LoginSession.completeFeishuLogin(orgID: result.profile.orgId ?? "", name: result.profile.name)
+            // A write can finish after cancellation; no new login may begin until
+            // its compensating cleanup finishes (mutations remains held).
+            do { try await credential { try await self.effects.save(stored) } }
+            catch { await removeCredential(); throw InputBackupError.credential }
+            guard active == generation, epoch == sessionEpoch, !Task.isCancelled else {
+                await removeCredential()
+                return
+            }
+            sessionEpoch += 1
+            session = token; origin = base; targetIDs = result.targetIds; profile = result.profile
+            bindDiscovery()
+            resetAttempt()
+            effects.persistEndpoint(base.absoluteString)
+            effects.completeLogin(result.profile)
             status = L("已登录并绑定飞书。可在下方启用输入备份。", "Signed in and linked to Feishu. Enable input backup below when ready.")
         } catch {
+            guard active == generation, epoch == sessionEpoch else { return }
             status = L("登录未保存，请重新扫码；已有记录保留。", "Login could not be saved. Sign in again; existing records are retained.")
         }
-        busy = false
     }
 
     func restore() async {
-        guard profile == nil, !busy else { return }
-        let active = generation
-        busy = true
-        defer { if active == generation { busy = false } }
+        guard profile == nil, !busy, mutations == 0, !signingOut, !cleanupRequired else { return }
+        mutations += 1
+        let active = sessionEpoch
+        let op = startOperation()
+        defer { mutations -= 1; finishOperation(op) }
         do {
             let base = try baseURL()
-            let raw = await Task.detached { KeychainService.load(key: InputBackupClient.credentialKey) }.value
-            guard active == generation, let raw, let token = InputBackupClient.credentialToken(raw, for: base), token.hasPrefix("vox_sso_") else { return }
+            let raw = try await credential { await self.effects.load() }
+            guard active == sessionEpoch, operation == op, !Task.isCancelled, let raw,
+                  let token = InputBackupClient.credentialToken(raw, for: base), token.hasPrefix("vox_sso_") else { return }
             let data = try await request("me", base: base, token: token, method: "GET")
+            guard active == sessionEpoch, operation == op, !Task.isCancelled else { return }
             let result = try JSONDecoder().decode(FeishuLoginResult.self, from: data)
-            guard active == generation else { return }
-            endpoint = base.absoluteString
+            sessionEpoch += 1
             session = token; origin = base; profile = result.profile; targetIDs = result.targetIds
+            bindDiscovery()
         } catch {
-            guard active == generation else { return }
-            if case FeishuAccountError.rejected = error {
-                _ = await Task.detached { KeychainService.delete(key: InputBackupClient.credentialKey) }.value
-            }
+            guard active == sessionEpoch, operation == op, !Task.isCancelled else { return }
+            if case FeishuAccountError.rejected = error { await expireSession() }
             status = L("请重新登录飞书。", "Please sign in with Feishu again.")
         }
     }
 
     func logout(backup: InputBackupClient) async {
-        guard !committing else { return }
-        cancel()
-        busy = true
-        do {
-            try backup.configure(nil)
-            let oldToken = session
-            let base = origin
-            let deleted = await Task.detached { KeychainService.delete(key: InputBackupClient.credentialKey) }.value
-            guard deleted else { throw InputBackupError.credential }
-            self.session = nil; profile = nil; targetIDs = []
-            LoginSession.resetLogin()
+        guard !signingOut else { return }
+        signingOut = true
+        mutations += 1
+        let oldToken = session, base = origin
+        invalidate(.signedOut)
+        let epoch = sessionEpoch
+        let op = startOperation()
+        defer { signingOut = false; mutations -= 1; finishOperation(op) }
+        try? backup.configure(nil)
+        await removeCredential()
+        // Revocation is attempted even when local deletion fails; a retry still
+        // cleans the credential, without needing to retain a bearer indefinitely.
+        var revoked = true
+        if let oldToken, let base {
+            do { _ = try await request("logout", base: base, token: oldToken) }
+            catch { revoked = false }
+        }
+        guard epoch == sessionEpoch else { return }
+        if cleanupRequired {
+            status = L("备份已暂停，但本机凭据清理失败，请重试退出。", "Backup paused, but credential removal failed. Retry sign-out.")
+        } else if !revoked {
+            status = L("本机已退出；服务器暂不可达，原会话将在有效期结束后失效。", "Signed out locally. Server unreachable; the old session remains valid until expiry.")
+        } else {
             status = L("已退出；本机历史与待同步记录保留。", "Signed out; local history and pending records retained.")
-            if let oldToken, let base {
-                do { _ = try await request("logout", base: base, token: oldToken) }
-                catch { status = L("本机已退出；服务器暂不可达，原会话将在有效期结束后失效。", "Signed out locally. Server unreachable; the old session remains valid until expiry.") }
-            }
-        } catch { status = L("备份已暂停，但本机凭据清理失败，请重试退出。", "Backup paused, but credential removal failed. Retry sign-out.") }
-        busy = false
+        }
     }
 
     func cancel() {
-        guard !committing else { return }
-        generation += 1
-        authentication?.cancel()
-        authentication = nil
-        completion = nil
-        candidate = nil
-        attempt = nil
-        busy = false
+        // Cancels OAuth only. Authenticated discovery has an independent epoch.
+        resetAttempt()
     }
+
 }
 
 private final class AccountRedirectPolicy: NSObject, URLSessionTaskDelegate {

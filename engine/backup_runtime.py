@@ -133,7 +133,8 @@ class WorkerRuntime:
 
 
 def create_runtime_app(
-    settings: RuntimeSettings, *, read_secret=read_keyring_secret, transport_factory=None
+    settings: RuntimeSettings, *, read_secret=read_keyring_secret, transport_factory=None,
+    conversation_transport_factory=None
 ):
     runtime = WorkerRuntime()
 
@@ -188,6 +189,19 @@ def create_runtime_app(
                 resources.callback(login.close)
                 auth.feishu_login = login
                 app.state.feishu_login = login
+            if settings.conversations_enabled:
+                from .feishu_client import FeishuClient
+                from .feishu_conversations import ConversationDiscovery, ConversationMappings
+
+                mappings = ConversationMappings(root / "conversation-mappings.sqlite")
+                resources.callback(mappings.close)
+                discovery_client = FeishuClient(
+                    settings.app_id, next(iter(settings.feishu_login.tenant_orgs)),
+                    lambda: read_secret(settings.app_secret_ref),
+                    transport=conversation_transport_factory() if conversation_transport_factory else None,
+                )
+                resources.callback(discovery_client.close)
+                context.conversation_discovery = ConversationDiscovery(discovery_client, mappings)
             try:
                 if settings.enabled:
                     # Validate protected credential availability at startup, not on
@@ -210,7 +224,8 @@ def create_runtime_app(
                 app.state.feishu_login = None
 
     app = create_backup_app(
-        lifespan=lifespan, enable_feishu_login=settings.feishu_login is not None
+        lifespan=lifespan, enable_feishu_login=settings.feishu_login is not None,
+        enable_conversations=settings.conversations_enabled
     )
     app.state.runtime = runtime
     return app

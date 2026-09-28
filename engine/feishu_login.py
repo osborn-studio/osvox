@@ -249,6 +249,7 @@ class FeishuLoginService:
                 p = item["profile"]
                 result["profile"] = {
                     "name": p["name"],
+                    "appId": self.app_id,
                     "tenantKey": p["tenant_key"],
                     "openId": p["open_id"],
                 }
@@ -316,6 +317,7 @@ class FeishuLoginService:
                     "userId": user_id,
                     "orgId": org,
                     "name": p["name"],
+                    "appId": self.app_id,
                     "tenantKey": p["tenant_key"],
                     "openId": p["open_id"],
                 },
@@ -355,6 +357,18 @@ class FeishuLoginService:
                 return None
             return Principal(user["id"], user["org_id"], user["role"], "feishu")
 
+    def conversation_identity(self, principal):
+        """Persisted mapping only; never take discovery identity from the caller."""
+        with self.auth.identity_lock, self.lock:
+            if self.resolve_conversation_principal(principal) is None:
+                return None
+            row = self.db.execute(
+                "SELECT * FROM feishu_identity WHERE user_id=? AND app_id=?",
+                (principal.user_id, self.app_id),
+            ).fetchone()
+            return {"app_id": self.app_id, "tenant": row["tenant"],
+                    "user_id": principal.user_id, "open_id": row["open_id"]}
+
     def permits(self, user_id, org_id):
         with self.lock:
             row = self.db.execute(
@@ -373,6 +387,7 @@ class FeishuLoginService:
             ).fetchone()
             return {
                 "profile": {
+                    "appId": self.app_id,
                     "userId": principal.user_id,
                     "orgId": principal.org_id,
                     "name": row["name"],

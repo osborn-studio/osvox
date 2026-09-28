@@ -21,7 +21,9 @@ from .input_backup import (
 )
 
 
-ChatID = Annotated[str, Field(pattern=r"^oc_[a-zA-Z0-9]+$", max_length=256)]
+from .feishu_client import CHAT_ID_PATTERN
+
+ChatID = Annotated[str, Field(pattern=CHAT_ID_PATTERN, max_length=256)]
 PolicyText = Annotated[str, Field(min_length=1, max_length=256, pattern=r"\S")]
 
 
@@ -88,6 +90,8 @@ class BackupAppContext:
     conversations_enabled: bool = False
     conversation_policy: ConversationPolicy = field(default_factory=ConversationPolicy)
 
+    conversation_discovery: object | None = None
+
     def __post_init__(self):
         if self.auth_service.edition is not Edition.ENTERPRISE:
             raise ValueError("backup service requires enterprise authentication")
@@ -141,12 +145,17 @@ def require_feishu_principal(
 
 
 def create_backup_app(
-    context: BackupAppContext | None = None, *, lifespan=None, enable_feishu_login=False
+    context: BackupAppContext | None = None, *, lifespan=None, enable_feishu_login=False,
+    enable_conversations=False
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.context = context
     from .feishu_login import login_router
 
+    from .feishu_conversations import conversation_router
+
+    if enable_conversations or (context is not None and context.conversations_enabled):
+        app.include_router(conversation_router())
     if enable_feishu_login:
         app.include_router(login_router())
 
@@ -158,7 +167,8 @@ def create_backup_app(
 
             expected = urlsplit(login.settings.public_base_url)
             if request.headers.get("host", "") != expected.netloc:
-                return JSONResponse(status_code=400, content={"detail": "INVALID_HOST"})
+                return JSONResponse(status_code=400, content={"detail": "INVALID_HOST"},
+                                    headers={"Cache-Control": "no-store"})
             if (
                 request.url.path.startswith("/v1/auth/")
                 and request.method == "POST"
@@ -166,6 +176,8 @@ def create_backup_app(
             ):
                 return JSONResponse(status_code=403, content={"detail": "NATIVE_CLIENT_REQUIRED"})
         response = await call_next(request)
+        if request.url.path.startswith("/v1/conversations"):
+            response.headers["Cache-Control"] = "no-store"
         if request.url.path.startswith("/v1/auth/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"

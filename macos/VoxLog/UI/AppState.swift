@@ -289,7 +289,8 @@ final class AppState {
     var pendingApprovalFocusID: String?
 
     let inputBackup = InputBackupClient(defaults: .standard)
-    let feishuAccount = FeishuAccountClient()
+    let feishuConversations: FeishuConversationStore
+    let feishuAccount: FeishuAccountClient
 
     // MARK: Floating Bar
 
@@ -355,6 +356,9 @@ final class AppState {
     }
 
     init() {
+        let conversations = FeishuConversationStore()
+        feishuConversations = conversations
+        feishuAccount = FeishuAccountClient(conversations: conversations, effects: .live(pauseBackup: { [inputBackup] in try? inputBackup.configure(nil) }))
         let modes = ModeStorage().load()
         availableModes = modes
         currentMode = modes.first(where: { $0.id == ProcessingMode.smartDirectId })

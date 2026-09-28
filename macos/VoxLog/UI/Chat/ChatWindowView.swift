@@ -26,7 +26,13 @@ struct ChatWindowView: View {
 
     @Environment(AppState.self) private var appState
 
-    @State private var selectedAgent = "general"
+    private var selection: SidebarSelection { appState.feishuConversations.selection }
+    private var selectedAgent: String {
+        get { selection.agentID ?? "" }
+        nonmutating set { appState.feishuConversations.select(.agent(newValue)) }
+    }
+    @State private var localAgents: [Agent] = Agent.defaults
+    @State private var engineAgents: [Agent] = []
     @AppStorage(MissionControlNavigation.preferenceKey) private var showMissionControl = false
     @State private var selectedWorkspace = MissionControlNavigation.initialWorkspace()
     @State private var agents: [Agent] = Agent.defaults
@@ -70,6 +76,10 @@ struct ChatWindowView: View {
             startEngineMessagePolling()
             await runEngineReconciliationLoop()
         }
+        .task(id: appState.feishuAccount.conversationIdentity) {
+            if selectedWorkspace != .command { appState.feishuConversations.select(selection) }
+            appState.feishuConversations.refresh(using: appState.feishuAccount)
+        }
         .task {
             while !Task.isCancelled {
                 if let configuration = appState.inputBackup.configuration {
@@ -87,7 +97,7 @@ struct ChatWindowView: View {
             // App stays alive in menu bar, so sync completes in background
             appState.performSync()
         }
-        .onChange(of: selectedAgent) {
+        .onChange(of: selection) {
             if approvalConversationAgentID != selectedAgent {
                 approvalConversationAgentID = nil
             }
@@ -109,6 +119,7 @@ struct ChatWindowView: View {
         }
         .onChange(of: selectedWorkspace) {
             if selectedWorkspace == .missionControl {
+                appState.feishuConversations.select(selection)
                 focusedApprovalID = nil
             }
         }
@@ -193,7 +204,7 @@ struct ChatWindowView: View {
     private var leftColumn: some View {
         ChatSidebar(
             selectedWorkspace: $selectedWorkspace,
-            selectedAgent: $selectedAgent,
+            selection: Binding(get: { selection }, set: { appState.feishuConversations.select($0) }),
             showMissionControl: showMissionControl,
             agents: agents,
             messageCounts: messageCounts,
@@ -242,7 +253,11 @@ struct ChatWindowView: View {
                 }
             )
         case .command:
-            conversationPane
+            if case .feishu = selection {
+                feishuDiscoveryPane
+            } else {
+                conversationPane
+            }
         }
     }
 
@@ -253,6 +268,28 @@ struct ChatWindowView: View {
             idealWidth: ChatLayoutMetrics.inspectorExpandedWidth,
             maxWidth: 420
         )
+    }
+
+    private var feishuDiscoveryPane: some View {
+        VStack(alignment: .leading, spacing: TF.spacingLG) {
+            HStack(spacing: TF.spacingSM) {
+                sidebarToggleButton(systemImage: "sidebar.left", isActive: !isLeftSidebarCollapsed,
+                                    help: L("侧边栏", "Sidebar")) { isLeftSidebarCollapsed.toggle() }
+                Text(appState.feishuConversations.conversations.first(where: { selection == .feishu($0.id) })?.name ?? L("飞书会话", "Feishu conversation"))
+                    .font(.headline)
+                Spacer()
+                sidebarToggleButton(systemImage: "sidebar.right", isActive: !isInspectorCollapsed,
+                                    help: L("操作台", "Operations")) { isInspectorCollapsed.toggle() }
+            }
+            Label(L("当前仅支持会话发现。个人频道为镜像，不提供回答。", "Discovery only. The personal channel is a mirror and does not answer."), systemImage: "info.circle")
+                .foregroundStyle(.secondary)
+            Text(L("消息发送、读取和语音尚未启用。", "Sending, reading, and voice are not enabled."))
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(TF.spacingLG)
+        .frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)
     }
 
     private var conversationPane: some View {
@@ -551,13 +588,14 @@ struct ChatWindowView: View {
     }
 
     private func syncVoiceTarget() {
+        guard let targetID = selection.agentID else { return }
         let agent = currentAgent
         appState.setVoiceTarget(
             id: selectedAgent,
             name: agent?.name ?? selectedAgent
         )
         Task {
-            await AppDelegate.shared?.session.setAgent(selectedAgent)
+            await AppDelegate.shared?.session.setAgent(targetID)
         }
     }
 
@@ -584,16 +622,13 @@ struct ChatWindowView: View {
             }
             engine.eventHandler.reconcilePendingApprovals(snapshot.pendingApprovals)
 
-            let canonicalAgents = snapshot.agents.map(\.agent)
-            if !canonicalAgents.isEmpty {
-                agents = canonicalAgents
-                // Preserve the conversation opened by an approval, including its audit
-                // record after resolution. A deliberate agent change clears this pin.
-                if !canonicalAgents.contains(where: { $0.id == selectedAgent })
-                    && approvalConversationAgentID != selectedAgent {
-                    selectedAgent = canonicalAgents.first(where: { $0.id == "osborn" })?.id
-                        ?? canonicalAgents[0].id
-                }
+            // This wire schema has no explicit archived/deleted state. Omission is
+            // not a tombstone; keep previously observed agents during reconnects.
+            engineAgents = SidebarRoster.merge(local: engineAgents, engine: snapshot.agents.map(\.agent), id: \.id)
+            agents = SidebarRoster.merge(local: localAgents, engine: engineAgents, id: \.id)
+            if approvalConversationAgentID != selectedAgent {
+                let reconciled = SidebarRoster.reconcile(selection, ids: agents.map(\.id))
+                if reconciled != selection { appState.feishuConversations.select(reconciled) }
             }
         } catch {
             DebugFileLogger.log("Agent operations reconciliation failed: \(error.localizedDescription)")
@@ -628,14 +663,10 @@ struct ChatWindowView: View {
     }
 
     private func loadAgents() async {
-        // Primary source: scan OSBORN workspace (~/.osborn/config/agents/)
         let scannedAgents = await WorkspaceScanner.shared.scanAgents()
-        if !scannedAgents.isEmpty {
-            agents = scannedAgents
-        } else {
-            // Fallback to local store
-            agents = await agentStore.allAgents()
-        }
+        let storedAgents = await agentStore.allAgents()
+        localAgents = SidebarRoster.merge(local: storedAgents, engine: scannedAgents, id: \.id)
+        agents = SidebarRoster.merge(local: localAgents, engine: engineAgents, id: \.id)
     }
 
     private func loadCounts() async {
@@ -643,6 +674,7 @@ struct ChatWindowView: View {
     }
 
     private func loadMessages() async {
+        guard selection.agentID != nil else { return }
         let requestedAgent = selectedAgent
         let records = await historyStore.fetchByAgent(requestedAgent, limit: 200).reversed()
         guard requestedAgent == selectedAgent, !Task.isCancelled else { return }
@@ -791,6 +823,7 @@ struct ChatWindowView: View {
     }
 
     private func saveTextMessage(_ text: String) -> Bool {
+        guard selection.agentID != nil else { return false }
         let repository: String?
         do { repository = try ChatSubmissionSettings.repository() }
         catch {

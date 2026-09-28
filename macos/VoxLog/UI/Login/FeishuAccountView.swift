@@ -28,15 +28,20 @@ struct FeishuAccountView: View {
                                 await account.confirm(backup: appState.inputBackup)
                                 if account.profile != nil { onSignedIn?() }
                             }
-                        }.disabled(account.busy)
+                        }.disabled(account.busy || account.loginBlocked)
                     } else {
                         Button(L("飞书扫码注册 / 登录", "Sign up / sign in with Feishu")) {
                             Task { await account.begin() }
-                        }.disabled(account.busy)
+                        }.disabled(account.busy || account.loginBlocked)
                     }
                     if account.busy || account.candidate != nil {
                         Button(L("取消", "Cancel")) { account.cancel() }.disabled(account.candidate != nil && account.busy)
                     }
+                }
+                if account.needsCredentialCleanup {
+                    Button(L("重试清理登录凭据", "Retry credential cleanup")) {
+                        Task { await account.logout(backup: appState.inputBackup) }
+                    }.disabled(account.busy)
                 }
                 if !account.status.isEmpty { Text(account.status).font(.caption).foregroundStyle(.secondary) }
             }.padding(TF.spacingSM)
