@@ -247,6 +247,26 @@ class FeishuClient:
         finally:
             self.lock.release()
 
+    def member_active(self, open_id):
+        """Employment status is privileged; missing fields never mean active."""
+        if not isinstance(open_id, str) or not re.fullmatch(r"ou_[A-Za-z0-9_-]{1,253}", open_id):
+            raise DiscoveryError("UPSTREAM_PROTOCOL_ERROR")
+        deadline = self.clock() + 15
+        with self.lock:
+            token = self._token(deadline)
+            body = self._request("GET", "/open-apis/contact/v3/users/" + open_id, "membership",
+                params={"user_id_type": "open_id"}, deadline=deadline,
+                headers={"Authorization": "Bearer " + token})
+        data = body.get("data")
+        user = data.get("user") if isinstance(data, dict) else None
+        if not isinstance(user, dict) or user.get("open_id") != open_id:
+            raise DiscoveryError("IDENTITY_MISMATCH")
+        status = user.get("status")
+        flags = ("is_activated", "is_frozen", "is_resigned", "is_exited", "is_unjoin")
+        if not isinstance(status, dict) or any(type(status.get(k)) is not bool for k in flags):
+            raise DiscoveryError("PERMISSION_DENIED")
+        return status["is_activated"] and not any(status[k] for k in flags[1:])
+
     def chats(self, *, deadline=None, for_read=False):
         return self._pages(
             "/open-apis/im/v1/chats",

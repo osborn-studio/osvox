@@ -366,6 +366,8 @@ final class AppState {
         let outbox = FeishuConversationOutbox(persistence: .directory(pendingRoot))
         feishuOutbox = outbox
         feishuAccount = FeishuAccountClient(conversations: conversations, outbox: outbox, effects: .live(pauseBackup: { [inputBackup] in try? inputBackup.configure(nil) }))
+        let account = feishuAccount
+        inputBackup.ensureCredential = { [weak account] in await account?.ensureSession() ?? false }
         let timeline = feishuAccount.timeline
         let translations = messageTranslations
         TranslationSourceLifecycle.connect(translations, timeline: timeline, outbox: outbox)

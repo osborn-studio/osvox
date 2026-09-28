@@ -23,8 +23,21 @@ import Foundation
     var heldPath: String?
     var callback: (@MainActor (URL?) -> Void)?
     var requests: [String] = []
+    var renewable = false
+    var lifetime: Double = 3600
+    var renewStatus = 200
+    var meStatus = 200
+    var suppressed = false
+    var expiryOffset: Double = 0
+    var discoveryStatus = 200
+    var messagesPrincipalRequired = false
+    var saveFails = false
+    var browserFails = false
     var profile = #"{"name":"Alice","tenantKey":"team","openId":"ou_alice","appId":"cli_test","userId":"alice"}"#
-    var result: String { "{\"token\":\"vox_sso_fake\",\"profile\":\(profile),\"targetIds\":[]}" }
+    var result: String {
+        let extra = renewable ? ",\"refreshToken\":\"vox_refresh_fixture\",\"expiresIn\":\(lifetime),\"expiresAt\":\(Date().timeIntervalSince1970 + lifetime + expiryOffset),\"refreshExpiresAt\":\(Date().timeIntervalSince1970 + 90 * 86400)" : ""
+        return "{\"token\":\"vox_sso_fake\",\"profile\":\(profile),\"targetIds\":[]\(extra)}"
+    }
     var discovery: String { #"{"identity":{"appId":"cli_test","tenantKey":"team","userId":"alice"},"conversations":[{"id":"fc_dm","kind":"personal","name":"Feishu CLI","capability":"discovery_only"}]}"# }
     func effects() -> FeishuAccountEffects {
         FeishuAccountEffects(send: { req in
@@ -33,21 +46,27 @@ import Foundation
             if self.heldPath == path { return try await withCheckedThrowingContinuation { self.pending = $0 } }
             switch path {
             case "begin": return (Data(#"{"requestId":"r","pollSecret":"p","browserURL":"https://fixture.test/v1/auth/feishu/browser"}"#.utf8), 200)
+            case "messages" where self.messagesPrincipalRequired: return (Data(#"{"detail":"FEISHU_PRINCIPAL_REQUIRED"}"#.utf8), 403)
+            case "me": return (Data(self.result.utf8), self.meStatus)
+            case "renew": return (Data(self.result.utf8), self.renewStatus)
+            case "link-previous": return (Data(#"{"sameIdentity":true}"#.utf8), 200)
             case "poll": return (Data("{\"status\":\"ready\",\"profile\":\(self.profile)}".utf8), 200)
-            case "conversations": return (Data(self.discovery.utf8), 200)
+            case "conversations": return (Data(self.discovery.utf8), self.discoveryStatus)
             default: return (Data(self.result.utf8), 200)
             }
         }, load: { self.credential }, save: { value in
             if self.holdSave { await withCheckedContinuation { self.savePending = $0 } }
+            if self.saveFails { throw InputBackupError.storage }
             self.credential = value
         }, delete: {
             if self.holdDelete { await withCheckedContinuation { self.deletePending = $0 } }
             if self.deletesFail { return false }
             self.credential = nil; return true
         }, pauseBackup: { self.paused += 1 }, resetLogin: { self.resets += 1 }, completeLogin: { _ in }, persistEndpoint: { _ in }, browser: { _, callback in
+            if self.browserFails { return nil }
             self.callback = callback
             return { self.callback = nil }
-        })
+        }, isSignoutSuppressed: { self.suppressed }, setSignoutSuppressed: { self.suppressed = $0 })
     }
     func make() throws -> (FeishuAccountClient, FeishuConversationStore) {
         let store = FeishuConversationStore()
@@ -188,6 +207,96 @@ import Foundation
             let confirm = Task { await a.confirm(backup: backup) }; await waitUntil { f.pending != nil }
             a.endpoint = "https://other.test"; f.finish(f.result); await confirm.value
             precondition(a.profile == nil && f.credential == nil && !a.busy)
+        }
+        // Clean installation never silently uses a developer's loopback server.
+        precondition(FeishuAccountClient.defaultEndpoint(saved: nil, bundled: nil) == "")
+        precondition(FeishuAccountClient.defaultEndpoint(saved: nil, bundled: "https://TEAM.test/") == "https://team.test")
+        precondition(FeishuAccountClient.defaultEndpoint(saved: nil, bundled: "http://192.168.1.1") == "")
+        do {
+            let f = Fixture(); let (a, _) = try f.make(); a.endpoint = ""
+            await a.begin(); precondition(!a.busy && f.requests.isEmpty && a.status.contains("missing"))
+            a.endpoint = "https://fixture.test"; f.browserFails = true
+            await a.begin(); precondition(!a.busy && a.status.contains("could not open"))
+        }
+        // Expired access restores through refresh, retaining identity and Keychain envelope.
+        do {
+            let f = Fixture(); let (a, _) = try f.make()
+            f.profile = #"{"name":"Alice","tenantKey":"team","openId":"ou_alice","appId":"cli_test","userId":"alice","orgId":"org"}"#
+            f.renewable = true
+            f.credential = String(decoding: try JSONEncoder().encode(["token":"vox_sso_expired", "refreshToken":"vox_refresh_fixture", "origin":"https://fixture.test"]), as: UTF8.self)
+            await a.restore()
+            precondition(a.profile != nil && f.requests.contains("renew") && !f.requests.contains("me"))
+            precondition(f.credential!.contains("scopeIdentity") && f.credential!.contains("legacyToken"))
+        }
+        // Transient failure and Keychain save failure retain the reusable refresh credential.
+        for saveFailure in [false, true] {
+            let f = Fixture(); let (a, _) = try f.make()
+            f.profile = #"{"name":"Alice","tenantKey":"team","openId":"ou_alice","appId":"cli_test","userId":"alice","orgId":"org"}"#
+            f.renewable = true; f.renewStatus = saveFailure ? 200 : 503; f.meStatus = 503; f.saveFails = saveFailure
+            f.credential = String(decoding: try JSONEncoder().encode(["token":"vox_sso_expired", "refreshToken":"vox_refresh_fixture", "origin":"https://fixture.test"]), as: UTF8.self)
+            let before = f.credential
+            await a.restore(); precondition(a.profile == nil && f.credential == before && !a.busy)
+            f.renewStatus = 200; f.meStatus = 200; f.saveFails = false
+            await a.restore(); precondition(a.profile != nil)
+        }
+        // Concurrent renewal callers share a request; logout defeats late renewal.
+        do {
+            let f = Fixture(); let (a, _) = try f.make()
+            f.profile = #"{"name":"Alice","tenantKey":"team","openId":"ou_alice","appId":"cli_test","userId":"alice","orgId":"org"}"#
+            f.renewable = true; f.lifetime = 100
+            await f.candidate(a); await a.confirm(backup: backup)
+            f.heldPath = "renew"
+            let first = Task { await a.ensureSession() }
+            await waitUntil { f.pending != nil }
+            let second = Task { await a.ensureSession() }
+            await Task.yield()
+            precondition(f.requests.filter { $0 == "renew" }.count == 1)
+            await a.logout(backup: backup)
+            f.finish(f.result)
+            let one = await first.value; let two = await second.value
+            precondition(!one && !two && a.profile == nil && f.credential == nil)
+        }
+        // Server-relative expiry tolerates a client clock two hours ahead.
+        do {
+            let f = Fixture(); let (a, _) = try f.make()
+            f.profile = #"{"name":"Alice","tenantKey":"team","openId":"ou_alice","appId":"cli_test","userId":"alice","orgId":"org"}"#
+            f.renewable = true; f.expiryOffset = -7200
+            await f.candidate(a); await a.confirm(backup: backup)
+            precondition(a.profile != nil)
+            let saved = f.credential
+            do { try await a.savePersonalCredential("manual-override"); preconditionFailure("active account credential overwritten") }
+            catch InputBackupError.credential {}
+            precondition(f.credential == saved)
+            let valid = await a.ensureSession(); precondition(valid && !f.requests.contains("renew"))
+            f.discoveryStatus = 401
+            do { _ = try await a.discoverConversations(for: a.conversationIdentity!); preconditionFailure("401 accepted") }
+            catch {}
+            precondition(a.profile != nil && f.credential != nil && f.requests.filter { $0 == "renew" }.count == 1)
+        }
+        // A persisted explicit sign-out suppresses restore in a newly created client.
+        do {
+            let f = Fixture(); let (a, _) = try f.make(); await a.restore()
+            f.deletesFail = true
+            await a.logout(backup: backup)
+            let calls = f.requests.count
+            let fresh = FeishuAccountClient(conversations: FeishuConversationStore(), endpoint: "https://fixture.test", effects: f.effects())
+            await fresh.maintainSession(); await fresh.restore()
+            precondition(f.requests.count == calls && fresh.profile == nil && f.suppressed)
+        }
+        // Temporary tenant configuration does not destroy a device credential.
+        do {
+            let f = Fixture(); let (a, _) = try f.make()
+            f.profile = #"{"name":"Alice","tenantKey":"team","openId":"ou_alice","appId":"cli_test","userId":"alice","orgId":"org"}"#
+            f.renewable = true
+            await f.candidate(a); await a.confirm(backup: backup)
+            let credential = f.credential
+            f.messagesPrincipalRequired = true; f.renewStatus = 503
+            for _ in 0..<2 {
+                do { _ = try await a.readMessages(conversation: "fc_test", cursor: nil, for: a.conversationIdentity!) }
+                catch {}
+            }
+            precondition(a.profile != nil && f.credential == credential)
+            precondition(f.requests.filter { $0 == "renew" }.count == 1)
         }
         print("PASS: production AccountClient lifecycle (offline injected effects; standalone, not XCTest)")
     }

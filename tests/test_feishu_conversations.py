@@ -203,6 +203,10 @@ def test_runtime_route_uses_persisted_identity_and_no_startup_calls(tmp_path):
         svc.auth.org_store.update_user(result["profile"]["userId"], status="disabled")
         assert http.get("/v1/conversations", headers=headers).status_code in (401, 403)
         svc.auth.org_store.update_user(result["profile"]["userId"], status="active")
+        # Invalidated sessions stay revoked after an account is re-enabled.
+        assert http.get("/v1/conversations", headers=headers).status_code == 401
+        fresh = login(svc)
+        headers = {"Authorization": "Bearer " + fresh["token"]}
         app.state.context.conversations_enabled = False
         disabled = http.get("/v1/conversations", headers=headers)
         assert disabled.status_code == 503
