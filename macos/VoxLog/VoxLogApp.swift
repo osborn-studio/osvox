@@ -339,7 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onStart: { [weak self] in
                     guard let self else { return }
                     guard MainActor.assumeIsolated({ self.appState.activeFeishuVoiceID == nil }) else {
-                        self.hotkeyManager.resetActiveState()
+                        MainActor.assumeIsolated { self.hotkeyManager.resetActiveState() }
                         return
                     }
 
@@ -715,7 +715,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engineCoordinator.eventHandler.taskStore = taskStore
 
         // Check for existing engine on known ports (async to avoid blocking main thread)
-        Task {
+        Task { [self] in
             for checkPort in [18900, 18901, 18902, 18903] {
                 if await self.checkEngineHealth(port: checkPort) {
                     await MainActor.run {
