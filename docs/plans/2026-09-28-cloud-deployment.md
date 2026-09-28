@@ -15,8 +15,9 @@ approved Singapore instance. Native applications have not been replaced.
   return 401. Host-bound validation remains enabled. No Feishu API requests were
   made by these checks.
 - Login configured for the existing single tenant. Backup and conversation delivery
-  remain disabled, with no imported employee records. Feishu cloud callback addition
-  is awaiting explicit owner confirmation in the browser; real scan, membership
+  remain disabled, with no imported employee records. Feishu cloud callback
+  `https://api.osbornvox.com/v1/auth/feishu/callback` was read back in the app
+  console on 2026-09-28; no mutation was needed in this verification; real scan, membership
   scope verification and second-Mac acceptance are still pending.
 
 ## Secrets, service and HTTPS
@@ -132,3 +133,21 @@ A pre-switch encrypted backup succeeded. The first health check mistakenly used
 The existing `/healthz` probe then verified both previous and new releases. Final
 response: `{"status":"ok","enabled":false}`. This was a verifier-path error,
 not a pass and not an application failure. No Feishu API was called.
+
+## Backup reliability follow-up
+
+Claude static review identified tmpfs staging pressure, acceptance of an empty
+data directory and unconditional stop-post startup. The follow-up stages under
+the private backup directory on disk, checks capacity on that filesystem, streams
+decryption verification and refuses zero-database snapshots. A runtime marker
+restricts recovery to service stops initiated by the backup. Failed encryption
+removes partial output and preserves existing backups. Maintenance operators must
+stop the backup timer and any running backup unit before stopping Vox, to avoid
+competing restart ownership. SIGTERM unwinds normal cleanup; stop-post and the next run sweep only owned
+`.work-*` and timestamped partial files, covering SIGKILL/power-loss leftovers.
+The service refuses transitioning engine states; copied SQLite connections close
+before restart, and verified archives are fsynced before retention.
+
+The reviewer's unit-name and interpreter concerns were checked against the live
+host: the installed unit is `vox-team.service`, Python is 3.12.3, release code is
+root-owned 0755, and health/backup timers are present. These required no change.

@@ -12,7 +12,10 @@ The decrypt password stays separately in OS keychain escrow.
 
 ## Activation gate
 
-Dedicated identity grant is awaiting explicit owner confirmation. No cloud COS
+CAM policy `VoxTeamBackupReadWrite` (`287993249`) was created and read back on
+2026-09-28 with the exact three actions and prefix below. It is not associated
+with any user, group or role. Dedicated identity creation is waiting at Tencent
+Cloud's human CAPTCHA; credential creation and the final grant remain pending. No cloud COS
 credential has been created or reused. No object has been uploaded and the timer
 is not installed/enabled yet. Five fake-SDK tests pass; that is not live COS proof.
 External alert destination is also still unspecified.
