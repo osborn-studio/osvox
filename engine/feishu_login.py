@@ -339,6 +339,22 @@ class FeishuLoginService:
                 return None
             return Principal(user["id"], user["org_id"], user["role"], "feishu")
 
+    def resolve_conversation_principal(self, principal: Principal) -> Principal | None:
+        """Recheck current identity and return its current role under canonical locks."""
+        with self.auth.identity_lock, self.lock:
+            if principal.auth_method != "feishu" or len(self.settings.tenant_orgs) != 1:
+                return None
+            user = self.auth.org_store.get_user(principal.user_id)
+            if not (
+                user
+                and user["status"] == "active"
+                and user["org_id"] == principal.org_id
+                and self.auth.org_store.get_organization(principal.org_id)
+                and self.permits(principal.user_id, principal.org_id)
+            ):
+                return None
+            return Principal(user["id"], user["org_id"], user["role"], "feishu")
+
     def permits(self, user_id, org_id):
         with self.lock:
             row = self.db.execute(

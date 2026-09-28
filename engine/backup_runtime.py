@@ -11,10 +11,10 @@ from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .auth import AuthService
-from .backup_app import BackupAppContext, create_backup_app
+from .backup_app import BackupAppContext, ConversationPolicy, create_backup_app
 from .input_backup import BackupStore, Target
 from .input_backup_worker import BackupWorker, FeishuTransport
 from .org_store import OrgStore
@@ -38,8 +38,18 @@ class RuntimeSettings(BaseModel):
     app_secret_ref: str = Field(min_length=1)
     bootstrap_secret_ref: str | None = None
     enabled: bool = False
+    conversations_enabled: bool = False
+    conversation_policy: ConversationPolicy = Field(default_factory=ConversationPolicy)
     targets: list[TargetSettings] = Field(default_factory=list)
     feishu_login: FeishuLoginSettings | None = None
+
+    @model_validator(mode="after")
+    def conversation_identity_boundary(self):
+        if self.conversations_enabled and (
+            self.feishu_login is None or len(self.feishu_login.tenant_orgs) != 1
+        ):
+            raise ValueError("conversations require exactly one Feishu tenant")
+        return self
 
 
 def read_keyring_secret(reference: str) -> str:
@@ -155,7 +165,14 @@ def create_runtime_app(
                 Target(t.id, t.version, t.org_id, t.chat_id, frozenset(t.allowed_users))
                 for t in settings.targets
             )
-            context = BackupAppContext(auth, store, targets, enabled=settings.enabled)
+            context = BackupAppContext(
+                auth,
+                store,
+                targets,
+                enabled=settings.enabled,
+                conversations_enabled=settings.conversations_enabled,
+                conversation_policy=settings.conversation_policy,
+            )
             app.state.context = context
             client = resources.enter_context(httpx.Client(trust_env=False))
             if settings.feishu_login:

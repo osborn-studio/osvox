@@ -170,3 +170,229 @@ def test_bootstrap_secret_only_read_on_first_initialization(tmp_path):
 
     with TestClient(create_runtime_app(settings(tmp_path), read_secret=never_read)) as client:
         assert client.get("/healthz").status_code == 200
+
+
+@pytest.mark.parametrize("backup", [False, True])
+@pytest.mark.parametrize("conversations", [False, True])
+def test_feature_switches_are_independent(tmp_path, backup, conversations):
+    class FakeTransport:
+        def send(self, job):
+            return "delivered", "om_test"
+
+    calls = []
+
+    def reader(ref):
+        calls.append(ref)
+        return secret(ref)
+
+    app = create_runtime_app(
+        settings(
+            tmp_path,
+            enabled=backup,
+            conversations_enabled=conversations,
+            feishu_login={
+                "public_base_url": "http://127.0.0.1:8766",
+                "tenant_orgs": {"team": "default-org"},
+            },
+        ),
+        read_secret=reader,
+        transport_factory=lambda *_: FakeTransport(),
+    )
+    with TestClient(app, base_url="http://127.0.0.1:8766") as client:
+        assert app.state.context.conversations_enabled is conversations
+        assert app.state.context.enabled is backup
+        assert app.state.runtime.worker_alive is backup
+        assert ("feishu" in calls) is backup
+        response = client.post(
+            "/v1/input-backups",
+            headers={
+                "Authorization": "Bearer " + secret("bootstrap"),
+            },
+            json={"eventId": "independent", "targetId": "archive", "text": "synthetic"},
+        )
+        assert response.status_code == (202 if backup else 503)
+        assert client.get("/v1/conversations").status_code == 404
+
+
+def policy():
+    return {
+        "pinned_chat_ids": ["oc_vox"],
+        "denied_chat_ids": ["oc_denied"],
+        "shared_read_chat_ids": [
+            {
+                "chat_id": "oc_vox",
+                "created_by": "admin-test",
+                "effective_at": "2026-09-27T00:00:00Z",
+                "version": 1,
+                "audit_ref": "approval-test",
+                "scope": "current_members",
+            }
+        ],
+    }
+
+
+def test_conversation_defaults_and_policy_reach_context(tmp_path):
+    assert settings(tmp_path).conversations_enabled is False
+    configured = settings(tmp_path, conversation_policy=policy())
+    with TestClient(create_runtime_app(configured, read_secret=secret)) as client:
+        assert client.app.state.context.conversation_policy.shared_read_chat_ids[0].version == 1
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"unknown": True},
+        {"pinned_chat_ids": ["bad"]},
+        {"pinned_chat_ids": [True]},
+        {"denied_chat_ids": "oc_no"},
+        {"pinned_chat_ids": ["oc_same", "oc_same"]},
+        {"shared_read_chat_ids": ["oc_vox"]},
+        {"pinned_chat_ids": ["oc_same"], "denied_chat_ids": ["oc_same"]},
+    ],
+)
+def test_invalid_conversation_policy_rejected(tmp_path, invalid):
+    with pytest.raises(ValidationError):
+        settings(tmp_path, conversation_policy=invalid)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("version", True),
+        ("version", "1"),
+        ("version", 0),
+        ("created_by", " "),
+        ("audit_ref", ""),
+        ("effective_at", "2026-09-27"),
+        ("effective_at", "2026-09-27T00:00:00"),
+        ("effective_at", 1),
+        ("revoked_at", "2026-09-26T00:00:00Z"),
+        ("scope", "all_history"),
+        ("unknown", True),
+        ("chat_id", "oc_bad/id"),
+    ],
+)
+def test_invalid_shared_policy_rejected(tmp_path, field, value):
+    value_policy = policy()
+    value_policy["shared_read_chat_ids"][0][field] = value
+    with pytest.raises(ValidationError):
+        settings(tmp_path, conversation_policy=value_policy)
+
+
+def test_conversations_require_single_tenant_login(tmp_path):
+    for updates in [
+        {"conversations_enabled": "true"},
+        {"conversations_enabled": True},
+        {
+            "conversations_enabled": True,
+            "feishu_login": {
+                "public_base_url": "http://127.0.0.1:8766",
+                "tenant_orgs": {"one": "default-org", "two": "default-org"},
+            },
+        },
+    ]:
+        with pytest.raises(ValidationError):
+            settings(tmp_path, **updates)
+
+
+def test_cli_proxy_configuration_ignores_spoofed_addresses(tmp_path, monkeypatch):
+    import json
+    import sys
+
+    import uvicorn
+
+    from engine import backup_runtime
+
+    config = settings(
+        tmp_path,
+        feishu_login={
+            "public_base_url": "http://127.0.0.1:8766",
+            "tenant_orgs": {"team": "default-org"},
+        },
+    )
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps(config.model_dump()))
+    factory = create_runtime_app
+    monkeypatch.setattr(
+        backup_runtime, "create_runtime_app", lambda settings: factory(settings, read_secret=secret)
+    )
+    monkeypatch.setattr(sys, "argv", ["backup_runtime", "--config", str(path)])
+
+    def run(app, **kwargs):
+        assert kwargs["workers"] == 1
+        assert kwargs["proxy_headers"] is False
+        assert kwargs["access_log"] is False
+        server = uvicorn.Config(app, **kwargs)
+        server.load()
+        # Exercise the real Uvicorn middleware stack without opening a socket.
+        with TestClient(server.loaded_app, base_url="http://127.0.0.1:8766") as client:
+            for i in range(6):
+                response = client.post(
+                    "/v1/auth/feishu/begin",
+                    headers={
+                        "X-Forwarded-For": f"198.51.100.{i + 1}",
+                        "Forwarded": f"for=198.51.100.{i + 1};proto=https",
+                    },
+                )
+                assert response.status_code == (200 if i < 5 else 429)
+
+    monkeypatch.setattr(uvicorn, "run", run)
+    backup_runtime.main()
+
+
+def test_policy_revocation_and_conflict_validation(tmp_path):
+    value = policy()
+    value["shared_read_chat_ids"][0]["revoked_at"] = "2026-09-28T00:00:00+00:00"
+    assert (
+        settings(tmp_path, conversation_policy=value)
+        .conversation_policy.shared_read_chat_ids[0]
+        .revoked_at
+    )
+    value["shared_read_chat_ids"].append(value["shared_read_chat_ids"][0].copy())
+    with pytest.raises(ValidationError):
+        settings(tmp_path, conversation_policy=value)
+    value = policy()
+    value["denied_chat_ids"] = ["oc_vox"]
+    with pytest.raises(ValidationError):
+        settings(tmp_path, conversation_policy=value)
+
+
+def test_switch_changes_preserve_backup_queue(tmp_path):
+    from engine.input_backup import DeliveryPaused
+
+    app = create_runtime_app(settings(tmp_path), read_secret=secret)
+    headers = {"Authorization": "Bearer " + secret("bootstrap")}
+    with TestClient(app) as client:
+        context = app.state.context
+        context.enabled = True
+        assert (
+            client.post(
+                "/v1/input-backups",
+                headers=headers,
+                json={
+                    "eventId": "queued",
+                    "targetId": "archive",
+                    "text": "synthetic",
+                },
+            ).status_code
+            == 202
+        )
+        job = context.backup_store.claim()
+        assert context.authorize_delivery(job)
+        context.conversations_enabled = True
+        assert context.authorize_delivery(job)
+        context.enabled = False
+        with pytest.raises(DeliveryPaused):
+            context.authorize_delivery(job)
+        context.conversations_enabled = False
+        assert client.get("/v1/input-backups/queued", headers=headers).status_code == 200
+        assert job["chat"] == "oc_test" and job["target"] == "archive"
+
+
+@pytest.mark.parametrize("value", ["admin\nforged", "admin\x00", " admin", "admin "])
+def test_policy_audit_identifiers_are_printable_and_unambiguous(tmp_path, value):
+    for field in ("created_by", "audit_ref"):
+        candidate = policy()
+        candidate["shared_read_chat_ids"][0][field] = value
+        with pytest.raises(ValidationError):
+            settings(tmp_path, conversation_policy=candidate)
