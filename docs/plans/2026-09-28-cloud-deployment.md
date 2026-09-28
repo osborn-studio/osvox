@@ -8,8 +8,8 @@ approved Singapore instance. Native applications have not been replaced.
 
 - Independent `vox-team` system user and systemd service, single worker on
   loopback port 8766, behind an added Nginx virtual host. Existing sites preserved.
-- Application code release: `f73daff`; deployment files in `deploy/feishu-team/`.
-  Server release path: `/opt/vox-agent/releases/f73daff` with `current` symlink.
+- Application code release: `240b10c`; deployment files in `deploy/feishu-team/`.
+  Server release path: `/opt/vox-agent/releases/240b10c` with `current` symlink.
   Dependencies installed from the hash-pinned Linux lockfile into a separate venv.
 - Health endpoint returns 200. Unauthenticated identity and renewal endpoints
   return 401. Host-bound validation remains enabled. No Feishu API requests were
@@ -125,3 +125,10 @@ Release `f73daff` includes mainline PKCE login integration. A verified encrypted
 snapshot was taken before the atomic release-symlink swap. Restart and HTTPS
 health succeeded; prior release retained for rollback. COS bucket provisioned;
 activation remains gated as recorded in [COS backup plan](2026-09-28-cos-backup.md).
+
+Latest switch: `240b10c` stages COS uploader source without activating its timer.
+A pre-switch encrypted backup succeeded. The first health check mistakenly used
+`/health` and returned 404 after startup; deployment automatically rolled back.
+The existing `/healthz` probe then verified both previous and new releases. Final
+response: `{"status":"ok","enabled":false}`. This was a verifier-path error,
+not a pass and not an application failure. No Feishu API was called.
