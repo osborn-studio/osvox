@@ -33,7 +33,6 @@ def test_github_actions_use_node24_runtime_generations():
     assert "actions/setup-python@v6" in combined
     assert "actions/setup-node@v7" in combined
     assert "actions/upload-artifact@v7" in combined
-    assert "softprops/action-gh-release@v3" in combined
     for deprecated in (
         "actions/checkout@v4",
         "actions/setup-python@v5",
@@ -42,3 +41,14 @@ def test_github_actions_use_node24_runtime_generations():
         "softprops/action-gh-release@v2",
     ):
         assert deprecated not in combined
+
+
+def test_release_publisher_creates_drafts_without_replacing_assets():
+    workflow = open(".github/workflows/release-dmg.yml", encoding="utf-8").read()
+
+    # Publishing now uses the create-only CLI, not an action that updates releases.
+    assert 'gh release create "$GITHUB_REF_NAME"' in workflow
+    assert "--verify-tag --draft --prerelease --latest=false" in workflow
+    assert "softprops/action-gh-release@" not in workflow
+    assert "gh release upload" not in workflow
+    assert "gh release edit" not in workflow
