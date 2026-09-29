@@ -34,12 +34,13 @@ final class MissionControlTests: XCTestCase {
         XCTAssertEqual(MissionControlModel.status(for: .blocked), .idle)
     }
 
-    func testMissionControlIsTheDefaultWorkspaceAndUsesRealOperationalData() throws {
+    func testMissionControlRemainsAvailableAndUsesRealOperationalData() throws {
         let window = try source("VoxLog/UI/Chat/ChatWindowView.swift")
         let sidebar = try source("VoxLog/UI/Chat/ChatSidebar.swift")
         let missionControl = try source("VoxLog/UI/Chat/MissionControlView.swift")
 
-        XCTAssertTrue(window.contains("@State private var selectedWorkspace: AgentWorkspace = .missionControl"))
+        XCTAssertTrue(window.contains("MissionControlNavigation.workspace(selectedWorkspace, enabled: showMissionControl)"))
+        XCTAssertTrue(sidebar.contains("if showMissionControl {"))
         XCTAssertTrue(window.contains("MissionControlView("))
         XCTAssertTrue(window.contains("tasks: allTasks"))
         XCTAssertTrue(window.contains("approvals: engine?.eventHandler.permissionRequests ?? []"))

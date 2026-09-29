@@ -93,6 +93,30 @@ import Foundation
         precondition(InputBackupClient.credentialToken("vox_sso_unbound", for: config.endpoint) == nil)
         let empty = InputBackupClient(directory: root.appendingPathComponent("empty"), credential: { fatalError("empty queue accessed Keychain") })
         await empty.flush(configuration: config)
+        let renewRoot = root.appendingPathComponent("renewal")
+        var activeRaw = try InputBackupClient.bindCredential("vox_sso_old", to: config.endpoint)
+        var delivered: [String] = []
+        let renewableQueue = InputBackupClient(directory: renewRoot, credential: { activeRaw }, send: { req in
+            let body = try JSONSerialization.jsonObject(with: req.httpBody!) as! [String: String]
+            delivered.append(body["eventId"]!)
+            precondition(req.value(forHTTPHeaderField: "Authorization") == "Bearer vox_sso_new")
+            return (try JSONSerialization.data(withJSONObject: ["eventId": body["eventId"]!, "status":"pending"]), 202)
+        })
+        try renewableQueue.configure(config)
+        try renewableQueue.enqueue(eventID: "old-pending", text: "retained", configuration: config)
+        activeRaw = String(decoding: try JSONEncoder().encode(["token":"vox_sso_new", "origin":config.endpoint.absoluteString,
+            "scopeIdentity":"verified-alice", "legacyToken":"vox_sso_old"]), as: UTF8.self)
+        try renewableQueue.enqueue(eventID: "new-pending", text: "new", configuration: config)
+        // Another identity has neither the stable scope nor a verified legacy alias.
+        let alice = activeRaw
+        activeRaw = String(decoding: try JSONEncoder().encode(["token":"bob", "origin":config.endpoint.absoluteString,
+            "scopeIdentity":"verified-bob"]), as: UTF8.self)
+        await renewableQueue.flush(configuration: config)
+        precondition(delivered.isEmpty && renewableQueue.pendingCount == 2)
+        activeRaw = alice
+        await renewableQueue.flush(configuration: config)
+        precondition(Set(delivered) == Set(["old-pending", "new-pending"]) && renewableQueue.pendingCount == 0)
+        precondition(renewableQueue.configuration == config)
         print("PASS: empty queue skips Keychain; durable replay, conflict, private storage, no stored credential, identity isolation, wrong receipt, timeout retention, accepted receipt, URL validation, corruption retention, pause during flush, equivalent URL, blocked retention")
     }
 }

@@ -285,8 +285,14 @@ final class AudioLevelMeter: @unchecked Sendable {
 @MainActor
 final class AppState {
 
+    // Retained until the chat window is ready to navigate to the inline approval.
+    var pendingApprovalFocusID: String?
+
     let inputBackup = InputBackupClient(defaults: .standard)
-    let feishuAccount = FeishuAccountClient()
+    let feishuConversations: FeishuConversationStore
+    let feishuAccount: FeishuAccountClient
+    let feishuOutbox: FeishuConversationOutbox
+    var activeFeishuVoiceID: UUID?
 
     // MARK: Floating Bar
 
@@ -351,7 +357,35 @@ final class AppState {
         set { UserDefaults.standard.set(newValue, forKey: "tf_hasCompletedSetup") }
     }
 
+    let messageTranslations = MessageTranslationStore()
+
     init() {
+        let conversations = FeishuConversationStore()
+        feishuConversations = conversations
+        let pendingRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("VoxLog/feishu-pending", isDirectory: true)
+        let outbox = FeishuConversationOutbox(persistence: .directory(pendingRoot))
+        feishuOutbox = outbox
+        feishuAccount = FeishuAccountClient(conversations: conversations, outbox: outbox, effects: .live(pauseBackup: { [inputBackup] in try? inputBackup.configure(nil) }))
+        let account = feishuAccount
+        inputBackup.ensureCredential = { [weak account] in await account?.ensureSession() ?? false }
+        let timeline = feishuAccount.timeline
+        let translations = messageTranslations
+        TranslationSourceLifecycle.connect(translations, timeline: timeline, outbox: outbox)
+        var translationSelection = conversations.selection
+        conversations.onNavigationChange = { [weak conversations, weak outbox, weak timeline] in
+            guard let conversations else { return }
+            if translationSelection != conversations.selection {
+                translations.clear(); translationSelection = conversations.selection
+            }
+            let selected = conversations.conversations.first { conversations.selection == .feishu($0.id) }
+            outbox?.select(selected)
+            timeline?.select(selected?.id)
+        }
+        outbox.onForbidden = { [weak conversations, weak timeline] id in
+            timeline?.forbidden(id)
+            conversations?.conversationForbidden(id)
+        }
         let modes = ModeStorage().load()
         availableModes = modes
         currentMode = modes.first(where: { $0.id == ProcessingMode.smartDirectId })
@@ -443,6 +477,7 @@ final class AppState {
     }
 
     func showError(_ message: String) {
+        feishuOutbox.cancelVoiceDraft()
         feedbackMessage = message
         audioLevel.current = 0
         recordingStartDate = nil
@@ -452,6 +487,8 @@ final class AppState {
     }
 
     func cancel() {
+        activeFeishuVoiceID = nil
+        feishuOutbox.cancelVoiceDraft()
         barPhase = .hidden
         segments = []
         audioLevel.current = 0
@@ -459,6 +496,8 @@ final class AppState {
     }
 
     func showCancelled() {
+        activeFeishuVoiceID = nil
+        feishuOutbox.cancelVoiceDraft()
         feedbackMessage = L("已取消", "Cancelled")
         audioLevel.current = 0
         recordingStartDate = nil

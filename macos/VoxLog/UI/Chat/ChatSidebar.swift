@@ -5,7 +5,8 @@ struct ChatSidebar: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(AppState.self) private var appState
     @Binding var selectedWorkspace: AgentWorkspace
-    @Binding var selectedAgent: String
+    @Binding var selection: SidebarSelection
+    let showMissionControl: Bool
     let agents: [Agent]
     let messageCounts: [String: Int]
     let statusSnapshot: AgentStatusSnapshot
@@ -59,21 +60,26 @@ struct ChatSidebar: View {
 
             Divider()
 
-            VStack(spacing: 2) {
-                sectionLabel(L("工作区", "Workspace"))
-                workspaceRow(.missionControl, shortcut: "⌘1")
-                    .keyboardShortcut("1", modifiers: [.command])
-                workspaceRow(.command, shortcut: "⌘2")
-                    .keyboardShortcut("2", modifiers: [.command])
-            }
-            .padding(.bottom, TF.spacingXS)
+            if showMissionControl {
+                VStack(spacing: 2) {
+                    sectionLabel(L("工作区", "Workspace"))
+                    workspaceRow(.missionControl, shortcut: "⌘1")
+                        .keyboardShortcut("1", modifiers: [.command])
+                    workspaceRow(.command, shortcut: "⌘2")
+                        .keyboardShortcut("2", modifiers: [.command])
+                }
+                .padding(.bottom, TF.spacingXS)
 
-            Divider()
+                Divider()
+            }
 
             // Agent list
             ScrollView {
                 VStack(spacing: 0) {
                     sectionLabel(L("Agents", "Agents"))
+                    if let personal = appState.feishuConversations.conversations.first(where: { $0.kind == "personal" }) {
+                        conversationRow(personal)
+                    }
                     ForEach(topLevel, id: \.id) { agent in
                         agentRow(agent)
 
@@ -84,6 +90,19 @@ struct ChatSidebar: View {
                     }
                 }
                 .padding(.vertical, TF.spacingXS)
+                VStack(spacing: 0) {
+                    sectionLabel(L("群组", "Groups"))
+                    ForEach(appState.feishuConversations.conversations.filter { $0.kind == "group" }) { conversation in
+                        conversationRow(conversation)
+                    }
+                    discoveryStatus
+                    Button { appState.feishuConversations.refresh(using: appState.feishuAccount) } label: {
+                        Label(L("刷新会话", "Refresh conversations"), systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(appState.feishuConversations.loading || appState.feishuAccount.conversationIdentity == nil)
+                    .padding(TF.spacingSM)
+                }
             }
 
             Spacer()
@@ -200,14 +219,67 @@ struct ChatSidebar: View {
         agents.filter { $0.parentId == parentId }
     }
 
+    private var discoveryStatus: some View {
+        Label(discoveryStatusText, systemImage: appState.feishuConversations.failure == nil ? "info.circle" : "exclamationmark.circle")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(TF.spacingMD)
+    }
+
+    private var discoveryStatusText: String {
+        let store = appState.feishuConversations
+        switch store.failure {
+        case .expired: return L("会话已过期，请重新登录。", "Session expired. Sign in again.")
+        case .permission: return L("权限不足或已撤销。", "Permission missing or revoked.")
+        case .unsupported: return L("此服务版本不支持会话发现。", "This server version does not support conversation discovery.")
+        case .disabled: return L("服务尚未启用会话发现。", "Conversation discovery is disabled.")
+        case .unavailable, .invalid: return L("服务不可达或响应无效，请重试。", "Service unavailable or invalid response. Retry.")
+        case .signedOut: return L("请先登录飞书。", "Sign in with Feishu first.")
+        case nil:
+            if appState.feishuAccount.conversationIdentity == nil { return L("请先登录飞书。", "Sign in with Feishu first.") }
+            if !store.forbiddenConversations.isEmpty { return L("部分群组权限已撤销。其他会话不受影响。", "Some group access was revoked. Other conversations are unaffected.") }
+            if store.loading { return L("正在发现会话…", "Discovering conversations…") }
+            if !store.conversations.contains(where: { $0.kind == "group" }) { return L("暂无共同群组。", "No shared groups.") }
+            return L("仅会话发现，尚不支持消息。", "Discovery only. Messaging is not enabled.")
+        }
+    }
+
+    private func conversationRow(_ conversation: FeishuConversation) -> some View {
+        let isSelected = selectedWorkspace == .command && selection == .feishu(conversation.id)
+        return Button {
+            selection = .feishu(conversation.id)
+            selectedWorkspace = .command
+        } label: {
+            HStack(spacing: TF.spacingSM) {
+                Image(systemName: conversation.kind == "personal" ? "person.crop.square" : "person.2")
+                VStack(alignment: .leading, spacing: TF.spacingXS) {
+                    Text(conversation.name)
+                        .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
+                    Text(conversation.kind == "personal" ? L("个人频道镜像 · 不提供回答", "Personal channel mirror · No replies") : L("仅会话发现", "Discovery only"))
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .frame(minHeight: 48)
+            .padding(.horizontal, TF.spacingMD)
+            .background(RoundedRectangle(cornerRadius: TF.cornerSM).fill(isSelected ? TF.surfaceRaised : .clear))
+            .overlay { RoundedRectangle(cornerRadius: TF.cornerSM).stroke(isSelected ? TF.accent : .clear, lineWidth: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, TF.spacingXS)
+        .accessibilityValue(isSelected ? L("已选择", "Selected") : "")
+    }
+
     private func agentRow(_ agent: Agent, indent: Bool = false) -> some View {
-        let isSelected = selectedWorkspace == .command && selectedAgent == agent.id
+        let isSelected = selectedWorkspace == .command && selection == .agent(agent.id)
         let count = messageCounts[agent.id] ?? 0
         let summary = statusSnapshot.agentSummary(for: agent.id)
         let statusDetail = agentStatusDetail(summary)
 
         return Button {
-            selectedAgent = agent.id
+            selection = .agent(agent.id)
             selectedWorkspace = .command
         } label: {
             HStack(spacing: TF.spacingSM) {

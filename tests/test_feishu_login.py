@@ -267,3 +267,14 @@ def test_rate_limits_do_not_share_one_client_bucket(service):
     with pytest.raises(HTTPException):
         service.begin("client-one")
     assert service.begin("client-two")["requestId"]
+
+
+def test_conversation_guard_rejects_stale_principal_organization(service):
+    from dataclasses import replace
+
+    session = login(service)
+    principal = service.authenticate(session["token"])
+    assert service.resolve_conversation_principal(principal)
+    assert not service.resolve_conversation_principal(replace(principal, org_id="other-org"))
+    service.auth.org_store.update_user(principal.user_id, status="disabled")
+    assert not service.resolve_conversation_principal(principal)

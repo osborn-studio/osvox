@@ -111,6 +111,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 历史记录字数迁移（用 session 自带的 historyStore，迁移后 UI 能刷新）
         Task { await session.historyStore.migrateCharacterCounts() }
         let appState = self.appState
+        appState.feishuOutbox.onVoiceDraftCancelled = { [weak self] id in
+            guard let self else { return }
+            if appState.activeFeishuVoiceID == id { appState.cancel() }
+            Task { await self.session.cancelFeishuDraft(id) }
+        }
         let startSoundDelay = self.startSoundDelay
 
         SoundFeedback.warmUp()
@@ -126,9 +131,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         Task {
-            await session.setOnASREvent { event in
+            await session.setOnASREvent { received in
                 Task { @MainActor in
+                    let event: RecognitionEvent
+                    if case .feishuDraftEvent(let id, let scoped) = received {
+                        guard appState.activeFeishuVoiceID == id else { return }
+                        event = scoped
+                    } else { event = received }
                     switch event {
+                    case .feishuDraftEvent: return
                     case .ready:
                         NSLog("[VoxLog] ready event received")
                         DebugFileLogger.log("ready event received, current barPhase=\(String(describing: appState.barPhase))")
@@ -163,6 +174,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.hotkeyManager.isProcessing = true
                     case .finalized(let text, let injection):
                         appState.finalize(text: text, outcome: injection)
+                        self.hotkeyManager.isProcessing = false
+                        self.safeResetHotkeyState()
+                    case .feishuDraftFinalized(let id, let text):
+                        guard appState.activeFeishuVoiceID == id else { return }
+                        appState.feishuOutbox.finishVoiceDraft(id, text: text)
+                        appState.cancel()
                         self.hotkeyManager.isProcessing = false
                         self.safeResetHotkeyState()
                     case .error(let error):
@@ -227,7 +244,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.startHotkeyWithRetry()
         }
 
-        Task { await appState.feishuAccount.restore() }
+        Task { [weak self] in
+            while !Task.isCancelled {
+                guard let account = self?.appState.feishuAccount else { return }
+                await account.maintainSession()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         let loginSession = LoginSession.load()
         // Show login first. It preserves existing history/config and only records the selected workspace mode.
         if !loginSession.hasCompletedLogin {
@@ -315,6 +338,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 style: capturedMode.hotkeyStyle,
                 onStart: { [weak self] in
                     guard let self else { return }
+                    guard MainActor.assumeIsolated({ self.appState.activeFeishuVoiceID == nil }) else {
+                        MainActor.assumeIsolated { self.hotkeyManager.resetActiveState() }
+                        return
+                    }
 
                     // Safety: if already recording, the toggle state is out of sync.
                     // Redirect to stop so we don't discard accumulated text.
@@ -349,6 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 },
                 onStop: { [weak self] in
                     guard let self else { return }
+                    guard MainActor.assumeIsolated({ self.appState.activeFeishuVoiceID == nil }) else { return }
                     NSLog("[VoxLog] >>> HOTKEY: Record STOP")
                     DebugFileLogger.log("hotkey record stop")
                     MainActor.assumeIsolated { self.appState.stopRecording() }
@@ -362,6 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Switch to mode B and stop, so the recording is processed with mode B.
         hotkeyManager.onCrossModeStop = { [weak self] newModeId in
             guard let self else { return }
+            guard MainActor.assumeIsolated({ self.appState.activeFeishuVoiceID == nil }) else { return }
             guard let newMode = availableModes.first(where: { $0.id == newModeId }) else { return }
             let selectedProvider = KeychainService.selectedASRProvider
             let resolvedMode = ASRProviderRegistry.resolvedMode(for: newMode, provider: selectedProvider)
@@ -392,6 +421,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let phase = appState.barPhase
             guard phase == .recording || phase == .processing || phase == .preparing else {
                 return  // Not in an active session, ignore ESC
+            }
+            if let id = self.appState.feishuOutbox.voiceDraftID {
+                self.appState.cancel()
+                self.hotkeyManager.resetActiveState()
+                Task { await self.session.cancelFeishuDraft(id) }
+                return
             }
             if phase == .preparing || phase == .recording {
                 NSLog("[VoxLog] >>> HOTKEY: ESC cancel capture (phase=%@)", String(describing: phase))
@@ -680,7 +715,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engineCoordinator.eventHandler.taskStore = taskStore
 
         // Check for existing engine on known ports (async to avoid blocking main thread)
-        Task {
+        Task { [self] in
             for checkPort in [18900, 18901, 18902, 18903] {
                 if await self.checkEngineHealth(port: checkPort) {
                     await MainActor.run {
@@ -923,6 +958,7 @@ struct MenuBarContent: View {
 
     private func focusPendingApproval() {
         guard let approval = engine.eventHandler.pendingApprovals.first else { return }
+        appState.pendingApprovalFocusID = approval.id
         openSettingsWindow(id: "chat")
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async {

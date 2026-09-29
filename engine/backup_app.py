@@ -1,6 +1,10 @@
 """Independent enterprise backup HTTP surface; no agent execution imports."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -17,12 +21,80 @@ from .input_backup import (
 )
 
 
+from .feishu_client import CHAT_ID_PATTERN
+
+ChatID = Annotated[str, Field(pattern=CHAT_ID_PATTERN, max_length=256)]
+PolicyText = Annotated[str, Field(min_length=1, max_length=256, pattern=r"\S")]
+
+
+class SharedReadPolicy(BaseModel):
+    """Operator-reviewed Vox authorization metadata, not a Feishu visibility claim."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    chat_id: ChatID
+    created_by: PolicyText
+    effective_at: str
+    version: int = Field(ge=1)
+    audit_ref: PolicyText
+    scope: Literal["current_members"]
+    revoked_at: str | None = None
+    # Explicit operator policy; display sharing alone does not authorize model processing.
+    allow_model_translation: bool = False
+
+    @field_validator("created_by", "audit_ref")
+    @classmethod
+    def unambiguous_audit_identifier(cls, value):
+        if not value.isprintable() or value != value.strip():
+            raise ValueError("audit identifiers must be printable with no surrounding whitespace")
+        return value
+
+    @field_validator("effective_at", "revoked_at")
+    @classmethod
+    def aware_timestamp(cls, value):
+        if value is not None:
+            timestamp = datetime.fromisoformat(value)
+            if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+                raise ValueError("policy timestamps require a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def ordered_dates(self):
+        if self.revoked_at is not None and (
+            datetime.fromisoformat(self.revoked_at) < datetime.fromisoformat(self.effective_at)
+        ):
+            raise ValueError("revocation precedes policy effectiveness")
+        return self
+
+
+class ConversationPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    pinned_chat_ids: list[ChatID] = Field(default_factory=list)
+    denied_chat_ids: list[ChatID] = Field(default_factory=list)
+    shared_read_chat_ids: list[SharedReadPolicy] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def unambiguous_chats(self):
+        shared = [entry.chat_id for entry in self.shared_read_chat_ids]
+        for ids in (self.pinned_chat_ids, self.denied_chat_ids, shared):
+            if len(ids) != len(set(ids)):
+                raise ValueError("duplicate conversation policy chat")
+        if set(self.denied_chat_ids) & (set(self.pinned_chat_ids) | set(shared)):
+            raise ValueError("denied chats cannot be pinned or shared")
+        return self
+
+
 @dataclass
 class BackupAppContext:
     auth_service: AuthService
     backup_store: BackupStore
     targets: tuple[Target, ...]
     enabled: bool = False
+    conversations_enabled: bool = False
+    conversation_policy: ConversationPolicy = field(default_factory=ConversationPolicy)
+
+    conversation_discovery: object | None = None
+    conversation_store: object | None = None
+    conversation_reading: object | None = None
 
     def __post_init__(self):
         if self.auth_service.edition is not Edition.ENTERPRISE:
@@ -56,13 +128,38 @@ class BackupAppContext:
         )
 
 
+def require_feishu_principal(
+    request: Request, principal: Principal = Depends(require_principal)
+) -> Principal:
+    """Conversation-only gate; never infer Feishu identity from headers/token shape."""
+    context = request.app.state.context
+    if not context.conversations_enabled:
+        raise HTTPException(503, "CONVERSATIONS_DISABLED")
+    login = getattr(context.auth_service, "feishu_login", None)
+    current = login.resolve_conversation_principal(principal) if login is not None else None
+    if current is None:
+        context.auth_service.audit_log.record(
+            "feishu.conversation.authorization.denied",
+            actor_id=principal.user_id,
+            workspace_id=principal.org_id,
+            metadata={"reason": "FEISHU_PRINCIPAL_REQUIRED"},
+        )
+        raise HTTPException(403, "FEISHU_PRINCIPAL_REQUIRED")
+    return current
+
+
 def create_backup_app(
-    context: BackupAppContext | None = None, *, lifespan=None, enable_feishu_login=False
+    context: BackupAppContext | None = None, *, lifespan=None, enable_feishu_login=False,
+    enable_conversations=False
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.context = context
     from .feishu_login import login_router
 
+    from .feishu_conversations import conversation_router
+
+    if enable_conversations or (context is not None and context.conversations_enabled):
+        app.include_router(conversation_router())
     if enable_feishu_login:
         app.include_router(login_router())
 
@@ -74,7 +171,8 @@ def create_backup_app(
 
             expected = urlsplit(login.settings.public_base_url)
             if request.headers.get("host", "") != expected.netloc:
-                return JSONResponse(status_code=400, content={"detail": "INVALID_HOST"})
+                return JSONResponse(status_code=400, content={"detail": "INVALID_HOST"},
+                                    headers={"Cache-Control": "no-store"})
             if (
                 request.url.path.startswith("/v1/auth/")
                 and request.method == "POST"
@@ -82,6 +180,8 @@ def create_backup_app(
             ):
                 return JSONResponse(status_code=403, content={"detail": "NATIVE_CLIENT_REQUIRED"})
         response = await call_next(request)
+        if request.url.path.startswith("/v1/conversations"):
+            response.headers["Cache-Control"] = "no-store"
         if request.url.path.startswith("/v1/auth/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
@@ -96,12 +196,18 @@ def create_backup_app(
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
         # Pydantic's default error includes input, possibly private transcript text.
-        return JSONResponse(status_code=422, content={"detail": "INVALID_BACKUP_INPUT"})
+        return JSONResponse(status_code=422, content={"detail": "INVALID_CONVERSATION_INPUT" if request.url.path.startswith("/v1/conversations") else "INVALID_BACKUP_INPUT"})
 
     @app.get("/healthz")
     def health(request: Request, context: BackupAppContext = Depends(current_context)):
         runtime = getattr(request.app.state, "runtime", None)
-        if context is None or (runtime is not None and runtime.failed.is_set()):
+        conversation_runtime = getattr(request.app.state, "conversation_runtime", None)
+        if (context is None or (runtime is not None and runtime.failed.is_set())
+                or (conversation_runtime is not None and
+                    (conversation_runtime.failed.is_set() or
+                     (conversation_runtime.thread is not None and
+                      not conversation_runtime.stop.is_set() and
+                      not conversation_runtime.thread.is_alive())))) :
             return JSONResponse(
                 status_code=503, content={"status": "worker_failed", "enabled": False}
             )

@@ -14,15 +14,12 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .auth import Principal
-
-
-def digest(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
+from .auth import Principal, require_principal
+from .feishu_session_renewal import RenewableSessions, digest
 
 
 class FeishuLoginSettings(BaseModel):
@@ -53,6 +50,11 @@ class FeishuLoginSettings(BaseModel):
         return self
 
 
+class SessionLink(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    previousToken: str = Field(pattern=r"^vox_sso_[A-Za-z0-9_-]{32,128}$")
+
+
 class LoginAttempt(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     completion: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{32,128}$")
@@ -60,8 +62,17 @@ class LoginAttempt(BaseModel):
 
 
 class FeishuIdentityProvider:
-    def __init__(self, app_id, secret, client: httpx.Client):
+    def __init__(self, app_id, secret, client: httpx.Client, *, membership_transport=None):
         self.app_id, self.secret, self.client = app_id, secret, client
+        self.membership_transport = membership_transport
+
+    def member_active(self, tenant, open_id):
+        from .feishu_client import FeishuClient
+        client = FeishuClient(self.app_id, tenant, self.secret, transport=self.membership_transport)
+        try:
+            return client.member_active(open_id)
+        finally:
+            client.close()
 
     def exchange(self, code, verifier, redirect):
         # v3 rejects valid S256 PKCE with 20049 (larksuite/oapi-sdk-go#230).
@@ -103,7 +114,7 @@ class FeishuIdentityProvider:
         return {key: profile[key] for key in ("open_id", "tenant_key", "name")}
 
 
-class FeishuLoginService:
+class FeishuLoginService(RenewableSessions):
     def __init__(self, settings, app_id, auth, path: Path, provider, *, clock=time.time):
         self.settings, self.app_id, self.auth = settings, app_id, auth
         self.provider, self.clock = provider, clock
@@ -122,6 +133,8 @@ class FeishuLoginService:
                 hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL,
                 revoked INTEGER NOT NULL DEFAULT 0);
         """)
+
+        self.initialize()
 
     @property
     def callback_url(self):
@@ -264,6 +277,7 @@ class FeishuLoginService:
                 p = item["profile"]
                 result["profile"] = {
                     "name": p["name"],
+                    "appId": self.app_id,
                     "tenantKey": p["tenant_key"],
                     "openId": p["open_id"],
                 }
@@ -313,7 +327,7 @@ class FeishuLoginService:
             if user["org_id"] != org or user["status"] != "active":
                 raise HTTPException(403, "ACCOUNT_DISABLED")
             token = "vox_sso_" + secrets.token_urlsafe(32)
-            expires = self.clock() + 86400
+            expires = self.clock() + self.access_seconds
             with self.db:
                 self.db.execute(
                     "INSERT INTO feishu_identity VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name",
@@ -322,15 +336,20 @@ class FeishuLoginService:
                 self.db.execute(
                     "INSERT INTO login_session VALUES (?,?,?,0)", (digest(token), user_id, expires)
                 )
+                self.record_session_identity(token, p["tenant_key"], org)
+                renewal = self.create_device(user_id, token)
             item["status"] = "consumed"
             item.pop("profile", None)
             return {
                 "token": token,
                 "expiresAt": expires,
+                "expiresIn": self.access_seconds,
+                **renewal,
                 "profile": {
                     "userId": user_id,
                     "orgId": org,
                     "name": p["name"],
+                    "appId": self.app_id,
                     "tenantKey": p["tenant_key"],
                     "openId": p["open_id"],
                 },
@@ -343,7 +362,7 @@ class FeishuLoginService:
                 "SELECT user_id FROM login_session WHERE hash=? AND expires>? AND revoked=0",
                 (digest(token), self.clock()),
             ).fetchone()
-            if not row:
+            if not row or not self.device_valid(digest(token)):
                 return None
             user = self.auth.org_store.get_user(row["user_id"])
             if (
@@ -351,8 +370,38 @@ class FeishuLoginService:
                 or user["status"] != "active"
                 or not self.permits(user["id"], user["org_id"])
             ):
+                self.revoke_user(row["user_id"])
                 return None
             return Principal(user["id"], user["org_id"], user["role"], "feishu")
+
+    def resolve_conversation_principal(self, principal: Principal) -> Principal | None:
+        """Recheck current identity and return its current role under canonical locks."""
+        with self.auth.identity_lock, self.lock:
+            if principal.auth_method != "feishu" or len(self.settings.tenant_orgs) != 1:
+                return None
+            user = self.auth.org_store.get_user(principal.user_id)
+            if not (
+                user
+                and user["status"] == "active"
+                and user["org_id"] == principal.org_id
+                and self.auth.org_store.get_organization(principal.org_id)
+                and self.permits(principal.user_id, principal.org_id)
+            ):
+                return None
+            return Principal(user["id"], user["org_id"], user["role"], "feishu")
+
+    def conversation_identity(self, principal):
+        """Persisted mapping only; never take discovery identity from the caller."""
+        with self.auth.identity_lock, self.lock:
+            if self.resolve_conversation_principal(principal) is None:
+                return None
+            row = self.db.execute(
+                "SELECT * FROM feishu_identity WHERE user_id=? AND app_id=?",
+                (principal.user_id, self.app_id),
+            ).fetchone()
+            return {"app_id": self.app_id, "tenant": row["tenant"],
+                    "user_id": principal.user_id, "open_id": row["open_id"],
+                    "org_id": principal.org_id, "name": row["name"]}
 
     def permits(self, user_id, org_id):
         with self.lock:
@@ -370,8 +419,12 @@ class FeishuLoginService:
             row = self.db.execute(
                 "SELECT * FROM feishu_identity WHERE user_id=?", (principal.user_id,)
             ).fetchone()
+            expiry = self.db.execute("SELECT expires FROM login_session WHERE hash=?", (digest(token),)).fetchone()[0]
             return {
+                "expiresAt": expiry,
+                "expiresIn": max(0, expiry - self.clock()),
                 "profile": {
+                    "appId": self.app_id,
                     "userId": principal.user_id,
                     "orgId": principal.org_id,
                     "name": row["name"],
@@ -382,8 +435,7 @@ class FeishuLoginService:
             }
 
     def logout(self, token):
-        with self.lock, self.db:
-            self.db.execute("UPDATE login_session SET revoked=1 WHERE hash=?", (digest(token),))
+        self.revoke_token(token)
         return {"status": "signed_out"}
 
 
@@ -430,6 +482,38 @@ def login_router() -> APIRouter:
     @router.get("/me")
     def me(request: Request, authorization: str | None = Header(default=None)):
         return service(request).me(bearer(authorization))
+
+    @router.post("/link-previous")
+    def link_previous(request: Request, value: SessionLink, authorization: str | None = Header(default=None)):
+        svc = service(request)
+        with svc.auth.identity_lock, svc.lock:
+            principal = svc.authenticate(bearer(authorization))
+            if principal is None:
+                raise HTTPException(401, "SESSION_EXPIRED")
+            prior = svc.db.execute("""SELECT s.user_id, i.app_id, i.tenant, i.org_id FROM login_session s
+                JOIN login_session_identity i ON s.hash=i.hash WHERE s.hash=?""", (digest(value.previousToken),)).fetchone()
+            identity = svc.conversation_identity(principal)
+            return {"sameIdentity": bool(prior and identity and prior["user_id"] == principal.user_id
+                and prior["app_id"] == identity["app_id"] and prior["tenant"] == identity["tenant"]
+                and prior["org_id"] == principal.org_id)}
+
+    @router.post("/renew")
+    def renew(request: Request, authorization: str | None = Header(default=None)):
+        return service(request).renew(bearer(authorization))
+
+    @router.post("/users/{user_id}/revoke")
+    def revoke(request: Request, user_id: str, principal: Principal = Depends(require_principal)):
+        svc = service(request)
+        with svc.auth.identity_lock, svc.lock:
+            user = svc.auth.org_store.get_user(user_id)
+            actor = svc.auth.org_store.get_user(principal.user_id)
+            if (principal.role != "admin" or not actor or actor["role"] != "admin" or actor["status"] != "active"
+                    or actor["org_id"] != principal.org_id or not user or user["org_id"] != principal.org_id):
+                raise HTTPException(403, "ADMIN_REQUIRED")
+            svc.auth.audit_log.record("feishu.sessions.revoked", actor_id=principal.user_id,
+                workspace_id=principal.org_id, metadata={"user_id": user_id})
+            svc.revoke_user(user_id)
+        return {"status": "revoked"}
 
     @router.post("/logout")
     def logout(request: Request, authorization: str | None = Header(default=None)):

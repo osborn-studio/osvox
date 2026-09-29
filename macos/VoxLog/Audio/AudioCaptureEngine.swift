@@ -56,6 +56,14 @@ final class AudioCaptureEngine: NSObject, @unchecked Sendable, AVCaptureAudioDat
     var onAudioChunk: ((Data) -> Void)?
     var onAudioLevel: ((Float) -> Void)?
 
+    /// Called after capture and its output queue have stopped.
+    func clearRecordedAudio() {
+        bufferLock.lock()
+        accumulatedAudio = Data()
+        buffer = Data()
+        bufferLock.unlock()
+    }
+
     // MARK: - Private
 
     private var captureSession: AVCaptureSession?

@@ -68,6 +68,7 @@ final class InputBackupClient {
     private(set) var statusText = L("备份未启用", "Backup disabled")
     private var pending: [PendingInputBackup] = []
     private var readable = true
+    var ensureCredential: (() async -> Bool)?
     private var flushing = false
     private var generation = 0
     private var salt: Data?
@@ -152,8 +153,11 @@ final class InputBackupClient {
         return Self.credentialToken(raw, for: configuration.endpoint)
     }
 
-    private func scopeKey(_ configuration: InputBackupConfiguration) throws -> String {
-        guard let token = token(for: configuration), !token.isEmpty else { throw InputBackupError.credential }
+    private func scopeKey(_ configuration: InputBackupConfiguration, legacy: Bool = false, snapshot: String? = nil) throws -> String {
+        guard let raw = snapshot ?? credential(), let token = Self.credentialToken(raw, for: configuration.endpoint), !token.isEmpty else { throw InputBackupError.credential }
+        let values = try? JSONDecoder().decode([String: String].self, from: Data(raw.utf8))
+        let identity = values?["scopeIdentity"]
+        let scopeValue = legacy ? (values?["legacyToken"] ?? token) : (identity ?? token)
         if salt == nil {
             try prepareDirectory()
             let fresh = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
@@ -162,7 +166,7 @@ final class InputBackupClient {
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: saltURL.path)
             salt = fresh
         }
-        let data = salt! + (try JSONEncoder().encode([configuration.endpoint.absoluteString, configuration.targetID, token]))
+        let data = salt! + (try JSONEncoder().encode([configuration.endpoint.absoluteString, configuration.targetID, scopeValue]))
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -170,7 +174,8 @@ final class InputBackupClient {
         // Rendering settings must not create or mutate a salt file.
         guard salt != nil else { return 0 }
         guard let config = configuration, let scope = try? scopeKey(config) else { return 0 }
-        return pending.filter { $0.scope == scope }.count
+        let legacy = try? scopeKey(config, legacy: true)
+        return pending.filter { $0.scope == scope || $0.scope == legacy }.count
     }
 
     private func prepareDirectory() throws {
@@ -198,6 +203,8 @@ final class InputBackupClient {
     func flush(configuration: InputBackupConfiguration) async {
         guard readable, !flushing, !pending.isEmpty else { return }
         flushing = true
+        if let raw = credential(), Self.credentialToken(raw, for: configuration.endpoint)?.hasPrefix("vox_sso_") == true,
+           let ensureCredential, !(await ensureCredential()) { flushing = false; return }
         let activeGeneration = generation
         var acknowledged: [PendingInputBackup] = []
         defer {
@@ -208,12 +215,16 @@ final class InputBackupClient {
             flushing = false
         }
         do {
-            let scope = try scopeKey(configuration)
+            guard let initial = credential() else { throw InputBackupError.credential }
+            let scope = try scopeKey(configuration, snapshot: initial)
             // Each pass is bounded. A future pass resumes after any error.
-            let batch = pending.filter { $0.scope == scope }.prefix(20)
+            let legacy = try scopeKey(configuration, legacy: true, snapshot: initial)
+            let batch = pending.filter { $0.scope == scope || $0.scope == legacy }.prefix(20)
             for item in batch {
                 try Task.checkCancellation()
-                guard generation == activeGeneration, try scopeKey(configuration) == scope, let token = token(for: configuration) else { return }
+                guard generation == activeGeneration, let snapshot = credential(),
+                      try scopeKey(configuration, snapshot: snapshot) == scope,
+                      let token = Self.credentialToken(snapshot, for: configuration.endpoint) else { return }
                 var request = URLRequest(url: configuration.endpoint.appendingPathComponent("v1/input-backups"))
                 request.httpMethod = "POST"
                 request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

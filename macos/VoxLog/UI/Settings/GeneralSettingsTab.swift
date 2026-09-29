@@ -8,6 +8,8 @@ import AVFoundation
 
 struct GeneralSettingsTab: View, SettingsCardHelpers {
 
+    @AppStorage(MissionControlNavigation.preferenceKey) private var showMissionControl = false
+
     // MARK: - Global
 
     @AppStorage("tf_startSound") private var startSound = StartSoundStyle.chime.rawValue
@@ -35,6 +37,25 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
                 title: L("通用设置", "General Settings"),
                 description: L("偏好设置与系统权限。快捷键请在「处理模式」中配置。", "Preferences and permissions. Hotkeys are configured in Modes.")
             )
+
+            settingsGroupCard(L("消息翻译（研发预览）", "Message translation (development preview)"), icon: "character.bubble") {
+                Toggle(L("启用消息就地中文翻译", "Enable inline Chinese translation"), isOn: Binding(
+                    get: { TranslationSettings.shared.enabled },
+                    set: { TranslationSettings.shared.setEnabled($0) }
+                ))
+                let _ = TranslationSettings.shared.generation
+                let provider = KeychainService.selectedLLMProvider
+                let name = provider == .ollama ? "Ollama" : provider.displayName
+                let config = KeychainService.llmDisplayConfiguration(for: provider)
+                if !TranslationProtocol.supports(provider, model: config.model) {
+                    Text(TranslationFailure.unsupported.message).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(L("所选原文将发送给 Polish 模型；不发送飞书。关闭会清空译文。", "Selected text is sent to the Polish model; no Feishu send. Disabling clears translations."))
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: "\(name) / \(config.model) · \(config.endpoint)")
+                    .font(.caption).textSelection(.enabled)
+            }
+            .padding(.bottom, TF.spacingLG)
 
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             // CARD 1: 录音行为
@@ -140,13 +161,21 @@ struct GeneralSettingsTab: View, SettingsCardHelpers {
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
             settingsGroupCard(L("高级设置", "Advanced"), icon: "wrench.and.screwdriver") {
+                settingsToggleRow(
+                    L("显示任务总览（高级）", "Show Mission Control (advanced)"),
+                    subtitle: L("显示工作区导航与任务总览；关闭后仍可在 Agent 会话中处理审批。",
+                                "Show workspace navigation and Mission Control. Approvals remain available in agent conversations."),
+                    isOn: $showMissionControl
+                )
+                SettingsDivider()
+
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("绕过系统代理", "Bypass System Proxy").uppercased())
                         .font(.system(size: 10, weight: .semibold))
                         .tracking(0.8)
                         .foregroundStyle(TF.settingsTextTertiary)
                     settingsDropdown(
-                        selection: $bypassProxy,
+                        selection: Binding(get: { bypassProxy }, set: { bypassProxy = $0; TranslationSettings.shared.configurationChanged() }),
                         options: [
                             ("off", L("关闭", "Off")),
                             ("all", L("全局绕过", "All Connections")),

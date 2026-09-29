@@ -401,7 +401,7 @@ actor ModelManager {
             withIntermediateDirectories: true
         )
 
-        let task = Task {
+        let task = Task { [self] in
             let tempFile = try await downloadWithProgress(
                 url: url,
                 key: key,

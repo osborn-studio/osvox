@@ -37,6 +37,18 @@ require_command() {
   fi
 }
 
+# Public configuration only; app secrets must never enter the bundle.
+if [ -n "${VOX_TEAM_LOGIN_URL:-}" ]; then
+  "$PYTHON_BIN" - <<'PYURL'
+import os
+from urllib.parse import urlsplit
+u = urlsplit(os.environ["VOX_TEAM_LOGIN_URL"])
+if (u.scheme != "https" or not u.hostname or u.username or u.password
+        or u.query or u.fragment or u.path not in ("", "/")):
+    raise SystemExit("VOX_TEAM_LOGIN_URL must be a credential-free HTTPS origin")
+PYURL
+fi
+
 require_command swift
 require_command hdiutil
 require_command rsync
@@ -83,6 +95,17 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$DIST_DI
 cp "$MACOS_DIR/.build/release/VoxLog" "$APP_BUNDLE/Contents/MacOS/VoxLog"
 chmod +x "$APP_BUNDLE/Contents/MacOS/VoxLog"
 cp "$MACOS_DIR/VoxLog/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
+if [ -n "${VOX_TEAM_LOGIN_URL:-}" ]; then
+  "$PYTHON_BIN" - "$APP_BUNDLE/Contents/Info.plist" <<'PYURL'
+import os, plistlib, sys
+path = sys.argv[1]
+with open(path, "rb") as f:
+    info = plistlib.load(f)
+info["VoxTeamLoginURL"] = os.environ["VOX_TEAM_LOGIN_URL"].rstrip("/")
+with open(path, "wb") as f:
+    plistlib.dump(info, f)
+PYURL
+fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP_BUNDLE/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP_BUNDLE/Contents/Info.plist"
 cp "$MACOS_DIR/VoxLog/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"

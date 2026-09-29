@@ -18,10 +18,12 @@ struct InputBackupSettingsView: View {
                 TextField(L("企业备份服务 HTTPS 地址", "Enterprise backup HTTPS URL"), text: $endpoint)
                 TextField(L("管理员配置的目标 ID", "Administrator configured target ID"), text: $target)
                 SecureField(L("个人备份凭据（留空保留原凭据）", "Personal credential (blank keeps current)"), text: $token)
-                Text(L("此处不是飞书 app secret 或扫码 token。可在上方使用飞书登录，或使用管理员签发的个人凭据；更换凭据时旧待同步项会保留，须人工核对迁移。", "Not a Feishu app secret or scan token. Sign in with Feishu above, or use an administrator-issued personal credential. Credential changes retain old pending items for manual reconciliation."))
+                    .disabled(appState.feishuAccount.profile != nil || appState.feishuAccount.loginBlocked || appState.feishuAccount.busy)
+                Text(L("此处不是飞书 app secret 或扫码 token。可在上方使用飞书登录，或使用管理员签发的个人凭据；同一飞书账号续期后待发送记录自动衔接；更换账号或服务地址时保留旧记录，需另行核对。", "Not a Feishu app secret or scan token. Sign in with Feishu above, or use an administrator-issued personal credential. Pending records continue after renewal for the same Feishu account. Changing account or server retains old records for separate reconciliation."))
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button(L("保存", "Save")) { Task { await save() } }
+                        .disabled(appState.feishuAccount.loginBlocked || appState.feishuAccount.busy)
                     Button(L("立即重试", "Retry now")) {
                         Task {
                             if let configuration = appState.inputBackup.configuration {
@@ -62,7 +64,7 @@ struct InputBackupSettingsView: View {
             if enabled {
                 if !token.isEmpty {
                     let stored = try InputBackupClient.bindCredential(token, to: configuration!.endpoint)
-                    try await Task.detached { try KeychainService.save(key: InputBackupClient.credentialKey, value: stored) }.value
+                    try await appState.feishuAccount.savePersonalCredential(stored)
                     token = ""
                 }
                 let stored = await Task.detached { KeychainService.load(key: InputBackupClient.credentialKey) }.value

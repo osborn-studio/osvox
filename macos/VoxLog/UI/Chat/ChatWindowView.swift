@@ -26,22 +26,40 @@ struct ChatWindowView: View {
 
     @Environment(AppState.self) private var appState
 
-    @State private var selectedAgent = "general"
-    @State private var selectedWorkspace: AgentWorkspace = .missionControl
+    private var selection: SidebarSelection { appState.feishuConversations.selection }
+    private var selectedAgent: String {
+        get { selection.agentID ?? "" }
+        nonmutating set { appState.feishuConversations.select(.agent(newValue)) }
+    }
+    @State private var localAgents: [Agent] = Agent.defaults
+    @State private var engineAgents: [Agent] = []
+    @AppStorage(MissionControlNavigation.preferenceKey) private var showMissionControl = false
+    @State private var selectedWorkspace = MissionControlNavigation.initialWorkspace()
     @State private var agents: [Agent] = Agent.defaults
     @State private var messageCounts: [String: Int] = [:]
-    @State private var messages: [VoiceMessage] = []
+    @State private var visibleTranslationAnchor: String?
+    @State private var translationDataset = LocalTranslationDataset()
+    private var messages: [VoiceMessage] {
+        get { translationDataset.messages }
+        nonmutating set { translationDataset.refresh(newValue) }
+    }
     @State private var textInput = ""
     @State private var showAddAgent = false
     @State private var newAgentName = ""
     @State private var newAgentEmoji = "🤖"
     @State private var allTasks: [VoxTask] = []
     @State private var activeTasks: [VoxTask] = []
-    @State private var agentMessages: [AgentChatMessage] = []
+    private var agentMessages: [AgentChatMessage] {
+        get { translationDataset.agentMessages }
+        nonmutating set { translationDataset.agentMessages = newValue }
+    }
     @State private var engineMessageTimer: Timer?
     @State private var isLeftSidebarCollapsed = false
     @State private var isInspectorCollapsed = false
     @State private var focusedApprovalID: String?
+    @State private var approvalConversationAgentID: String?
+    @State private var approvalFocusRevision: UInt64 = 0
+    @State private var isNavigationReady = false
     @State private var lastEngineRevision: UInt64 = 0
     @State private var isReconcilingEngine = false
     @State private var backupSubmissionError: String?
@@ -56,13 +74,28 @@ struct ChatWindowView: View {
 
     var body: some View {
         chatLayout
+        .safeAreaInset(edge: .bottom) { FeishuDraftRecoveryView(outbox: appState.feishuOutbox, account: appState.feishuAccount) }
         .frame(minWidth: windowMinWidth, minHeight: 620)
         .background(TF.appBackground)
+        .background(TranslationWindowVisibility(store: appState.messageTranslations).frame(width: 0, height: 0))
         .task {
+            translationDataset.translations = appState.messageTranslations
             await loadData()
+            isNavigationReady = true
+            consumePendingApprovalFocus()
             syncVoiceTarget()
             startEngineMessagePolling()
             await runEngineReconciliationLoop()
+        }
+        .task(id: appState.feishuAccount.conversationIdentity) {
+            while !Task.isCancelled {
+                await appState.feishuOutbox.flush(using: appState.feishuAccount)
+                do { try await Task.sleep(for: .seconds(5)) } catch { break }
+            }
+        }
+        .task(id: appState.feishuAccount.conversationIdentity) {
+            if selectedWorkspace != .command { appState.feishuConversations.select(selection) }
+            appState.feishuConversations.refresh(using: appState.feishuAccount)
         }
         .task {
             while !Task.isCancelled {
@@ -81,15 +114,29 @@ struct ChatWindowView: View {
             // App stays alive in menu bar, so sync completes in background
             appState.performSync()
         }
-        .onChange(of: selectedAgent) {
+        .onChange(of: selection) {
+            if approvalConversationAgentID != selectedAgent {
+                approvalConversationAgentID = nil
+            }
+            if let id = focusedApprovalID,
+               engine?.eventHandler.permissionRequests.first(where: { $0.id == id })?.agentId != selectedAgent {
+                focusedApprovalID = nil
+            }
             syncVoiceTarget()
             Task {
                 await loadMessages()
                 await loadTasks()
             }
         }
+        .onChange(of: showMissionControl) {
+            selectedWorkspace = MissionControlNavigation.workspace(selectedWorkspace, enabled: showMissionControl)
+        }
+        .onChange(of: appState.pendingApprovalFocusID) {
+            consumePendingApprovalFocus()
+        }
         .onChange(of: selectedWorkspace) {
             if selectedWorkspace == .missionControl {
+                appState.feishuConversations.select(selection)
                 focusedApprovalID = nil
             }
         }
@@ -100,11 +147,27 @@ struct ChatWindowView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .focusPermissionApproval)) { note in
-            focusedApprovalID = note.object as? String
+            guard let id = note.object as? String else { return }
+            appState.pendingApprovalFocusID = id
+            consumePendingApprovalFocus()
         }
         .sheet(isPresented: $showAddAgent) {
             addAgentSheet
         }
+    }
+
+    private func consumePendingApprovalFocus() {
+        // Loading the roster must finish before routing a cold-window request.
+        guard isNavigationReady else { return }
+        guard let route = MissionControlNavigation.consumeApprovalFocus(
+            request: &appState.pendingApprovalFocusID,
+            approvals: engine?.eventHandler.pendingApprovals ?? []
+        ) else { return }
+        approvalConversationAgentID = route.agentID
+        selectedAgent = route.agentID
+        selectedWorkspace = route.workspace
+        focusedApprovalID = route.approvalID
+        approvalFocusRevision &+= 1
     }
 
     // MARK: - Layout
@@ -158,7 +221,8 @@ struct ChatWindowView: View {
     private var leftColumn: some View {
         ChatSidebar(
             selectedWorkspace: $selectedWorkspace,
-            selectedAgent: $selectedAgent,
+            selection: Binding(get: { selection }, set: { appState.feishuConversations.select($0) }),
+            showMissionControl: showMissionControl,
             agents: agents,
             messageCounts: messageCounts,
             statusSnapshot: agentStatusStore.snapshot,
@@ -180,7 +244,7 @@ struct ChatWindowView: View {
 
     @ViewBuilder
     private var centerPane: some View {
-        switch selectedWorkspace {
+        switch MissionControlNavigation.workspace(selectedWorkspace, enabled: showMissionControl) {
         case .missionControl:
             MissionControlView(
                 tasks: allTasks,
@@ -201,15 +265,16 @@ struct ChatWindowView: View {
                     selectedWorkspace = .command
                 },
                 onOpenApproval: { approval in
-                    if agents.contains(where: { $0.id == approval.agentId }) {
-                        selectedAgent = approval.agentId
-                    }
-                    selectedWorkspace = .command
-                    focusedApprovalID = approval.id
+                    appState.pendingApprovalFocusID = approval.id
+                    consumePendingApprovalFocus()
                 }
             )
         case .command:
-            conversationPane
+            if case .feishu = selection {
+                feishuDiscoveryPane
+            } else {
+                conversationPane
+            }
         }
     }
 
@@ -220,6 +285,48 @@ struct ChatWindowView: View {
             idealWidth: ChatLayoutMetrics.inspectorExpandedWidth,
             maxWidth: 420
         )
+    }
+
+    private var feishuDiscoveryPane: some View {
+        VStack(alignment: .leading, spacing: TF.spacingLG) {
+            HStack(spacing: TF.spacingSM) {
+                sidebarToggleButton(systemImage: "sidebar.left", isActive: !isLeftSidebarCollapsed,
+                                    help: L("侧边栏", "Sidebar")) { isLeftSidebarCollapsed.toggle() }
+                Text(appState.feishuConversations.conversations.first(where: { selection == .feishu($0.id) })?.name ?? L("飞书会话", "Feishu conversation"))
+                    .font(.headline)
+                Spacer()
+                sidebarToggleButton(systemImage: "sidebar.right", isActive: !isInspectorCollapsed,
+                                    help: L("操作台", "Operations")) { isInspectorCollapsed.toggle() }
+            }
+            if case .feishu(let id) = selection {
+                FeishuTimeline(model: appState.feishuAccount.timeline, account: appState.feishuAccount, conversation: id,
+                    translationContent: { AnyView(feishuTranslationActions($0).resultBlock) },
+                    translationActions: { AnyView(feishuTranslationActions($0)) })
+            }
+            FeishuTextComposer(outbox: appState.feishuOutbox, account: appState.feishuAccount,
+                translationContent: { AnyView(originalTranslationActions($0).resultBlock) },
+                translationActions: { AnyView(originalTranslationActions($0)) },
+                voiceControls: { AnyView(FeishuVoiceDraftControls(appState: appState)) })
+
+        }
+        .padding(TF.spacingLG)
+        .frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)
+    }
+
+    private func feishuTranslationActions(_ item: FeishuReadItem) -> MessageTextActions {
+        MessageTextActions(store: appState.messageTranslations, current: { [weak timeline = appState.feishuAccount.timeline, id = item.id] in timeline?.translationSource(id) })
+    }
+    private func originalTranslationActions(_ record: FeishuPendingText) -> MessageTextActions {
+        MessageTextActions(store: appState.messageTranslations, current: { [weak outbox = appState.feishuOutbox, weak timeline = appState.feishuAccount.timeline, id = record.eventId] in
+            guard let timeline else { return nil }; return outbox?.translationSource(id, timeline: timeline)
+        })
+    }
+    private func localTranslationActions(_ id: String) -> MessageTextActions {
+        MessageTextActions(store: appState.messageTranslations, current: { [weak translationDataset] in translationDataset?.source(local: id) }, showsOriginalCopy: false)
+    }
+    private func agentTranslationActions(_ id: UUID) -> MessageTextActions {
+        MessageTextActions(store: appState.messageTranslations, current: { [weak translationDataset] in translationDataset?.source(agent: id) })
     }
 
     private var conversationPane: some View {
@@ -275,6 +382,7 @@ struct ChatWindowView: View {
                                     Divider()
                                         .opacity(0.55)
                                 }
+                                .id(item.id)
                             }
                         }
 
@@ -287,33 +395,38 @@ struct ChatWindowView: View {
 
                         Color.clear.frame(height: 1).id("conversation-bottom")
                     }
+                    .scrollTargetLayout()
                     .frame(maxWidth: ChatLayoutMetrics.conversationContentMaxWidth)
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
+                .scrollPosition(id: $visibleTranslationAnchor, anchor: .top)
                 .padding(.horizontal, ChatLayoutMetrics.conversationContentHorizontalInset)
                 .padding(.vertical, 12)
                 .padding(.bottom, 42)
                 .overlay(alignment: .bottom) {
                     if shouldShowScrollToBottomButton {
                         scrollToBottomButton {
+                            focusedApprovalID = nil
                             proxy.scrollTo("conversation-bottom", anchor: .bottom)
                         }
                         .padding(.bottom, 12)
                     }
                 }
                 .onChange(of: messages.count) {
-                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                    proxy.scrollTo(pendingApprovalScrollID.map { "permission-\($0)" } ?? "conversation-bottom",
+                                   anchor: pendingApprovalScrollID == nil ? .bottom : .center)
                 }
                 .onChange(of: agentMessages.count) {
-                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                    proxy.scrollTo(pendingApprovalScrollID.map { "permission-\($0)" } ?? "conversation-bottom",
+                                   anchor: pendingApprovalScrollID == nil ? .bottom : .center)
                 }
-                .onChange(of: focusedApprovalID) {
-                    guard let focusedApprovalID else { return }
-                    proxy.scrollTo("permission-\(focusedApprovalID)", anchor: .center)
+                .onChange(of: approvalFocusRevision) {
+                    guard let pendingApprovalScrollID else { return }
+                    proxy.scrollTo("permission-\(pendingApprovalScrollID)", anchor: .center)
                 }
                 .onAppear {
-                    if let focusedApprovalID {
-                        proxy.scrollTo("permission-\(focusedApprovalID)", anchor: .center)
+                    if let pendingApprovalScrollID {
+                        proxy.scrollTo("permission-\(pendingApprovalScrollID)", anchor: .center)
                     } else {
                         proxy.scrollTo("conversation-bottom", anchor: .bottom)
                     }
@@ -364,6 +477,12 @@ struct ChatWindowView: View {
         .keyboardShortcut("i", modifiers: [.command, .option])
     }
 
+    private var pendingApprovalScrollID: String? {
+        MissionControlNavigation.pendingFocusID(
+            focusedApprovalID, approvals: engine?.eventHandler.permissionRequests ?? []
+        )
+    }
+
     private var shouldShowScrollToBottomButton: Bool {
         !conversationTimelineItems.isEmpty
     }
@@ -372,7 +491,9 @@ struct ChatWindowView: View {
         var items = messages.map(ConversationTimelineItem.voice)
         items.append(contentsOf: agentMessages.map(ConversationTimelineItem.agent))
         if let engine {
-            items.append(contentsOf: engine.eventHandler.permissionRequests.map(ConversationTimelineItem.permission))
+            items.append(contentsOf: engine.eventHandler.permissionRequests
+                .filter { $0.agentId == selectedAgent }
+                .map(ConversationTimelineItem.permission))
         }
         return items.sorted { lhs, rhs in
             if lhs.timestamp == rhs.timestamp {
@@ -396,14 +517,18 @@ struct ChatWindowView: View {
                 onCreateTask: { message, targetAgent in
                     createTask(from: message, assignTo: targetAgent)
                 },
-                onRecall: recallMessage
+                onRecall: recallMessage,
+                translationContent: AnyView(localTranslationActions(message.id).resultBlock),
+                translationActions: AnyView(localTranslationActions(message.id))
             )
         case .agent(let message):
             let agentInfo = agents.first(where: { $0.id == message.agentId })
             AgentTimelineTurn(
                 message: message,
                 agentEmoji: agentInfo?.emoji ?? "🤖",
-                agentName: agentInfo?.name ?? message.agentId
+                agentName: agentInfo?.name ?? message.agentId,
+                translationContent: AnyView(agentTranslationActions(message.id).resultBlock),
+                translationActions: AnyView(agentTranslationActions(message.id))
             )
         case .permission(let approval):
             if let engine {
@@ -416,6 +541,7 @@ struct ChatWindowView: View {
                             approved: approved,
                             rememberScope: rememberScope
                         )
+                        if pendingApprovalScrollID == nil { focusedApprovalID = nil }
                     }
                 )
                 .padding(.horizontal, TF.spacingMD)
@@ -506,13 +632,14 @@ struct ChatWindowView: View {
     }
 
     private func syncVoiceTarget() {
+        guard let targetID = selection.agentID else { return }
         let agent = currentAgent
         appState.setVoiceTarget(
             id: selectedAgent,
             name: agent?.name ?? selectedAgent
         )
         Task {
-            await AppDelegate.shared?.session.setAgent(selectedAgent)
+            await AppDelegate.shared?.session.setAgent(targetID)
         }
     }
 
@@ -539,13 +666,13 @@ struct ChatWindowView: View {
             }
             engine.eventHandler.reconcilePendingApprovals(snapshot.pendingApprovals)
 
-            let canonicalAgents = snapshot.agents.map(\.agent)
-            if !canonicalAgents.isEmpty {
-                agents = canonicalAgents
-                if !canonicalAgents.contains(where: { $0.id == selectedAgent }) {
-                    selectedAgent = canonicalAgents.first(where: { $0.id == "osborn" })?.id
-                        ?? canonicalAgents[0].id
-                }
+            // This wire schema has no explicit archived/deleted state. Omission is
+            // not a tombstone; keep previously observed agents during reconnects.
+            engineAgents = SidebarRoster.merge(local: engineAgents, engine: snapshot.agents.map(\.agent), id: \.id)
+            agents = SidebarRoster.merge(local: localAgents, engine: engineAgents, id: \.id)
+            if approvalConversationAgentID != selectedAgent {
+                let reconciled = SidebarRoster.reconcile(selection, ids: agents.map(\.id))
+                if reconciled != selection { appState.feishuConversations.select(reconciled) }
             }
         } catch {
             DebugFileLogger.log("Agent operations reconciliation failed: \(error.localizedDescription)")
@@ -580,14 +707,10 @@ struct ChatWindowView: View {
     }
 
     private func loadAgents() async {
-        // Primary source: scan OSBORN workspace (~/.osborn/config/agents/)
         let scannedAgents = await WorkspaceScanner.shared.scanAgents()
-        if !scannedAgents.isEmpty {
-            agents = scannedAgents
-        } else {
-            // Fallback to local store
-            agents = await agentStore.allAgents()
-        }
+        let storedAgents = await agentStore.allAgents()
+        localAgents = SidebarRoster.merge(local: storedAgents, engine: scannedAgents, id: \.id)
+        agents = SidebarRoster.merge(local: localAgents, engine: engineAgents, id: \.id)
     }
 
     private func loadCounts() async {
@@ -595,13 +718,16 @@ struct ChatWindowView: View {
     }
 
     private func loadMessages() async {
-        let records = await historyStore.fetchByAgent(selectedAgent, limit: 200).reversed()
+        guard selection.agentID != nil else { return }
+        let requestedAgent = selectedAgent
+        let records = await historyStore.fetchByAgent(requestedAgent, limit: 200).reversed()
+        guard requestedAgent == selectedAgent, !Task.isCancelled else { return }
         messages = records.map { record in
             VoiceMessage(
                 id: record.id,
                 text: record.finalText,
                 rawText: record.rawText != record.finalText ? record.rawText : nil,
-                agent: record.agent ?? selectedAgent,
+                agent: record.agent ?? requestedAgent,
                 createdAt: record.createdAt,
                 durationSeconds: record.durationSeconds,
                 latencyMs: 0,
@@ -609,6 +735,8 @@ struct ChatWindowView: View {
                 isMe: true
             )
         }
+        // Equal message counts can still change row heights and the approval position.
+        if pendingApprovalScrollID != nil { approvalFocusRevision &+= 1 }
     }
 
     // MARK: - Task Bar
@@ -681,6 +809,7 @@ struct ChatWindowView: View {
 
     private func recallMessage(_ msg: VoiceMessage) {
         guard msg.canRecall else { return }
+        translationDataset.messages.removeAll { $0.id == msg.id }
         Task {
             await historyStore.delete(id: msg.id)
             await loadMessages()
@@ -739,6 +868,7 @@ struct ChatWindowView: View {
     }
 
     private func saveTextMessage(_ text: String) -> Bool {
+        guard selection.agentID != nil else { return false }
         let repository: String?
         do { repository = try ChatSubmissionSettings.repository() }
         catch {

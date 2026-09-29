@@ -4,6 +4,29 @@ import Security
 enum KeychainService {
 
     private static let lock = NSLock()
+    private static let llmConfigurationLock = NSRecursiveLock()
+    static func withLLMConfigurationLock<T>(_ action: () throws -> T) rethrows -> T {
+        llmConfigurationLock.lock(); defer { llmConfigurationLock.unlock() }
+        return try action()
+    }
+    private static func translationConfigurationChanged() {
+        if Thread.isMainThread { MainActor.assumeIsolated { TranslationSettings.shared.configurationChanged() } }
+        else { DispatchQueue.main.sync { MainActor.assumeIsolated { TranslationSettings.shared.configurationChanged() } } }
+    }
+    /// Display metadata only: this method never consults Keychain.
+    static func llmDisplayConfiguration(for provider: LLMProvider) -> (model: String, endpoint: String) {
+        let values = loadAll()[llmStorageKey(for: provider)] as? [String: String] ?? [:]
+        let raw = values["baseURL"].flatMap { $0.isEmpty ? nil : $0 } ?? provider.defaultBaseURL
+        // Credentials/query/userinfo are never rendered even in an invalid saved URL.
+        var parts = URLComponents(string: raw)
+        parts?.user = nil; parts?.password = nil; parts?.query = nil; parts?.fragment = nil
+        if var endpoint = parts {
+            while endpoint.path.hasSuffix("/") { endpoint.path.removeLast() }
+            endpoint.path += provider == .claude ? "/messages" : "/chat/completions"
+            parts = endpoint
+        }
+        return (values["model"] ?? L("尚未配置", "Not configured"), parts?.string ?? L("无效地址", "Invalid endpoint"))
+    }
     private static var cachedCredentials: [String: Any]?
     private static var keychainServicePrefix = "com.voxlog"
     private static var appSupportDirectoryOverride: URL?
@@ -208,7 +231,8 @@ enum KeychainService {
             return provider
         }
         set {
-            UserDefaults.standard.set(newValue.rawValue, forKey: selectedLLMProviderKey)
+            withLLMConfigurationLock { UserDefaults.standard.set(newValue.rawValue, forKey: selectedLLMProviderKey) }
+            translationConfigurationChanged()
         }
     }
 
@@ -219,6 +243,8 @@ enum KeychainService {
     }
 
     static func saveLLMCredentials(for provider: LLMProvider, values: [String: String]) throws {
+        llmConfigurationLock.lock()
+        defer { llmConfigurationLock.unlock(); translationConfigurationChanged() }
         lock.lock()
         defer { lock.unlock() }
         var dict = _loadAllUnlocked()
