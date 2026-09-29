@@ -27,13 +27,14 @@ Validation: 11 regression cases and Ruff passed through osstack Loop Engineering
 workflow YAML parsed; actual candidate app passed the embedded plist check;
 wrong version and wrong origin were rejected; a read-only GitHub lookup of the
 published v4.2.2 correctly returned `skip=true`. Claude Opus 5.5 final review
-returned PASS with no concrete blockers. A fresh hosted build of this workflow
-has not yet been run.
+returned PASS with no concrete blockers. A subsequent hosted build, run `36528080700`, passed DMG creation, packaged
+version/origin checks and artifact upload. Manual release creation was correctly
+skipped. PR #77 is merged; its final eight CI checks and Sonnet 5.5 audit passed.
 
 ## Remaining rollout gates
 
 - User-assisted cloud Feishu login, renewal, logout/revocation and second-Mac acceptance.
-- COS API-only backup user, protected credential provisioning, first upload/readback and timer activation. Bucket and scoped policy exist, but no credential is installed.
+- COS remote retention and full restore rehearsal remain open. Dedicated credentials, first live upload/full read-back verification and daily timer activation passed on 2026-09-29; see the COS acceptance record.
 - External alert recipient is still unspecified.
 - Developer ID signing/notarization unavailable; candidates remain ad-hoc signed.
 - Preserve and separately reconcile the six local queued records (two origin mismatches).

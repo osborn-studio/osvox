@@ -10,15 +10,30 @@ The uploaded content must already be a locally verified GPG encrypted archive.
 SSE-COS is an additional server-side layer, not a replacement for that encryption.
 The decrypt password stays separately in OS keychain escrow.
 
-## Activation gate
+## Live acceptance (2026-09-29)
 
-CAM policy `VoxTeamBackupReadWrite` (`287993249`) was created and read back on
-2026-09-28 with the exact three actions and prefix below. It is not associated
-with any user, group or role. Dedicated identity creation is waiting at Tencent
-Cloud's human CAPTCHA; credential creation and the final grant remain pending. No cloud COS
-credential has been created or reused. No object has been uploaded and the timer
-is not installed/enabled yet. Five fake-SDK tests pass; that is not live COS proof.
-External alert destination is also still unspecified.
+Owner completed the CAM CAPTCHA, created API-only user `vox-team-backup` with
+`VoxTeamBackupReadWrite` policy (`287993249`), and entered its credentials through
+a local hidden-input prompt. The payload went over SSH stdin into systemd
+credential encryption; no plaintext credential was written to the repository,
+command arguments or logs. The encrypted server file is root-owned, mode 0600.
+
+Hash-pinned COS dependencies were installed in `/opt/vox-agent/cos-venv`;
+`pip check`, SDK import and systemd unit validation passed. The first live
+`vox-team-cos.service` invocation completed with Result=success and
+ExecMainStatus=0, reporting `COS encrypted backup upload and read-back digest
+verified`. The verifier downloaded the complete encrypted object and checked
+both its byte count and SHA-256 against the local archive.
+
+Only after this success was `vox-team-cos.timer` enabled and started. Its schedule
+is 20:30 UTC daily (04:30 UTC+8), with up to 60 seconds randomized delay; the first
+observed next trigger was 2026-09-30 04:30:40 UTC+8. Team service, local encrypted
+backup timer and health timer remain active. Public `/healthz` still reports
+`status=ok, enabled=false`; this acceptance did not enable Feishu delivery.
+
+This establishes off-host encrypted backup in the same region, not cross-region
+disaster recovery or a full database restore rehearsal. External alert destination
+and remote retention policy remain unspecified.
 
 ## Exact deployment
 
