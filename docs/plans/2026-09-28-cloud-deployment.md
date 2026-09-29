@@ -159,3 +159,12 @@ Previous `240b10c` retained for rollback. Delivery remains disabled. Fifteen
 backup/COS regression tests and osstack verification passed; Claude Opus 5.5
 final static review found no blocking code issues. External alerting is still
 a release gate, not an implemented guarantee.
+
+## COS activation follow-up (2026-09-29)
+
+Dedicated encrypted COS credentials are now installed, the hash-pinned uploader
+runtime and units are deployed, and the first live upload/full read-back digest
+verification succeeded. The daily COS timer is enabled and active. Existing
+local backup and health timers and the team service stayed active; HTTPS health
+returned `status=ok, enabled=false`. See the [COS acceptance record](2026-09-28-cos-backup.md).
+External alerting, remote retention and a full restore rehearsal remain open.
