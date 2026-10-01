@@ -209,9 +209,13 @@ import Foundation
             precondition(a.profile == nil && f.credential == nil && !a.busy)
         }
         // Clean installation never silently uses a developer's loopback server.
-        precondition(FeishuAccountClient.defaultEndpoint(saved: nil, bundled: nil) == "")
+        precondition(FeishuAccountClient.defaultEndpoint(saved: "http://127.0.0.1:8766/", bundled: nil) == "http://127.0.0.1:8766")
+        precondition(FeishuAccountClient.defaultEndpoint(saved: "http://[::1]:8766", bundled: nil) == "http://[::1]:8766")
+        precondition(FeishuAccountClient.defaultEndpoint(saved: "https://custom.test/", bundled: nil) == "https://custom.test")
+        precondition(FeishuAccountClient.defaultEndpoint(saved: "http://127.0.0.1:9876", bundled: nil) == "http://127.0.0.1:9876")
+        precondition(FeishuAccountClient.defaultEndpoint(saved: nil, bundled: nil) == "https://api.osbornvox.com")
         precondition(FeishuAccountClient.defaultEndpoint(saved: nil, bundled: "https://TEAM.test/") == "https://team.test")
-        precondition(FeishuAccountClient.defaultEndpoint(saved: nil, bundled: "http://192.168.1.1") == "")
+        precondition(FeishuAccountClient.defaultEndpoint(saved: nil, bundled: "http://192.168.1.1") == "https://api.osbornvox.com")
         do {
             let f = Fixture(); let (a, _) = try f.make(); a.endpoint = ""
             await a.begin(); precondition(!a.busy && f.requests.isEmpty && a.status.contains("missing"))

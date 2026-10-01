@@ -331,11 +331,17 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
     private var renewal: Task<Bool, Never>?
     private var renewalID: UUID?
     private var retryRenewalAfter: Date?
+    nonisolated static let teamEndpoint = "https://api.osbornvox.com"
+
     nonisolated static func defaultEndpoint(saved: String? = UserDefaults.standard.string(forKey: "vox_feishu_login_endpoint"),
                                 bundled: String? = Bundle.main.object(forInfoDictionaryKey: "VoxTeamLoginURL") as? String) -> String {
-        if let saved, let config = try? InputBackupConfiguration(endpoint: saved, targetID: "login") { return config.endpoint.absoluteString }
+        // Default new installations to the team service. Preserve every explicit saved
+        // origin so existing credentials and queued records are not silently migrated.
+        if let saved, let config = try? InputBackupConfiguration(endpoint: saved, targetID: "login") {
+            return config.endpoint.absoluteString
+        }
         if let bundled, let config = try? InputBackupConfiguration(endpoint: bundled, targetID: "login"), config.endpoint.scheme == "https" { return config.endpoint.absoluteString }
-        return ""
+        return teamEndpoint
     }
 
     private static func identityKey(_ profile: FeishuAccountProfile) throws -> String {

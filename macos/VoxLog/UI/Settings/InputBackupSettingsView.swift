@@ -53,7 +53,7 @@ struct InputBackupSettingsView: View {
         .onAppear {
             let config = appState.inputBackup.configuration
             enabled = config != nil
-            endpoint = config?.endpoint.absoluteString ?? (appState.feishuAccount.profile != nil ? appState.feishuAccount.endpoint : "")
+            endpoint = config?.endpoint.absoluteString ?? appState.feishuAccount.endpoint
             target = config?.targetID ?? (appState.feishuAccount.targetIDs.count == 1 ? appState.feishuAccount.targetIDs[0] : "")
         }
     }
