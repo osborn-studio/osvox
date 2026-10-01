@@ -249,7 +249,7 @@ final class InputBackupClient {
                       reply["eventId"] as? String == item.eventID,
                       let state = reply["status"] as? String,
                       ["pending", "sending", "delivered", "unknown", "blocked", "rejected"].contains(state) else {
-                    statusText = L("备份未确认，记录已保留；请检查凭据、目标或大小限制", "Backup unconfirmed; retained locally. Check credentials, target and size limit")
+                    statusText = Self.failureMessage(data: data, statusCode: code)
                     return
                 }
                 if ["blocked", "rejected"].contains(state) {
@@ -262,6 +262,20 @@ final class InputBackupClient {
                     : L("备份服务已接收；飞书投递状态以服务端为准", "Backup service accepted; Feishu delivery is tracked by the server")
             }
         } catch { statusText = L("备份暂未完成，记录已保留", "Backup incomplete; records retained") }
+    }
+
+    private static func failureMessage(data: Data, statusCode: Int) -> String {
+        let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String
+        switch (statusCode, detail) {
+        case (503, "BACKUP_DISABLED"):
+            return L("云端备份未启用，记录已保留；请管理员启用投递服务", "Server backup is disabled; records retained. Ask your administrator to enable delivery")
+        case (403, "TARGET_DENIED"):
+            return L("备份目标未配置或未授权，记录已保留；请管理员核对目标 ID 和账号权限", "Backup destination is not configured or authorized; records retained. Ask your administrator to check the target ID and account access")
+        case (401, _):
+            return L("备份登录已失效，记录已保留；请重新登录飞书", "Backup sign-in is no longer valid; records retained. Sign in to Feishu again")
+        default:
+            return L("备份未确认，记录已保留；请检查凭据、目标或大小限制", "Backup unconfirmed; retained locally. Check credentials, target and size limit")
+        }
     }
 
     private static func performRequest(_ request: URLRequest) async throws -> (Data, Int) {
