@@ -18,6 +18,18 @@ import Foundation
 @main struct Check {
     @MainActor static func main() async throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1])
+        let team = InputBackupConfiguration.teamEndpoint
+        let target = InputBackupConfiguration.teamTargetID
+        precondition(team == "https://api.osbornvox.com")
+        precondition(target == "oc_0c9ba5130567117bf48f995cfda00964")
+        precondition(InputBackupConfiguration.suggestedTarget(endpoint: team, availableTargets: []) == target)
+        precondition(InputBackupConfiguration.suggestedTarget(endpoint: "https://API.osbornvox.com:443/", availableTargets: ["vox", target]) == target)
+        precondition(InputBackupConfiguration.suggestedTarget(endpoint: team, availableTargets: ["vox"]) == "vox")
+        precondition(InputBackupConfiguration.suggestedTarget(endpoint: team, availableTargets: ["a", "b"]) == "")
+        precondition(InputBackupConfiguration.suggestedTarget(endpoint: "https://other.test", availableTargets: []) == "")
+        precondition(InputBackupConfiguration.suggestedTarget(endpoint: "http://127.0.0.1:8766", availableTargets: []) == "")
+        precondition(InputBackupConfiguration.suggestedTarget(endpoint: "https://other.test", availableTargets: ["custom"]) == "custom")
+
         let config = try InputBackupConfiguration(endpoint: "https://backup.example.test", targetID: "archive")
         let equivalent = try InputBackupConfiguration(endpoint: "https://BACKUP.example.test:443/", targetID: "archive")
         precondition(equivalent == config)

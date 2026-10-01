@@ -3,6 +3,20 @@ import Foundation
 import Observation
 
 struct InputBackupConfiguration: Codable, Equatable {
+    static let teamEndpoint = "https://api.osbornvox.com"
+    static let teamTargetID = "oc_0c9ba5130567117bf48f995cfda00964"
+
+    /// Form suggestion only; the server still authorizes every destination.
+    /// Never suggest this team's group for a different service origin.
+    static func suggestedTarget(endpoint: String, availableTargets: [String]) -> String {
+        let origin = try? InputBackupConfiguration(endpoint: endpoint, targetID: "default")
+        if origin?.endpoint.absoluteString == teamEndpoint,
+           availableTargets.isEmpty || availableTargets.contains(teamTargetID) {
+            return teamTargetID
+        }
+        return availableTargets.count == 1 ? availableTargets[0] : ""
+    }
+
     let endpoint: URL
     let targetID: String
 
