@@ -42,6 +42,41 @@ final class InputBackupClientTests: XCTestCase {
         XCTAssertEqual(changed.pendingCount, 1)
     }
 
+    func testDisabledServiceRetainsQueueAndExplainsServerAction() async throws {
+        let dir = try directory()
+        let config = try InputBackupConfiguration(endpoint: "https://backup.example.test", targetID: "archive")
+        let queue = InputBackupClient(directory: dir, credential: {
+            try! InputBackupClient.bindCredential("test-token", to: config.endpoint)
+        }, send: { _ in
+            (Data(#"{"detail":"BACKUP_DISABLED"}"#.utf8), 503)
+        })
+        try queue.enqueue(eventID: "disabled-event", text: "test", configuration: config)
+        await queue.flush(configuration: config)
+        XCTAssertEqual(queue.pendingCount, 1)
+        XCTAssertEqual(queue.statusText, L("云端备份未启用，记录已保留；请管理员启用投递服务", "Server backup is disabled; records retained. Ask your administrator to enable delivery"))
+    }
+
+    func testFailureReasonsRetainQueueWithoutDisplayingServerContent() async throws {
+        let cases: [(Int, String, String)] = [
+            (403, #"{"detail":"TARGET_DENIED"}"#, L("备份目标未配置或未授权，记录已保留；请管理员核对目标 ID 和账号权限", "Backup destination is not configured or authorized; records retained. Ask your administrator to check the target ID and account access")),
+            (401, #"{"detail":"UNAUTHORIZED"}"#, L("备份登录已失效，记录已保留；请重新登录飞书", "Backup sign-in is no longer valid; records retained. Sign in to Feishu again")),
+            (502, "private upstream error", L("备份未确认，记录已保留；请检查凭据、目标或大小限制", "Backup unconfirmed; retained locally. Check credentials, target and size limit")),
+            (403, #"{"detail":"BACKUP_DISABLED"}"#, L("备份未确认，记录已保留；请检查凭据、目标或大小限制", "Backup unconfirmed; retained locally. Check credentials, target and size limit"))
+        ]
+        for (code, body, expected) in cases {
+            let dir = try directory()
+            let config = try InputBackupConfiguration(endpoint: "https://backup.example.test", targetID: "archive")
+            let queue = InputBackupClient(directory: dir, credential: {
+                try! InputBackupClient.bindCredential("test-token", to: config.endpoint)
+            }, send: { _ in (Data(body.utf8), code) })
+            try queue.enqueue(eventID: "failure-event", text: "test", configuration: config)
+            await queue.flush(configuration: config)
+            XCTAssertEqual(queue.statusText, expected)
+            XCTAssertEqual(queue.pendingCount, 1)
+            XCTAssertEqual(InputBackupClient(directory: dir, credential: { nil }).pendingCount, 1)
+        }
+    }
+
     func testRejectsRemotePlaintextAndURLCredentials() {
         XCTAssertThrowsError(try InputBackupConfiguration(endpoint: "http://remote.test", targetID: "archive"))
         XCTAssertThrowsError(try InputBackupConfiguration(endpoint: "https://user:secret@example.test", targetID: "archive"))
