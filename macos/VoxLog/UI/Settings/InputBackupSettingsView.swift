@@ -45,17 +45,20 @@ struct InputBackupSettingsView: View {
         }
         .onChange(of: appState.feishuAccount.profile?.userId) {
             if appState.feishuAccount.profile != nil {
-                endpoint = appState.feishuAccount.endpoint
-                if appState.feishuAccount.targetIDs.count == 1 { target = appState.feishuAccount.targetIDs[0] }
-                enabled = appState.inputBackup.configuration != nil
+                loadConfiguration()
             }
         }
         .onAppear {
-            let config = appState.inputBackup.configuration
-            enabled = config != nil
-            endpoint = config?.endpoint.absoluteString ?? appState.feishuAccount.endpoint
-            target = config?.targetID ?? (appState.feishuAccount.targetIDs.count == 1 ? appState.feishuAccount.targetIDs[0] : "")
+            loadConfiguration()
         }
+    }
+
+    private func loadConfiguration() {
+        let config = appState.inputBackup.configuration
+        enabled = config != nil
+        endpoint = config?.endpoint.absoluteString ?? appState.feishuAccount.endpoint
+        target = config?.targetID ?? InputBackupConfiguration.suggestedTarget(
+            endpoint: endpoint, availableTargets: appState.feishuAccount.targetIDs)
     }
 
     private func save() async {
