@@ -50,7 +50,6 @@ app = FastAPI()
 
 _session = None
 _model_path = None
-_hotword_context = ""  # Hotwords as context string for transcribe()
 _inference_lock = threading.Lock()  # Prevent concurrent Metal GPU access (thread-level)
 
 SAMPLE_RATE = 16000
@@ -174,7 +173,9 @@ def _transcribe_sync(sess, samples_i16: list[int], strip_punct: bool = False,
         if cancel_token and cancel_token.is_cancelled:
             return ""
         audio = np.array(samples_i16, dtype=np.float32) / 32768.0
-        result = sess.transcribe(audio, context=_hotword_context)
+        # A vocabulary list in generative context can be emitted as speech,
+        # especially on silence and short chunks. Keep local ASR audio-only.
+        result = sess.transcribe(audio)
         text = result.text.strip() if result and result.text else ""
         if strip_punct and text:
             text = _PUNCT_RE.sub("", text)
@@ -242,25 +243,8 @@ async def openai_compat_stream(request: Request):
 
     # Streaming: transcribe in chunks, emit SSE after each chunk
     async def generate():
-        sess = get_session()
-        audio = np.array(samples, dtype=np.float32) / 32768.0
-
-        accumulated_text = []
-
-        def on_progress(info):
-            """Called per chunk. We capture segment text here."""
-            pass
-
-        # Run transcription in thread (Metal GPU needs it)
-        loop = asyncio.get_event_loop()
-
-        def _run():
-            with _inference_lock:
-                result = sess.transcribe(audio, context=_hotword_context)
-                return result.text.strip() if result and result.text else ""
-
-        # For streaming, split text into chunks and yield progressively
-        full_text = await loop.run_in_executor(None, _run)
+        # Share the same audio-only inference path as HTTP and WebSocket.
+        full_text = await _transcribe(get_session(), samples, strip_punct=False)
 
         if full_text:
             # Simulate streaming by yielding text in small chunks
@@ -302,7 +286,8 @@ async def llm_unload():
         if _llm is not None:
             del _llm
             _llm = None
-            import gc; gc.collect()
+            import gc
+            gc.collect()
             print("LLM unloaded and disabled.", flush=True)
             return {"status": "unloaded"}
         return {"status": "disabled"}
@@ -387,7 +372,7 @@ def find_free_port():
 
 
 def main():
-    global _model_path, _llm_model_path, _hotword_context
+    global _model_path, _llm_model_path
 
     # Prevent HF hub from trying to download/update models
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -395,7 +380,7 @@ def main():
     parser = argparse.ArgumentParser(description="Qwen3-ASR Server")
     parser.add_argument("--model-path", required=True, help="Path to Qwen3-ASR model directory")
     parser.add_argument("--port", type=int, default=0, help="0 = auto-assign")
-    parser.add_argument("--hotwords-file", default="", help="Path to hotwords file (one per line)")
+    parser.add_argument("--hotwords-file", default="", help="Legacy compatibility argument; local generative ASR ignores vocabulary hints")
     parser.add_argument("--llm-model", default="", help="Path to GGUF LLM model for local chat completions")
     args = parser.parse_args()
 
@@ -404,12 +389,10 @@ def main():
     if not Path(_model_path).exists():
         sys.exit(f"Model not found: {_model_path}")
 
-    # Load hotwords as context string for Qwen3-ASR
-    if args.hotwords_file and Path(args.hotwords_file).exists():
-        words = [w.strip() for w in Path(args.hotwords_file).read_text().splitlines() if w.strip()]
-        if words:
-            _hotword_context = "Vocabulary: " + ", ".join(words)
-            print(f"Loaded {len(words)} hotwords as context", flush=True)
+    # Accept the legacy launcher argument without injecting the file into the
+    # generative prompt. Other ASR providers retain their native hotword support.
+    if args.hotwords_file:
+        print("Local Qwen vocabulary prompt disabled to prevent transcript echo", flush=True)
 
     # Warm up: eagerly load model via Session
     print(f"Loading Qwen3-ASR model from {_model_path}...", flush=True)
