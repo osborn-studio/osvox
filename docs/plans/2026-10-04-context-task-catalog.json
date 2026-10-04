@@ -110,7 +110,7 @@
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
       ],
-      "evidence": "PR #85: read-only vox-team-status deployed b1e3bd9; 100 tests, Opus 5.5 source audit and 11 live probes passed. External alerts, worker heartbeat and COS retention still pending."
+      "evidence": "PR #85: read-only vox-team-status deployed b1e3bd9; 100 tests, Opus 5.5 source audit and 11 live probes passed. External alerts, worker heartbeat and COS retention still pending. Hardened status beb2c2c deployed 2026-10-04 20:46 UTC; 53 tests and 11 live probes pass; scheduled backup/COS successful exits observed at 2026-10-05 04:00:04/04:30:36 UTC+8. Deployment record PR85 75227df; no new COS read-back or restore claim."
     },
     {
       "id": "T00",

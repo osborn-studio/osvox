@@ -407,3 +407,18 @@ were applied and retested. No production deployment or user-data mutation in
 this increment. R03 remains in progress; external notification and host-loss
 monitoring still need an independent receiver. GUI/VoiceOver still awaits the
 previously requested desktop unlock; no accessibility acceptance is claimed.
+
+### 2026-10-04 20:46 UTC — diagnostic deployment and timer observation
+
+PR #85 `75227df` records deployment of audited source `beb2c2c`. Old utility
+revision is retained; preflight, postflight and osstack remote checks passed,
+with 53 local tests. Service PID/config hash unchanged. No real Feishu calls.
+The next scheduled backup and COS tasks completed successfully at Beijing
+2026-10-05 04:00:04 and 04:30:36. This closes the pending observation of the
+next automatic run, not full restore acceptance: this turn did not download,
+decrypt or restore the new COS object. All 11 diagnostic probes were OK, zero
+queue backlog and roughly 39.5 GB free. osstack task `task_bef10d99`, run
+`run_3f26332a-7a5b-4b44-a142-d838d8de6557`. R03 still needs independent alerts,
+worker heartbeat and COS retention. PR82–85 remain open, each with seven CI
+successes and the existing mobile dependency failure; none is declared ready
+to merge. GUI/VoiceOver remains pending desktop unlock.
