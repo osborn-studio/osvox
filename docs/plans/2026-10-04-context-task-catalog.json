@@ -424,7 +424,7 @@
     {
       "id": "U04",
       "title": "模型与更新专项任务 T04",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "U03"
       ],
@@ -437,7 +437,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR #84 b8749ca: verified staging and append-only ModelStore, blob reuse, receipt recovery, cross-process writer lock; 60 CLT checks and macOS 26.5 build passed. Opus store audit timed out, not a pass. Legacy importer policy, persistent root selection, ASR wiring, crash recovery and real model acceptance pending."
     },
     {
       "id": "U05",
