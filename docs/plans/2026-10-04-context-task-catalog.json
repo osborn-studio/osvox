@@ -349,7 +349,7 @@
     {
       "id": "U00",
       "title": "模型与更新专项任务 T00",
-      "status": "NOT_STARTED",
+      "status": "IMPLEMENTED",
       "depends_on": [],
       "priority": 70,
       "capability": "code.fix",
@@ -360,12 +360,13 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR #84: legacy feed generation removed, stale-feed guards, 26 targeted tests through osstack; merge/release pending"
     },
     {
       "id": "U01",
       "title": "模型与更新专项任务 T01",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "U00"
       ],
@@ -378,7 +379,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR #84: read-only installation inventory and actual published v4.2.3 DMG 11-file manifest verified; upstream provenance, signed embedding and wider fixtures pending"
     },
     {
       "id": "U02",
