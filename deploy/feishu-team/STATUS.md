@@ -74,3 +74,24 @@ and diff checks pass. osstack task `task_0738d36a`, run
 concrete fix defects; test precondition and connection cleanup suggestions were
 applied, followed by another 53-test pass. This change is not yet deployed;
 the earlier production acceptance remains tied to revision `b1e3bd9`.
+
+## Hardened diagnostic deployment — 2026-10-04 20:46 UTC
+
+Revision `beb2c2c` is installed under `/opt/vox-agent/maintenance/beb2c2c`;
+`/usr/local/sbin/vox-team-status` now points at its wrapper. SHA-256:
+`af64f01795549ca4205e6db3314b2e1b7d0e24892f5320d4c40fb5b58751f11a`.
+The previous `b1e3bd9` directory is retained for atomic symlink rollback.
+Preflight, postflight and osstack remote verification returned all 11 probes OK.
+Service PID and protected runtime configuration hash stayed unchanged; there
+was no service restart, account mutation or Feishu API operation.
+
+New scheduled executions were observed: backup exited successfully at
+2026-10-05 04:00:04 CST (UTC+8), COS at 04:30:36 CST. Latest snapshot was 9,710
+bytes and seven snapshots were present. Queue counts remained zero except three
+delivered rows; free disk was about 39.5 GB (46.8%). These are local file/systemd
+observations, not a new remote object download, decryption or restore drill.
+
+53 local status/access tests passed. osstack task `task_bef10d99`, run
+`run_3f26332a-7a5b-4b44-a142-d838d8de6557`, records local tests, live status and
+diff validation in ignored `build/status-deploy/STATE.md`. The prior Opus 5.5
+source audit applies to the same deployed source; no new audit was claimed.
