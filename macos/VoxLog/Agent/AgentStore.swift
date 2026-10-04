@@ -24,10 +24,9 @@ actor AgentStore {
 
     // MARK: - Read
 
-    private var loaded = false
 
     func allAgents() -> [Agent] {
-        load(); loaded = true
+        load()
         return AgentRosterPolicy.curated(agents, local: agents)
     }
     func topLevel() -> [Agent] { agents.filter { $0.parentId == nil && !$0.isArchived } }
@@ -38,6 +37,7 @@ actor AgentStore {
     // MARK: - Agent CRUD
 
     func createAgent(name: String, emoji: String, parentId: String? = nil) -> Agent {
+        load()
         let id = name.lowercased().replacingOccurrences(of: " ", with: "-") + "-" + UUID().uuidString.prefix(4).lowercased()
         let agent = Agent(id: id, name: name, emoji: emoji, parentId: parentId)
         agents.append(agent)
@@ -46,6 +46,7 @@ actor AgentStore {
     }
 
     func deleteAgent(id: String) {
+        load()
         agents.removeAll { $0.id == id }
         // Also remove from groups
         for i in groups.indices {
@@ -55,6 +56,7 @@ actor AgentStore {
     }
 
     func updateAgent(id: String, name: String? = nil, emoji: String? = nil) {
+        load()
         guard let idx = agents.firstIndex(where: { $0.id == id }) else { return }
         if let name { agents[idx].name = name }
         if let emoji { agents[idx].emoji = emoji }
@@ -85,6 +87,7 @@ actor AgentStore {
     // MARK: - Group CRUD
 
     func createGroup(title: String, emoji: String, members: [String]) -> AgentGroup {
+        load()
         let group = AgentGroup(
             id: UUID().uuidString.lowercased(),
             title: title,
@@ -97,11 +100,13 @@ actor AgentStore {
     }
 
     func deleteGroup(id: String) {
+        load()
         groups.removeAll { $0.id == id }
         save()
     }
 
     func addToGroup(groupId: String, agentId: String) {
+        load()
         guard let idx = groups.firstIndex(where: { $0.id == groupId }) else { return }
         if !groups[idx].memberAgentIds.contains(agentId) {
             groups[idx].memberAgentIds.append(agentId)
@@ -110,6 +115,7 @@ actor AgentStore {
     }
 
     func removeFromGroup(groupId: String, agentId: String) {
+        load()
         guard let idx = groups.firstIndex(where: { $0.id == groupId }) else { return }
         groups[idx].memberAgentIds.removeAll { $0 == agentId }
         save()

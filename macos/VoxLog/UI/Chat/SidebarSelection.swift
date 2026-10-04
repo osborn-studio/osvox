@@ -107,7 +107,7 @@ enum SidebarRoster {
     }
 
     static func reconcile(_ selection: SidebarSelection, ids: [String]) -> SidebarSelection {
-        guard case .agent(let id) = selection, !ids.contains(id), let first = ids.first else { return selection }
-        return .agent(first)
+        guard case .agent(let id) = selection, !ids.contains(id) else { return selection }
+        return .backupGroup
     }
 }

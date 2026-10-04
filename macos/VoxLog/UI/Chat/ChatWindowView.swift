@@ -115,6 +115,11 @@ struct ChatWindowView: View {
             // App stays alive in menu bar, so sync completes in background
             appState.performSync()
         }
+        .onChange(of: localDraftAccountKey) {
+            localDrafts.removeAll()
+            textInput = ""
+            backupSubmissionError = nil
+        }
         .onChange(of: selection) { old, new in
             backupSubmissionError = nil
             if let id = old.localHistoryID { localDrafts[id] = textInput }
@@ -478,7 +483,7 @@ struct ChatWindowView: View {
                     saveTextMessage(text)
                 }
             )
-            .id(selection.localHistoryID ?? "")
+            .id((selection.localHistoryID ?? "") + "|" + localDraftAccountKey)
             .background(TF.surface)
         }
         .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)
@@ -899,19 +904,32 @@ struct ChatWindowView: View {
         }
     }
 
+    private var localDraftAccountKey: String {
+        let profile = appState.feishuAccount.profile
+        return [appState.feishuAccount.endpoint, profile?.tenantKey ?? "", profile?.openId ?? ""].joined(separator: "|")
+    }
+
     private func saveTextMessage(_ text: String) -> Bool {
         guard let historyID = selection.localHistoryID else { return false }
         guard selection.isBackupGroup || Agent.defaults.contains(where: { $0.id == selectedAgent }) else { return false }
         let repository: String?
         do {
             if selection.isBackupGroup {
-                guard let config = appState.inputBackup.configuration,
-                      config.endpoint.absoluteString == InputBackupConfiguration.teamEndpoint,
-                      config.targetID == InputBackupConfiguration.teamTargetID,
-                      appState.feishuAccount.profile != nil,
-                      (try? InputBackupConfiguration(endpoint: appState.feishuAccount.endpoint, targetID: "login").endpoint.absoluteString) == InputBackupConfiguration.teamEndpoint,
-                      !appState.feishuAccount.loginBlocked else {
-                    backupSubmissionError = L("请登录团队飞书账号，并在同步设置启用 Open Context Flow 备份后发送。", "Sign in to the team service and enable Open Context Flow backup in Sync settings before sending.")
+                guard appState.feishuAccount.profile != nil, !appState.feishuAccount.loginBlocked else {
+                    backupSubmissionError = L("请先登录团队飞书账号。", "Sign in to your team Feishu account first.")
+                    return false
+                }
+                guard let config = appState.inputBackup.configuration else {
+                    backupSubmissionError = L("请在同步设置中启用备份并保存有效配置。", "Enable backup and save a valid configuration in Sync settings.")
+                    return false
+                }
+                guard config.endpoint.absoluteString == InputBackupConfiguration.teamEndpoint,
+                      (try? InputBackupConfiguration(endpoint: appState.feishuAccount.endpoint, targetID: "login").endpoint.absoluteString) == InputBackupConfiguration.teamEndpoint else {
+                    backupSubmissionError = L("登录与备份服务地址必须使用团队云地址。", "Login and backup must use the team cloud address.")
+                    return false
+                }
+                guard config.targetID == InputBackupConfiguration.teamTargetID else {
+                    backupSubmissionError = L("备份目标必须为 Open Context Flow，请检查同步设置。", "Set the backup target to Open Context Flow in Sync settings.")
                     return false
                 }
                 repository = selection.executionRepository { nil }
@@ -979,7 +997,7 @@ struct ChatWindowView: View {
                 } catch {
                     agentMessages.append(AgentChatMessage(
                         taskId: "",
-                        agentId: "system",
+                        agentId: targetAgent,
                         type: .error,
                         content: error.localizedDescription,
                         seq: 0,

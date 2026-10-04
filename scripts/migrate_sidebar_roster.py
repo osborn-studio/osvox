@@ -85,18 +85,18 @@ def migrate(root: Path, apply=False):
         roster.append(a)
     dbpath = root / 'history.db'
     mode = 'rw' if apply else 'ro'
-    db = sqlite3.connect(f'file:{dbpath}?mode={mode}', uri=True) if dbpath.exists() else None
+    db = sqlite3.connect(f'{dbpath.as_uri()}?mode={mode}', uri=True) if dbpath.exists() else None
     try:
         counts = []
         unassigned = 0
         marks = ','.join('?' for _ in KEEP)
-        where = f'agent IS NOT NULL AND agent NOT IN ({marks})'
+        where = f"agent IS NOT NULL AND agent != '' AND agent NOT IN ({marks})"
         if db:
             columns = {row[1]: row for row in db.execute('PRAGMA table_info(recognition_history)')}
             if 'id' not in columns or columns['id'][2].upper() != 'TEXT' or not columns['id'][5]:
                 raise ValueError('Expected sync-stable TEXT primary key')
             counts = db.execute(f'SELECT agent,COUNT(*) FROM recognition_history WHERE {where} GROUP BY agent', KEEP).fetchall()
-            unassigned = db.execute('SELECT COUNT(*) FROM recognition_history WHERE agent IS NULL').fetchone()[0]
+            unassigned = db.execute('SELECT COUNT(*) FROM recognition_history WHERE agent IS NULL OR agent = \'\'').fetchone()[0]
         report = dict(removed_agents=[a['id'] for a in agents if a['id'] not in KEEP],
                       removed_bindings=[k for k in bindings if k not in KEEP or k == 'coding'],
                       removed_groups=[g['id'] for g in groups],

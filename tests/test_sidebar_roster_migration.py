@@ -87,3 +87,26 @@ def test_partial_file_failure_restores_originals(tmp_path, monkeypatch):
     assert originals == {name: (tmp_path/name).read_bytes() for name in migration.FILES}
     with sqlite3.connect(tmp_path/'history.db') as db:
         assert db.execute('SELECT COUNT(*) FROM recognition_history').fetchone()[0] == 4
+
+
+def test_database_failure_restores_json_and_rows(tmp_path):
+    fixture(tmp_path)
+    originals = {name: (tmp_path/name).read_bytes() for name in migration.FILES}
+    with sqlite3.connect(tmp_path/'history.db') as db:
+        db.execute('PRAGMA journal_mode=WAL')
+        db.execute("CREATE TRIGGER refuse_delete BEFORE DELETE ON recognition_history BEGIN SELECT RAISE(ABORT, 'injected'); END")
+    with pytest.raises(sqlite3.IntegrityError, match='injected'):
+        migration.migrate(tmp_path, apply=True)
+    assert originals == {name: (tmp_path/name).read_bytes() for name in migration.FILES}
+    with sqlite3.connect(tmp_path/'history.db') as db:
+        assert db.execute('SELECT COUNT(*) FROM recognition_history').fetchone()[0] == 4
+        assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='retired_chat_record'").fetchone()[0] == 0
+
+
+def test_empty_unassigned_history_is_preserved(tmp_path):
+    fixture(tmp_path)
+    with sqlite3.connect(tmp_path/'history.db') as db:
+        db.execute("INSERT INTO recognition_history VALUES('empty','','dictation')")
+    migration.migrate(tmp_path, apply=True)
+    with sqlite3.connect(tmp_path/'history.db') as db:
+        assert db.execute("SELECT COUNT(*) FROM recognition_history WHERE id='empty'").fetchone()[0] == 1

@@ -83,13 +83,13 @@ final class MissionControlVisibilityTests: XCTestCase {
                       < consume.range(of: "MissionControlNavigation.consumeApprovalFocus(")!.lowerBound)
         XCTAssertTrue(window.contains(".onChange(of: approvalFocusRevision)"))
         XCTAssertTrue(window.contains("approvalFocusRevision &+= 1"))
-        XCTAssertTrue(window.contains("guard requestedAgent == selectedAgent, !Task.isCancelled else { return }"))
+        XCTAssertTrue(window.contains("guard requestedAgent == selection.localHistoryID, !Task.isCancelled else { return }"))
         XCTAssertTrue(window.contains("if pendingApprovalScrollID != nil { approvalFocusRevision &+= 1 }"))
         XCTAssertTrue(window.contains("if let pendingApprovalScrollID {"))
         XCTAssertTrue(window.contains("approvalConversationAgentID != selectedAgent"))
         XCTAssertTrue(window.contains(".filter { $0.agentId == selectedAgent }"))
         let workspace = sidebar.components(separatedBy: "if showMissionControl {")[1]
-            .components(separatedBy: "// Agent list")[0]
+            .components(separatedBy: "ScrollView {")[0]
         XCTAssertTrue(workspace.contains(".keyboardShortcut(\"1\", modifiers: [.command])"))
         XCTAssertTrue(workspace.contains(".keyboardShortcut(\"2\", modifiers: [.command])"))
     }

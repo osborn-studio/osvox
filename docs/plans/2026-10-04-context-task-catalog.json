@@ -24,7 +24,8 @@
       "title": "发布侧栏与#81错误提示",
       "status": "NOT_STARTED",
       "depends_on": [
-        "C00"
+        "C00",
+        "S00"
       ],
       "priority": 85,
       "capability": "code.fix",
@@ -633,6 +634,22 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "S00",
+      "title": "修复根与移动端CI高危依赖审计阻塞",
+      "status": "NOT_STARTED",
+      "depends_on": [],
+      "priority": 95,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "clean_install",
+        "audit_high_pass",
+        "affected_tests",
+        "compatibility_review"
       ]
     }
   ]

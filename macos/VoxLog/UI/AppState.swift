@@ -304,8 +304,8 @@ final class AppState {
     var availableModes: [ProcessingMode]
     var feedbackMessage: String = L("已完成", "Done")
     var processingFinishTime: Date?
-    var voiceTargetAgentID: String = "general"
-    var voiceTargetAgentName: String = "General"
+    var voiceTargetAgentID: String = "osborn_pa"
+    var voiceTargetAgentName: String = "osbornpa"
     var isQwen3OnlyMode: Bool {
         // SenseVoice (sherpa) provides real-time partials even when Qwen3 also runs for calibration
         guard KeychainService.selectedASRProvider != .sherpa else { return false }

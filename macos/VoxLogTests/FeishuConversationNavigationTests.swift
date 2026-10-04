@@ -84,7 +84,7 @@ final class FeishuConversationNavigationTests: XCTestCase {
         XCTAssertEqual(merged, [Row(id: "a", name: "engine"), local[1]])
         XCTAssertEqual(SidebarRoster.merge(local: merged, engine: [], id: \.id), merged)
         XCTAssertEqual(SidebarRoster.reconcile(.feishu("fc_group"), ids: ["a", "b"]), .feishu("fc_group"))
-        XCTAssertEqual(SidebarRoster.reconcile(.agent("missing"), ids: ["a", "b"]), .agent("a"))
+        XCTAssertEqual(SidebarRoster.reconcile(.agent("missing"), ids: ["a", "b"]), .backupGroup)
     }
     func testExplicitApprovalBeforeDiscoveryAndEveryIdentityScope() {
         var model = FeishuConversationNavigation()

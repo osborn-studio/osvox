@@ -55,7 +55,7 @@ actor RecognitionSession {
     private var asrClient: (any SpeechRecognizer)?
 
     /// VoxLog: current agent for message attribution
-    var currentAgent: String = "general"
+    var currentAgent: String = "osborn_pa"
 
     func setAgent(_ agent: String) {
         currentAgent = agent
