@@ -8,10 +8,7 @@ struct ModelStore {
     let root: URL
 
     func importModel(source: URL, modelID: String, manifest: ModelManifest) throws -> URL {
-        guard !modelID.isEmpty, modelID.utf8.count <= 80,
-              modelID.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }) else {
-            throw Failure.invalidModelID
-        }
+        guard Self.validModelID(modelID) else { throw Failure.invalidModelID }
         let rootFD = try ModelTreeVerifier.openRoot(root)
         defer { close(rootFD) }
         let lock = openat(rootFD, ".writer.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
@@ -89,6 +86,12 @@ struct ModelStore {
         try publish(projection, to: target)
         try receipt(manifest: manifest, directory: receipts, staging: staging)
         return target
+    }
+
+    static func validModelID(_ value: String) -> Bool {
+        !value.isEmpty && value.utf8.count <= 80 && !value.hasPrefix(".") &&
+        !value.hasSuffix(".") && !value.contains("..") &&
+        value.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || [45, 46].contains($0) }
     }
 
     /// Upper bound for this copy-based transaction, not a filesystem reservation.

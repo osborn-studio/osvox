@@ -25,6 +25,8 @@ subprocess.run(
         str(root / "macos/VoxLog/Services/ModelManifest.swift"),
         str(root / "macos/VoxLog/Services/ModelTreeVerifier.swift"),
         str(root / "macos/VoxLog/Services/ModelStore.swift"),
+        str(root / "macos/VoxLog/Services/QwenModelCatalog.swift"),
+        str(root / "macos/VoxLog/Services/ASRComponentResolver.swift"),
         str(root / "macos/VoxLogTests/ModelManifestHarness.swift"),
         "-o",
         str(out / "verify"),

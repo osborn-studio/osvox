@@ -1,0 +1,37 @@
+"""Exercise the built CLI's failure exits on synthetic data; no real models/network."""
+
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    binary = root / "build/model-import/model-import"
+    with tempfile.TemporaryDirectory(prefix="vox-cli-smoke-") as temporary:
+        base = Path(temporary).resolve()
+        store = base / "store"
+        source = base / "source"
+        store.mkdir(mode=0o700)
+        source.mkdir(mode=0o700)
+        for arguments, expected in [
+            ([], 2),
+            (["verify", str(store)], 1),
+            (["verify", str(base / "absent")], 1),
+            (["import", str(store)], 2),
+            (["import", str(store), str(source)], 1),
+        ]:
+            result = subprocess.run(
+                [str(binary), *arguments], capture_output=True, text=True, timeout=15
+            )
+            assert result.returncode == expected, result.stderr
+            assert not result.stdout, "Failure must not emit a verified model receipt"
+        assert list((store / "staging").iterdir()) == []
+        assert list(source.iterdir()) == []
+        assert not (base / "absent").exists()
+        assert list((store / "models/qwen3-asr-0.6b").iterdir()) == []
+    print("Model import CLI: 5 exit cases and 4 preservation checks passed")
+
+
+if __name__ == "__main__":
+    main()

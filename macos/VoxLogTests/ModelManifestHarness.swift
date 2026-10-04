@@ -199,6 +199,19 @@ import Darwin
         try ModelTreeVerifier.verify(root: repeatedModel, manifest: repeated); checks += 1
         let reusedRepeated = try store.importModel(source: root.appendingPathComponent("absent"), modelID: "repeated-again", manifest: repeated)
         try ModelTreeVerifier.verify(root: reusedRepeated, manifest: repeated); checks += 1
+        precondition(ModelStore.validModelID(QwenModelCatalog.modelID)); checks += 1
+        for invalid in ["..", ".hidden", "trailing.", "a..b", "a/b"] {
+            precondition(!ModelStore.validModelID(invalid)); checks += 1
+        }
+        let pinned = try QwenModelCatalog.manifest()
+        precondition(pinned.files.count == 9 && pinned.totalBytes > 1_800_000_000); checks += 1
+        precondition(!pinned.files.contains { ["LICENSE", "SOURCE.txt"].contains($0.path) }); checks += 1
+        let resolved = try ASRComponentResolver.verifiedModel(in: storeRoot, modelID: "repeated", manifest: repeated)
+        precondition(resolved.path == repeatedModel.path); checks += 1
+        rejects { _ = try ASRComponentResolver.verifiedModel(in: storeRoot, modelID: "not-installed", manifest: repeated) }
+        rejects { _ = try ASRComponentResolver.verifiedModel(in: storeRoot, modelID: "test-model", manifest: largeManifest) }
+        rejects { _ = try ASRComponentResolver.verifiedModel(in: storeRoot, modelID: "../escape", manifest: repeated) }
+        rejects { _ = try ASRComponentResolver.qwenModel(in: storeRoot) }
         print("Model manifest and descriptor verification: \(checks) checks passed")
     }
 }

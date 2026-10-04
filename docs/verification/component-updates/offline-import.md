@@ -1,0 +1,72 @@
+# Pinned catalog, resolver and offline import command
+
+The compiled `QwenModelCatalog` pins Qwen3-ASR-0.6B revision
+`5eb144179a02acc5e5ba31e748d22b0cf3e303b0` and the nine upstream files independently
+checked in `v4.2.3-upstream-evidence.json`. Its digest is
+`fa38dbb84faec2dc363a2761fbc628d1380ef0b5088e4d5836bc1be03984a0dc`.
+The two bundler-added files are not treated as upstream provenance; their notice
+review remains required before distributing new model media. This code selection
+is not itself a signing or notarization claim.
+
+`ASRComponentResolver.qwenModel` selects only that ID and digest, fully verifies
+listed bytes, and reports missing/corrupt content. It never guesses snapshots,
+selects 1.7B, uses a receipt as trust, downloads files, or falls back to another
+location. The resolver is not connected to ModelManager or helper launch yet;
+callers must run hashing off the UI actor. Existing App behavior is unchanged.
+
+## Developer command
+
+Build (no model operation occurs during compilation):
+
+```sh
+python3 scripts/build_model_import_cli.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+```
+
+The binary accepts explicit existing canonical directories:
+
+```sh
+build/model-import/model-import import /absolute/private/store /absolute/model/source
+build/model-import/model-import verify /absolute/private/store
+```
+
+`import` mutates only the supplied store; `verify` reads the model and creates
+nothing. Success emits JSON with ID, revision, digest and verified path. Exit 2
+means invalid arguments; exit 1 means an operation failure and never emits a
+success receipt. No network code or model download is part of this utility.
+The store root must already exist. Source links and unsafe ownership/permissions
+are still rejected; this is not a general arbitrary legacy-App importer yet.
+Do not point it at an installed App or an unrelated data directory as its store.
+
+## osstack execution evidence — 2026-10-04
+
+- `task_1b4ad226`, run `run_ce7284dd-5cc9-401d-8970-024c59aa7390`:
+  catalog/resolver harness, full macOS build and diff check passed.
+- `task_8595a700`, run `run_0af34765-73bf-48d1-be73-e1a1b7d27f04`:
+  CLI compilation, 12 provenance/legacy tests, harness and Ruff passed.
+- `task_61831a41` initially failed, revealing that the model ID validator rejected
+  the dot in `qwen3-asr-0.6b`. Store and resolver now share a bounded validator
+  which accepts version dots and rejects traversal/path forms.
+- Its retry `run_1cb04f77-772b-4544-bb75-937b12a15699` passed CLI failure cases,
+  preservation checks, harness, full macOS 26.5 build and diff verification.
+
+Local state files are under `build/component-resolver`,
+`build/component-import-cli`, and `build/component-import-failures-retry`.
+The final harness has 80 checks; the CLI smoke test covers five exit cases and
+four preservation/isolation assertions. These are executed host checks, not a
+new Claude audit or a real-model import acceptance.
+
+The real offline DMG was probed read-only, but hdiutil returned permission denied
+and diskutil attached the device without completing its mount. That specific
+attach process was stopped and its device `/dev/disk4` was successfully ejected.
+No mounted media remains from the attempt, and no model import was claimed.
+The installed App, original image and user model caches were not modified.
+
+## Next executable steps
+
+1. Resolve read-only media access and safely accept legacy source permissions;
+   run a real pinned import on the SSD with network denied, then source-free reuse.
+2. Add the persistent root and worker-task preparation to ModelManager and helper
+   launch together; status and execution must use the same catalog. Test cancellation
+   and generation changes before activating this in the installed App.
+3. Complete ASR leases, crash-residual handling and runtime offline acceptance.
+   Signing, notices and real-device validation remain separate release gates.
