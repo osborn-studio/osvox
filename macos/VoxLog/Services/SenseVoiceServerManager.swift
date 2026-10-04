@@ -47,6 +47,7 @@ actor SenseVoiceServerManager {
     private var qwen3StdoutPipe: Pipe?
     private var qwen3PortReader: ASRPortReader?
     private var launchGeneration: UInt64 = 0
+    private var modelPreparation: Task<URL?, Error>?
 
     var isRunning: Bool { qwen3Process?.isRunning ?? false }
 
@@ -87,6 +88,8 @@ actor SenseVoiceServerManager {
             if !completed, generation == launchGeneration, qwen3Process === proc || qwen3Process == nil {
                 if proc.isRunning { proc.terminate() }
                 Self.processRegistry.remove(proc)
+                modelPreparation?.cancel()
+                modelPreparation = nil
                 qwen3Process = nil
                 qwen3Port = nil
                 Self.currentQwen3Port = nil
@@ -97,7 +100,29 @@ actor SenseVoiceServerManager {
         }
         var args: [String] = []
 
-        try configureQwen3Server(proc: proc, args: &args)
+        // Reserve this generation before model hashing suspends the actor.
+        qwen3Process = proc
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let components = ASRComponentResolver.defaultRoot(applicationSupport: support)
+        let preparation = Task.detached(priority: .userInitiated) {
+            try ASRComponentResolver.managedModelIfPresent(in: components,
+                modelID: QwenModelCatalog.modelID, manifest: QwenModelCatalog.manifest())
+        }
+        modelPreparation = preparation
+        let managedModel = try await withTaskCancellationHandler {
+            try await preparation.value
+        } onCancel: { preparation.cancel() }
+        guard generation == launchGeneration, qwen3Process === proc, !Task.isCancelled else {
+            throw CancellationError()
+        }
+        modelPreparation = nil
+        try configureQwen3Server(proc: proc, args: &args, managedModel: managedModel)
+        if managedModel != nil {
+            var environment = ProcessInfo.processInfo.environment
+            environment["HF_HUB_OFFLINE"] = "1"
+            environment["TRANSFORMERS_OFFLINE"] = "1"
+            proc.environment = environment
+        }
 
         proc.arguments = args
 
@@ -177,6 +202,8 @@ actor SenseVoiceServerManager {
     /// Stop the Qwen3-ASR server independently (e.g. when user disables verification).
     func stopQwen3() {
         launchGeneration &+= 1
+        modelPreparation?.cancel()
+        modelPreparation = nil
         if let proc = qwen3Process {
             if proc.isRunning { proc.terminate() }
             Self.processRegistry.remove(proc)
@@ -194,6 +221,8 @@ actor SenseVoiceServerManager {
     /// Stop the server.
     func stop() {
         launchGeneration &+= 1
+        modelPreparation?.cancel()
+        modelPreparation = nil
         if let proc = qwen3Process {
             if proc.isRunning { proc.terminate() }
             Self.processRegistry.remove(proc)
@@ -222,7 +251,7 @@ actor SenseVoiceServerManager {
 
     // MARK: - Qwen3-ASR
 
-    private func configureQwen3Server(proc: Process, args: inout [String]) throws {
+    private func configureQwen3Server(proc: Process, args: inout [String], managedModel: URL?) throws {
         let devDir = findDevServerDir(name: "qwen3-asr-server")
         let bundled = Bundle.main.executableURL?.deletingLastPathComponent()
             .appendingPathComponent("qwen3-asr-server").path
@@ -233,7 +262,7 @@ actor SenseVoiceServerManager {
         )
 
         // Model path: bundled or ModelScope cache
-        guard let modelPath = resolveQwen3ModelPath() else {
+        guard let modelPath = managedModel?.path ?? resolveQwen3ModelPath() else {
             throw ServerError.modelNotFound
         }
         logger.info("Qwen3-ASR model: \(modelPath)")

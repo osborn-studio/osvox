@@ -50,6 +50,7 @@ enum ModelTreeVerifier {
         let rootFD = try openDirectory(root, requireOwned: destination == nil)
         defer { close(rootFD) }
         for entry in manifest.files {
+            try Task.checkCancellation()
             try verify(entry: entry, rootFD: rootFD, copyingTo: destination)
         }
     }
@@ -126,6 +127,7 @@ enum ModelTreeVerifier {
         var bytes: Int64 = 0
         var buffer = [UInt8](repeating: 0, count: 1024 * 1024)
         while true {
+            try Task.checkCancellation()
             let count = buffer.withUnsafeMutableBytes { raw in
                 Darwin.read(fd, raw.baseAddress, raw.count)
             }

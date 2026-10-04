@@ -3,7 +3,7 @@ import Foundation
 import Darwin
 
 @main enum ModelManifestHarness {
-    static func main() throws {
+    static func main() async throws {
         let emptyHash = ModelManifest.hash(Data())
         let vector = "f54b49734a4dbbdea26e470703f398af4f5107e68dccea510e190a3ceeaa8740"
         let empty = ModelManifest.Entry(path: "config.json", size: 0, sha256: emptyHash)
@@ -236,6 +236,24 @@ import Darwin
         precondition(chmod(config.path, 0o666) == 0)
         rejects { _ = try ModelTreeVerifier.stage(root: root, manifest: largeManifest, stagingParent: root) }
         rejects { _ = try ModelTreeVerifier.stage(root: alias, manifest: largeManifest, stagingParent: root) }
+        precondition(ASRComponentResolver.defaultRoot(applicationSupport: root).path == root.appendingPathComponent("VoxLog/Components").path); checks += 1
+        let missingManaged = try ASRComponentResolver.managedModelIfPresent(in: root.appendingPathComponent("missing-store"), modelID: "repeated", manifest: repeated)
+        precondition(missingManaged == nil); checks += 1
+        let managed = try ASRComponentResolver.managedModelIfPresent(in: storeRoot, modelID: "repeated", manifest: repeated)
+        precondition(managed == repeatedModel); checks += 1
+        rejects { _ = try ASRComponentResolver.managedModelIfPresent(in: storeRoot, modelID: "missing", manifest: repeated) }
+        let dangling = root.appendingPathComponent("dangling-store")
+        try fm.createSymbolicLink(at: dangling, withDestinationURL: root.appendingPathComponent("absent"))
+        rejects { _ = try ASRComponentResolver.managedModelIfPresent(in: dangling, modelID: "repeated", manifest: repeated) }
+        let cancelled = await Task.detached {
+            withUnsafeCurrentTask { $0?.cancel() }
+            do {
+                try ModelTreeVerifier.verify(root: repeatedModel, manifest: repeated)
+                return false
+            } catch is CancellationError { return true }
+            catch { return false }
+        }.value
+        precondition(cancelled); checks += 1
         print("Model manifest and descriptor verification: \(checks) checks passed")
     }
 }

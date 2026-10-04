@@ -71,3 +71,32 @@ The installed App, original image and user model caches were not modified.
    and generation changes before activating this in the installed App.
 3. Complete ASR leases, crash-residual handling and runtime offline acceptance.
    Signing, notices and real-device validation remain separate release gates.
+
+## Managed-cache startup integration (development, not installed)
+
+The ASR launch path now checks `~/Library/Application Support/VoxLog/Components`
+on a worker task against the compiled Qwen catalog. Import into that existing
+private canonical directory using the CLI above to opt into this path. An absent
+Components directory retains the legacy launch path during staged migration.
+An existing empty, damaged, wrong-revision or symlinked directory fails closed;
+there is no legacy fallback after that selection. Do not create an empty store
+in a live installation until a validated import is ready. Existing SSD CLI
+imports at arbitrary paths are not automatically selected.
+
+The actor reserves a startup generation before suspending for verification,
+checks it before launching, and cancels preparation on stop/caller cancellation.
+The verifier checks cancellation between entries and 1 MiB reads; a blocked OS
+read cannot be interrupted by this cooperative check. Managed helper launches
+set HF_HUB_OFFLINE and TRANSFORMERS_OFFLINE. These flags are not a network sandbox
+or evidence of a real-model offline run. Legacy helper selection remains intact.
+
+Validation: osstack task_7aee8dcf and task_ef7144a6; synthetic resolver tests cover
+missing/valid/damaged selection and dangling links, plus deterministic cancelled
+verification. The actor generation interleavings still require dedicated tests.
+Claude Opus 5.5 was requested with tools/MCP disabled but the 60-second audit
+timed out, so no new audit pass is claimed. ModelManager settings availability
+still uses legacy heuristics; unified UI state, leases, real model loading,
+formal signing and installed-App acceptance remain release gates.
+
+Final checks: 95 model harness assertions, 11 ASR subprocess assertions and
+full macOS 26.5 build passed. Loop run `run_f69b9bf2-f9bc-4f9e-b9a1-b35037ee176d`.
