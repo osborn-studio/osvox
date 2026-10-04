@@ -464,3 +464,16 @@ Space toggles cached translation with no extra call. System keyboard navigation
 restored off. osstack task_e6efe631 passed rendering, Ruff and diff checks.
 This is component-level evidence, not installed-App bilingual or VoiceOver
 acceptance. Existing mobile CI blocker unchanged across PR82–85.
+
+### 2026-10-05 — sidebar accessible controls
+
+Added explicit Chinese/English accessibility names and stable identifiers for
+collapse, local-agent refresh, Settings, Vocabulary and local-record sync.
+Sync exposes its running state and distinguishes the Notion/Git action from
+Feishu input backup; Open Context Flow has a local-submission hint. Existing
+button handlers, permissions and backup routing are unchanged. Full macOS
+SDK26.5 compilation and diff checks passed through osstack task_7887724d,
+run_fe50e0be-bba8-479e-bc53-85c7e73852a6. No new tests mirroring label strings.
+This is source/build verification; installed sidebar AX/VoiceOver remains a
+release gate. Existing active Claude process was not interrupted or duplicated;
+no new independent audit pass is claimed. No App install or cloud operation.

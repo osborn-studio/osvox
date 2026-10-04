@@ -41,6 +41,8 @@ struct ChatSidebar: View {
                 }
                 .buttonStyle(.plain)
                 .help(L("收起侧边栏", "Collapse sidebar"))
+                .accessibilityLabel(L("收起侧边栏", "Collapse sidebar"))
+                .accessibilityIdentifier("sidebar.collapse")
 
                 Button {
                     // Refresh agents from workspace
@@ -55,6 +57,8 @@ struct ChatSidebar: View {
                 }
                 .buttonStyle(.plain)
                 .help(L("从 ~/.osborn/ 刷新 Agent", "Refresh agents from ~/.osborn/"))
+                .accessibilityLabel(L("刷新本机 Agents", "Refresh local agents"))
+                .accessibilityIdentifier("sidebar.refreshAgents")
             }
             .padding(.horizontal, TF.spacingMD)
             .padding(.vertical, TF.spacingSM)
@@ -131,6 +135,8 @@ struct ChatSidebar: View {
                 }
                 .buttonStyle(.plain)
                 .help(L("设置", "Settings"))
+                .accessibilityLabel(L("打开设置", "Open settings"))
+                .accessibilityIdentifier("sidebar.settings")
 
                 Button {
                     openWindow(id: "settings")
@@ -145,6 +151,8 @@ struct ChatSidebar: View {
                 }
                 .buttonStyle(.plain)
                 .help(L("词典管理", "Vocabulary"))
+                .accessibilityLabel(L("打开词典管理", "Open vocabulary"))
+                .accessibilityIdentifier("sidebar.vocabulary")
 
                 Button {
                     appState.performSync()
@@ -160,6 +168,10 @@ struct ChatSidebar: View {
                 .buttonStyle(.plain)
                 .disabled(appState.isSyncing)
                 .help(L("同步（Notion 优先，未启用时使用 Git）", "Sync (Notion first, Git when disabled)"))
+                .accessibilityLabel(L("同步本机记录", "Sync local records"))
+                .accessibilityValue(appState.isSyncing ? L("正在同步", "Syncing") : "")
+                .accessibilityHint(L("使用 Notion 或 Git 同步，不是飞书输入备份按钮。", "Syncs through Notion or Git; this is not the Feishu input backup control."))
+                .accessibilityIdentifier("sidebar.sync")
 
                 Button {
                     openWindow(id: "settings")
@@ -235,6 +247,8 @@ struct ChatSidebar: View {
         }
         .buttonStyle(.plain).padding(.horizontal, TF.spacingXS)
         .accessibilityLabel("Open Context Flow")
+        .accessibilityHint(L("飞书群的本机输入记录；发送后按备份设置同步。", "Local submissions for the Feishu group; sending follows your backup settings."))
+        .accessibilityIdentifier("sidebar.openContextFlow")
         .accessibilityValue(selected ? L("已选择", "Selected") : "")
     }
 
