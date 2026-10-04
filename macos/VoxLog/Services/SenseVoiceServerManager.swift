@@ -136,6 +136,10 @@ actor SenseVoiceServerManager {
         let portReader = ASRPortReader(pipe: pipe)
         self.qwen3PortReader = portReader
 
+        proc.terminationHandler = { [weak self] exited in
+            Task { await self?.handleProcessExit(exited, generation: generation) }
+        }
+
         logger.info("Starting Qwen3-ASR server: \(proc.executableURL?.path ?? "?")")
 
         do {
@@ -189,6 +193,22 @@ actor SenseVoiceServerManager {
         self.qwen3Port = discoveredPort
         Self.currentQwen3Port = discoveredPort
         completed = true
+    }
+
+    /// An old child's delayed exit must never clear a newer startup generation.
+    private func handleProcessExit(_ exited: Process, generation: UInt64) {
+        Self.processRegistry.remove(exited)
+        guard generation == launchGeneration, qwen3Process === exited else { return }
+        launchGeneration &+= 1
+        modelPreparation?.cancel()
+        modelPreparation = nil
+        qwen3Process = nil
+        qwen3Port = nil
+        Self.currentQwen3Port = nil
+        qwen3PortReader?.cancel()
+        qwen3PortReader = nil
+        qwen3StdoutPipe = nil
+        DebugFileLogger.log("Qwen3-ASR process exited: status=\(exited.terminationStatus), reason=\(exited.terminationReason.rawValue); stderr suppressed")
     }
 
     /// Start the Qwen3-ASR server independently.

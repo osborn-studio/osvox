@@ -67,3 +67,29 @@ this change prevents raw persistence and avoids its unmanaged EOF handler,
 not a claim that the prior pipe always deadlocked. Existing logs are untouched.
 Structured, safe error categories remain follow-up work; discarded tracebacks
 are an explicit diagnosability tradeoff. Final osstack task: `task_37d4d84c`.
+
+## Unexpected child exit and retry
+
+The manager installs a termination handler before running its child. An actor
+callback removes that exact child from the registry, then clears the active
+process, port and output reader only when both generation and Process identity
+match. It advances the generation so pending startup work cannot publish a port
+after exit. Stop/restart callbacks from an old child cannot clear a newer child.
+This enables an explicit subsequent Start; it does not automatically restart or
+replay work after a crash. Numeric exit diagnostics remain free of raw stderr.
+
+`scripts/verify_asr_exit.py` compiles an unchanged production manager source plus
+a same-file test extension, permitting private-state setup without shipping test
+APIs. Non-target dependencies are stubs that trap if called. Two real `/usr/bin/true`
+child objects supply exited process identities. 1,000 deterministic sequences /
+5,000 assertions cover wrong-child, stale-generation, current-exit cleanup and
+duplicate callback behavior. These are direct actor-handler tests, not 1,000
+real subprocess crashes or full start/stop scheduler interleavings. The harness
+is added to macOS CI. Full model loading, leases and system termination callback
+timing remain separately unverified.
+
+Loop tasks: `task_13df1f12` (12 subprocess checks and full build) and
+`task_e4e33698` (actor harness, full build, Ruff, diff check).
+
+Focused Claude Opus 5.5 audit was requested but exceeded the 45-second bound;
+no reviewer pass is claimed. Local actor-harness verification is independent.
