@@ -451,106 +451,17 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
 
     // MARK: - Local Model Section
 
-    /// Whether Qwen3-ASR server is available (dev or bundled).
-    private var hasQwen3ASR: Bool {
-        ModelManager.isQwen3ASRServerAvailable
-    }
-
     private var localModelSection: some View {
         VStack(alignment: .leading, spacing: TF.spacingSM) {
-            if modelChecking {
-                Text(L("正在校验本地模型…", "Verifying local model…"))
-                    .foregroundStyle(TF.settingsTextSecondary)
-                    .accessibilityLabel(L("正在校验本地模型", "Verifying local model"))
-            } else if localModelAvailable {
-                if legacyModelUnverified {
-                    Text(L("检测到旧版模型目录，尚未进行完整性校验。", "Legacy model detected; integrity has not been verified."))
-                        .font(.caption)
-                        .foregroundStyle(TF.settingsTextSecondary)
-                }
-                // Qwen3-ASR row (Apple Silicon only)
-                #if arch(arm64)
-                if hasQwen3ASR {
-                    HStack(spacing: 6) {
-                        HStack(spacing: 4) {
-                            Text("Qwen3-ASR")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(TF.settingsText)
-                            Text("|")
-                                .font(.system(size: 10))
-                                .foregroundStyle(TF.settingsTextTertiary.opacity(0.5))
-                            Text(L("本地识别模型，使用已安装的 Qwen3-ASR-0.6B", "Local ASR model, using installed Qwen3-ASR-0.6B"))
-                                .font(.system(size: 10))
-                                .foregroundStyle(TF.settingsTextTertiary)
-                        }
-                        Spacer()
-                        if qwen3Toggling {
-                            HStack(spacing: 4) {
-                                ProgressView().controlSize(.small)
-                                Text(L("启动中", "Starting"))
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(TF.settingsTextSecondary)
-                            }
-                        } else if qwen3Running {
-                            HStack(spacing: 4) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(TF.settingsAccentGreen)
-                                Text(L("运行中", "Running"))
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(TF.settingsAccentGreen)
-                            }
-                            Button(L("停止", "Stop")) { toggleQwen3(false) }
-                                .font(.system(size: 11, weight: .medium))
-                                .buttonStyle(.borderedProminent)
-                                .tint(TF.settingsAccentRed)
-                                .controlSize(.small)
-                        } else {
-                            Button(L("启动", "Start")) { toggleQwen3(true) }
-                                .font(.system(size: 11, weight: .medium))
-                                .buttonStyle(.borderedProminent)
-                                .tint(TF.settingsAccentBlue)
-                                .controlSize(.small)
-                        }
-                    }
-                }
-                #endif
-
-                // Test button at bottom
+            LocalASRStatusView(checking: modelChecking, available: localModelAvailable,
+                legacy: legacyModelUnverified, failed: modelCheckFailed,
+                running: qwen3Running, busy: qwen3Toggling, startFailed: qwen3StartFailed,
+                recheck: refreshModelStatus, start: { toggleQwen3(true) }, stop: { toggleQwen3(false) })
+            if localModelAvailable && !modelChecking {
                 SettingsDivider()
-                HStack {
-                    Spacer()
-                    testButton(L("测试连接", "Test"), status: asrTestStatus) { testLocalModel() }
-                }
-            } else {
-                Label(
-                    modelCheckFailed
-                        ? L("本地模型校验失败", "Local model verification failed")
-                        : L("本地模型或运行组件尚未安装", "Local model or runtime is not installed"),
-                    systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(TF.settingsText)
-                Text(L("请导入已验证的模型并安装对应运行组件，然后重新检查。不会自动下载模型或切换云端识别。",
-                       "Import a verified model and install its runtime, then recheck. Models are not downloaded and cloud ASR is not selected automatically."))
-                    .font(.caption)
-                    .foregroundStyle(TF.settingsTextSecondary)
+                testButton(L("测试连接", "Test"), status: asrTestStatus) { testLocalModel() }
             }
-            if qwen3Running && (modelChecking || !localModelAvailable) {
-                Button(L("停止运行中的本地识别", "Stop running local ASR")) { toggleQwen3(false) }
-                    .disabled(qwen3Toggling)
-            }
-            Link(L("模型导入说明", "Model import instructions"),
-                 destination: URL(string: "https://github.com/osborn-studio/osvox/blob/codex/context-model-updates/docs/verification/component-updates/offline-import.md")!)
-            if qwen3StartFailed {
-                Label(L("本地识别服务启动失败，请检查模型和运行组件后重试。",
-                        "Local ASR failed to start. Check the model and runtime, then retry."),
-                      systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(TF.settingsText)
-            }
-            Button(L("重新检查模型", "Recheck model")) { refreshModelStatus() }
-                .disabled(modelChecking)
         }
-        .padding(.vertical, TF.spacingSM)
     }
 
     private func refreshModelStatus() {
