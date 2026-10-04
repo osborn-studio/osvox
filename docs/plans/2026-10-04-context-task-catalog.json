@@ -443,7 +443,7 @@
     {
       "id": "U05",
       "title": "模型与更新专项任务 T05",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "U04"
       ],
@@ -456,7 +456,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR84 87f774b: bounded continuous stdout, startup generation checks, owned Process registry replacing numeric PID killing, no hotword restart. osstack task_9a0b21d6/task_6ab6b8e7 passed; 11 subprocess checks and macOS build. Actor schedule tests, ASR leases and crash orphan identity recovery pending."
     },
     {
       "id": "U06",
