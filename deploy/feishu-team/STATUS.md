@@ -45,3 +45,17 @@ Claude CLI reported model `claude-opus-5-5` for the source audit. Its findings
 led to rejected-queue detection, separate volume checks, timer checks, COS
 timestamp correlation, explicit SQLite closure and failure/unknown separation.
 The audit did not execute tests or verify remote COS objects.
+
+## Deployment acceptance — 2026-10-04
+
+Installed revision `b1e3bd9` under `/opt/vox-agent/maintenance/b1e3bd9`, exposed
+through `/usr/local/sbin/vox-team-status`. Script SHA-256:
+`e9c603ccf784e08e0366cb46fd2ab7e797db6c28d0c235be4d14ce24d05bc907`.
+At 09:36 UTC all 11 probes passed (exit 0): no pending/sending/unknown/blocked/
+rejected deliveries; three delivered rows; 39,494,643,712 free bytes (46.8%).
+Backup and COS last executions succeeded, local snapshot age about 3.8 hours;
+next timers were scheduled. This does not claim a new backup/restore execution.
+Config SHA-256 and service PID were unchanged before/after. No service restart,
+member changes or Feishu API requests. 100 status/access/runtime/login tests
+and Ruff passed after audit corrections. This is a standalone utility deployment,
+not a new client release or completion of external alerting.
