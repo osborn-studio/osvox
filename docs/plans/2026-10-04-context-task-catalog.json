@@ -419,7 +419,7 @@
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
       ],
-      "evidence": "PR #84 f6399f0: typed canonical manifest and descriptor-based staging verifier; osstack 32 harness checks and Swift build passed; Opus 5.5 audit addressed. ASR/settings resolver integration and model store not yet implemented."
+      "evidence": "PR #84 f6399f0: typed canonical manifest and descriptor-based staging verifier; osstack 32 harness checks and Swift build passed; Opus 5.5 audit addressed. ASR/settings resolver integration and model store not yet implemented.; osstack tasks task_1b4ad226/task_8595a700/task_61831a41 delivered pinned catalog, verified resolver and offline import CLI; 80 CLT checks, 12 Python tests and build passed. Real media mount blocked; ASR activation still pending. See PR84 offline-import.md."
     },
     {
       "id": "U04",
@@ -438,7 +438,7 @@
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
       ],
-      "evidence": "PR #84 b8749ca: verified staging and append-only ModelStore, blob reuse, receipt recovery, cross-process writer lock; 60 CLT checks and macOS 26.5 build passed. Opus store audit timed out, not a pass. Legacy importer policy, persistent root selection, ASR wiring, crash recovery and real model acceptance pending."
+      "evidence": "PR #84 b8749ca: verified staging and append-only ModelStore, blob reuse, receipt recovery, cross-process writer lock; 60 CLT checks and macOS 26.5 build passed. Opus store audit timed out, not a pass. Legacy importer policy, persistent root selection, ASR wiring, crash recovery and real model acceptance pending.; osstack tasks task_1b4ad226/task_8595a700/task_61831a41 delivered pinned catalog, verified resolver and offline import CLI; 80 CLT checks, 12 Python tests and build passed. Real media mount blocked; ASR activation still pending. See PR84 offline-import.md."
     },
     {
       "id": "U05",
