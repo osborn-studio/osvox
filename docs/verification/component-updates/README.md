@@ -29,8 +29,13 @@ compared to the checksum file from the GitHub v4.2.3 release over HTTPS:
 - Model weight SHA-256: `79d6cbd4c98c7bbffe9db2edac07f56cd6637d0d5944b27f6c2b8353840323ea`
 
 See `v4.2.3-model-evidence.json`. This proves correspondence to that published
-media, not upstream model authenticity or a signed runtime allowlist. Upstream
-revision/license verification and signed App embedding remain required. The
+media, not a signed runtime allowlist. Additional upstream verification in
+`v4.2.3-upstream-evidence.json` matches all nine upstream model files to revision
+`5eb144179a02acc5e5ba31e748d22b0cf3e303b0`: eight small files were downloaded over
+HTTPS and hashed, and the weight digest/size matched that revision's LFS metadata.
+The model card declares Apache-2.0, but LICENSE and SOURCE.txt in the DMG are
+bundler-added and absent from that revision; their notice review remains open.
+Signed App embedding remains required. The
 large DMG stays on local SSD; only file metadata is committed.
 
 Read-only local installation inspection found `/Applications/Vox Agent.app`
@@ -57,10 +62,14 @@ Claude CLI requested model `claude-opus-5-5`. First static audit identified
 Python hashing compatibility, snapshot TOCTOU, ancestor symlinks, failed-detach
 cleanup, and atomic evidence publication. These were addressed with regression
 coverage. The tool-less review is independent static analysis, not a runtime test.
+The second requested review produced no stdout or stderr after more than ten
+minutes and was terminated; it is not counted as a pass. First-review metadata
+confirmed the actual model as `claude-opus-5-5`. Post-fix validation above was
+performed by the host and osstack, not by the incomplete second review.
 
 ## Remaining gates
 
-U00 requires merge/publication; U01 still needs upstream provenance and broader
+U00 requires merge/publication; U01 still needs bundler-added notice review and broader
 fixture/device coverage. U02 signing/Sparkle spike and U03–U14 model store,
 resumable transfer, bridge migration, differential updates, rollback and hardware
 acceptance are not implemented by this tranche. Existing mobile dependency
