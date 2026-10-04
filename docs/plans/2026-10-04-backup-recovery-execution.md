@@ -49,3 +49,22 @@ This closes the static review's content-binding concern. It does not authenticat
 Osstack run `run_d98e0229-fc56-4e87-bc03-7bd7a4d8d8f8`: 39 tests and Ruff passed, including producer → real GPG → verifier integration, hash/size/path mismatch, modified config, unknown manifest version and explicit legacy acceptance. Claude CLI actual model claude-opus-5-5 found no introduced blocker; Python 3.11+ is required by hashlib.file_digest and the production interpreters are 3.12.3. The busboy 3.2.2 lockfile fix already verified in #82 is also included here; root lockfile audit has zero advisories. Mobile upstream advisories remain blocked.
 
 Production still uses the earlier 2a321d8 backup-only override and earlier isolated verifier. These manifest-v2 changes are not a new deployment claim and do not change the previously recorded live evidence.
+
+## Offline session and replay rehearsal
+
+`tests/test_backup_recovery_rehearsal.py` now snapshots synthetic live databases with SQLite's backup API, then opens independent restored stores. It verifies:
+
+- The restored old access token is initially valid: restoration is not revocation.
+- Explicit per-user revocation rejects both access and refresh; rejection survives reopening the restored login database. The original database remains valid/unmodified.
+- Delivered receipts survive snapshot restoration, are not sent by a recovered worker, and deduplicate a replayed event.
+- Sending/unknown work outside the idempotency window remains unknown without a transport call. Pending work under withheld authorization becomes blocked, without delivery.
+
+The test uses a transport that must never be invoked and a synthetic identity provider. It is not a live tenant or full production recovery test. All 44 targeted backup/COS/manifest/rehearsal tests and Ruff passed through osstack.
+
+### Recovery release gate
+
+Before exposing any recovered service, keep ingress and both delivery workers disabled. Verify the encrypted archive against separately retained evidence, decrypt, check inventory/content/integrity, then invalidate recovered login sessions AND refresh devices. Revoke recovered organization API credentials separately and invalidate old bootstrap authorization before provisioning a fresh administrative credential through the protected mechanism. The new tests cover login-session/device revocation, not the separate organization API credential or bootstrap lifecycle; those remain acceptance gates.
+
+Do not automatically enable the restored worker. A snapshot predating an external delivery may contain pending work already delivered after the snapshot. Such records cannot be proven safe by SQLite integrity or the tests above. Reconcile them against authoritative delivery receipts before any requeue; uncertain work stays quarantined. Do not recreate event IDs or reset first-attempt times to force a retry. The synthetic expired-unknown case does not establish safety for every fresh in-flight job.
+
+A full isolated runtime restart with all identity stores, a fake transport, a declared recovery cutoff and post-cutoff reconciliation is still required before claiming R02 complete. Never run this procedure against the production data directory as an experiment.
