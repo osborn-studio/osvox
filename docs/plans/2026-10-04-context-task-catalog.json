@@ -41,7 +41,7 @@
     {
       "id": "R00",
       "title": "修复worker.lock阻断一致SQLite灾备",
-      "status": "NOT_STARTED",
+      "status": "LIVE_VERIFIED",
       "depends_on": [],
       "priority": 100,
       "capability": "code.fix",
@@ -52,12 +52,13 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR #83; source 2a321d8 operational backup-only override; application release unchanged; 2026-10-04 encrypted snapshot and health passed"
     },
     {
       "id": "R01",
       "title": "恢复COS新快照上传与全量读回验证",
-      "status": "NOT_STARTED",
+      "status": "IMPLEMENTED",
       "depends_on": [
         "R00"
       ],
@@ -70,12 +71,13 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "2026-10-04 manual COS upload and full hash readback passed; next scheduled 2026-10-05 04:30 Asia/Shanghai remains an acceptance gate"
     },
     {
       "id": "R02",
       "title": "隔离恢复演练，禁止真实消息重放",
-      "status": "NOT_STARTED",
+      "status": "IMPLEMENTED",
       "depends_on": [
         "R01"
       ],
@@ -88,7 +90,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR #83 isolated COS download/decrypt/4-database integrity passed; complete session-revocation/no-replay/off-host key recovery rehearsal remains pending"
     },
     {
       "id": "R03",
@@ -639,7 +642,7 @@
     {
       "id": "S00",
       "title": "修复根与移动端CI高危依赖审计阻塞",
-      "status": "NOT_STARTED",
+      "status": "BLOCKED",
       "depends_on": [],
       "priority": 95,
       "capability": "code.fix",
@@ -650,7 +653,8 @@
         "audit_high_pass",
         "affected_tests",
         "compatibility_review"
-      ]
+      ],
+      "evidence": "PR #82 104379d root busboy fixed, TypeScript CI green; mobile braces/node-forge official patches unavailable as of 2026-10-04"
     }
   ]
 }
