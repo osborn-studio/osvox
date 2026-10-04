@@ -71,3 +71,7 @@ the same writer lock is held. Tests cover no-cache/all-cache/empty/duplicate
 content estimates and real duplicate-content import and source-free reuse.
 The estimate remains conservative and is not a reservation; write failures still
 preserve previous models. 67 harness checks and macOS 26.5 compilation passed.
+
+A second narrowly scoped Claude CLI request for the capacity correction also
+returned no output within 60 seconds and was terminated. No model review pass
+is claimed for this correction; the executed harness and build are its evidence.
