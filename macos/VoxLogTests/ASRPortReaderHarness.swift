@@ -11,7 +11,7 @@ import Foundation
             process.executableURL = URL(fileURLWithPath: "/bin/sh")
             process.arguments = ["-c", command]
             process.standardOutput = pipe
-            process.standardError = FileHandle.nullDevice
+            ASRProcessOutputPolicy.suppressRawDiagnostics(of: process)
             defer { reader.cancel(); if process.isRunning { process.terminate() } }
             try process.run()
             let port = await reader.waitForPort(timeout: 1)
@@ -27,6 +27,7 @@ import Foundation
         try await run("dd if=/dev/zero bs=8192 count=1 2>/dev/null; printf '\\nPORT:3456\\n'", expected: 3456)
         try await run("printf 'PORT:65535\\n'; sleep 1.2; dd if=/dev/zero bs=65536 count=32 2>/dev/null", expected: 65535)
         try await run("printf 'PORT:123'", expected: nil)
+        try await run("dd if=/dev/zero bs=65536 count=32 >&2; printf 'PORT:23456\\n'", expected: 23456)
         let pipe = Pipe()
         let reader = ASRPortReader(pipe: pipe)
         let task = Task { await reader.waitForPort(timeout: 10) }

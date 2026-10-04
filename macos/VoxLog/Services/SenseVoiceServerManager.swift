@@ -128,15 +128,10 @@ actor SenseVoiceServerManager {
 
         let pipe = Pipe()
         proc.standardOutput = pipe
-        let errPipe = Pipe()
-        proc.standardError = errPipe
-        errPipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let msg = String(data: data, encoding: .utf8) else { return }
-            for line in msg.split(separator: "\n") where !line.isEmpty {
-                DebugFileLogger.log("qwen3-asr-server: \(line)")
-            }
-        }
+        // Third-party diagnostics can contain paths or input-derived content.
+        // Keep native lifecycle diagnostics, but never persist raw helper stderr.
+        // A null sink also avoids pipe backpressure without an orphaned handler.
+        ASRProcessOutputPolicy.suppressRawDiagnostics(of: proc)
         self.qwen3StdoutPipe = pipe
         let portReader = ASRPortReader(pipe: pipe)
         self.qwen3PortReader = portReader
@@ -156,6 +151,9 @@ actor SenseVoiceServerManager {
         self.qwen3Process = proc
 
         let portResult = await portReader.waitForPort(timeout: 120)
+        if portResult == nil && !proc.isRunning {
+            DebugFileLogger.log("Qwen3-ASR exited before port: status=\(proc.terminationStatus), reason=\(proc.terminationReason.rawValue); stderr suppressed")
+        }
         guard generation == launchGeneration, qwen3Process === proc, proc.isRunning, !Task.isCancelled else {
             throw CancellationError()
         }

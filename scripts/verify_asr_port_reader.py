@@ -20,6 +20,7 @@ subprocess.run(
         "-parse-as-library",
         str(root / "macos/VoxLog/Services/ASRPortReader.swift"),
         str(root / "macos/VoxLog/Services/ASRProcessRegistry.swift"),
+        str(root / "macos/VoxLog/Services/ASRProcessOutputPolicy.swift"),
         str(root / "macos/VoxLogTests/ASRPortReaderHarness.swift"),
         "-o",
         str(out / "verify"),

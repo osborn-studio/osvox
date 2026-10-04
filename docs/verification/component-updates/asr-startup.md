@@ -42,3 +42,28 @@ Actor-level start/stop schedule permutations, runtime process-death recovery,
 verified crash-orphan identification and independent ASR session/read leases
 remain pending. The installed App is unchanged; no real microphone or model
 inference acceptance, new Claude audit, or production deployment is claimed.
+
+## Raw helper stderr policy
+
+Helper stderr now goes directly to the null device instead of an unbounded
+line-by-line debug log. Third-party exceptions can contain input-derived text
+or local paths; the native client no longer persists this raw stream. Existing
+launch/health failures remain, but Python tracebacks are deliberately unavailable
+in normal App diagnostics. Future troubleshooting should use explicit, redacted
+structured error categories; do not restore raw stderr capture by default.
+
+The harness adds a 2 MiB synthetic stderr flood before a valid port announcement,
+verifying helper output cannot block startup on a full unread pipe. All 12
+subprocess checks and the macOS 26.5 build passed via osstack `task_6b50eb18`,
+run `run_71b426a5-d7b3-4cb0-b7a4-1269eef00933`. No user transcript or real model
+was loaded, and no installed App or production service was changed.
+
+Actual Claude CLI model `claude-opus-5-5` completed a focused review. Its valid
+findings were addressed by sharing `ASRProcessOutputPolicy` between the manager
+and the subprocess harness, and reporting only numeric exit status/reason if
+the child exits before announcing its port. Raw stdout is already discarded
+by ASRPortReader after port parsing. The prior stderr handler drained data;
+this change prevents raw persistence and avoids its unmanaged EOF handler,
+not a claim that the prior pipe always deadlocked. Existing logs are untouched.
+Structured, safe error categories remain follow-up work; discarded tracebacks
+are an explicit diagnosability tradeoff. Final osstack task: `task_37d4d84c`.
