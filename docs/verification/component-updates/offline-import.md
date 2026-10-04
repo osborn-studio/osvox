@@ -33,8 +33,9 @@ build/model-import/model-import verify /absolute/private/store
 nothing. Success emits JSON with ID, revision, digest and verified path. Exit 2
 means invalid arguments; exit 1 means an operation failure and never emits a
 success receipt. No network code or model download is part of this utility.
-The store root must already exist. Source links and unsafe ownership/permissions
-are still rejected; this is not a general arbitrary legacy-App importer yet.
+The store root must already exist. Source symbolic links and group/world-writable sources are rejected. Read-only
+foreign-owned and hard-linked source files can be copied; the resulting cache
+must belong to the current user and have no shared hard links.
 Do not point it at an installed App or an unrelated data directory as its store.
 
 ## osstack execution evidence — 2026-10-04
@@ -63,7 +64,7 @@ The installed App, original image and user model caches were not modified.
 
 ## Next executable steps
 
-1. Resolve read-only media access and safely accept legacy source permissions;
+1. Resolve read-only media access;
    run a real pinned import on the SSD with network denied, then source-free reuse.
 2. Add the persistent root and worker-task preparation to ModelManager and helper
    launch together; status and execution must use the same catalog. Test cancellation

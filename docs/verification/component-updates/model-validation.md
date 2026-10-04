@@ -101,3 +101,37 @@ Cleanup is best-effort on errors and not a crash reaper. Destination path-based
 writes rely on the documented private, exclusively owned staging contract.
 
 Persistent append-only store primitives have since been added; see [model-store.md](model-store.md) for the current scope, 60-check harness and remaining activation/recovery gates. Earlier pending lists describe their original tranche.
+
+## Source ownership boundary follow-up
+
+`stage` now distinguishes a read-only source from the owned cache being verified.
+Source descriptors may refer to foreign-owned regular files or hard links, while
+still refusing symbolic links on every path component and group/world-writable
+source nodes. Copied bytes must match the App's trusted manifest. Returned cache
+files are newly created, owned, single-linked and independently reverified; no
+source inode is ever published into the store. `openRoot` remains owned-only for
+store/lock callers; the relaxed directory path is private to staging inspection.
+
+osstack task `task_c39e0272`, run `run_7719e344-a355-4ae7-a775-6f18f6f16407`,
+passed the 89-check harness, full macOS 26.5 build and diff verification. The new
+foreign-owner fixture is the public OS ASCII table `/usr/share/misc/ascii`; no
+employee data or system file is modified. Tests also confirm source hard-link
+independence, strict cache rejection, source-write rejection and symlink rejection.
+The root-owned fixture rejection assertion is skipped only when running as root.
+This addresses the ownership gate, not the separate DMG mounting permission issue.
+
+Claude CLI returned actual model `claude-opus-5-5` for the focused source-boundary
+audit (tools and MCP servers disabled). It found no concrete new integrity bypass.
+Manifest construction already rejects traversal and unsafe components; a new
+no-follow fstatat precheck rejects obvious special files before open, while fstat
+still checks the opened inode. This does not defend against a privileged attacker
+swapping device nodes between syscalls. The permissions filter is input policy,
+not the trust anchor: matching copied bytes to the compiled manifest is the anchor.
+Blocking reads on remote/dataless sources still need cancellation/isolation before
+general UI import. Post-audit host checks, not the reviewer, verify the final patch.
+
+Final verification: osstack task `task_11fc8a40`, run
+`run_ac8a437c-94db-4d70-bfce-68ed7efaaf96`, passed the same harness, full build
+and diff check after the special-file precheck. A final targeted rerun passed
+89 checks after restoring valid source bytes before the unsafe-permission test,
+so that rejection cannot be explained by a content mismatch.

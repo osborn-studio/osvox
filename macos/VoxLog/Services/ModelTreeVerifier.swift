@@ -5,7 +5,7 @@ import Foundation
 /// Read-only validation of listed file bytes (extra files are not enumerated).
 /// Importers must copy only listed files into an owned staging tree. This is not a persistent trust receipt
 /// Root must be canonical and symlink-free (including ancestors).
-/// This verifier requires caller-owned staging files with no hard links.
+/// verify requires caller-owned staging/cache files with no hard links; stage copies untrusted source bytes.
 /// It is not a lease: callers must own the staging tree until atomic store publication.
 enum ModelTreeVerifier {
     enum Failure: Error, Equatable {
@@ -14,7 +14,9 @@ enum ModelTreeVerifier {
     }
 
     /// Creates a private temporary copy. Caller owns cleanup; no cache publication or activation.
-    /// Only trusted manifest entries are copied, never extra files or source links.
+    /// Only trusted manifest entries are copied, never extra files or symbolic links.
+    /// Sources may be foreign-owned or hard-linked; opened bytes must match the trusted manifest.
+    /// Sources cannot be group/world-writable. The private copy must be owned and single-linked.
     static func stage(root: URL, manifest: ModelManifest, stagingParent parent: URL) throws -> URL {
         // Caller supplies a private canonical parent on the intended store volume.
         let parentFD = try openRoot(parent)
@@ -45,7 +47,7 @@ enum ModelTreeVerifier {
     }
 
     private static func inspect(root: URL, manifest: ModelManifest, copyingTo destination: URL?) throws {
-        let rootFD = try openRoot(root)
+        let rootFD = try openDirectory(root, requireOwned: destination == nil)
         defer { close(rootFD) }
         for entry in manifest.files {
             try verify(entry: entry, rootFD: rootFD, copyingTo: destination)
@@ -53,6 +55,10 @@ enum ModelTreeVerifier {
     }
 
     static func openRoot(_ root: URL) throws -> Int32 {
+        try openDirectory(root, requireOwned: true)
+    }
+
+    private static func openDirectory(_ root: URL, requireOwned: Bool) throws -> Int32 {
         guard root.isFileURL, root.path.hasPrefix("/"), !root.path.utf8.contains(0) else { throw Failure.unsafeRoot }
         // Walk from / using descriptors so symlink ancestors cannot redirect inspection.
         var rootFD = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
@@ -68,7 +74,7 @@ enum ModelTreeVerifier {
         }
         var rootMetadata = stat()
         guard fstat(rootFD, &rootMetadata) == 0,
-              rootMetadata.st_uid == geteuid(), rootMetadata.st_mode & 0o022 == 0 else {
+              (!requireOwned || rootMetadata.st_uid == geteuid()), rootMetadata.st_mode & 0o022 == 0 else {
             throw Failure.unsafeRoot
         }
         success = true
@@ -87,16 +93,20 @@ enum ModelTreeVerifier {
             parent = next
             var directory = stat()
             guard fstat(parent, &directory) == 0,
-                  directory.st_uid == geteuid(), directory.st_mode & 0o022 == 0 else {
+                  (destination != nil || directory.st_uid == geteuid()), directory.st_mode & 0o022 == 0 else {
                 throw Failure.unsafeFile(entry.path)
             }
         }
+        // Reject obvious special files before opening; fstat below still checks the actual opened inode.
+        var listed = stat()
+        guard fstatat(parent, parts.last!, &listed, AT_SYMLINK_NOFOLLOW) == 0,
+              listed.st_mode & S_IFMT == S_IFREG else { throw Failure.unsafeFile(entry.path) }
         let fd = openat(parent, parts.last!, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC)
         guard fd >= 0 else { throw Failure.unsafeFile(entry.path) }
         defer { close(fd) }
         var metadata = stat()
         guard fstat(fd, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG,
-              metadata.st_nlink == 1, metadata.st_uid == geteuid(),
+              (destination != nil || (metadata.st_nlink == 1 && metadata.st_uid == geteuid())),
               metadata.st_mode & 0o022 == 0 else {
             throw Failure.unsafeFile(entry.path)
         }

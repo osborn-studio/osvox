@@ -212,6 +212,30 @@ import Darwin
         rejects { _ = try ASRComponentResolver.verifiedModel(in: storeRoot, modelID: "test-model", manifest: largeManifest) }
         rejects { _ = try ASRComponentResolver.verifiedModel(in: storeRoot, modelID: "../escape", manifest: repeated) }
         rejects { _ = try ASRComponentResolver.qwenModel(in: storeRoot) }
+        // A standard, public OS fixture is root-owned: no employee/user content is read.
+        let foreignRoot = URL(fileURLWithPath: "/usr/share/misc", isDirectory: true)
+        let ascii = try Data(contentsOf: foreignRoot.appendingPathComponent("ascii"))
+        let asciiHash = ModelManifest.hash(ascii)
+        let asciiJSON = "[{\"path\":\"ascii\",\"sha256\":\"\(asciiHash)\",\"size\":\(ascii.count)}]"
+        let foreignManifest = try ModelManifest(files: [.init(path: "ascii", size: Int64(ascii.count), sha256: asciiHash)], expectedDigest: ModelManifest.hash(Data(asciiJSON.utf8)))
+        let foreignCopy = try ModelTreeVerifier.stage(root: foreignRoot, manifest: foreignManifest, stagingParent: root)
+        defer { try? fm.removeItem(at: foreignCopy) }
+        try ModelTreeVerifier.verify(root: foreignCopy, manifest: foreignManifest); checks += 1
+        if geteuid() != 0 { rejects { try ModelTreeVerifier.verify(root: foreignRoot, manifest: foreignManifest) } }
+        precondition(lstat(foreignCopy.appendingPathComponent("ascii").path, &info) == 0 && info.st_uid == geteuid()); checks += 1
+        let duplicateLink = root.appendingPathComponent("duplicate-link")
+        try fm.linkItem(at: config, to: duplicateLink)
+        rejects { try ModelTreeVerifier.verify(root: root, manifest: largeManifest) }
+        let linkedCopy = try ModelTreeVerifier.stage(root: root, manifest: largeManifest, stagingParent: root)
+        defer { try? fm.removeItem(at: linkedCopy) }
+        try ModelTreeVerifier.verify(root: linkedCopy, manifest: largeManifest); checks += 1
+        precondition(lstat(linkedCopy.appendingPathComponent("config.json").path, &info) == 0 && info.st_nlink == 1); checks += 1
+        try Data("source changed".utf8).write(to: config)
+        try ModelTreeVerifier.verify(root: linkedCopy, manifest: largeManifest); checks += 1
+        try large.write(to: config)
+        precondition(chmod(config.path, 0o666) == 0)
+        rejects { _ = try ModelTreeVerifier.stage(root: root, manifest: largeManifest, stagingParent: root) }
+        rejects { _ = try ModelTreeVerifier.stage(root: alias, manifest: largeManifest, stagingParent: root) }
         print("Model manifest and descriptor verification: \(checks) checks passed")
     }
 }

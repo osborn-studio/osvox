@@ -43,9 +43,9 @@ File/directory fsync improves ordering, but no power-loss/hardware flush guarant
 or simulated disk-failure acceptance is claimed. No same-uid adversarial mutation
 is covered; callers own the root and its ancestry exclusively. No ASR read lease
 is implemented here. There is no writer that removes/replaces published paths,
-so adding garbage collection later requires leases first. Existing source-link,
-owner and permissions restrictions still apply: arbitrary legacy Apps/HF caches
-need a separate safe importer policy.
+so adding garbage collection later requires leases first. Source symbolic links and group/world write remain rejected. Source copies now
+allow foreign owners and hard links; stored cache verification still requires
+current ownership and single links. HF symbolic-link snapshots remain unsupported.
 
 ## Verification
 
