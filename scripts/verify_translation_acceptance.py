@@ -18,11 +18,14 @@ mode = p.add_mutually_exclusive_group(required=True)
 mode.add_argument("--live", action="store_true")
 mode.add_argument("--render", action="store_true")
 mode.add_argument("--gui", action="store_true", help="Build an isolated interactive GUI; never auto-launch")
+p.add_argument("--ui-language", choices=("zh", "en"), default="zh", help="Language of isolated GUI/render components")
 p.add_argument("--preferences-domain", default="com.osborn.voxagent")
 p.add_argument(
     "--compile-only", action="store_true", help="Build without running or reading credentials"
 )
 a = p.parse_args()
+if a.live and a.ui_language != "zh":
+    p.error("--ui-language applies only to --gui and --render")
 root = Path(__file__).resolve().parents[1]
 fixture = root / "tests/fixtures/message_translation_quality.json"
 if (
@@ -41,6 +44,8 @@ enum ASRProviderRegistry {
  static func configType(for provider: ASRProvider) -> (any ASRProviderConfig.Type)? { fatalError("ASR is outside acceptance scope") }
 }
 """
+if a.ui_language == "en":
+    stubs = stubs.replace("-> String { zh }", "-> String { en }")
 if a.render or a.gui:
     progress = (root / "macos/VoxLog/Services/EngineEventHandler.swift").read_text()
     stubs += progress[

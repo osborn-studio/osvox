@@ -454,3 +454,13 @@ recording. Translation regression/full SDK26.5 macOS build/Ruff passed via
 osstack task_010a5d4f. Opus 5.5 review timed out at 45s, not passed. Installed
 App integration, spoken VoiceOver, translation keyboard paths, English and
 second-device checks remain. See docs/verification/message-translation/interactive-gui.md.
+
+### 2026-10-05 — translation English layout / keyboard follow-up
+
+Q00: added isolated `--ui-language en` acceptance mode, generated 24 native
+English-component renders and inspected 480pt light configuration-error and dark
+long-result layouts. Keyboard Tab/Shift-Tab reaches original-copy/translate;
+Space toggles cached translation with no extra call. System keyboard navigation
+restored off. osstack task_e6efe631 passed rendering, Ruff and diff checks.
+This is component-level evidence, not installed-App bilingual or VoiceOver
+acceptance. Existing mobile CI blocker unchanged across PR82–85.

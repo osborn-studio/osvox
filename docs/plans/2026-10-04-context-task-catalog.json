@@ -275,7 +275,7 @@
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
       ],
-      "evidence": "Isolated native GUI using production chat/translation components exercised success, collapse/cache, cancel, retry, missing-config settings route, code-only skip, long-scroll, light/dark. Copy original AX label fixed. Production regression/full macOS build passed via task_010a5d4f. 24 renders generated, 480pt dark long-text inspected. Not installed-App/VoiceOver/second-device acceptance; Opus review timed out at 45s. See docs/verification/message-translation/interactive-gui.md."
+      "evidence": "Isolated native GUI using production chat/translation components exercised success, collapse/cache, cancel, retry, missing-config settings route, code-only skip, long-scroll, light/dark. Copy original AX label fixed. Production regression/full macOS build passed via task_010a5d4f. 24 renders generated, 480pt dark long-text inspected. Not installed-App/VoiceOver/second-device acceptance; Opus review timed out at 45s. See docs/verification/message-translation/interactive-gui.md. Follow-up task_e6efe631: 24 English-component renders generated, two 480pt layouts inspected; keyboard Tab/Shift-Tab and Space cache toggle verified, settings restored. Installed bilingual/VoiceOver and keyboard retry/cancel still pending."
     },
     {
       "id": "Q01",

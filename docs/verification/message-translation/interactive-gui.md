@@ -65,3 +65,26 @@ text wraps within the result card and copy/collapse controls remain visible.
 Generated images live in ignored `build/chat-gui-renders/`; generation does not
 mean all 24 images were individually inspected. Claude CLI Opus 5.5 source audit
 was bounded at 45 seconds and timed out without a result. No audit pass claimed.
+
+## English layout and keyboard increment — 2026-10-05
+
+Added `--ui-language en` for render/GUI builds (default `zh`); it selects the
+production `L(zh,en)` strings in the isolated stub. Live acceptance rejects this
+UI-only override. Synthetic fixture chrome and Chinese translation content stay
+unchanged; this is not a whole-App language preference test.
+
+osstack task `task_e6efe631`, run
+`run_18e6f4b6-e064-4ee5-a752-216cd87ec6cb` generated 24 English-component native
+renders in ignored `build/translation-en-renders`, with Ruff/diff checks passing.
+Visually inspected `unconfigured-light-480.png` and `long-dark-480.png`: settings,
+copy/collapse labels fit and long text wraps within the card. Other generated
+images are not individually claimed as reviewed.
+
+In the running Chinese fixture, temporarily enabled macOS keyboard navigation
+(initially off). Tab reached Copy original then Translate; Space collapsed and
+expanded the cached long translation, and Shift-Tab returned to Copy original.
+The synthetic call counter stayed 5. Neither copy action was activated. Keyboard
+navigation was restored off and confirmed in Settings. This supplements the
+prior mouse paths; keyboard cancellation/retry and audible VoiceOver remain
+unverified. No new Claude audit was started while an existing Claude process
+was active; the prior timeout is not upgraded to a pass.
