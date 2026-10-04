@@ -340,3 +340,8 @@ Claude审计：使用用户指定Opus 5.5（若不可用明确报告，不暗换
 [PR #84](https://github.com/osborn-studio/osvox/pull/84) 实现旧式更新清单发布保护、只读安装清单和旧离线 DMG 校验工具。已从既有 IP 镜像下载 v4.2.3 大包到本地 SSD，对照 GitHub HTTPS 发布校验和成功；只读挂载提取11个模型文件元数据，权重与已发布记录一致。未上传大包至 GitHub，未修改安装版或生产服务。清单仍明确 `runtime_trusted: false`，还需核对上游 revision/许可并嵌入正式签名 App。
 
 osstack 26项定向测试通过；全量 Python 1754通过、4跳过、1条 asyncio 子进程清理 warning 待调查；API87项、Web17项通过。根 npm 审计0漏洞，移动端仍有上游阻塞。本机0个有效签名身份，已询问团队 Developer ID 配置；不能宣布可信自动更新上线。
+
+
+### U03 纯模型校验基础
+
+PR #84 的 f6399f0 新增 Swift 固定清单及基于文件描述符的暂存文件校验。osstack 32项独立harness检查、Ruff、完整Swift编译通过；实际 Claude Opus 5.5 已完成本批静态审计，硬链接/目录权限和嵌套路径测试缺口已修正。harness不是XCTest，暂未接入现有ASR/设置路径。U03标为进行中，U04不可变缓存、导入器、租约和UI仍未完成；没有宣布模型只装一次已上线。

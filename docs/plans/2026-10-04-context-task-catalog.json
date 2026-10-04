@@ -403,7 +403,7 @@
     {
       "id": "U03",
       "title": "模型与更新专项任务 T03",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "U01"
       ],
@@ -416,7 +416,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR #84 f6399f0: typed canonical manifest and descriptor-based staging verifier; osstack 32 harness checks and Swift build passed; Opus 5.5 audit addressed. ASR/settings resolver integration and model store not yet implemented."
     },
     {
       "id": "U04",
