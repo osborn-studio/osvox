@@ -422,3 +422,21 @@ queue backlog and roughly 39.5 GB free. osstack task `task_bef10d99`, run
 worker heartbeat and COS retention. PR82–85 remain open, each with seven CI
 successes and the existing mobile dependency failure; none is declared ready
 to merge. GUI/VoiceOver remains pending desktop unlock.
+
+### 2026-10-05 — unlocked desktop ASR component acceptance
+
+PR #84 `62999be`: checking, verified, legacy, failed and missing model states
+were exercised in the native fixture using the production ASR status component.
+AX heading/status/button semantics and keyboard Start/Stop/Recheck paths passed.
+The test fixture was corrected to preserve the production settings' light-only
+palette under a dark window; rebuilt appearance was checked. osstack task
+`task_3947cf12`, run `run_7264bf69-c1ab-4cd2-845e-a5fe04c79a6c` passed compilation
+and diff validation. This is not a new production dark-mode implementation.
+
+Desktop unlock dependency is resolved. VoiceOver's switch was enabled and then
+restored off, but no audible/caption/cursor evidence could be obtained; spoken
+and VO navigation acceptance remain pending. System keyboard-navigation was
+also restored to its original off state. Claude CLI Opus 5.5 review timed out
+at 45 seconds, not counted as passing. Production installation unchanged;
+translation Q00, English layout, full settings and second-device gates remain.
+See PR84 `docs/verification/component-updates/gui-voiceover.md` for exact scope.
