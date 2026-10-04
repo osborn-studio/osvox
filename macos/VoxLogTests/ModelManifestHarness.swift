@@ -8,6 +8,12 @@ import Darwin
         let vector = "f54b49734a4dbbdea26e470703f398af4f5107e68dccea510e190a3ceeaa8740"
         let empty = ModelManifest.Entry(path: "config.json", size: 0, sha256: emptyHash)
         let manifest = try ModelManifest(files: [empty], expectedDigest: vector)
+        if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--probe-store-lock" {
+            do {
+                _ = try ModelStore(root: URL(fileURLWithPath: CommandLine.arguments[2])).importModel(source: URL(fileURLWithPath: "/missing"), modelID: "probe", manifest: manifest)
+                exit(1)
+            } catch ModelStore.Failure.busy { exit(0) }
+        }
         precondition(manifest.totalBytes == 0 && manifest.digest == vector)
         var checks = 1
         func rejects(_ action: () throws -> Void) {
@@ -132,6 +138,51 @@ import Darwin
         precondition(lstat(largeStage.path, &info) == 0 && info.st_mode & 0o777 == 0o700); checks += 1
         precondition(lstat(largeStage.appendingPathComponent("config.json").path, &info) == 0 && info.st_mode & 0o777 == 0o600 && info.st_nlink == 1); checks += 1
         rejects { _ = try ModelTreeVerifier.stage(root: root, manifest: largeManifest, stagingParent: alias) }
+        let storeRoot = root.appendingPathComponent("store")
+        try fm.createDirectory(at: storeRoot, withIntermediateDirectories: false)
+        let store = ModelStore(root: storeRoot)
+        let installed = try store.importModel(source: root, modelID: "test-model", manifest: largeManifest)
+        try ModelTreeVerifier.verify(root: installed, manifest: largeManifest); checks += 1
+        let reused = try store.importModel(source: root.appendingPathComponent("missing"), modelID: "test-model", manifest: largeManifest)
+        precondition(reused == installed); checks += 1
+        let receipt = storeRoot.appendingPathComponent("receipts/\(largeManifest.digest).json")
+        try fm.removeItem(at: receipt)
+        _ = try store.importModel(source: root.appendingPathComponent("missing"), modelID: "test-model", manifest: largeManifest)
+        precondition(fm.fileExists(atPath: receipt.path)); checks += 1
+        let second = try store.importModel(source: root.appendingPathComponent("missing"), modelID: "other-model", manifest: largeManifest)
+        try ModelTreeVerifier.verify(root: second, manifest: largeManifest); checks += 1
+        let blobNames = try fm.contentsOfDirectory(atPath: storeRoot.appendingPathComponent("blobs/sha256").path)
+        precondition(blobNames == [largeHash]); checks += 1
+        let stagingNames = try fm.contentsOfDirectory(atPath: storeRoot.appendingPathComponent("staging").path)
+        precondition(stagingNames.isEmpty); checks += 1
+        rejects { _ = try store.importModel(source: root, modelID: "../escape", manifest: largeManifest) }
+        let writer = open(storeRoot.appendingPathComponent(".writer.lock").path, O_RDWR)
+        precondition(writer >= 0 && flock(writer, LOCK_EX | LOCK_NB) == 0)
+        do {
+            _ = try store.importModel(source: root, modelID: "test-model", manifest: largeManifest)
+            fatalError("Expected busy writer")
+        } catch ModelStore.Failure.busy { checks += 1 }
+        let contender = Process()
+        contender.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        contender.arguments = ["--probe-store-lock", storeRoot.path]
+        try contender.run(); contender.waitUntilExit()
+        precondition(contender.terminationStatus == 0); checks += 1
+        flock(writer, LOCK_UN); close(writer)
+        let installedFile = installed.appendingPathComponent("config.json")
+        precondition(chmod(installedFile.path, 0o600) == 0)
+        try Data("bad".utf8).write(to: installedFile)
+        rejects { _ = try store.importModel(source: root, modelID: "test-model", manifest: largeManifest) }
+        try ModelTreeVerifier.verify(root: second, manifest: largeManifest); checks += 1
+        // A corrupt shared blob cannot create a new model or replace existing projections.
+        let sharedBlob = storeRoot.appendingPathComponent("blobs/sha256/\(largeHash)")
+        precondition(chmod(sharedBlob.path, 0o600) == 0)
+        try Data("bad".utf8).write(to: sharedBlob)
+        rejects { _ = try store.importModel(source: root, modelID: "third-model", manifest: largeManifest) }
+        try ModelTreeVerifier.verify(root: second, manifest: largeManifest); checks += 1
+        let unsafeStore = root.appendingPathComponent("unsafe-store")
+        try fm.createDirectory(at: unsafeStore, withIntermediateDirectories: false)
+        try fm.createSymbolicLink(at: unsafeStore.appendingPathComponent(".writer.lock"), withDestinationURL: config)
+        rejects { _ = try ModelStore(root: unsafeStore).importModel(source: root, modelID: "test", manifest: largeManifest) }
         print("Model manifest and descriptor verification: \(checks) checks passed")
     }
 }

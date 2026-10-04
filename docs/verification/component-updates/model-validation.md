@@ -99,3 +99,5 @@ read pass intentionally checks persisted copy bytes. Per-file fsync is not a
 power-loss durability guarantee; atomic persistent publication remains pending.
 Cleanup is best-effort on errors and not a crash reaper. Destination path-based
 writes rely on the documented private, exclusively owned staging contract.
+
+Persistent append-only store primitives have since been added; see [model-store.md](model-store.md) for the current scope, 60-check harness and remaining activation/recovery gates. Earlier pending lists describe their original tranche.

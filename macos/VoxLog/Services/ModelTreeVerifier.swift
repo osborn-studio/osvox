@@ -52,7 +52,7 @@ enum ModelTreeVerifier {
         }
     }
 
-    private static func openRoot(_ root: URL) throws -> Int32 {
+    static func openRoot(_ root: URL) throws -> Int32 {
         guard root.isFileURL, root.path.hasPrefix("/"), !root.path.utf8.contains(0) else { throw Failure.unsafeRoot }
         // Walk from / using descriptors so symlink ancestors cannot redirect inspection.
         var rootFD = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
