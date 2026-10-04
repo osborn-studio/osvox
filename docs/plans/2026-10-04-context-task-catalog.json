@@ -114,7 +114,7 @@
     {
       "id": "T00",
       "title": "显式成员和目标授权管理",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "R00",
         "R01"
@@ -128,7 +128,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "Independent admin CLI delivered in PR #85 and installed on server; preview/grant/revoke/disable with 76 tests and read-only live acceptance. No real membership changes. Full onboarding and organization lifecycle acceptance remain."
     },
     {
       "id": "T01",
