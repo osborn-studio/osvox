@@ -36,10 +36,17 @@ struct ModelStore {
             return target // Source may have disappeared; valid cache requires no source or network.
         }
 
-        // Conservative copy fallback: source staging, missing blobs, and model projection.
+        // Verify cached content before allowing it to reduce the capacity estimate.
+        var cachedHashes = Set<String>()
+        for entry in manifest.files {
+            if exists(sha.appendingPathComponent(entry.sha256)) {
+                try ModelTreeVerifier.verify(root: sha, manifest: blobManifest(entry))
+                cachedHashes.insert(entry.sha256)
+            }
+        }
         var volume = statfs()
         guard fstatfs(rootFD, &volume) == 0, volume.f_bsize > 0 else { throw Failure.unsafeStore }
-        let required = UInt64(manifest.totalBytes) * 3 + 64 * 1024 * 1024
+        let required = Self.requiredImportBytes(manifest: manifest, cachedHashes: cachedHashes)
         guard volume.f_bavail >= (required + UInt64(volume.f_bsize) - 1) / UInt64(volume.f_bsize) else {
             throw Failure.insufficientSpace
         }
@@ -47,10 +54,7 @@ struct ModelStore {
         defer { if let sourceStage { try? FileManager.default.removeItem(at: sourceStage) } }
         for entry in manifest.files {
             let blob = sha.appendingPathComponent(entry.sha256)
-            if exists(blob) {
-                try ModelTreeVerifier.verify(root: sha, manifest: blobManifest(entry))
-                continue
-            }
+            if cachedHashes.contains(entry.sha256) { continue }
             if sourceStage == nil {
                 sourceStage = try ModelTreeVerifier.stage(root: source, manifest: manifest, stagingParent: staging)
             }
@@ -58,6 +62,7 @@ struct ModelStore {
             guard chmod(copied.path, 0o444) == 0 else { throw Failure.publicationFailed }
             try syncFile(copied)
             try publish(copied, to: blob)
+            cachedHashes.insert(entry.sha256)
         }
 
         let projection = try temporaryDirectory(in: staging)
@@ -84,6 +89,18 @@ struct ModelStore {
         try publish(projection, to: target)
         try receipt(manifest: manifest, directory: receipts, staging: staging)
         return target
+    }
+
+    /// Upper bound for this copy-based transaction, not a filesystem reservation.
+    /// Caller may count hashes as cached only after validating their size and bytes.
+    static func requiredImportBytes(manifest: ModelManifest, cachedHashes: Set<String>) -> UInt64 {
+        var missing = Set<String>()
+        var missingBytes: UInt64 = 0
+        for entry in manifest.files where !cachedHashes.contains(entry.sha256) {
+            if missing.insert(entry.sha256).inserted { missingBytes += UInt64(entry.size) }
+        }
+        let sourceStageBytes = missing.isEmpty ? 0 : UInt64(manifest.totalBytes)
+        return UInt64(manifest.totalBytes) + sourceStageBytes + missingBytes + 64 * 1024 * 1024
     }
 
     private func directory(_ url: URL) throws -> URL {

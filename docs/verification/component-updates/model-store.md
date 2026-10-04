@@ -12,7 +12,8 @@ catalog, download files, activate a helper, delete models or replace an App.
 - Reverify an existing `models/<model-id>/<manifest-digest>` before reuse; a
   source that no longer exists is acceptable in this case. Receipts never bypass
   hashing. Missing receipts are recreated after full model verification.
-- Check conservative free capacity (three times manifest bytes plus 64 MiB),
+- Check free capacity for the projection, missing unique blobs, source staging
+  only when needed, and 64 MiB headroom,
   preserving all existing data if insufficient. This is not a reservation.
 - Copy and verify source entries into owned staging only when a blob is missing.
   Publish 0444 files under `blobs/sha256/<hash>` using exclusive same-volume
@@ -48,7 +49,7 @@ need a separate safe importer policy.
 
 ## Verification
 
-The CLT harness passes 60 checks, including first import, missing-source reuse,
+The CLT harness passes 67 checks, including first import, missing-source reuse,
 receipt recovery, same-blob second projection, empty staging after success,
 invalid IDs, same-process and actual second-process lock contention, corruption
 rejection, independent projection preservation and symlink-lock rejection.
@@ -59,3 +60,14 @@ Claude CLI was requested with `claude-opus-5-5`, tools disabled and source-only
 input, but returned no result within the 120-second bound. The process was
 terminated. This is an incomplete audit, not a pass or confirmation of the
 served model. Host verification above remains the evidence for this change.
+
+## Capacity reuse correction
+
+Verified cached hashes now reduce the preflight estimate. Fully cached imports
+need only projection bytes plus headroom; missing blobs are counted once per
+hash even when several manifest paths share them. Cached entries are validated
+before they affect the estimate, and newly published hashes join the set while
+the same writer lock is held. Tests cover no-cache/all-cache/empty/duplicate
+content estimates and real duplicate-content import and source-free reuse.
+The estimate remains conservative and is not a reservation; write failures still
+preserve previous models. 67 harness checks and macOS 26.5 compilation passed.

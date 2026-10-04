@@ -183,6 +183,22 @@ import Darwin
         try fm.createDirectory(at: unsafeStore, withIntermediateDirectories: false)
         try fm.createSymbolicLink(at: unsafeStore.appendingPathComponent(".writer.lock"), withDestinationURL: config)
         rejects { _ = try ModelStore(root: unsafeStore).importModel(source: root, modelID: "test", manifest: largeManifest) }
+        let headroom: UInt64 = 64 * 1024 * 1024
+        precondition(ModelStore.requiredImportBytes(manifest: largeManifest, cachedHashes: []) == UInt64(large.count) * 3 + headroom); checks += 1
+        precondition(ModelStore.requiredImportBytes(manifest: largeManifest, cachedHashes: [largeHash]) == UInt64(large.count) + headroom); checks += 1
+        precondition(ModelStore.requiredImportBytes(manifest: manifest, cachedHashes: []) == headroom); checks += 1
+        let repeatedEntries = ["a", "b"].map { ModelManifest.Entry(path: $0, size: 1, sha256: hash) }
+        let repeatedJSON = "[" + ["a", "b"].map { "{\"path\":\"\($0)\",\"sha256\":\"\(hash)\",\"size\":1}" }.joined(separator: ",") + "]"
+        let repeated = try ModelManifest(files: repeatedEntries, expectedDigest: ModelManifest.hash(Data(repeatedJSON.utf8)))
+        precondition(ModelStore.requiredImportBytes(manifest: repeated, cachedHashes: []) == headroom + 5); checks += 1
+        precondition(ModelStore.requiredImportBytes(manifest: repeated, cachedHashes: [hash]) == headroom + 2); checks += 1
+        let repeatedSource = root.appendingPathComponent("repeated-source")
+        try fm.createDirectory(at: repeatedSource, withIntermediateDirectories: false)
+        for name in ["a", "b"] { try payload.write(to: repeatedSource.appendingPathComponent(name)) }
+        let repeatedModel = try store.importModel(source: repeatedSource, modelID: "repeated", manifest: repeated)
+        try ModelTreeVerifier.verify(root: repeatedModel, manifest: repeated); checks += 1
+        let reusedRepeated = try store.importModel(source: root.appendingPathComponent("absent"), modelID: "repeated-again", manifest: repeated)
+        try ModelTreeVerifier.verify(root: reusedRepeated, manifest: repeated); checks += 1
         print("Model manifest and descriptor verification: \(checks) checks passed")
     }
 }
