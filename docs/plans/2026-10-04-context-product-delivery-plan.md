@@ -1,0 +1,311 @@
+# Vox Agent：Context 产品开发、测试、验证与部署总计划
+
+日期：2026-10-04（Asia/Shanghai）。适用产品：OsborN Studio 内部 Vox Agent。
+本文件是后续 osstack Loop Engineering 的执行入口，不是“所有功能已完成”的报告。
+
+## 1. 产品定义与范围
+
+Vox Agent 的主要工作是帮助成员记录个人和团队 Context，尤其是编程过程中的意图、决策、进展、验证与阻塞。主要入口是 Open Context Flow；Agent 执行是可选扩展，不占据默认界面，也不因记录 Context 自动触发。
+
+默认导航：
+
+```
+群组
+  Open Context Flow       ← 启动默认选中、主要输入入口
+可选 Agents（默认折叠）
+  osbornpa
+  ostag
+  hermes
+  openclaw
+  osbornalpha
+其他飞书会话（默认折叠；能力未开时明确提示）
+```
+
+个人与团队的边界：选择 Open Context Flow 并点击发送意味着向团队群分享；可选 Agent 的输入默认为本地记录，不通过此群备份路径自动外发。后续个人 Context 收件箱要明确“个人/团队”可见性，不能把个人内容默认发到群。
+
+非目标：本轮不做通用机器人市场、任意代码热替换、Lua 插件平台，不采集其他软件的完整对话，不按输入字数评价员工绩效。周报必须允许本人核对，不能把“输入意图”当成“完成工作”的证据。
+
+## 2. 已核验基线与状态口径
+
+| 项目 | 基线/状态 | 剩余边界 |
+|---|---|---|
+| 云端登录和备份 | api.osbornvox.com；Open Context Flow 单用户投递已成功 | 不能据此声称全员可用 |
+| 群目标 | oc_0c9ba5130567117bf48f995cfda00964 | 目标 ID 与 chat_id 显式映射，必须服务端授权 |
+| macOS 发布 | v4.2.4 预发布，ad-hoc 签名 | 不含后续 PR #81，未 Apple 公证 |
+| main | 核验时 1efa4d7，包含 #81 诊断提示 | 后续执行前重新 fetch，不覆盖其他任务 |
+| 侧栏整理 | 本分支实现中；详见 sidebar-groups 文档和验收记录 | 不是所有设备已更新/清理 |
+| 群完整会话 | conversations_enabled=false | 备份成功不等于完整收发/历史可用 |
+| 翻译 | 30 条合成文本真实 Polish 调用已通过 | GUI/VoiceOver/第二台 Mac 尚待验收 |
+| 语音转写 | Qwen 热词回声路径已修复，离线合成音频验收过 | 真实口语、多设备仍需回归 |
+| 数据库/COS 备份 | 最近任务失败；定时器 active | P0，必须首先修复 |
+| 更新机制 | 方案经过两轮 Opus 审计，实施未启动 | 不要把文档/命令模板算作开发完成 |
+
+状态只允许：NOT_STARTED、IMPLEMENTED、OFFLINE_VERIFIED、LIVE_VERIFIED、RELEASED、BLOCKED。测试通过必须附命令、退出码、来源 SHA；真实设备必须记设备/安装版本/操作员/日期。静态审计不是验收，CLT harness 不是 XCTest。
+
+## 3. 架构与数据归属
+
+- macOS：录音、转写、编辑、Context 草稿、本地待投递队列、界面、模型缓存。
+- 团队服务：Feishu 登录/续期、成员与目标授权、Context 投递队列、幂等回执、撤销与审计。
+- 飞书：团队可见消息副本；机器人是发送角色，群聊是目的地。
+- SQLite：本地与云端各自持有的记录/队列，标识和状态不能混为一谈。
+- COS：加密数据库灾备副本；与公开模型/安装包存储桶严格分离。
+- 代码仓库：代码、schema、测试和运维说明。不得提交密钥、员工对话、原始音频、模型权重或运行数据库。
+
+Context 后续建议字段（新增需版本兼容）：eventId、actor（服务端确定）、visibility、target、source=typed/voice、text、createdAt、repositoryId、repoSource、branchSnapshot、deliveryState。repositoryId 是上下文而非执行授权；缺失保持 unknown。
+
+原有输入备份队列的 origin/target/identity scope 保持不变，旧记录不能通过改默认值被重新分配。已确认发送的记录不得再次发送。unknown 不是失败，不做无限自动重试。
+
+## 4. 执行顺序与依赖
+
+```
+C00 侧栏/清理验收 → C01 客户端诊断发布
+R00 本地灾备修复 → R01 COS恢复 → R02 恢复演练 → R03 告警与保留策略
+T00 成员/目标管理 → T01 多设备登录验收 → T02 待发送记录迁移
+F00 会话权限探测 → F01 显式共享策略 → F02 收发/历史真实验收 → F03 真机语音
+Q00 翻译安装版验收、Q01 真实ASR回归可独立进行
+U00~U14 模型/可信更新阶段依赖见专项方案（先模型保全，再后台小包，再差分）
+P00 项目绑定 → P01 Context分类与个人收件箱 → P02 周报草稿
+```
+
+P0 运维任务应早于大范围新客户端发布。F 系列不是默认 Context 记录的阻塞项，不能为了启用群备份顺手打开全租户会话读取。
+
+## 5. C：本轮界面与发布
+
+### C00 — 主入口整理与历史清理（本分支）
+
+代码：AgentModels、AgentStore、WorkspaceScanner、SidebarSelection、ChatSidebar、ChatWindowView、AgentsSettingsTab、migrate_sidebar_roster.py。
+
+交付：默认 Open Context Flow；五 Agent 折叠；显式 group route；只群入口投递；Agent不自动外发；代码大师旧 history key 保留且注明本地历史；清理脚本 dry-run/snapshot/apply/restore/tombstones。
+
+验收：
+- 登录/退出/刷新/engine reconnect 不把默认群切回 General，也不复活其他 Agent。
+- 群发送在“交给 Agent 执行”开关打开时仍不调用 Agent；未登录、目标错、服务错、备份未开启保留草稿并提示。
+- Agent发送不产生群投递条目；翻译不产生新备份；历史加载不触发投递。
+- 页面切换不会把录音迟到结果写入另一对象；独立草稿保持。
+- 保留五 Agent 的绑定，未配置不冒充在线机器人。
+- 清理保留普通未归属听写、coding、五 Agent 历史；仅授权范围内其他聊天记录移除。
+- 快照权限、失败恢复、重复执行、旧同步重导入、异常 schema、符号链接拒绝均有测试。
+
+清理只在目标设备关闭 Vox 后执行。先保存 dry-run；不操作外部 .osborn Agent 定义，不删除 Git/Notion 已同步副本，不删除云端消息和任务审批审计。本机与截图设备的数据量不同，分别验收。
+
+### C01 — 合并代码的客户端发布
+
+范围：#81 已合并错误提示 + 本轮侧栏；基于通过 CI 的 main 构建下一版本。不要重打已有 tag。
+
+步骤：核验 PR/CI → 构建小包 → signature/integrity/packaged-engine smoke → 安装包校验和 → release preview → 干净设备与旧设备安装。
+
+门槛：主流程无法误发，UI匹配设计；旧模型资源不丢失；版本、SHA、签名状态准确。尚未公证时继续明确预发布，不偷偷进入稳定自动更新通道。GitHub 只发小包；完整离线模型镜像保持独立。
+
+## 6. R：灾备与运维（P0 优先）
+
+### R00 — worker.lock 导致数据库快照中止
+
+已观察：backup-linux.py 遍历数据目录，将 input-backup.sqlite.worker.lock 当作 SQLite 验证，报 Unexpected data file。磁盘约37GB可用，不能将问题误归因为磁盘满。
+
+文件：deploy/feishu-team/backup-linux.py、tests/test_linux_backup.py、运维文档。
+
+实现要求：显式识别服务自己创建的 worker lock，作为瞬态文件排除；继续拒绝其他未知持久文件。不得改成“所有非SQLite都忽略”。维护数据库清单/schema可扩展；不能删除仍可能被worker持有的锁文件。停服务并验证已停后取一致快照，恢复启动归属只限本次备份停止的服务。
+
+测试：存在真实命名空锁文件仍可备份；未知文件仍拒绝；锁名相似但非允许名称拒绝；WAL/SHM排除；空目录、坏库、磁盘满、GPG失败、SIGTERM和服务原本停止等现有场景全部保持。
+
+真实验收：维护窗口前记录配置/版本/队列计数 → 保留上一快照 → 部署 → 单次systemd backup成功 → 解密到隔离目录 → 所有数据库integrity_check=ok → 原服务仍enabled=true且HTTPS健康。只校验结构/行数，不打印员工正文。
+
+回滚：恢复旧代码但保留所有快照与数据库；旧代码仍会拒绝lock，不将回滚描述为已解决备份。服务启动优先恢复，之后修复快照。
+
+### R01 — COS 新快照上传恢复
+
+文件：deploy/feishu-team 的 COS uploader/timer，tests/test_cos_backup.py。
+
+依赖 R00。先确认失败是没有新快照、凭据/权限还是网络，不复用早期成功报告。上传最新且新鲜的加密快照，全量读回验证大小和SHA，不只HEAD。失败保留本地；日志不含密钥。临时凭据、超时、重试、陈旧快照拒绝测试。
+
+验收：手动一次 + 下一次定时任务均成功；记录对象key/加密文件hash/任务时间（不含密码）；服务账户无桶管理员或任意删除权限。
+
+### R02 — 完整恢复演练
+
+隔离目录/隔离服务执行下载→解密→SQLite检查→恢复配置→会话撤销策略验证。使用替身飞书 transport，禁止恢复库自动向真实群发送。验证不能重放已投递消息；旧token会话不能复活。记录RPO与RTO实测值，目标建议RPO≤24小时、RTO≤2小时，未实测不得宣称达标。
+
+演练不得覆盖生产数据；不以“上传可读回”替代恢复演练。需要异地保存解密材料的管理方案，但不把密码写进文档。
+
+### R03 — 独立告警与保留策略
+
+外部探针与生产主机故障域隔离。监测HTTPS、worker存活、最新成功本地备份/COS验证时间、队列最老年龄、unknown/blocked数量、磁盘剩余。告警接收地址尚待配置，是明确依赖。
+
+建议阈值：5分钟持续HTTPS失败；备份超过26小时无成功；队列最老pending>10分钟；任何unknown需要人工核对；磁盘<10GiB或20%触发告警并暂停大型制品上传。阈值作为起点，按真实吞吐调整。
+
+告警去重与恢复通知；人工制造安全的探针失败验收到收件端，不能只测本机journal。COS保留期由管理员定案（建议每日30天、每月12个月作为待批准选项）；生命周期规则不影响最新可恢复副本，恢复演练后再启用清理。
+
+## 7. T：团队化、登录和旧记录
+
+### T00 — 成员与目标授权管理
+
+文件：engine/feishu_login.py、backup_app.py、backup_runtime.py、org_store.py；新增受鉴权管理接口/受控CLI及tests。
+
+当前仅一个明确user_id可投递。不要直接把backup_target_ids配置为全租户开放来模拟团队化。新增显式用户/团队→目标的授权、默认目标配置、撤销时间与审计引用；管理身份来自principal，不能相信请求中的管理员ID。
+
+测试：跨租户/跨用户/被停用用户拒绝；新授权生效；撤销后排队消息在真正发送前再次检查；客户端无法自选任意chat_id绕过映射；不暴露其他人的目标。
+
+上线：先第二位测试成员，再小组；现有单用户行为保持。企业成员变更事件或定期检查失败时采用明确的授权策略，不无限使用陈旧成员资格。
+
+### T01 — 两台 Mac 真实登录与长期会话
+
+设备矩阵：Mac mini、MacBook Pro；新安装与升级安装；飞书首登、取消扫码、重复回跳、刷新凭据、退出、管理员撤销、账号停用、服务临时不可达。
+
+验收：固定HTTPS地址，二维码/浏览器可见；只登录一次后正常续期；Keychain保管；同账号续期保留pending；跨账号/跨origin绝不衔接旧队列。验证重启服务和App后行为。不把模拟ASWebAuthenticationSession算真实扫码。
+
+### T02 — 7条旧配置记录与后续迁移UX
+
+文件：InputBackupClient.swift、InputBackupSettingsView.swift、FeishuAccountClient.swift及独立harness。
+
+界面显示旧scope数量、可恢复来源标签、当前账号/目的地；先预览，再显式选择迁移哪些条目。仅凭文本或显示名不能认定同一身份。保留旧eventId映射和迁移审计；服务端旧回执为delivered不得补发，unknown先核对再操作。
+
+测试：改群/改origin/换账号/续期/半途中断/磁盘满/同一批重复操作/旧token失效；零重复、零跨人、可恢复。7条是历史观察值，执行时先重新读取数量，不硬编码。
+
+### T03 — 每条 Context 的投递状态与可核对恢复
+
+当前客户端收到服务端202后即可移出本机pending；页面上的“服务端已接收”不是群投递成功。补充每条记录的server receipt查询/有限轮询与界面状态：本机待发、服务端排队、delivered、unknown、blocked。不得用一条全局状态替代每条记录的结果。
+
+依赖T00授权边界，复用现有按actor/event查询API，不开放他人回执。测试202后进程崩溃、掉网恢复、乱序回执、不同账号同event、返回未知message ID、unknown人工核对。迁移/重试遵守T02规则；不能为消除红点重新发一遍。记录新队列最老等待时间，联动R03告警。
+
+## 8. F：飞书完整会话扩展（非首要入口依赖）
+
+### F00 — 真实权限与会话发现
+
+文件：feishu_client、feishu_conversations、FeishuConversationStore/SidebarSelection。
+
+逐项记录当前应用权限、机器人群成员资格、用户群成员资格；不猜测支持的API。真实调用按已有授权范围执行，不批量扫群正文。发现返回服务端签发的conversation ID，客户端不能把raw chat_id当授权。
+
+Open Context Flow 备份入口与完整会话入口需要同一目标标识映射后去重；不能按群名去重。未上线前保留本机输入提示，不伪装完整群历史。
+
+### F01 — 群共享策略
+
+默认只允许看本人的已提交原文。显式声明共享的群才展示其他成员消息；明确effective_at/revoked_at和policy版本。成员身份、租户、目标、缓存cursor均绑定；退出、撤销、换账号立即清空内存视图。Feishu消息不写入会被Git/Notion同步的通用历史。
+
+测试：同名群、同人跨租户、共享撤销、切群期间迟到响应、分页过期、未共享群他人消息、富文本/附件占位。不得把“同属一个群”当作无限历史授权。
+
+### F02 — 完整会话收发真实验收
+
+按批准的合成测试正文发送一条；readback核对身份、会话、message_id与文本；重复event只出现一条。403/401/429/5xx/网络中断/服务重启/unknown都需可解释状态。
+
+发布前为两个账号建立隔离证据，限指定群canary；失败关闭conversations_enabled，继续保留原单向备份服务。客户端不能同时对同一发送调用两条投递链路。
+
+### F03 — 真机语音草稿
+
+沿用RecognitionSession单一录音所有者。实测麦克风拒绝、录音取消、切群、退出、账号变化、网络失败、过期完成事件，随后立即全局听写；确认无跨会话草稿、无原始音频/转写进入通用历史、无意外Agent执行。
+
+测试覆盖macOS权限UI与实际麦克风；命令行harness不能替代。完成上述后再考虑开启完整群语音能力。
+
+## 9. Q：现有语音与翻译质量
+
+### Q00 — 安装版翻译验收
+
+使用已有30条合成测试集和当前Polish配置。GUI点击复制旁翻译图标：直译、原文不变、译文在原消息下、取消/切会话/换模型/双击/长文/超时行为明确。VoiceOver可读，滚动不跳，翻译不发送飞书、不建新Context。
+
+之前30/30真实模型成功和语义核对已完成，不需要每次重复付费。仅当协议/模型/提示发生变化或存在新问题时重跑受影响样本。第二台Mac安装版验收仍需记录。
+
+### Q01 — 本地ASR真实录音回归
+
+保留Qwen audio-only路径，不重新注入Vocabulary长词表。中英混说、代码术语、静音、短停顿、噪声、长句与取消；记录可公开合成语料与授权真实语料的CER/WER、延迟、重复率。显式区分ASR原文、Polish输出，不把模型错误一概称编码乱码。
+
+模型路径缺失/损坏时应给出状态并保留输入；不能每次升级重新下载模型。真实语料音频不提交仓库。
+
+## 10. U：模型只装一次、可信更新和差分
+
+以下三份专项文档已纳入本交付，作为详细技术规范：
+- [架构设计](2026-10-01-component-updates-design.md)
+- [T00–T14实施拆解](2026-10-01-component-updates-implementation.md)
+- [两轮Opus审计与取舍](2026-10-01-component-updates-audit.md)
+
+映射：本总计划U00–U14对应专项T00–T14；T08拆成a/b，共16执行单元。专项中的状态仍为待实施。
+
+| 阶段 | 结果 | 核心门槛 |
+|---|---|---|
+| U00–U02 | 旧更新入口保护、签名身份/迁移/打包spike | 旧包不被误覆盖；来源明确 |
+| U03–U08 | 模型外置、导入旧包、内容hash去重、断点下载、小App/离线介质 | 原模型保全，同模型0网络字节 |
+| U09–U11 | Sparkle可信小包、后台准备、退出安装、UI状态与恢复 | Developer ID/公证/EdDSA、忙碌态不强装 |
+| U12–U14 | 实际delta、完整小包回退、feed原子发布、灾难恢复 | 两版真实基线、签名有效、失败不重下模型 |
+
+边界：Swift主程序更新需要安全退出；“下载不打断”不等于“代码热替换”。Lua/独立helper在线升级后置。IP HTTP镜像只作人工分发，自动更新必须HTTPS+签名；模型按文件blob缓存，范围下载失败只影响未完成文件。
+
+签名凭据是外部依赖；未就绪可以开发模型缓存，但不能宣布自动更新生产完成。不得复用私密COS灾备桶做公开下载。
+
+## 11. P：项目上下文、个人收件箱和周报
+
+### P00 — 仓库与项目归属
+
+首版显式项目选择+最近选择；后续只读Git解析remote/worktree/branch与IDE集成。不能以“该员工负责哪个项目”自动推断实际仓库。多root/多remote/无Git用unknown或要求选择；URL凭据和本机绝对路径不上报。
+
+服务端项目catalog与成员关系校验；repo来源记录manual/ide/task/session/unknown。开始输入冻结归属，发送前切换时提示，防止录音期间切仓错误归档。
+
+测试：monorepo、多worktree、子模块、重命名remote、凭据URL、无目录权限、远程开发、工作区切换。所有解析不得执行仓库脚本。
+
+### P01 — Context记录与可见性
+
+个人记录/团队分享明确区分；标签可选decision/progress/blocker/question/verification。先忠实保存原文，再生成派生摘要；保留来源eventId。修改/撤回要有版本与派生摘要失效策略，不能静默覆盖历史。
+
+范围：最小筛选（本人、项目、日期、标签）、搜索与权限；不默认建设重型知识图谱。新存储schema先加版本和迁移测试，不能依赖群消息文本格式做身份解析。
+
+### P02 — 周报草稿
+
+按成员、项目、时间窗口拉取授权记录；标记“用户陈述/已有验证证据/尚待确认”，引用原始event，避免把输入意图编成完成成果。本人预览、编辑后才发送团队。缺少数据应显示缺口，不推断未工作。
+
+测试：跨周/时区（Asia/Shanghai）、重复消息、同名员工、多人项目、撤回记录、prompt injection、权限收窄、无数据；管理员看不到无授权个人收件箱。模型输出结构校验、来源覆盖率与人工评审一起验收。
+
+## 12. osstack Loop Engineering执行协议
+
+开始前读CLAUDE.md、DESIGN.md、本计划与任务引用文件。检查SSD、Git状态、已挂载worktree，保留未合并工作。开发/验证使用隔离分支；不要在含他人改动的目录直接跑全量修改。
+
+已知runtime（执行前核验存在；不要输出凭据）：
+
+```bash
+export OSSTACK_HOME=/Volumes/AIMATE_WORK/.osstack-vox-feishu
+export OSSTACK_CLI=/Volumes/AIMATE_WORK/.osstack-vox-feishu/runtime/e28927d/bin/osstack
+"$OSSTACK_CLI" loop doctor
+"$OSSTACK_CLI" loop help
+```
+
+机器可读的 [任务目录](2026-10-04-context-task-catalog.json) 包含35个执行单元及依赖；它不是已启动队列，不会自动部署。C00的IMPLEMENTED状态不表示真机验收或发布完成。
+
+每次只入队一个依赖已满足的任务，避免一次run处理混杂任务后错误归档：
+
+```bash
+"$OSSTACK_CLI" loop enqueue 'R00: 修复已知worker锁文件阻断SQLite灾备；读总计划R00，新增回归测试，不接触真实飞书；提交验证证据' --capability code.fix --priority 100
+```
+
+命令执行模式用于已经写好的确定性实现/验证脚本，agent模式用于代码修改；不要用echo/true冒充完成实现。以当前runtime help支持的adapter为准。
+
+示例，开发完成后运行R00定向验证（本机Python路径替换为已存在的项目venv；若该worktree没有venv可使用主checkout的venv）：
+
+```bash
+"$OSSTACK_CLI" loop run --source task_queue \
+  --execute '/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_linux_backup.py tests/test_cos_backup.py' \
+  --verify '/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check deploy/feishu-team tests/test_linux_backup.py tests/test_cos_backup.py' \
+  --cycles 1 --archive-completed --command-timeout-ms 300000 \
+  --state build/context-program/R00/LOOP-STATE.json \
+  --markdown build/context-program/R00/STATE.md
+```
+
+此示例只证明本地验证，不能标记生产部署完成。每个任务交付task-ID、源SHA、改动文件、测试命令与exit code、Claude实际modelUsage、真实验收状态、部署版本、回滚路径、残余问题。
+
+公共验证工具：
+
+```bash
+python3 scripts/verify_feishu_conversation_navigation.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+python3 scripts/verify_feishu_account.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+python3 scripts/verify_input_backup_client.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+swift build --package-path macos --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+```
+
+Xcode齐备的CI运行swift test；本机CLT限制应明确。相关检查通过后才扩大测试面；不为了“更安心”无限重复付费模型或真实飞书调用。
+
+Claude审计：使用用户指定Opus 5.5（若不可用明确报告，不暗换型号）；只传必要代码与合成fixture、无密钥/员工正文。每个finding记录accepted/fixed/not-applicable及证据。审计可挑战设计，不能代替运行测试或授权。
+
+## 13. 发布、回滚和完成定义
+
+- PR通过必需CI与独立审批，不管理员绕过；每次发布基于明确merge SHA。
+- 先快照，再原子切版本；健康探针使用正确Host与/healthz，检查enabled与目标映射不被恢复成默认关闭。
+- 接收202只说明服务端接收，不等同飞书delivered；验收必须有message_id和授权的readback。
+- 本地删除/迁移必须有dry-run清单、快照、恢复方法；服务端回滚不能撤回已发出的群消息。
+- 稳定发布需要真实设备证据、签名与公证；开发预发布必须明确标记，不能偷换稳定渠道。
+- 日常运维成功以最新任务结果、备份新鲜度、恢复证据为准，不以timer active为准。
+
+最小团队可用里程碑：C00/C01、R00–R03、T00/T01通过；默认群输入可追踪状态，个人Agent输入不误外发，第二成员第二设备成功，撤销有效，灾备可恢复。完整会话/周报/差分各有独立里程碑，不把所有后置功能绑成一次不可回滚的大升级。

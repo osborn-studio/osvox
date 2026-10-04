@@ -44,6 +44,7 @@ struct ChatWindowView: View {
         nonmutating set { translationDataset.refresh(newValue) }
     }
     @State private var textInput = ""
+    @State private var localDrafts: [String: String] = [:]
     @State private var showAddAgent = false
     @State private var newAgentName = ""
     @State private var newAgentEmoji = "🤖"
@@ -114,7 +115,10 @@ struct ChatWindowView: View {
             // App stays alive in menu bar, so sync completes in background
             appState.performSync()
         }
-        .onChange(of: selection) {
+        .onChange(of: selection) { old, new in
+            backupSubmissionError = nil
+            if let id = old.localHistoryID { localDrafts[id] = textInput }
+            textInput = new.localHistoryID.flatMap { localDrafts[$0] } ?? ""
             if approvalConversationAgentID != selectedAgent {
                 approvalConversationAgentID = nil
             }
@@ -139,6 +143,9 @@ struct ChatWindowView: View {
                 appState.feishuConversations.select(selection)
                 focusedApprovalID = nil
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .agentRosterDidChange)) { _ in
+            Task { await loadAgents() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .historyStoreDidChange)) { _ in
             Task {
@@ -190,7 +197,7 @@ struct ChatWindowView: View {
     }
 
     private var currentAgent: Agent? {
-        agents.first(where: { $0.id == selectedAgent })
+        return agents.first(where: { $0.id == selectedAgent })
     }
 
     private var windowMinWidth: CGFloat {
@@ -279,7 +286,21 @@ struct ChatWindowView: View {
     }
 
     private var rightColumn: some View {
-        inspectorPane
+        Group {
+            if selection.isBackupGroup {
+                VStack(alignment: .leading, spacing: TF.spacingMD) {
+                    Text("Open Context Flow").font(.headline)
+                    Text(L("飞书群投递", "Feishu group delivery"))
+                    Text(InputBackupConfiguration.teamTargetID).font(.caption.monospaced()).textSelection(.enabled)
+                    Text(L("当前备份目标：", "Configured destination: ") + (appState.inputBackup.configuration?.targetID ?? L("未启用", "Disabled")))
+                        .font(.caption).textSelection(.enabled)
+                    Text(appState.inputBackup.statusText).font(.caption)
+                    Text(L("仅在点击发送后投递；不会启动 Agent 或重新发送历史记录。", "Delivery occurs on Send. No agent execution or automatic replay of local history."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }.padding(TF.spacingMD)
+            } else { inspectorPane }
+        }
         .frame(
             minWidth: ChatLayoutMetrics.inspectorMinWidth,
             idealWidth: ChatLayoutMetrics.inspectorExpandedWidth,
@@ -341,10 +362,10 @@ struct ChatWindowView: View {
             HStack(spacing: 8) {
                 leftSidebarControl
 
-                Text(currentAgent?.emoji ?? "🤖")
+                Text(selection.isBackupGroup ? "👥" : currentAgent?.emoji ?? "🤖")
                     .font(.system(size: 19))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(currentAgent?.name ?? selectedAgent)
+                    Text(selection.isBackupGroup ? "Open Context Flow" : currentAgent?.name ?? selectedAgent)
                         .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
                     Text(L("\(messages.count) 条上下文消息", "\(messages.count) context messages"))
@@ -362,11 +383,17 @@ struct ChatWindowView: View {
             .padding(.horizontal, 10)
             .background(TF.surface)
 
-            AgentStatusStrip(snapshot: agentStatusStore.snapshot)
+            if selection.isBackupGroup {
+                Text(L("飞书群投递 · 这里显示本机输入与原编程大师历史，不是群成员的完整聊天记录。", "Feishu group delivery · Local submissions and former Code Master history, not the group's full timeline."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(TF.spacingSM)
+            } else {
+                AgentStatusStrip(snapshot: agentStatusStore.snapshot)
+            }
 
             Divider()
 
-            if !activeTasks.isEmpty {
+            if !selection.isBackupGroup && !activeTasks.isEmpty {
                 taskBar
             }
 
@@ -386,7 +413,7 @@ struct ChatWindowView: View {
                             }
                         }
 
-                        if let engine = engine {
+                        if !selection.isBackupGroup, let engine = engine {
                             ForEach(Array(engine.eventHandler.taskProgress), id: \.key) { _, progress in
                                 TaskProgressBar(progress: progress)
                                     .padding(.horizontal, 12)
@@ -436,7 +463,7 @@ struct ChatWindowView: View {
 
             Divider()
 
-            if appState.inputBackup.configuration != nil || backupSubmissionError != nil {
+            if selection.isBackupGroup || backupSubmissionError != nil {
                 Text(backupSubmissionError ?? appState.inputBackup.statusText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -446,11 +473,12 @@ struct ChatWindowView: View {
 
             ChatInputBar(
                 textInput: $textInput,
-                selectedAgent: selectedAgent,
+                selectedAgent: selection.localHistoryID ?? "",
                 onSend: { text in
                     saveTextMessage(text)
                 }
             )
+            .id(selection.localHistoryID ?? "")
             .background(TF.surface)
         }
         .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)
@@ -489,8 +517,8 @@ struct ChatWindowView: View {
 
     private var conversationTimelineItems: [ConversationTimelineItem] {
         var items = messages.map(ConversationTimelineItem.voice)
-        items.append(contentsOf: agentMessages.map(ConversationTimelineItem.agent))
-        if let engine {
+        if !selection.isBackupGroup { items.append(contentsOf: agentMessages.filter { $0.agentId == selectedAgent }.map(ConversationTimelineItem.agent)) }
+        if !selection.isBackupGroup, let engine {
             items.append(contentsOf: engine.eventHandler.permissionRequests
                 .filter { $0.agentId == selectedAgent }
                 .map(ConversationTimelineItem.permission))
@@ -508,9 +536,9 @@ struct ChatWindowView: View {
         switch item {
         case .voice(let message):
             ChatArea(
-                agent: selectedAgent,
+                agent: selection.localHistoryID ?? "",
                 message: message,
-                agents: agents,
+                agents: selection.isBackupGroup ? [] : agents,
                 onForward: { message, targetAgent in
                     forwardMessage(message, to: targetAgent)
                 },
@@ -669,7 +697,7 @@ struct ChatWindowView: View {
             // This wire schema has no explicit archived/deleted state. Omission is
             // not a tombstone; keep previously observed agents during reconnects.
             engineAgents = SidebarRoster.merge(local: engineAgents, engine: snapshot.agents.map(\.agent), id: \.id)
-            agents = SidebarRoster.merge(local: localAgents, engine: engineAgents, id: \.id)
+            agents = AgentRosterPolicy.curated(engineAgents, local: localAgents)
             if approvalConversationAgentID != selectedAgent {
                 let reconciled = SidebarRoster.reconcile(selection, ids: agents.map(\.id))
                 if reconciled != selection { appState.feishuConversations.select(reconciled) }
@@ -709,8 +737,11 @@ struct ChatWindowView: View {
     private func loadAgents() async {
         let scannedAgents = await WorkspaceScanner.shared.scanAgents()
         let storedAgents = await agentStore.allAgents()
-        localAgents = SidebarRoster.merge(local: storedAgents, engine: scannedAgents, id: \.id)
-        agents = SidebarRoster.merge(local: localAgents, engine: engineAgents, id: \.id)
+        localAgents = AgentRosterPolicy.curated(scannedAgents, local: storedAgents)
+        agents = AgentRosterPolicy.curated(engineAgents, local: localAgents)
+        if selection == .agent("general") || selection == .agent("coding") {
+            appState.feishuConversations.select(.backupGroup)
+        }
     }
 
     private func loadCounts() async {
@@ -718,10 +749,10 @@ struct ChatWindowView: View {
     }
 
     private func loadMessages() async {
-        guard selection.agentID != nil else { return }
-        let requestedAgent = selectedAgent
+        guard selection.localHistoryID != nil else { return }
+        let requestedAgent = selection.localHistoryID!
         let records = await historyStore.fetchByAgent(requestedAgent, limit: 200).reversed()
-        guard requestedAgent == selectedAgent, !Task.isCancelled else { return }
+        guard requestedAgent == selection.localHistoryID, !Task.isCancelled else { return }
         messages = records.map { record in
             VoiceMessage(
                 id: record.id,
@@ -774,6 +805,7 @@ struct ChatWindowView: View {
     // MARK: - Task Creation
 
     private func createTask(from msg: VoiceMessage, assignTo agentId: String) {
+        guard !selection.isBackupGroup, Agent.defaults.contains(where: { $0.id == agentId }) else { return }
         Task {
             let intent = await IntentRecognizer.shared.parseIntent(
                 message: msg.text, targetAgent: agentId
@@ -868,9 +900,23 @@ struct ChatWindowView: View {
     }
 
     private func saveTextMessage(_ text: String) -> Bool {
-        guard selection.agentID != nil else { return false }
+        guard let historyID = selection.localHistoryID else { return false }
+        guard selection.isBackupGroup || Agent.defaults.contains(where: { $0.id == selectedAgent }) else { return false }
         let repository: String?
-        do { repository = try ChatSubmissionSettings.repository() }
+        do {
+            if selection.isBackupGroup {
+                guard let config = appState.inputBackup.configuration,
+                      config.endpoint.absoluteString == InputBackupConfiguration.teamEndpoint,
+                      config.targetID == InputBackupConfiguration.teamTargetID,
+                      appState.feishuAccount.profile != nil,
+                      (try? InputBackupConfiguration(endpoint: appState.feishuAccount.endpoint, targetID: "login").endpoint.absoluteString) == InputBackupConfiguration.teamEndpoint,
+                      !appState.feishuAccount.loginBlocked else {
+                    backupSubmissionError = L("请登录团队飞书账号，并在同步设置启用 Open Context Flow 备份后发送。", "Sign in to the team service and enable Open Context Flow backup in Sync settings before sending.")
+                    return false
+                }
+                repository = selection.executionRepository { nil }
+            } else { repository = try selection.executionRepository { try ChatSubmissionSettings.repository() } }
+        }
         catch {
             backupSubmissionError = error.localizedDescription
             return false
@@ -893,9 +939,9 @@ struct ChatWindowView: View {
             status: "completed",
             characterCount: text.count,
             asrProvider: nil,
-            agent: selectedAgent
+            agent: historyID
         )
-        if let configuration = appState.inputBackup.configuration {
+        if selection.usesInputBackup, let configuration = appState.inputBackup.configuration {
             do {
                 try appState.inputBackup.enqueue(eventID: record.id, text: text, configuration: configuration)
                 backupSubmissionError = nil

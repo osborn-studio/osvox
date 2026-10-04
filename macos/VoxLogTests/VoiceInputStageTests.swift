@@ -57,6 +57,12 @@ final class VoiceInputStageTests: XCTestCase {
         XCTAssertEqual(VoiceTranscriptDiff.changedWordCount(raw: "same", final: "same"), 0)
     }
 
+    func testDraftsDoNotEnterGenericHistory() {
+        XCTAssertFalse(RecognitionOutputDestination.composer.persistsGenericHistory)
+        XCTAssertFalse(RecognitionOutputDestination.feishuDraft(UUID()).persistsGenericHistory)
+        XCTAssertTrue(RecognitionOutputDestination.systemInput.persistsGenericHistory)
+    }
+
     func testComposerOutcomeDoesNotClaimTextWasInjected() {
         let previousLanguage = UserDefaults.standard.string(forKey: "tf_language")
         UserDefaults.standard.set("en", forKey: "tf_language")

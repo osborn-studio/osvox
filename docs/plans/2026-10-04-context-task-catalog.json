@@ -1,0 +1,639 @@
+{
+  "schema_version": 1,
+  "not_an_executable_queue": true,
+  "note": "Only enqueue tasks with satisfied dependencies. Do not treat implementation-only state as release acceptance.",
+  "tasks": [
+    {
+      "id": "C00",
+      "title": "Context主入口、可选Agent与本地历史清理",
+      "status": "IMPLEMENTED",
+      "depends_on": [],
+      "priority": 90,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "C01",
+      "title": "发布侧栏与#81错误提示",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "C00"
+      ],
+      "priority": 85,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "R00",
+      "title": "修复worker.lock阻断一致SQLite灾备",
+      "status": "NOT_STARTED",
+      "depends_on": [],
+      "priority": 100,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "R01",
+      "title": "恢复COS新快照上传与全量读回验证",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "R00"
+      ],
+      "priority": 100,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "R02",
+      "title": "隔离恢复演练，禁止真实消息重放",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "R01"
+      ],
+      "priority": 90,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "R03",
+      "title": "独立告警与COS保留策略",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "R01"
+      ],
+      "priority": 90,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "T00",
+      "title": "显式成员和目标授权管理",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "R00",
+        "R01"
+      ],
+      "priority": 85,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "T01",
+      "title": "第二成员与第二台Mac登录、续期、撤销验收",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 85,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "T02",
+      "title": "旧scope待发送记录核对迁移",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 75,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "T03",
+      "title": "逐条Context投递回执与人工核对恢复",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 85,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "F00",
+      "title": "真实会话发现权限和目标映射",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 60,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "F01",
+      "title": "共享群可见性策略和撤销边界",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "F00"
+      ],
+      "priority": 60,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "F02",
+      "title": "完整会话收发和历史真实验收",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "F01"
+      ],
+      "priority": 60,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "F03",
+      "title": "飞书语音草稿真机验收",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "F02"
+      ],
+      "priority": 55,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "Q00",
+      "title": "翻译安装版GUI和VoiceOver验收",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "C01"
+      ],
+      "priority": 65,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "Q01",
+      "title": "本地Qwen真实语音回归",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "C01"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "P00",
+      "title": "项目catalog和明确的仓库归属",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 50,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "P01",
+      "title": "个人/团队Context可见性、标签和来源",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "P00"
+      ],
+      "priority": 50,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "P02",
+      "title": "有来源引用的本人可审阅周报草稿",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "P01"
+      ],
+      "priority": 45,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U00",
+      "title": "模型与更新专项任务 T00",
+      "status": "NOT_STARTED",
+      "depends_on": [],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U01",
+      "title": "模型与更新专项任务 T01",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U00"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U02",
+      "title": "模型与更新专项任务 T02",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U01"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U03",
+      "title": "模型与更新专项任务 T03",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U01"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U04",
+      "title": "模型与更新专项任务 T04",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U03"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U05",
+      "title": "模型与更新专项任务 T05",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U04"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U06",
+      "title": "模型与更新专项任务 T06",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U03",
+        "U04"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U07",
+      "title": "模型与更新专项任务 T07",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U02",
+        "U04",
+        "U05",
+        "U06"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U08a",
+      "title": "模型与更新专项任务 T08a",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U07"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U08b",
+      "title": "模型与更新专项任务 T08b",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U08a"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U09",
+      "title": "模型与更新专项任务 T09",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U02",
+        "U08a",
+        "U08b"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U10",
+      "title": "模型与更新专项任务 T10",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U09"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U11",
+      "title": "模型与更新专项任务 T11",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U10"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U12",
+      "title": "模型与更新专项任务 T12",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U07",
+        "U09"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U13",
+      "title": "模型与更新专项任务 T13",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U12"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U14",
+      "title": "模型与更新专项任务 T14",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U13"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    }
+  ]
+}

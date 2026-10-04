@@ -1,5 +1,9 @@
 import Foundation
 
+extension Notification.Name {
+    static let agentRosterDidChange = Notification.Name("VoxLog.agentRosterDidChange")
+}
+
 /// Persists agents and groups to JSON files in Application Support.
 actor AgentStore {
 
@@ -23,8 +27,8 @@ actor AgentStore {
     private var loaded = false
 
     func allAgents() -> [Agent] {
-        if !loaded { load(); loaded = true }
-        return agents
+        load(); loaded = true
+        return AgentRosterPolicy.curated(agents, local: agents)
     }
     func topLevel() -> [Agent] { agents.filter { $0.parentId == nil && !$0.isArchived } }
     func children(of parentId: String) -> [Agent] { agents.filter { $0.parentId == parentId } }
@@ -60,6 +64,8 @@ actor AgentStore {
     // MARK: - Binding
 
     func bindAgent(id: String, externalSystem: String, externalRef: String) {
+        load()
+        if !agents.contains(where: { $0.id == id }), let seed = Agent.defaults.first(where: { $0.id == id }) { agents.append(seed) }
         guard let idx = agents.firstIndex(where: { $0.id == id }) else { return }
         agents[idx].externalSystem = externalSystem
         agents[idx].externalAgentRef = externalRef
@@ -68,6 +74,7 @@ actor AgentStore {
     }
 
     func unbindAgent(id: String) {
+        load()
         guard let idx = agents.firstIndex(where: { $0.id == id }) else { return }
         agents[idx].externalSystem = nil
         agents[idx].externalAgentRef = nil
@@ -127,6 +134,9 @@ actor AgentStore {
     }
 
     private func save() {
+        defer {
+            Task { @MainActor in NotificationCenter.default.post(name: .agentRosterDidChange, object: nil) }
+        }
         if let data = try? JSONEncoder().encode(agents) {
             try? data.write(to: agentsURL, options: .atomic)
         }

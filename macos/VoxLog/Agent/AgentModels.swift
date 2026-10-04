@@ -69,16 +69,26 @@ struct OwnerIdentity {
 
 extension Agent {
     static let defaults: [Agent] = [
-        Agent(id: "claude-code", name: "Claude Code", emoji: "👨‍💻", agentType: .systemDefault),
-        Agent(id: "claude-code/office-hours", name: "Office Hours", emoji: "🧑‍💼", agentType: .systemDefault, parentId: "claude-code"),
-        Agent(id: "claude-code/ceo-review", name: "CEO Review", emoji: "👔", agentType: .systemDefault, parentId: "claude-code"),
-        Agent(id: "claude-code/eng-review", name: "Eng Review", emoji: "🔧", agentType: .systemDefault, parentId: "claude-code"),
-        Agent(id: "claude-code/design-review", name: "Design Review", emoji: "🎨", agentType: .systemDefault, parentId: "claude-code"),
-        Agent(id: "claude-mac", name: "Claude for Mac", emoji: "🖥️", agentType: .systemDefault),
-        Agent(id: "claude-mac/chat", name: "Chat", emoji: "💬", agentType: .systemDefault, parentId: "claude-mac"),
-        Agent(id: "claude-mac/cowork", name: "Co-work", emoji: "🤝", agentType: .systemDefault, parentId: "claude-mac"),
-        Agent(id: "openclaw", name: "OpenClaw", emoji: "🦞", agentType: .systemDefault),
-        Agent(id: "osborn", name: "Osborn", emoji: "🧠", agentType: .systemDefault),
-        Agent(id: "general", name: "General", emoji: "📝", agentType: .systemDefault),
+        Agent(id: "osborn_pa", name: "osbornpa", emoji: "🌊", agentType: .systemDefault),
+        Agent(id: "ostag", name: "ostag", emoji: "🏷️", agentType: .systemDefault),
+        Agent(id: "hermes", name: "hermes", emoji: "🪽", agentType: .systemDefault),
+        Agent(id: "openclaw", name: "openclaw", emoji: "🦞", agentType: .systemDefault),
+        Agent(id: "osbornalpha", name: "osbornalpha", emoji: "α", agentType: .systemDefault),
     ]
+}
+
+/// Workspace/engine discoveries must not resurrect retired chat objects.
+/// Keep local bindings authoritative over discovered presentation metadata.
+enum AgentRosterPolicy {
+    static func curated(_ discovered: [Agent], local: [Agent] = []) -> [Agent] {
+        Agent.defaults.map { seed in
+            var result = local.first(where: { $0.id == seed.id })
+                ?? discovered.first(where: { $0.id == seed.id }) ?? seed
+            result.name = seed.name
+            result.agentType = .systemDefault
+            result.parentId = nil
+            result.isArchived = false
+            return result
+        }
+    }
 }

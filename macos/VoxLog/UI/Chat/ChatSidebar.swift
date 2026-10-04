@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ChatSidebar: View {
 
+    @AppStorage("vox_show_optional_agents") private var showOptionalAgents = false
+    @State private var showOtherFeishu = false
     @Environment(\.openWindow) private var openWindow
     @Environment(AppState.self) private var appState
     @Binding var selectedWorkspace: AgentWorkspace
@@ -73,26 +75,21 @@ struct ChatSidebar: View {
                 Divider()
             }
 
-            // Agent list
             ScrollView {
                 VStack(spacing: 0) {
-                    sectionLabel(L("Agents", "Agents"))
-                    if let personal = appState.feishuConversations.conversations.first(where: { $0.kind == "personal" }) {
-                        conversationRow(personal)
-                    }
-                    ForEach(topLevel, id: \.id) { agent in
-                        agentRow(agent)
-
-                        // Sub-agents
-                        ForEach(children(of: agent.id), id: \.id) { sub in
-                            agentRow(sub, indent: true)
-                        }
-                    }
-                }
-                .padding(.vertical, TF.spacingXS)
-                VStack(spacing: 0) {
                     sectionLabel(L("群组", "Groups"))
-                    ForEach(appState.feishuConversations.conversations.filter { $0.kind == "group" }) { conversation in
+                    backupGroupRow
+                }.padding(.vertical, TF.spacingXS)
+
+                DisclosureGroup(isExpanded: $showOptionalAgents) {
+                    ForEach(topLevel, id: \.id) { agent in agentRow(agent) }
+                } label: {
+                    Text(L("可选 Agents", "Optional Agents"))
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }.padding(TF.spacingSM)
+
+                DisclosureGroup(isExpanded: $showOtherFeishu) {
+                    ForEach(appState.feishuConversations.conversations) { conversation in
                         conversationRow(conversation)
                     }
                     discoveryStatus
@@ -102,7 +99,10 @@ struct ChatSidebar: View {
                     .buttonStyle(.plain)
                     .disabled(appState.feishuConversations.loading || appState.feishuAccount.conversationIdentity == nil)
                     .padding(TF.spacingSM)
-                }
+                } label: {
+                    Text(L("其他飞书会话", "Other Feishu conversations"))
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }.padding(TF.spacingSM)
             }
 
             Spacer()
@@ -211,6 +211,33 @@ struct ChatSidebar: View {
 
     // MARK: - Helpers
 
+    private var backupGroupRow: some View {
+        let selected = selectedWorkspace == .command && selection == .backupGroup
+        return Button {
+            selection = .backupGroup
+            selectedWorkspace = .command
+        } label: {
+            HStack(spacing: TF.spacingSM) {
+                Capsule().fill(TF.line).frame(width: 2).accessibilityHidden(true)
+                Text("👥").font(.system(size: 16))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Open Context Flow").font(.system(size: 14, weight: selected ? .semibold : .regular))
+                    Text(L("飞书群 · 本机输入记录", "Feishu group · Local submissions"))
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .frame(minHeight: 48)
+            .padding(.horizontal, TF.spacingMD)
+            .background(RoundedRectangle(cornerRadius: TF.cornerSM).fill(selected ? TF.surfaceRaised : .clear))
+            .overlay { RoundedRectangle(cornerRadius: TF.cornerSM).stroke(selected ? TF.accent : .clear, lineWidth: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).padding(.horizontal, TF.spacingXS)
+        .accessibilityLabel("Open Context Flow")
+        .accessibilityValue(selected ? L("已选择", "Selected") : "")
+    }
+
     private var topLevel: [Agent] {
         agents.filter { $0.parentId == nil && !$0.isArchived }
     }
@@ -233,7 +260,7 @@ struct ChatSidebar: View {
         case .expired: return L("会话已过期，请重新登录。", "Session expired. Sign in again.")
         case .permission: return L("权限不足或已撤销。", "Permission missing or revoked.")
         case .unsupported: return L("此服务版本不支持会话发现。", "This server version does not support conversation discovery.")
-        case .disabled: return L("服务尚未启用会话发现。", "Conversation discovery is disabled.")
+        case .disabled: return L("完整飞书会话发现尚未启用。", "Full Feishu discovery is not enabled.")
         case .unavailable, .invalid: return L("服务不可达或响应无效，请重试。", "Service unavailable or invalid response. Retry.")
         case .signedOut: return L("请先登录飞书。", "Sign in with Feishu first.")
         case nil:
@@ -276,7 +303,7 @@ struct ChatSidebar: View {
         let isSelected = selectedWorkspace == .command && selection == .agent(agent.id)
         let count = messageCounts[agent.id] ?? 0
         let summary = statusSnapshot.agentSummary(for: agent.id)
-        let statusDetail = agentStatusDetail(summary)
+        let statusDetail = agent.bindingStatus == .bound ? agentStatusDetail(summary) : L("未绑定机器人", "Bot not configured")
 
         return Button {
             selection = .agent(agent.id)

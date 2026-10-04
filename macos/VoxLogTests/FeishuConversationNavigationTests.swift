@@ -7,12 +7,38 @@ final class FeishuConversationNavigationTests: XCTestCase {
     let dm = FeishuConversation(id: "fc_personal", kind: "personal", name: "Feishu CLI", capability: "discovery_only")
     let group = FeishuConversation(id: "fc_group", kind: "group", name: "Group", capability: "discovery_only")
 
+    func testCuratedRosterPreservesBindingsAndRejectsRetiredDiscovery() {
+        let local = Agent(id: "openclaw", name: "old", emoji: "x", parentId: "coding", externalSystem: "openclaw", externalAgentRef: "bound-bot", bindingStatus: .bound)
+        let result = AgentRosterPolicy.curated([Agent(id: "general", name: "General", emoji: "x")], local: [local])
+        XCTAssertEqual(result.map(\.name), ["osbornpa", "ostag", "hermes", "openclaw", "osbornalpha"])
+        XCTAssertEqual(result[3].externalAgentRef, "bound-bot")
+        XCTAssertTrue(result[3].parentId == nil)
+        let decoded = try! JSONDecoder().decode([Agent].self, from: JSONEncoder().encode(result))
+        XCTAssertEqual(decoded, result)
+    }
+
+    func testGroupRoutingNeverExecutesAndAgentNeverBacksUp() {
+        let group = SidebarSelection.backupGroup
+        XCTAssertTrue(group.usesInputBackup)
+        XCTAssertTrue(group.agentID == nil)
+        XCTAssertEqual(group.localHistoryID, "coding")
+        var called = false
+        let repo = group.executionRepository { called = true; return "/repo" }
+        XCTAssertTrue(repo == nil)
+        XCTAssertFalse(called)
+        XCTAssertFalse(SidebarSelection.agent("hermes").usesInputBackup)
+        var model = FeishuConversationNavigation()
+        model.select(.agent("coding"))
+        XCTAssertEqual(model.selection, .backupGroup)
+        XCTAssertEqual(SidebarRoster.reconcile(.backupGroup, ids: ["hermes"]), .backupGroup)
+    }
+
     func testInitialSelectionDoesNotStealLaterChoice() {
         var model = FeishuConversationNavigation()
         model.bind(identity)
         let ticket = model.begin()
         XCTAssertTrue(model.accept([dm, group], ticket: ticket))
-        XCTAssertEqual(model.selection, .feishu(dm.id))
+        XCTAssertEqual(model.selection, .backupGroup)
         model.select(.agent("local"))
         XCTAssertTrue(model.accept([dm, group], ticket: model.begin()))
         XCTAssertEqual(model.selection, .agent("local"))
@@ -80,7 +106,7 @@ final class FeishuConversationNavigationTests: XCTestCase {
         model.select(.feishu(group.id))
         model.revoke(group.id)
         XCTAssertEqual(model.conversations, [dm])
-        XCTAssertEqual(model.selection, .agent("general"))
+        XCTAssertEqual(model.selection, .backupGroup)
     }
 
     func testStoreCancelsAndRejectsLateAccountResponse() async {
@@ -94,7 +120,7 @@ final class FeishuConversationNavigationTests: XCTestCase {
         fake.pending = nil
         for _ in 0..<10 { await Task.yield() }
         XCTAssertTrue(store.conversations.isEmpty)
-        XCTAssertEqual(store.selection, .agent("general"))
+        XCTAssertEqual(store.selection, .backupGroup)
         XCTAssertFalse(store.loading)
     }
 

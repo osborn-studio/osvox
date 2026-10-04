@@ -41,6 +41,7 @@ subprocess.run(
         "-parse-as-library",
         "-module-cache-path",
         str(out / "module-cache"),
+        str(root / "macos/VoxLog/Agent/AgentModels.swift"),
         str(root / "macos/VoxLog/UI/Chat/SidebarSelection.swift"),
         str(root / "macos/VoxLog/Services/FeishuConversationStore.swift"),
         str(out / "navigation-main.swift"),
