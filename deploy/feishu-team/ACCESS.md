@@ -69,3 +69,27 @@ users, inherited grants, permissions/symlinks/FIFO, stopped-state checks, durabl
 intent, failed replacement and concurrent manual edits. Runtime authorization
 is checked with the same queued job before grant and after revoke. No production
 member was added by these tests.
+
+## Deployment evidence — 2026-10-04 (Asia/Shanghai)
+
+The standalone helper from commit `8e2025b` is installed on the existing team
+server at `/opt/vox-agent/maintenance/8e2025b/backup-access.py`, reached through
+`/usr/local/sbin/vox-backup-access`. The helper SHA-256 matches local source:
+`7f0596593c6257df1d546a1db0df38bad0c9c0fd4eba352813781a2938b2df39`.
+
+Server read-only listing succeeded: one configured target, no tenant-wide target
+grant. Runtime config hash and running service PID were unchanged across the
+check. HTTPS health returned `ok`, with delivery still enabled. No membership
+change, service restart or real Feishu API call was performed. This is a deployed
+operator utility, not a new application release or live member-onboarding test.
+
+76 synthetic access/runtime/login tests and Ruff passed. Root npm audit reports
+zero vulnerabilities with the previously verified busboy 3.2.2 lockfile patch.
+Claude Opus 5.5 was requested for a bounded static review; it returned no output
+within 120 seconds and was terminated. This is recorded as unavailable review,
+not a pass; the host performed the code review and fault-injection checks.
+
+When the main application release includes this module, the wrapper may switch
+to `python -m engine.backup_access` under that verified release. Until then the
+standalone helper remains pinned. Removing only the helper command is sufficient
+to roll back this deployment; it does not revert or change any membership config.
