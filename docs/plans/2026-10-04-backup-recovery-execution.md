@@ -68,3 +68,18 @@ Before exposing any recovered service, keep ingress and both delivery workers di
 Do not automatically enable the restored worker. A snapshot predating an external delivery may contain pending work already delivered after the snapshot. Such records cannot be proven safe by SQLite integrity or the tests above. Reconcile them against authoritative delivery receipts before any requeue; uncertain work stays quarantined. Do not recreate event IDs or reset first-attempt times to force a retry. The synthetic expired-unknown case does not establish safety for every fresh in-flight job.
 
 A full isolated runtime restart with all identity stores, a fake transport, a declared recovery cutoff and post-cutoff reconciliation is still required before claiming R02 complete. Never run this procedure against the production data directory as an experiment.
+
+## Restored queue restart boundary follow-up
+
+The synthetic restore rehearsal now closes and reopens each restored database
+after the initial quarantine pass, re-enables worker authorization, and verifies
+that delivered/unknown/blocked records remain unchanged with zero transport
+calls and exactly one retained event. This covers a second worker lifetime, not
+merely one in-memory quarantine check. The original database is unchanged.
+
+2026-10-05 Beijing: osstack `task_b8bad31e`,
+`run_6573b6bf-4f0b-4e7c-8b48-e06392c0f0c5`, passed 44 tests across recovery
+rehearsal, restore verifier, Linux backup and COS uploader, plus Ruff/diff checks.
+No cloud call, live credential, real Feishu transport or production mutation was
+used. This test-only extension has host verification, not a new Claude audit.
+The full off-host recovery/RPO/RTO/key-custody acceptance remains open.

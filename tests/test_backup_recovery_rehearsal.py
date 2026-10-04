@@ -110,3 +110,16 @@ def test_copied_queue_never_replays_delivered_or_expired_ambiguous_jobs(tmp_path
     finally:
         restored.close()
         original.close()
+
+    # Quarantine and final states must survive a second process opening the
+    # restored database. Re-enabling authorization alone must not replay them.
+    reopened = BackupStore(path)
+    try:
+        before = reopened.status("org", "actor", "synthetic-event")
+        with BackupWorker(reopened, Transport(), authorize=lambda _: True) as worker:
+            worker.run_once()
+        assert sends == []
+        assert reopened.status("org", "actor", "synthetic-event") == before
+        assert reopened.count() == 1
+    finally:
+        reopened.close()
