@@ -192,3 +192,6 @@ jobs:
         run: |
           swift test -Xswiftc -warnings-as-errors
           swift build -c release -Xswiftc -warnings-as-errors
+
+      - name: Verify model manifest and file boundaries
+        run: python3 scripts/verify_model_manifest.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
