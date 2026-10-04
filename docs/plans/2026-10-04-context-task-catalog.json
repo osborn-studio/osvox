@@ -96,7 +96,7 @@
     {
       "id": "R03",
       "title": "独立告警与COS保留策略",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "R01"
       ],
@@ -109,7 +109,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR #85: read-only vox-team-status deployed b1e3bd9; 100 tests, Opus 5.5 source audit and 11 live probes passed. External alerts, worker heartbeat and COS retention still pending."
     },
     {
       "id": "T00",
