@@ -62,6 +62,26 @@ actor ModelManager {
 
     // MARK: - Local ASR Availability
 
+    /// Full managed-cache validation for settings; never hash weights on the UI actor.
+    enum QwenAvailability: Sendable { case managedVerified, legacyUnverified, unavailable }
+
+    nonisolated static func verifiedQwenAvailability() async throws -> QwenAvailability {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let root = ASRComponentResolver.defaultRoot(applicationSupport: support)
+        let worker = Task.detached(priority: .utility) {
+            let model = try ASRComponentResolver.managedModelIfPresent(in: root,
+                modelID: QwenModelCatalog.modelID, manifest: QwenModelCatalog.manifest())
+            try Task.checkCancellation()
+            if model != nil {
+                return isQwen3ASRServerAvailable ? QwenAvailability.managedVerified : .unavailable
+            }
+            return isQwen3ASRBundled ? QwenAvailability.legacyUnverified : .unavailable
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: { worker.cancel() }
+    }
+
     /// Whether Qwen3-ASR is available (bundled, dev, or HuggingFace cache).
     nonisolated static var isQwen3ASRBundled: Bool {
         let fm = FileManager.default

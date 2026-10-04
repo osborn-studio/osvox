@@ -18,9 +18,14 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
     @State private var volcResourceHint: String?
 
     // Local model states
-    @State private var localModelAvailable: Bool = ModelManager.isQwen3ASRBundled
+    @State private var localModelAvailable = false
+    @State private var modelChecking = true
+    @State private var modelCheckFailed = false
+    @State private var legacyModelUnverified = false
+    @State private var modelStatusTask: Task<Void, Never>?
     @State private var qwen3Running = false
     @State private var qwen3Toggling = false
+    @State private var qwen3StartFailed = false
     @AppStorage("tf_qwen3FinalEnabled") private var qwen3FinalEnabled = true
 
     // Model refresh
@@ -247,6 +252,7 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
 
             }
         }
+        .onDisappear { modelStatusTask?.cancel() }
         .task {
             loadASRCredentials()
             refreshModelStatus()
@@ -451,8 +457,17 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
     }
 
     private var localModelSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if localModelAvailable {
+        VStack(alignment: .leading, spacing: TF.spacingSM) {
+            if modelChecking {
+                Text(L("正在校验本地模型…", "Verifying local model…"))
+                    .foregroundStyle(TF.settingsTextSecondary)
+                    .accessibilityLabel(L("正在校验本地模型", "Verifying local model"))
+            } else if localModelAvailable {
+                if legacyModelUnverified {
+                    Text(L("检测到旧版模型目录，尚未进行完整性校验。", "Legacy model detected; integrity has not been verified."))
+                        .font(.caption)
+                        .foregroundStyle(TF.settingsTextSecondary)
+                }
                 // Qwen3-ASR row (Apple Silicon only)
                 #if arch(arm64)
                 if hasQwen3ASR {
@@ -494,7 +509,7 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
                             Button(L("启动", "Start")) { toggleQwen3(true) }
                                 .font(.system(size: 11, weight: .medium))
                                 .buttonStyle(.borderedProminent)
-                                .tint(TF.settingsAccentAmber)
+                                .tint(TF.settingsAccentBlue)
                                 .controlSize(.small)
                         }
                     }
@@ -508,48 +523,74 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
                     testButton(L("测试连接", "Test"), status: asrTestStatus) { testLocalModel() }
                 }
             } else {
-                // Lite version: no model bundled
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(TF.settingsAccentAmber)
-                        Text(L("本地识别需要下载完整版", "Local ASR requires the full version"))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(TF.settingsText)
-                    }
-                    Text(L("当前为云端识别版本，本地识别需要下载内嵌模型的完整版 DMG。",
-                           "This is the cloud-only version. Download the full DMG with embedded model for local ASR."))
-                        .font(.system(size: 10))
-                        .foregroundStyle(TF.settingsTextSecondary)
-                    Button {
-                        NSWorkspace.shared.open(URL(string: "https://github.com/gilosbornhello/voxlog/releases")!)
-                    } label: {
-                        HStack(spacing: 2) {
-                            Text(L("前往下载完整版", "Download Full Version"))
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 8))
-                        }
-                        .foregroundStyle(TF.settingsAccentBlue)
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                }
+                Label(
+                    modelCheckFailed
+                        ? L("本地模型校验失败", "Local model verification failed")
+                        : L("本地模型或运行组件尚未安装", "Local model or runtime is not installed"),
+                    systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(TF.settingsText)
+                Text(L("请导入已验证的模型并安装对应运行组件，然后重新检查。不会自动下载模型或切换云端识别。",
+                       "Import a verified model and install its runtime, then recheck. Models are not downloaded and cloud ASR is not selected automatically."))
+                    .font(.caption)
+                    .foregroundStyle(TF.settingsTextSecondary)
             }
+            if qwen3Running && (modelChecking || !localModelAvailable) {
+                Button(L("停止运行中的本地识别", "Stop running local ASR")) { toggleQwen3(false) }
+                    .disabled(qwen3Toggling)
+            }
+            Link(L("模型导入说明", "Model import instructions"),
+                 destination: URL(string: "https://github.com/osborn-studio/osvox/blob/codex/context-model-updates/docs/verification/component-updates/offline-import.md")!)
+            if qwen3StartFailed {
+                Label(L("本地识别服务启动失败，请检查模型和运行组件后重试。",
+                        "Local ASR failed to start. Check the model and runtime, then retry."),
+                      systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(TF.settingsText)
+            }
+            Button(L("重新检查模型", "Recheck model")) { refreshModelStatus() }
+                .disabled(modelChecking)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, TF.spacingSM)
     }
 
     private func refreshModelStatus() {
-        localModelAvailable = ModelManager.isQwen3ASRBundled
-        Task {
-            let mgr = SenseVoiceServerManager.shared
-            qwen3Running = await mgr.qwen3Port != nil
+        modelStatusTask?.cancel()
+        modelChecking = true
+        modelCheckFailed = false
+        modelStatusTask = Task {
+            let runningPort = await SenseVoiceServerManager.shared.qwen3Port
+            guard !Task.isCancelled else { return }
+            qwen3Running = runningPort != nil
+            do {
+                let available = try await ModelManager.verifiedQwenAvailability()
+                guard !Task.isCancelled else { return }
+                switch available {
+                case .managedVerified:
+                    localModelAvailable = true
+                    legacyModelUnverified = false
+                case .legacyUnverified:
+                    localModelAvailable = true
+                    legacyModelUnverified = true
+                case .unavailable:
+                    localModelAvailable = false
+                    legacyModelUnverified = false
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                localModelAvailable = false
+                modelCheckFailed = true
+            }
+            let port = await SenseVoiceServerManager.shared.qwen3Port
+            guard !Task.isCancelled else { return }
+            qwen3Running = port != nil
+            modelChecking = false
         }
     }
 
     private func toggleQwen3(_ enabled: Bool) {
         qwen3FinalEnabled = enabled
         qwen3Toggling = true
+        qwen3StartFailed = false
         Task {
             let mgr = SenseVoiceServerManager.shared
             if enabled {
@@ -559,6 +600,7 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
                 } catch {
                     NSLog("[ASRSettings] Qwen3 start failed: %@", String(describing: error))
                     qwen3FinalEnabled = false
+                    qwen3StartFailed = true
                 }
             } else {
                 await mgr.stopQwen3()

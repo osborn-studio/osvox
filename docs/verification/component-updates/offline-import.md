@@ -100,3 +100,36 @@ formal signing and installed-App acceptance remain release gates.
 
 Final checks: 95 model harness assertions, 11 ASR subprocess assertions and
 full macOS 26.5 build passed. Loop run `run_f69b9bf2-f9bc-4f9e-b9a1-b35037ee176d`.
+
+## Settings and provider-selection follow-up
+
+Settings now runs the same `managedModelIfPresent` validation as helper startup
+on a cancellable worker, displays checking/failure inline and offers recheck.
+Leaving the view cancels its task; a cancelled older refresh cannot update state.
+The managed store must pass its pinned manifest before settings offers Start.
+A missing store still uses the legacy availability heuristic during migration,
+and helper presence is not proof of successful runtime loading. The former
+full-DMG-only instruction/link has been replaced by model/runtime guidance.
+
+App startup preserves the selected local provider even when startup fails; it
+no longer changes Keychain's provider choice to Volcano. Settings also exposes
+manual helper startup errors inline. No audio is uploaded by these checks.
+
+Loop `task_9af7ec96`, run `run_70a51fb6-945a-4a85-be0a-33ae1b9a315c`, passed
+95 model checks, full macOS 26.5 build and diff verification. An initial host
+build caught a SwiftUI composition error, corrected before the passing Loop.
+Final inline startup-error text was separately rebuilt. GUI/VoiceOver and
+real-model load are not verified by compilation; installed App remains unchanged.
+
+Focused Claude CLI audit returned actual model `claude-opus-5-5`. Valid findings
+were addressed: availability is now a managed/legacy/unavailable enum, legacy
+results are labeled unverified, Stop remains accessible during verification and
+failed checks, and import instructions have an explicit documentation link.
+The cancellation finding was based on omitted context: the production verifier
+already checks between file entries and read chunks, covered by the cancelled
+verification fixture. It still cannot interrupt a blocked kernel read.
+
+Residual findings: legacy helper detection is an existence heuristic; automatic
+startup failure has no dedicated voice-surface banner yet; errors are currently
+coarse rather than categorized; settings/startup may hash concurrently. This
+is a focused review, not blanket approval or a real-device acceptance.
