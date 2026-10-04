@@ -255,13 +255,24 @@ actor SenseVoiceServerManager {
         logger.info("Qwen3-ASR server stopped")
     }
 
-    /// Check if the Qwen3 server is healthy.
-    nonisolated func isHealthy() async -> Bool {
-        guard let port = await qwen3Port else { return false }
-        let url = URL(string: "http://127.0.0.1:\(port)/health")!
+    /// Check only the current generation; an old response cannot validate a restarted child.
+    func isHealthy() async -> Bool {
+        await probeHealth { request in
+            let (_, response) = try await URLSession.shared.data(for: request)
+            return (response as? HTTPURLResponse)?.statusCode ?? 0
+        }
+    }
+
+    private func probeHealth(using probe: @Sendable (URLRequest) async throws -> Int) async -> Bool {
+        guard let port = qwen3Port, let process = qwen3Process else { return false }
+        let generation = launchGeneration
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/health")!)
+        request.timeoutInterval = 2
         do {
-            let (_, response) = try await URLSession.shared.data(from: url)
-            return (response as? HTTPURLResponse)?.statusCode == 200
+            let status = try await probe(request)
+            guard !Task.isCancelled, generation == launchGeneration,
+                  qwen3Process === process, process.isRunning, qwen3Port == port else { return false }
+            return status == 200
         } catch {
             return false
         }

@@ -93,3 +93,30 @@ Loop tasks: `task_13df1f12` (12 subprocess checks and full build) and
 
 Focused Claude Opus 5.5 audit was requested but exceeded the 45-second bound;
 no reviewer pass is claimed. Local actor-harness verification is independent.
+
+## Health checks track the current child
+
+`isHealthy` now probes from actor-owned state and sets a two-second URLRequest
+timeout. After awaiting the response, it verifies generation, Process identity,
+liveness, port and cancellation before accepting HTTP 200. A stopped/replaced
+child cannot become healthy due to an older in-flight response. This is the
+URLSession request timeout, not a proven two-second wall-clock deadline against
+a trickling peer. The production-handler harness verifies the URL/timeout,
+missing service without probing, 200, 503, thrown timeout and stop-during-probe
+(7 assertions). It uses injected status responses and an owned synthetic sleep
+child, not a real network timeout or ASR model. Existing 1,000 exit sequences
+also pass. Loop tasks `task_62c525ee` and `task_4928fcae` record verification.
+
+Actual Claude CLI model `claude-opus-5-5` reviewed this change. Its fixture-gap
+finding was addressed: final coverage is 12 health assertions, independently
+changing generation, process identity, port, liveness and cancellation in addition
+to the prior cases. The fixture resets its generation explicitly; production
+stop only terminates the owned synthetic child and clears in-memory state.
+Callsite review found settings reports failure without restart, and the WS client
+retries health before failing locally; neither changes the provider. Startup has
+its own health loop after assigning the process. A force-unwrapped shared port in
+the client's success log was also replaced with a captured optional guard, since
+the child can exit after a successful health response.
+Final verification: osstack `task_f0bc9b34`; no real network latency or model-load
+acceptance is claimed. Requests may still overlap, and URLSession's timeout
+semantics are not an absolute deadline.

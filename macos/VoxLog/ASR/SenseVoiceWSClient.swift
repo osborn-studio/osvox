@@ -51,11 +51,11 @@ actor SenseVoiceWSClient: SpeechRecognizer {
                 if await mgr.isHealthy() { healthy = true; break }
                 try await Task.sleep(for: .seconds(1))
             }
-            guard healthy else {
+            guard healthy, let readyPort = SenseVoiceServerManager.currentQwen3Port else {
                 throw SenseVoiceWSError.serverNotHealthy
             }
             eventContinuation?.yield(.ready)
-            logger.info("Qwen3 ASR client ready (port \(SenseVoiceServerManager.currentQwen3Port!))")
+            logger.info("Qwen3 ASR client ready (port \(readyPort))")
         } else {
             // Qwen3 not started, try to start
             let q3Enabled = UserDefaults.standard.object(forKey: "tf_qwen3FinalEnabled") as? Bool ?? true
