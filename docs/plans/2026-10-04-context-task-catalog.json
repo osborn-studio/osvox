@@ -91,7 +91,7 @@
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
       ],
-      "evidence": "PR #83 isolated COS download/decrypt/4-database integrity passed; complete session-revocation/no-replay/off-host key recovery rehearsal remains pending"
+      "evidence": "PR #83 isolated COS download/decrypt/4-database integrity passed; complete session-revocation/no-replay/off-host key recovery rehearsal remains pending PR83 4e673f3/cdc6f71: synthetic copied-session revocation and no-replay rehearsal, strengthened for reopened queue with authorization reenabled. 44 related tests pass via task_b8bad31e. Actual off-host restore, key custody and measured RPO/RTO remain incomplete."
     },
     {
       "id": "R03",
