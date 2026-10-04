@@ -394,3 +394,16 @@ PR #84 `548cbce`为健康检查设置2秒请求超时，响应后核对启动代
 ### 恢复队列重启验证
 
 PR #83已有`4e673f3`的合成恢复会话撤销与队列不重放测试；本轮`cdc6f71`补充恢复队列重开、恢复授权后仍不自动发送的持久性边界。osstack task_b8bad31e通过44项灾备相关测试、Ruff和diff检查。未调用真实COS/飞书或修改生产状态。合成测试不替代完整异地恢复、密钥保管及RPO/RTO实测，R02整体仍未完成。
+
+### 2026-10-04 19:48 UTC — queue diagnosis hardening
+
+PR #85 commit `beb2c2c` prevents a valid pending timestamp from masking invalid
+NULL/text/future/infinite timestamps in other queued records. Four reproductions
+failed before the fix; 53 status/access tests plus Ruff/diff checks pass.
+osstack task `task_0738d36a` and run
+`run_7861b863-6f0a-430a-8e92-6c97d0be77de` record verification. Claude CLI
+`claude-opus-5-5` found no concrete fix defects; its test hygiene suggestions
+were applied and retested. No production deployment or user-data mutation in
+this increment. R03 remains in progress; external notification and host-loss
+monitoring still need an independent receiver. GUI/VoiceOver still awaits the
+previously requested desktop unlock; no accessibility acceptance is claimed.
