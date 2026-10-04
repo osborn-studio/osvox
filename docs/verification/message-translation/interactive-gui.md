@@ -1,0 +1,67 @@
+# Interactive translation GUI acceptance
+
+## Scope
+
+This is an isolated native macOS app using production `ChatArea`,
+`MessageTextActions`, `MessageTranslationBlock`, and `MessageTranslationStore`.
+It injects synthetic completion results and a separate UserDefaults suite. The
+real Keychain implementation is excluded; credential access fails immediately.
+No AppState, engine, Feishu sender or real model request is used. The heading
+Open Context Flow labels the fixture; it is not a live Feishu conversation.
+The model name is a supported protocol fixture, not a model quality claim.
+
+Build, then open the exact output app through the desktop:
+
+```sh
+python3 scripts/verify_translation_acceptance.py \
+  --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk \
+  --output build/translation-gui --gui
+```
+
+The command only compiles. `--gui` is mutually exclusive with `--live` and
+`--render`; it does not launch or read real credentials. Output is
+`build/translation-gui/Vox Translation GUI.app`, identifier
+`com.osborn.voxagent.translation-gui`. Its settings button opens only a synthetic
+settings window. The copy buttons are production pasteboard actions; they were
+not exercised, preserving the user's clipboard.
+
+## Desktop evidence — 2026-10-05 (Beijing)
+
+| Case | Observed result |
+| --- | --- |
+| Success | Translate disabled while loading; original retained; Chinese result below original with copy/collapse controls |
+| Collapse / expand | Collapse hides result, translate expands cached result; call counter stays 1 |
+| Slow request | Cancel removes loading state; original retained |
+| Failure / retry | Inline failure and Retry; retry increases synthetic call counter from 3 to 4 |
+| Missing configuration | Configure Polish guidance; Settings opens synthetic settings window; no completion call |
+| Code only | Code-only message; call counter remains 4 |
+| Long result | 35-line result can scroll to bottom; scrollbar reaches 1, result remains within the conversation |
+| Appearance | Success result visually checked in light and dark; dark long result checked |
+| Accessibility tree | Chinese Copy original label and translation/button roles visible; does not prove audible VoiceOver |
+
+Initial GUI run caught an unsupported synthetic model identifier; switched the
+injected configuration to a supported `gpt-4o` protocol profile without making
+network calls. The real copy icon had an English default accessibility name;
+production ChatArea now explicitly labels it “复制原文” / “Copy original”.
+The sidebar subtitle now says “团队 Context 记录” / “Team context capture”.
+That sidebar text is compile-verified, not a live sidebar acceptance claim.
+
+The desktop resize attempt did not visibly change window size, so no manual
+narrow-window acceptance is claimed. Installed App integration, actual model
+quality, translation keyboard paths, audible VoiceOver, English layout and
+second-device testing remain open. No production install or user-data migration.
+
+## Verification
+
+osstack task `task_010a5d4f`, run
+`run_8ef7199b-894c-45de-9f6c-669b7f52c8b2`, completed the production translation
+regression harness, full macOS SDK 26.5 build, Ruff and diff checks. Evidence:
+ignored `build/chat-gui-loop/STATE.md`. The GUI runner itself compiled separately
+and was opened twice to check the corrected protocol fixture and copy label.
+
+The existing render runner also generated 24 native SwiftUI images at widths
+480/800 in light/dark appearances. `long-dark-480.png` was visually inspected:
+text wraps within the result card and copy/collapse controls remain visible.
+Generated images live in ignored `build/chat-gui-renders/`; generation does not
+mean all 24 images were individually inspected. Claude CLI Opus 5.5 source audit
+was bounded at 45 seconds and timed out without a result. No audit pass claimed.

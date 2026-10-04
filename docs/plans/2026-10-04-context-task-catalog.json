@@ -261,7 +261,7 @@
     {
       "id": "Q00",
       "title": "翻译安装版GUI和VoiceOver验收",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "C01"
       ],
@@ -274,7 +274,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "Isolated native GUI using production chat/translation components exercised success, collapse/cache, cancel, retry, missing-config settings route, code-only skip, long-scroll, light/dark. Copy original AX label fixed. Production regression/full macOS build passed via task_010a5d4f. 24 renders generated, 480pt dark long-text inspected. Not installed-App/VoiceOver/second-device acceptance; Opus review timed out at 45s. See docs/verification/message-translation/interactive-gui.md."
     },
     {
       "id": "Q01",

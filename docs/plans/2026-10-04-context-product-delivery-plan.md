@@ -440,3 +440,17 @@ also restored to its original off state. Claude CLI Opus 5.5 review timed out
 at 45 seconds, not counted as passing. Production installation unchanged;
 translation Q00, English layout, full settings and second-device gates remain.
 See PR84 `docs/verification/component-updates/gui-voiceover.md` for exact scope.
+
+### 2026-10-05 — interactive chat translation GUI
+
+Q00 is now IN_PROGRESS: an isolated native app uses the production chat and
+translation components with synthetic completions, separate settings and no
+real credentials/Feishu sender. Live GUI covered success, cache collapse/expand,
+cancel, failure/retry, configuration settings route, code-only skip and long
+result scrolling. Light/dark success inspected; 24 native renders generated,
+480pt dark long-text render inspected. Production original-copy accessibility
+name is now explicit Chinese/English; sidebar subtitle matches team Context
+recording. Translation regression/full SDK26.5 macOS build/Ruff passed via
+osstack task_010a5d4f. Opus 5.5 review timed out at 45s, not passed. Installed
+App integration, spoken VoiceOver, translation keyboard paths, English and
+second-device checks remain. See docs/verification/message-translation/interactive-gui.md.

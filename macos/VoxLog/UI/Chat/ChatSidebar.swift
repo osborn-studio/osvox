@@ -26,7 +26,7 @@ struct ChatSidebar: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Vox Agent")
                         .font(.system(size: 14, weight: .semibold))
-                    Text(L("Agent 任务控制中心", "Agent mission control"))
+                    Text(L("团队 Context 记录", "Team context capture"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
