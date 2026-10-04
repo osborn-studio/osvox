@@ -39,3 +39,13 @@ Result: 4 databases, integrity=ok, production_modified=false; transient unit exi
 A second Claude Opus 5.5 static review found no isolation blocker; inventory matching was added. Its public-key-sender hypothesis does not apply: the producer uses symmetric GPG encryption, not public-key encryption, and the wrapper verifies a separately captured encrypted-file hash before decrypting. Producer writes an uncompressed tar with runtime.json and SQLite snapshots, matching this verifier. No assertion of independently signed backups is made.
 
 The verifier's synthetic tests cover real SQLite restoration, path traversal, links, duplicate/unknown members, inventory mismatch and cleanup after failure. The live run used the same logic before removing an unused import. Final local verification records 32 passing tests across backup, COS and restore verifier, plus Ruff.
+
+## Manifest-v2 follow-up (development, not yet deployed)
+
+The producer now records each closed database snapshot and copied runtime.json by relative path, byte count and SHA-256 in schemaVersion=2. The verifier requires exact equality with observed contents, including no missing/extra entries. Legacy count-only archives require explicit `--allow-legacy-manifest` plus repeated `--expected-database` arguments and report `manifest_verified=false`; old archives remain available and are not rewritten.
+
+This closes the static review's content-binding concern. It does not authenticate an attacker-controlled manifest independently, prove business completeness, revoke recovered credentials, or implement the no-replay rehearsal. Continue to check the independently recorded encrypted archive hash and checked symmetric GPG decryption.
+
+Osstack run `run_d98e0229-fc56-4e87-bc03-7bd7a4d8d8f8`: 39 tests and Ruff passed, including producer → real GPG → verifier integration, hash/size/path mismatch, modified config, unknown manifest version and explicit legacy acceptance. Claude CLI actual model claude-opus-5-5 found no introduced blocker; Python 3.11+ is required by hashlib.file_digest and the production interpreters are 3.12.3. The busboy 3.2.2 lockfile fix already verified in #82 is also included here; root lockfile audit has zero advisories. Mobile upstream advisories remain blocked.
+
+Production still uses the earlier 2a321d8 backup-only override and earlier isolated verifier. These manifest-v2 changes are not a new deployment claim and do not change the previously recorded live evidence.

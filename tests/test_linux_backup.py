@@ -1,6 +1,8 @@
 """Exercise backup lifecycle with real SQLite/GPG and a fake service manager."""
 import importlib.util
 import io
+import json
+import hashlib
 import os
 import shutil
 import sqlite3
@@ -120,6 +122,17 @@ def test_real_encrypted_snapshot_and_restart_on_disk(setup, monkeypatch):
         assert bundle.extractfile('snapshot/runtime.json').read() == b'{}'
         restored = runtime / 'restored.db'
         restored.write_bytes(bundle.extractfile('snapshot/sessions.db').read())
+        manifest = json.load(bundle.extractfile('snapshot/manifest.json'))
+        assert manifest['schemaVersion'] == 2
+        assert set(manifest['files']) == {'sessions.db', 'input-backup.sqlite', 'runtime.json'}
+        assert manifest['files']['sessions.db']['sha256'] == hashlib.sha256(restored.read_bytes()).hexdigest()
+    verifier_spec = importlib.util.spec_from_file_location(
+        'restore_verifier', Path(__file__).parents[1] / 'deploy/feishu-team/verify-restore.py')
+    verifier = importlib.util.module_from_spec(verifier_spec)
+    verifier_spec.loader.exec_module(verifier)
+    tar_path = runtime / 'verify.tar'
+    tar_path.write_bytes(result.stdout)
+    assert verifier.verify(tar_path, runtime)['manifest_verified'] is True
     with sqlite3.connect(restored) as connection:
         assert connection.execute('select value from records').fetchall() == [('synthetic',)]
 

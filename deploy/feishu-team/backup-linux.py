@@ -88,6 +88,7 @@ def backup(root, destination, runtime, config, password):
                     if stopped not in ('inactive', 'failed'):
                         raise RuntimeError('Service did not stop; snapshot aborted')
                 count = 0
+                inventory = {}
                 for source in root.rglob('*'):
                     if source.is_symlink():
                         raise RuntimeError('Unexpected symlink; snapshot aborted')
@@ -122,11 +123,22 @@ def backup(root, destination, runtime, config, password):
                         dst.execute('PRAGMA journal_mode=DELETE')
                         if dst.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                             raise RuntimeError('SQLite integrity check failed')
+                    with target.open('rb') as stream:
+                        inventory[target.relative_to(snapshot).as_posix()] = {
+                            'size': target.stat().st_size, 'sha256': digest(stream).hex(),
+                        }
                     count += 1
                 if not count:
                     raise RuntimeError('No SQLite databases; snapshot aborted')
                 shutil.copyfile(config, snapshot / 'runtime.json')
+                config_copy = snapshot / 'runtime.json'
+                with config_copy.open('rb') as stream:
+                    inventory['runtime.json'] = {
+                        'size': config_copy.stat().st_size, 'sha256': digest(stream).hex(),
+                    }
                 (snapshot / 'manifest.json').write_text(json.dumps({
+                    'schemaVersion': 2,
+                    'files': inventory,
                     'createdAt': stamp,
                     'release': str(Path('/opt/vox-agent/current').resolve()),
                     'databases': count,
