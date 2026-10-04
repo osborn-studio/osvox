@@ -22,7 +22,7 @@ struct FixtureContent: View {
                 Text("失败").tag("failed")
                 Text("未安装").tag("missing")
             }.pickerStyle(.segmented)
-            Toggle("深色模式", isOn: $dark)
+            Toggle("深色窗口（设置内容保持浅色）", isOn: $dark)
             LocalASRStatusView(checking: scenario == "checking",
                 available: scenario == "verified" || scenario == "legacy",
                 legacy: scenario == "legacy", failed: scenario == "failed",
@@ -35,6 +35,8 @@ struct FixtureContent: View {
         .padding(TF.spacingXL)
         .frame(width: 620, height: 460, alignment: .topLeading)
         .background(TF.settingsBg)
+        // Match SettingsView: its warm settings palette is intentionally light-only.
+        .environment(\.colorScheme, .light)
         .preferredColorScheme(dark ? .dark : .light)
     }
 }
