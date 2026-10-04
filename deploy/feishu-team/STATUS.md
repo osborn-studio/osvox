@@ -59,3 +59,18 @@ Config SHA-256 and service PID were unchanged before/after. No service restart,
 member changes or Feishu API requests. 100 status/access/runtime/login tests
 and Ruff passed after audit corrections. This is a standalone utility deployment,
 not a new client release or completion of external alerting.
+
+## Mixed queue timestamp hardening — 2026-10-04 19:48 UTC
+
+`MIN(created)` could hide NULL, text, future or positive-infinite timestamps
+beside a valid pending row. Validate every pending/sending timestamp within the
+same read transaction before reporting a healthy queue. The writer stores REAL
+epoch seconds (`engine/input_backup.py`); no schema or message mutation is needed.
+Four regression cases failed before the fix. Five invalid-value cases now pass,
+including negative infinity as existing coverage. 53 status/access tests, Ruff
+and diff checks pass. osstack task `task_0738d36a`, run
+`run_7861b863-6f0a-430a-8e92-6c97d0be77de`, records verification in ignored
+`build/queue-timestamp/STATE.md`. Claude CLI model `claude-opus-5-5` found no
+concrete fix defects; test precondition and connection cleanup suggestions were
+applied, followed by another 53-test pass. This change is not yet deployed;
+the earlier production acceptance remains tied to revision `b1e3bd9`.

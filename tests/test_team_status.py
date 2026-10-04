@@ -1,3 +1,4 @@
+from contextlib import closing
 import importlib.util
 import io
 import json
@@ -219,3 +220,12 @@ def test_collect_checks_separate_storage_and_cos_order(monkeypatch, tmp_path):
     assert code == 1
     cos = next(c for c in report["checks"] if c["name"] == "cos_last_run")
     assert cos["reason"] == "cos_run_predates_latest_snapshot"
+
+
+@pytest.mark.parametrize("created", [None, "invalid", NOW + 120, float("inf"), float("-inf")])
+def test_mixed_queue_does_not_hide_invalid_wait_timestamp(db_path, created):
+    assert status.check_queue(db_path, NOW)["status"] == "ok"
+    with closing(sqlite3.connect(db_path)) as db, db:
+        db.execute("INSERT INTO backup_records VALUES (?,?,?)", ("2", created, "PRIVATE"))
+        db.execute("INSERT INTO backup_outbox VALUES (?,?)", ("2", "sending"))
+    assert status.check_queue(db_path, NOW) == status.unknown("queue")

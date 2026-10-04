@@ -204,13 +204,20 @@ def check_queue(path, now):
                 "SELECT COUNT(*) FROM backup_outbox WHERE status NOT IN (?,?,?,?,?,?) OR status IS NULL",
                 statuses,
             ).fetchone()[0]
+            # MIN ignores NULLs and can hide malformed/future rows beside a valid row.
+            invalid_wait_times = db.execute(
+                "SELECT COUNT(*) FROM backup_outbox o JOIN backup_records r ON r.id=o.id "
+                "WHERE o.status IN ('pending','sending') AND "
+                "(typeof(r.created) NOT IN ('integer','real') OR r.created < 0 OR r.created > ?)",
+                (now + 60,),
+            ).fetchone()[0]
             oldest = db.execute(
                 "SELECT MIN(r.created) FROM backup_outbox o JOIN backup_records r ON r.id=o.id WHERE o.status IN ('pending','sending')"
             ).fetchone()[0]
             unmatched = db.execute(
                 "SELECT COUNT(*) FROM backup_outbox o LEFT JOIN backup_records r ON r.id=o.id WHERE r.id IS NULL"
             ).fetchone()[0]
-        if other or unmatched:
+        if other or unmatched or invalid_wait_times:
             return unknown("queue")
         if oldest is None and counts["pending"] + counts["sending"] > 0:
             return unknown("queue")
