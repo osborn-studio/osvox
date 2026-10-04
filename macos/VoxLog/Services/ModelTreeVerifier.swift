@@ -10,14 +10,55 @@ import Foundation
 enum ModelTreeVerifier {
     enum Failure: Error, Equatable {
         case unsafeRoot, unsafeFile(String), sizeMismatch(String), hashMismatch(String), readFailed
+        case stagingFailed, writeFailed, insufficientSpace
+    }
+
+    /// Creates a private temporary copy. Caller owns cleanup; no cache publication or activation.
+    /// Only trusted manifest entries are copied, never extra files or source links.
+    static func stage(root: URL, manifest: ModelManifest, stagingParent parent: URL) throws -> URL {
+        // Caller supplies a private canonical parent on the intended store volume.
+        let parentFD = try openRoot(parent)
+        defer { close(parentFD) }
+        var volume = statfs()
+        guard fstatfs(parentFD, &volume) == 0, volume.f_bsize > 0 else { throw Failure.stagingFailed }
+        let required = UInt64(manifest.totalBytes) + 64 * 1024 * 1024
+        guard volume.f_bavail >= (required + UInt64(volume.f_bsize) - 1) / UInt64(volume.f_bsize) else {
+            throw Failure.insufficientSpace
+        }
+        var template = Array(parent.appendingPathComponent("vox-model-stage-XXXXXX").path.utf8CString)
+        let created: String? = template.withUnsafeMutableBufferPointer { buffer in
+            guard let path = mkdtemp(buffer.baseAddress!) else { return nil }
+            return String(cString: path)
+        }
+        guard let created else { throw Failure.stagingFailed }
+        let destination = URL(fileURLWithPath: created, isDirectory: true)
+        var succeeded = false
+        defer { if !succeeded { try? FileManager.default.removeItem(at: destination) } }
+        try inspect(root: root, manifest: manifest, copyingTo: destination)
+        try verify(root: destination, manifest: manifest)
+        succeeded = true
+        return destination
     }
 
     static func verify(root: URL, manifest: ModelManifest) throws {
+        try inspect(root: root, manifest: manifest, copyingTo: nil)
+    }
+
+    private static func inspect(root: URL, manifest: ModelManifest, copyingTo destination: URL?) throws {
+        let rootFD = try openRoot(root)
+        defer { close(rootFD) }
+        for entry in manifest.files {
+            try verify(entry: entry, rootFD: rootFD, copyingTo: destination)
+        }
+    }
+
+    private static func openRoot(_ root: URL) throws -> Int32 {
         guard root.isFileURL, root.path.hasPrefix("/"), !root.path.utf8.contains(0) else { throw Failure.unsafeRoot }
         // Walk from / using descriptors so symlink ancestors cannot redirect inspection.
         var rootFD = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard rootFD >= 0 else { throw Failure.unsafeRoot }
-        defer { close(rootFD) }
+        var success = false
+        defer { if !success { close(rootFD) } }
         for part in root.path.split(separator: "/") {
             guard part != ".", part != ".." else { throw Failure.unsafeRoot }
             let next = openat(rootFD, String(part), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -30,12 +71,11 @@ enum ModelTreeVerifier {
               rootMetadata.st_uid == geteuid(), rootMetadata.st_mode & 0o022 == 0 else {
             throw Failure.unsafeRoot
         }
-        for entry in manifest.files {
-            try verify(entry: entry, rootFD: rootFD)
-        }
+        success = true
+        return rootFD
     }
 
-    private static func verify(entry: ModelManifest.Entry, rootFD: Int32) throws {
+    private static func verify(entry: ModelManifest.Entry, rootFD: Int32, copyingTo destination: URL?) throws {
         var parent = dup(rootFD)
         guard parent >= 0 else { throw Failure.readFailed }
         defer { close(parent) }
@@ -61,6 +101,17 @@ enum ModelTreeVerifier {
             throw Failure.unsafeFile(entry.path)
         }
         guard metadata.st_size == entry.size else { throw Failure.sizeMismatch(entry.path) }
+        var output: Int32 = -1
+        defer { if output >= 0 { close(output) } }
+        if let destination {
+            let file = destination.appendingPathComponent(entry.path)
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
+            } catch { throw Failure.stagingFailed }
+            output = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard output >= 0 else { throw Failure.writeFailed }
+        }
         var hasher = SHA256()
         var bytes: Int64 = 0
         var buffer = [UInt8](repeating: 0, count: 1024 * 1024)
@@ -75,10 +126,24 @@ enum ModelTreeVerifier {
             if count == 0 { break }
             bytes += Int64(count)
             guard bytes <= entry.size else { throw Failure.sizeMismatch(entry.path) }
+            if output >= 0 {
+                try buffer.withUnsafeBytes { raw in
+                    var offset = 0
+                    while offset < count {
+                        let written = Darwin.write(output, raw.baseAddress!.advanced(by: offset), count - offset)
+                        if written < 0 && errno == EINTR { continue }
+                        guard written > 0 else { throw Failure.writeFailed }
+                        offset += written
+                    }
+                }
+            }
             hasher.update(data: Data(buffer.prefix(count)))
         }
         guard bytes == entry.size else { throw Failure.sizeMismatch(entry.path) }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         guard digest == entry.sha256 else { throw Failure.hashMismatch(entry.path) }
+        if output >= 0 {
+            guard fsync(output) == 0 else { throw Failure.writeFailed }
+        }
     }
 }

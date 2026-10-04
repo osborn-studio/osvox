@@ -56,3 +56,46 @@ The audit was static; post-fix checks were executed by the host through osstack.
 - Complete lease/process lifecycle, download/import UI, real-model and device
   acceptance. No installed App, model cache, user data or production service was
   changed by this tranche.
+
+## Verified temporary copying — 2026-10-04
+
+`ModelTreeVerifier.stage` now returns a private, independently copied temporary
+model tree beneath a caller-supplied canonical, owned staging parent on the intended
+model volume. A capacity check requires model bytes plus 64 MiB headroom (not
+a reservation; later write failures remain possible). It reads only catalog-listed entries using the existing no-follow
+file descriptors and streams into exclusive 0600 files beneath a 0700 random
+`mkdtemp` directory. Each file is hashed during copying, flushed, and the complete
+copy is verified again before return. Original files are never altered. Unlisted
+files are not copied; a later source edit does not change the copied bytes.
+Failure triggers best-effort removal of only this invocation's temporary tree.
+The caller owns cleanup after success. A process crash can leave a temporary
+tree; this is not a persistent cache receipt or a publication transaction.
+
+The initial default system-temporary path was rejected because Foundation retained
+`/var` on this Mac. The final API instead requires an explicit symlink-free parent,
+so it neither chooses the internal disk nor silently follows aliases. The `mkdtemp`
+result is converted inside the buffer's valid lifetime. Same-user malicious mutation remains outside the owned-staging
+contract. Source restrictions are unchanged: symlinks, hard links and writable
+shared source trees are rejected, so this is not yet an importer for arbitrary
+Hugging Face caches or foreign-owned installed Apps.
+
+The CLT harness now passes 46 checks, including empty/nested copies, ignoring
+extra files, source independence, failed-hash cleanup and source preservation, multi-chunk bytes, permissions and late-entry failure cleanup.
+Full App compilation passed using the repository's macOS 26.5 SDK. The default
+27.0 SDK build failed because its SwiftUI macro plugin was unavailable; that run
+is not counted as passing. No XCTest, installed App, real model, download, ASR
+activation or production deployment is claimed by this addition.
+
+Still pending: same-volume persistent store, locks and leases, capacity reservation,
+crash recovery, trusted catalog integration, resolver wiring and real-model
+acceptance. Temporary copying alone does not complete U03/U04 or model reuse.
+
+Claude CLI returned actual model `claude-opus-5-5` for a source-only review of the
+initial addition. Its path and volume findings were addressed with explicit
+parent selection and preflight; write/staging errors now have distinct types.
+Nested, empty, multi-chunk and late-failure tests were added. Host tests/build
+validate these post-review edits; a second model audit is not claimed. The second
+read pass intentionally checks persisted copy bytes. Per-file fsync is not a
+power-loss durability guarantee; atomic persistent publication remains pending.
+Cleanup is best-effort on errors and not a crash reaper. Destination path-based
+writes rely on the documented private, exclusively owned staging contract.

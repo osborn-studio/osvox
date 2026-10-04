@@ -37,6 +37,9 @@ import Darwin
         let config = root.appendingPathComponent("config.json")
         try Data().write(to: config)
         try ModelTreeVerifier.verify(root: root, manifest: manifest); checks += 1
+        let emptyStage = try ModelTreeVerifier.stage(root: root, manifest: manifest, stagingParent: root)
+        defer { try? fm.removeItem(at: emptyStage) }
+        try ModelTreeVerifier.verify(root: emptyStage, manifest: manifest); checks += 1
         try Data("tamper".utf8).write(to: config)
         rejects { try ModelTreeVerifier.verify(root: root, manifest: manifest) }
         try fm.removeItem(at: config)
@@ -70,6 +73,17 @@ import Darwin
         try fm.createDirectory(at: nested, withIntermediateDirectories: false)
         for (name, value) in samples { try Data(value.utf8).write(to: root.appendingPathComponent(name)) }
         try ModelTreeVerifier.verify(root: root, manifest: multiple); checks += 1
+        let nestedStage = try ModelTreeVerifier.stage(root: root, manifest: multiple, stagingParent: root)
+        defer { try? fm.removeItem(at: nestedStage) }
+        try ModelTreeVerifier.verify(root: nestedStage, manifest: multiple); checks += 1
+        try Data("bad".utf8).write(to: nested.appendingPathComponent("x"))
+        let stagesBefore = Set(try fm.contentsOfDirectory(atPath: root.path))
+        do {
+            _ = try ModelTreeVerifier.stage(root: root, manifest: multiple, stagingParent: root)
+            fatalError("Expected late-entry hash failure")
+        } catch ModelTreeVerifier.Failure.hashMismatch("a/x") { checks += 1 }
+        let stagesAfter = Set(try fm.contentsOfDirectory(atPath: root.path))
+        precondition(stagesAfter == stagesBefore); checks += 1
         try fm.removeItem(at: nested.appendingPathComponent("x"))
         try fm.removeItem(at: nested)
         try fm.createSymbolicLink(at: nested, withDestinationURL: root)
@@ -87,6 +101,37 @@ import Darwin
         rejects { try ModelTreeVerifier.verify(root: root, manifest: one) }
         precondition(chmod(config.path, 0o600) == 0)
         try ModelTreeVerifier.verify(root: root, manifest: one); checks += 1
+        let extra = root.appendingPathComponent("ignored-secret")
+        try Data("not a model".utf8).write(to: extra)
+        let staged = try ModelTreeVerifier.stage(root: root, manifest: one, stagingParent: root)
+        defer { try? fm.removeItem(at: staged) }
+        let copied = try Data(contentsOf: staged.appendingPathComponent("config.json"))
+        precondition(copied == payload)
+        precondition(!fm.fileExists(atPath: staged.appendingPathComponent("ignored-secret").path))
+        checks += 2
+        try Data("B".utf8).write(to: config)
+        try ModelTreeVerifier.verify(root: staged, manifest: one); checks += 1
+        let temporary = root
+        let before = Set(try fm.contentsOfDirectory(atPath: temporary.path).filter { $0.hasPrefix("vox-model-stage-") })
+        rejects { _ = try ModelTreeVerifier.stage(root: root, manifest: one, stagingParent: root) }
+        let after = Set(try fm.contentsOfDirectory(atPath: temporary.path).filter { $0.hasPrefix("vox-model-stage-") })
+        precondition(before == after); checks += 1
+        let preserved = try Data(contentsOf: config)
+        precondition(preserved == Data("B".utf8)); checks += 1
+        // Exercise a complete chunk plus a partial tail, including persisted file permissions.
+        let large = Data(repeating: 0x41, count: 1024 * 1024 + 1)
+        let largeHash = ModelManifest.hash(large)
+        let largeJSON = "[{\"path\":\"config.json\",\"sha256\":\"\(largeHash)\",\"size\":1048577}]"
+        let largeManifest = try ModelManifest(files: [.init(path: "config.json", size: Int64(large.count), sha256: largeHash)], expectedDigest: ModelManifest.hash(Data(largeJSON.utf8)))
+        try large.write(to: config)
+        let largeStage = try ModelTreeVerifier.stage(root: root, manifest: largeManifest, stagingParent: root)
+        defer { try? fm.removeItem(at: largeStage) }
+        let largeCopy = try Data(contentsOf: largeStage.appendingPathComponent("config.json"))
+        precondition(largeCopy == large); checks += 1
+        var info = stat()
+        precondition(lstat(largeStage.path, &info) == 0 && info.st_mode & 0o777 == 0o700); checks += 1
+        precondition(lstat(largeStage.appendingPathComponent("config.json").path, &info) == 0 && info.st_mode & 0o777 == 0o600 && info.st_nlink == 1); checks += 1
+        rejects { _ = try ModelTreeVerifier.stage(root: root, manifest: largeManifest, stagingParent: alias) }
         print("Model manifest and descriptor verification: \(checks) checks passed")
     }
 }
