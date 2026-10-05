@@ -575,3 +575,13 @@ Debug/non-DEBUG fixture tests and macOS debug build passed after correction.
 osstack task_836abbda records the earlier successful verification; the initial
 URL-comparison fixture failure and post-audit standalone checks are documented.
 U03 remains partial for legacy byte trust and installed/package acceptance.
+
+### 2026-10-05 16:59 Asia/Shanghai — persistent ASR selection CI
+
+PR84 `b1cfe9f`: added actual-manager Debug/non-DEBUG runtime and model-selection
+harness to the existing macOS CI job, without skipping any prior gates. Full
+local Release compilation with SDK26.5 and harness passed in osstack
+task_c4ffc0e0; Ruby YAML parsing validated workflow syntax and the blocking step.
+Existing CI already included Release build; this adds the missing selection
+regression gate. New remote CI is pending; signing, packaging and installed GUI
+acceptance remain separate. No production or installed App changed.
