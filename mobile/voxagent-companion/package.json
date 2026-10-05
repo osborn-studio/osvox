@@ -10,7 +10,9 @@
     "web": "expo start --web",
     "fixtures:check": "node ../../scripts/mobile_contract_fixtures.mjs --check",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && node ../../scripts/verify_mobile_asset_parser.cjs"
+    "test": "npm run security:regression && vitest run && node ../../scripts/verify_mobile_asset_parser.cjs",
+    "postinstall": "node ../../scripts/patch_mobile_dependencies.cjs",
+    "security:regression": "node ../../scripts/patch_mobile_dependencies.cjs --check && node ../../scripts/verify_mobile_dependency_defenses.cjs"
   },
   "dependencies": {
     "expo": "~57.0.2",
