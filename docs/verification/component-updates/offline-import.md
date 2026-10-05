@@ -234,3 +234,77 @@ verification both exit 0. Local reproduction script `helper.py`, result
 `build/real-model-acceptance/`. No new Claude audit is claimed for this
 execution-only evidence. Installed-App activation, bundled-runtime equivalence,
 real spoken audio, leases, signed updates and second-device acceptance remain.
+
+## Synthetic bilingual speech — 2026-10-05 12:54 Asia/Shanghai
+
+Extended real-helper acceptance beyond silence with four explicitly synthetic
+macOS TTS utterances. `say -v Tingting` generated two Chinese samples;
+`say -v Samantha` generated two English samples. Converted with
+`afconvert -f WAVE -d LEI16@16000 -c 1`, then sent 6,400-byte PCM frames spaced
+30 ms apart and an empty final frame over the production helper WebSocket.
+This is accelerated input, not a realtime microphone/latency test. The helper
+used the same quantized runtime, isolated projection, localhost-only sandbox
+and model-store write denial as above. TTS generation itself was not sandboxed.
+No personal audio or real Feishu calls were involved.
+
+| Synthetic input | Final result | Normalized character error rate |
+|---|---|---|
+| 今天我修复了登录问题，明天继续验证备份功能。 | Exact | 0% |
+| 请打开设置，选择本地语音识别，然后保存。 | Exact | 0% |
+| I want to test the coding group. | I want to test the coding groove. | 12% |
+| The local model should work without downloading again. | Exact | 0% |
+
+All four received completion. A synthetic legacy vocabulary file was supplied
+(`Vocabulary: OpenClaw, OSBORN, Claude Code, Tailscale, Obsidian, FastAPI,
+SwiftUI, VoxLog, SDK, CLI`); the production helper logged that vocabulary prompts
+are disabled. None of the observed partial or final transcripts echoed that
+list. The automated smoke threshold (set before execution) was <=25% normalized
+character distance plus absence of selected vocabulary markers; it is **not** a
+semantic correctness or release-quality gate. In particular, `group → groove`
+is an unresolved semantic recognition error despite passing that threshold.
+Three of four samples matched exactly; no broader accuracy claim is supported.
+
+Committed `synthetic-speech-results.json` records every synthetic partial/final,
+input WAV hashes, and per-case scores. Normalization retains alphanumeric
+characters and lowercases, ignoring punctuation and spaces. Local generated
+WAVs and runner `speech.py` remain in ignored `build/real-model-acceptance/`.
+This does not prove the previous vocabulary bug causally fixed on the old
+version, nor cover accents, noisy/long audio, mixed-language proper nouns,
+installed-App microphone behavior or another Mac.
+
+osstack task `task_466252d0`, run
+`run_321ea9a6-f445-4bbf-87d2-f2b8b392829f` completed the protocol/smoke checks and
+fresh model integrity verification. Test helper was terminated and reaped.
+Q01 remains in progress; the actual user recording has not been replayed.
+
+### Opus challenge and bounded follow-up
+
+Claude CLI returned actual model `claude-opus-5-5`, exit 0. It reviewed the
+supplied runner/claims, not the whole repository, and did not execute tests.
+Accepted findings: silent string replacements could weaken evidence; a loose
+CER gate is not semantic accuracy; accelerated frames do not verify realtime
+pacing; final-event multiplicity was not checked; TTS reference pronunciation
+was not independently confirmed. The earlier lexical substitution's origin
+(TTS versus ASR) is therefore unresolved, rather than a diagnosed model bug.
+English `group → groove` is one word substitution in seven words (WER 14.3%).
+
+Follow-up hardened the local runner: assert each replacement occurs exactly
+once, retain expanded harness/helper source hashes, record sandbox profile and
+quantization observation, pace 200 ms audio frames at 200 ms intervals, require
+partials and exactly one final before completion. Added the same English
+sentence using Daniel. Five-case run completed: four normalized-exact matches,
+Samantha still `group → groove`; Daniel returned `group`. This suggests voice
+sensitivity but does not establish its cause. The other three original results
+remained unchanged. It is one follow-up run, not three repeated reliability
+trials, and does not measure latency or post-completion stray frames.
+
+Synthetic vocabulary is intentionally **not consumed** by this helper. Absence
+of echoes is an observation, not proof of hotword recognition/suppression.
+Blacklist check was removed as an acceptance gate; actual transcripts are in
+the committed JSON, which now records the five-case follow-up. No change was
+made to product inference code or recognition output to force sample results.
+
+osstack follow-up task `task_fa226c27`, run
+`run_1e2ad4ec-08a7-43a9-abcd-4585f4dc5145` verified the strengthened receipt and
+fresh cache integrity. Both commands exit 0. Human reference listening,
+microphone/installed-App/VoiceOver and multi-device acceptance are still open.
