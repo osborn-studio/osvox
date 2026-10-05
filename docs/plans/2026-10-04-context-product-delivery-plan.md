@@ -498,3 +498,17 @@ checks/Ruff; a follow-up real flock contention test passed, for six exit cases
 and four preservation checks. No real model/cache/network operations. This is
 CLI usability work; App error categories, real model loading and signed updates
 remain outstanding. See PR84 offline-import.md for verification limits.
+
+### 2026-10-05 — real offline model cache acceptance
+
+PR84 `dcc943b`: found unpacked release model source, imported into fresh private
+SSD test store using pinned CLI; sandbox denied network and source writes.
+Nine files passed fixed revision/digest verification. Re-import with nonexistent
+source reused the same projection without inode/size/mtime changes. Existing
+MLX runtime then loaded that cache and transcribed one second of synthetic
+silence under network and cache-write denial; exit 0. Fresh integrity check
+passed. osstack task_e1080ef7 verified receipts and execution evidence.
+This clears the real import/source-free reuse and local runtime component gate;
+it is not a spoken-quality, installed-App, bundled-runtime or second-device pass.
+No user/default model cache was changed. Source/method/version evidence is in
+PR84 offline-import.md; U03/U04 remain IN_PROGRESS for their other requirements.
