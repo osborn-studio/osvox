@@ -416,3 +416,23 @@ require a legacy model, and that the pinned HF revision is 40 hex characters.
 Post-fix Debug/non-DEBUG harness and macOS debug build passed independently
 (exit 0); the osstack run above predates this audit correction. No new review
 approval is inferred for unreviewed product surfaces or packaged installation.
+
+## Release compilation and persistent CI gate — 2026-10-05 16:59 Asia/Shanghai
+
+Full local macOS Release compilation passed with explicit CLT SDK 26.5:
+`swift build --package-path macos -c release --sdk
+/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`. osstack task
+`task_c4ffc0e0`, run `run_16d1e8cd-d1f6-4919-bf69-7259b8632dd4`, then passed the
+actual-manager Debug/non-DEBUG runtime and model-selection harness. This is a
+local full-app Release build, not signing, notarization, App packaging or GUI
+acceptance. Existing CI already builds Release with warnings-as-errors.
+
+Added the previously local-only `verify_asr_exit.py --launch-policy` check to
+the existing macOS CI job. It now continuously checks bundled/developer runtime
+boundaries, settings/launch consistency, directory rejection, managed-only
+preflight compatibility and explicit legacy model selection in both modes.
+Uses the runner SDK from xcrun, has no skip/continue-on-error override, does not
+start real helpers or download model weights. Ruby's YAML parser validated the
+workflow and required step (Python PyYAML and Node yaml were unavailable; no
+new dependencies installed). Remote CI for this new workflow change is pending
+at commit time. No new Claude audit claimed for this two-line workflow addition.
