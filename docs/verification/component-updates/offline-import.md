@@ -151,3 +151,55 @@ and four preservation checks passed. Tests use temporary synthetic directories;
 no real models, production cache or network were touched. Disk-full/hash-error
 categories compile but were not newly fault-injected in this increment. No new
 independent Claude audit is claimed. This changes the CLI, not App error UI.
+
+## Real model offline acceptance — 2026-10-05
+
+The unpacked release source `/Volumes/AIMATE_WORK/vox-qwen-release/model` was
+available, removing the need to mount the DMG for this check. Created a fresh,
+private, isolated SSD store at
+`/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/qwen-acceptance-p6xphbe8`.
+No installed App or default Components cache was changed.
+
+Using the compiled import CLI from revision `2313c7a` under macOS sandbox-exec
+`(version 1)(allow default)(deny network*)`, with source writes additionally
+denied, performed:
+
+1. Import the unpacked source: exit 0, 2.65 seconds.
+2. Independently verify the published cache: exit 0, 0.72 seconds.
+3. Import again with a nonexistent source path: exit 0, 0.75 seconds. Same receipt
+   and all nine projection file inode/size/mtime values unchanged; staging empty.
+
+All receipts matched model `qwen3-asr-0.6b`, revision
+`5eb144179a02acc5e5ba31e748d22b0cf3e303b0`, digest
+`fa38dbb84faec2dc363a2761fbc628d1380ef0b5088e4d5836bc1be03984a0dc`.
+These timings describe this machine/cache state, not a benchmark or SLA.
+
+Then used existing `/Volumes/AIMATE_WORK/vox-qwen-release/venv/bin/python`
+(mlx-qwen3-asr 0.4.4, mlx 0.29.3, numpy 2.5.3) under network-denied sandbox with
+writes to the entire acceptance store denied. HF_HUB_OFFLINE and
+TRANSFORMERS_OFFLINE were both 1; PYTHONDONTWRITEBYTECODE was 1. The actual
+runtime operation was equivalent to:
+
+```python
+from mlx_qwen3_asr import Session
+import numpy as np
+session = Session(verified_path)
+result = session.transcribe(np.zeros(16000, dtype=np.float32))
+```
+
+Exit 0; Session load plus one-second synthetic silence returned a
+TranscriptionResult in 0.75 seconds. No microphone, employee content, real model
+network request or Feishu call. Post-runtime CLI verification passed again.
+No transcript quality assertion is made for silence. Runtime metadata lookup
+for transformers found no installed distribution; that optional inspection was
+not a runtime failure and nothing was installed to satisfy it.
+
+osstack task `task_e1080ef7`, run
+`run_dcd7f011-5701-41e4-8bd5-658b5826e462` checked receipts, runtime success and
+fresh post-runtime verification. Local scripts/results are under ignored
+`build/real-model-acceptance/` in the PR84 worktree. This supersedes the earlier
+real-import/media-access blocker for this source. DMG mounting itself remains
+unverified. Installed-App activation, bundled-runtime equivalence, helper
+network protocol, real spoken audio, leases, signed updates and second-device
+acceptance are still separate gates. No new Claude audit is claimed for this
+execution-only increment; the existing source audit is unchanged.
