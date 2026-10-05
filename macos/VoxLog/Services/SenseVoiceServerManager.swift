@@ -175,9 +175,12 @@ actor SenseVoiceServerManager {
             do {
                 var request = URLRequest(url: qwen3HealthURL)
                 request.timeoutInterval = 2
-                let (_, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await URLSession.shared.data(for: request)
                 guard generation == launchGeneration, qwen3Process === proc, proc.isRunning, !Task.isCancelled else { throw CancellationError() }
-                if (response as? HTTPURLResponse)?.statusCode == 200 { healthy = true; break }
+                if Self.isReadyHealth(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data) {
+                    healthy = true
+                    break
+                }
             } catch is CancellationError { throw CancellationError() }
             catch {}
             try await Task.sleep(for: .milliseconds(200))
@@ -258,9 +261,21 @@ actor SenseVoiceServerManager {
     /// Check only the current generation; an old response cannot validate a restarted child.
     func isHealthy() async -> Bool {
         await probeHealth { request in
-            let (_, response) = try await URLSession.shared.data(for: request)
-            return (response as? HTTPURLResponse)?.statusCode ?? 0
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            return Self.isReadyHealth(status: status, data: data) ? 200 : 503
         }
+    }
+
+    /// HTTP success alone is not readiness: require the helper's loaded-model contract.
+    nonisolated private static func isReadyHealth(status: Int, data: Data) -> Bool {
+        struct Health: Decodable {
+            let status: String
+            let model_loaded: Bool
+        }
+        guard status == 200, data.count <= 4096,
+              let health = try? JSONDecoder().decode(Health.self, from: data) else { return false }
+        return health.status == "ok" && health.model_loaded
     }
 
     private func probeHealth(using probe: @Sendable (URLRequest) async throws -> Int) async -> Bool {

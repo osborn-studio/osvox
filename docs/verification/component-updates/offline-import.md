@@ -436,3 +436,30 @@ start real helpers or download model weights. Ruby's YAML parser validated the
 workflow and required step (Python PyYAML and Node yaml were unavailable; no
 new dependencies installed). Remote CI for this new workflow change is pending
 at commit time. No new Claude audit claimed for this two-line workflow addition.
+
+## ASR readiness response contract — 2026-10-05 17:59 Asia/Shanghai
+
+Startup polling and later `isHealthy` checks now share a strict response parser:
+HTTP 200, JSON object `status: "ok"`, boolean `model_loaded: true`. Empty/HTML,
+missing fields, string/numeric/null booleans, loading state, unloaded model and
+non-200 responses fail readiness. Extra fields such as `llm_loaded` remain
+compatible. Existing timeout, process identity, cancellation and generation
+checks remain in place. Parsing rejects bodies larger than 4096 bytes after
+receipt; this is not a bound on URLSession transport memory or an authentication
+mechanism for local endpoints.
+
+Added 13 response-contract cases to the existing actual-manager lifecycle
+harness. They passed alongside 12 health/stale-response checks and 1,000
+lifecycle sequences / 5,000 assertions. osstack task `task_f43ed088` also passed
+macOS debug compilation. Existing CI runs this lifecycle harness. No production
+helper schema or service deployment changed, and no real Feishu calls occurred.
+
+Claude CLI actual `claude-opus-5-5` completed supplied-diff review. Accepted its
+boundary-test finding: replaced invalid oversized whitespace with valid ready
+JSON padded to 4096 bytes (accepted) and 4097 (rejected). Final standalone
+harness rerun passes **14** response cases plus prior health/lifecycle checks.
+Rejected the private-access finding: verify_asr_exit.py concatenates the
+production manager and gated test extension into one Swift file, and the actual
+compile succeeds; no test-only production visibility change is needed. The
+osstack run above predates the test-only boundary refinement. No claim of full
+release/packaged GUI verification or local endpoint authentication is made.

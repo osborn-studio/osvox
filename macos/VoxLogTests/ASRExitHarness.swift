@@ -11,6 +11,28 @@ extension SenseVoiceServerManager {
         }
     }
 
+    nonisolated static func exerciseHealthPayloads() {
+        let ready = #"{"status":"ok","model_loaded":true}"#
+        let cases: [(Int, String, Bool)] = [
+            (200, #"{"status":"ok","model_loaded":true}"#, true),
+            (200, #"{"status":"ok","model_loaded":true,"llm_loaded":false}"#, true),
+            (503, #"{"status":"ok","model_loaded":true}"#, false),
+            (200, #"{"status":"ok","model_loaded":false}"#, false),
+            (200, #"{"status":"starting","model_loaded":true}"#, false),
+            (200, #"{"status":"ok"}"#, false),
+            (200, #"{"status":"ok","model_loaded":"true"}"#, false),
+            (200, #"{"status":"ok","model_loaded":1}"#, false),
+            (200, #"{"status":"ok","model_loaded":null}"#, false),
+            (200, "[]", false), (200, "<html>ok</html>", false), (200, "", false),
+            (200, ready + String(repeating: " ", count: 4096 - ready.utf8.count), true),
+            (200, ready + String(repeating: " ", count: 4097 - ready.utf8.count), false),
+        ]
+        for (status, body, expected) in cases {
+            precondition(isReadyHealth(status: status, data: Data(body.utf8)) == expected)
+        }
+        print("ASR health payload: 14 readiness contract cases passed")
+    }
+
     func exerciseHealth(_ child: Process) async {
         launchGeneration = 42
         qwen3Process = child
@@ -98,6 +120,7 @@ extension SenseVoiceServerManager {
         healthChild.arguments = ["10"]
         try healthChild.run()
         defer { if healthChild.isRunning { healthChild.terminate() } }
+        SenseVoiceServerManager.exerciseHealthPayloads()
         await manager.exerciseHealth(healthChild)
         print("ASR health: 12 request and stale-response assertions passed")
         print("ASR exit actor: 1000 deterministic sequences / 5000 assertions passed")
