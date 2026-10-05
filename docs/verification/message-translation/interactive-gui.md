@@ -116,3 +116,38 @@ clicked Minimize while loading: running/result UI cleared. After more than the
 still 1. Translate could start a fresh request (count 2), then Cancel cleared it.
 This exercises the production visibility probe in an isolated window, not the
 installed App's full chat lifecycle. No new live model/Feishu traffic.
+
+## Keyboard cancellation, retry and settings — 2026-10-05 19:02 Asia/Shanghai
+
+Used the existing isolated `Vox Translation GUI.app`, window ID
+`translation-fixture`, through native computer-use accessibility controls.
+Production translation components and synthetic completions were unchanged.
+Temporarily enabled system Keyboard navigation (observed initially off), and
+restored it off afterward with the Settings switch visibly confirmed.
+
+- Failure: translation displayed the inline failure text. Tab focused the
+  accessible `重试` button; Space started another request, changed UI to loading
+  and incremented synthetic calls from 4 to 5.
+- Cancellation: a fresh slow request raised calls to 6. Shift-Tab reached the
+  accessible `取消` button from the scenario picker; Space removed the loading
+  status and restored Translate. A later observation beyond the synthetic delay
+  showed no late result. An earlier cancellation attempt completed before Space
+  and opened the scenario picker instead; that attempt is **not** counted as a
+  successful cancellation.
+- Missing configuration: Translate displayed `请先配置 Polish 模型。` and a `设置`
+  button. Shift-Tab focused Settings; Space opened `Polish Settings — Synthetic`
+  with window ID `settings`. Its visible text states no credentials are read and
+  no real configuration is changed. Closing it returned focus to Settings in
+  the original window. Synthetic call count stayed 6.
+
+These observations extend keyboard and accessibility-tree acceptance; they do
+not verify audible VoiceOver, a screen reader's live announcements, the
+installed application's full navigation, microphone behavior or another Mac.
+System Settings displayed “No microphone was found” during the run, so this
+session cannot be presented as physical microphone acceptance. No model or
+Feishu requests were made by the synthetic fixture. No new Claude audit is
+claimed for this execution-only increment; earlier source audit remains scoped.
+
+osstack task `task_02189c75` separately ran the offline production translation
+regression harness and diff validation, both exit 0. The GUI observations above
+were performed through native UI tools, not by the osstack command adapter.

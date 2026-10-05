@@ -595,3 +595,15 @@ passed via osstack task_f43ed088. Actual Opus 5.5 audit led to valid-JSON size
 boundary checks; its private-access concern does not apply to the concatenated
 same-file harness. No installed App/service changed. U05 remains partial,
 including session leases; current PRs still lack approval and mobile CI is blocked.
+
+### 2026-10-05 19:02 Asia/Shanghai — translation keyboard GUI acceptance
+
+Isolated native translation fixture: keyboard retry increments synthetic calls,
+keyboard cancel removes loading without late result, and missing-config Settings
+opens the synthetic settings window without a model call. Focus returns to its
+button when that window closes. Temporary system keyboard navigation restored
+off. Offline production regression passed via osstack task_02189c75; detailed
+observations are in message-translation/interactive-gui.md. Q00 remains partial
+for audible VoiceOver, installed App and another Mac. System Settings reported
+no microphone, so no physical recording acceptance is claimed. No source or
+production changes were needed for these paths.
