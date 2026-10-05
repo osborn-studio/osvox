@@ -538,3 +538,15 @@ and unchanged model integrity. Q01 moves to IN_PROGRESS, not complete; human
 reference listening, microphone, installed-App and other-device QA remain.
 All PR82–85 are still open with mobile dependency CI blocked and no approvals;
 no merge or production deployment performed for this acceptance increment.
+
+### 2026-10-05 13:56 Asia/Shanghai — release runtime boundary
+
+PR84 `f84ef4e` implements U03's Debug-only developer runtime fallback. Release
+no longer discovers or launches Python from an old checkout when the bundled
+Qwen helper is absent; it fails explicitly. Bundled helper priority is retained.
+Actual manager code compiled and policy-tested both with/without DEBUG;
+lifecycle regression, macOS debug build and Ruff passed in osstack task_143d2228.
+Claude Opus 5.5 failed with tool-call parsing error, so this increment has host
+review and independent checks, not completed Claude audit. U03 remains partial:
+legacy model snapshot/1.7B selection, packaged Release and installation gates
+are not closed. No deployed service or installed app was changed.
