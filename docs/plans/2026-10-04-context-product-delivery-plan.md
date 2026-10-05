@@ -523,3 +523,18 @@ network sandbox and cache-write denial applied; fresh integrity verification
 passed. osstack task_d2fcd2da completed successfully. U03/U04 remain IN_PROGRESS:
 this closes helper protocol acceptance for this runtime, not installed-App,
 real microphone/speech quality, bundled-runtime equivalence or second-device QA.
+
+### 2026-10-05 12:57 Asia/Shanghai — bilingual ASR acceptance / Q01
+
+PR84 `d1bb2bd`: expanded isolated actual-helper testing from silence to Chinese
+and English TTS. After Claude CLI actual Opus 5.5 challenged the methodology,
+verified five samples with realtime PCM pacing, partial events and exactly one
+final before completion. Four normalized-exact matches; Samantha's `group`
+became `groove`, while Daniel recognized the same sentence correctly. Cause
+(TTS versus ASR) remains unconfirmed; no release-quality claim or transcript
+postprocessing workaround. Legacy vocabulary input is deliberately ignored;
+no echoed list was observed. osstack task_fa226c27 verified strengthened receipts
+and unchanged model integrity. Q01 moves to IN_PROGRESS, not complete; human
+reference listening, microphone, installed-App and other-device QA remain.
+All PR82–85 are still open with mobile dependency CI blocked and no approvals;
+no merge or production deployment performed for this acceptance increment.

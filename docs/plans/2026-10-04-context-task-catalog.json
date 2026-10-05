@@ -280,7 +280,7 @@
     {
       "id": "Q01",
       "title": "本地Qwen真实语音回归",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "C01"
       ],
@@ -293,7 +293,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR84 d1bb2bd: 5 real-helper synthetic TTS cases with 200ms frame pacing, partials and exactly one final before completed; 4 normalized-exact, Samantha group→groove unresolved origin while Daniel correct. Actual Claude Opus 5.5 challenge addressed; osstack task_fa226c27 verified strengthened evidence and cache integrity. No real microphone, user recording or installed-App quality pass."
     },
     {
       "id": "P00",
