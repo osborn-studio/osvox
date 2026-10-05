@@ -27,7 +27,6 @@ import Observation
             let text = selected == "long" ? String(repeating: "请保留原文，确认测试通过后再部署。\n", count: 35) : "我想对编程群做一个测试。"
             return TranslationCompletion(text: text, finishReason: "stop", complete: true)
         }), admission: TranslationAdmission(), settings: settings)
-        store.setVisible(true)
     }
     var source: TranslationSource {
         TranslationSource(kind: .local, id: "gui-synthetic", scope: "gui",
@@ -37,10 +36,15 @@ import Observation
     func cleanup() { store.clear(); defaults.removePersistentDomain(forName: suite) }
 }
 
+@MainActor final class TranslationGUIDelegate: NSObject, NSApplicationDelegate {
+    lazy var model = TranslationGUIModel()
+    func applicationWillTerminate(_ notification: Notification) { model.cleanup() }
+}
+
 @main struct TranslationGUIAcceptance: App {
-    @State private var model = TranslationGUIModel()
+    @NSApplicationDelegateAdaptor(TranslationGUIDelegate.self) private var delegate
     var body: some Scene {
-        WindowGroup("Vox Translation GUI — Synthetic") { TranslationGUIContent(model: model) }
+        Window("Vox Translation GUI — Synthetic", id: "translation-fixture") { TranslationGUIContent(model: delegate.model) }
         Window("Polish Settings — Synthetic", id: "settings") {
             Text("合成设置入口：不读取密钥、不修改真实模型配置").padding()
         }
@@ -77,7 +81,7 @@ struct TranslationGUIContent: View {
         .frame(minWidth: 480, idealWidth: 720, minHeight: 460, idealHeight: 600)
         .background(TF.appBackground)
         .preferredColorScheme(dark ? .dark : .light)
-        .onDisappear { model.cleanup() }
+        .background(TranslationWindowVisibility(store: model.store).frame(width: 0, height: 0))
     }
 }
 #endif

@@ -477,3 +477,15 @@ run_fe50e0be-bba8-479e-bc53-85c7e73852a6. No new tests mirroring label strings.
 This is source/build verification; installed sidebar AX/VoiceOver remains a
 release gate. Existing active Claude process was not interrupted or duplicated;
 no new independent audit pass is claimed. No App install or cloud operation.
+
+### 2026-10-05 — audited translation fixture lifecycle
+
+Claude CLI Opus 5.5 completed a focused independent review. Valid fixture
+lifecycle findings were fixed: a single window, lazy delegate-owned model and
+normal app-termination cleanup. Conditional concerns about cancellation, actor
+isolation and source identity were checked against production guards and the
+regression harness. Production visibility tracking now drives the fixture.
+Live slow-request/minimize/restore showed no late result; a new request worked.
+osstack task_de754474 passed GUI build, translation regression and diff checks.
+Q00 remains partial: this is isolated component evidence, not installed-App or
+audible VoiceOver acceptance. See interactive-gui.md for audit disposition.

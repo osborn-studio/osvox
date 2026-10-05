@@ -88,3 +88,31 @@ navigation was restored off and confirmed in Settings. This supplements the
 prior mouse paths; keyboard cancellation/retry and audible VoiceOver remain
 unverified. No new Claude audit was started while an existing Claude process
 was active; the prior timeout is not upgraded to a pass.
+
+## Independent audit and fixture lifecycle — 2026-10-05
+
+Claude CLI returned model `claude-opus-5-5` in a bounded, tool-free source review.
+It identified shared WindowGroup state and cleanup tied only to onDisappear,
+and warned about creating discarded observable models with persistent suites.
+The fixture now uses a single Window and a lazily initialized model owned by
+NSApplicationDelegate; applicationWillTerminate performs suite cleanup. Abrupt
+termination is not guaranteed to run cleanup. No existing preference files were
+deleted. The production TranslationWindowVisibility probe replaces the manual
+always-visible flag, enabling real window hide/minimize cancellation testing.
+
+Three conditional audit concerns were checked against production code rather
+than accepted blindly: `store.clear()` cancels each task, MessageTranslationService
+is MainActor-isolated, and result acceptance checks request/source identity and
+settings generation. Reusing the synthetic message ID therefore does not by
+itself permit stale results. The regression harness covers these protections.
+This review is scoped to the fixture, not an audit of every product subsystem.
+
+osstack task `task_de754474`, run
+`run_b83f8e44-7d12-4c77-8835-10c9b9531552`, passed GUI compilation, production
+translation regression and diff checks. Reopened the rebuilt app and verified
+window ID `translation-fixture` (single Window). Started the slow request, then
+clicked Minimize while loading: running/result UI cleared. After more than the
+8-second fixture delay, raising the window showed no late result and call count
+still 1. Translate could start a fresh request (count 2), then Cancel cleared it.
+This exercises the production visibility probe in an isolated window, not the
+installed App's full chat lifecycle. No new live model/Feishu traffic.
