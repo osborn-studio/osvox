@@ -3,6 +3,28 @@ import Foundation
 import Darwin
 
 @main enum ModelImportCLI {
+    /// Stable, actionable diagnostics without interpolating filesystem paths or raw errors.
+    static func diagnostic(_ error: Error) -> String {
+        switch error {
+        case ModelStore.Failure.busy:
+            return "[busy] Another import owns the store lock. Wait for it to finish; do not remove the lock file."
+        case ModelStore.Failure.insufficientSpace, ModelTreeVerifier.Failure.insufficientSpace:
+            return "[space] Insufficient free space on the store volume. Free space or select another private store."
+        case ModelTreeVerifier.Failure.hashMismatch, ModelTreeVerifier.Failure.sizeMismatch:
+            return "[integrity] Model bytes do not match the pinned revision. Obtain a complete matching model source and retry."
+        case ModelStore.Failure.unsafeStore, ModelTreeVerifier.Failure.unsafeRoot, ModelTreeVerifier.Failure.unsafeFile:
+            return "[unsafe-path] A path is missing or fails ownership/file safety checks. Use an existing private store and regular, non-symlink model files."
+        case ModelTreeVerifier.Failure.readFailed:
+            return "[read] Model data could not be read. Check source availability and access, then retry."
+        case ModelStore.Failure.publicationFailed, ModelTreeVerifier.Failure.stagingFailed, ModelTreeVerifier.Failure.writeFailed:
+            return "[write] Staging or publication failed. Check store availability and write access; preserve existing revisions."
+        case is CancellationError:
+            return "[cancelled] Model operation cancelled. Existing published revisions are retained."
+        default:
+            return "[invalid] Model operation could not complete. Check the pinned manifest and store layout; no verified receipt was produced."
+        }
+    }
+
     static func main() {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
@@ -23,7 +45,7 @@ import Darwin
             let json = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
             print(String(decoding: json, as: UTF8.self))
         } catch {
-            fputs("Model operation failed: \(error)\n", stderr)
+            fputs("Model operation failed: \(diagnostic(error))\n", stderr)
             exit(1)
         }
     }

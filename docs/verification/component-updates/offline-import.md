@@ -133,3 +133,21 @@ Residual findings: legacy helper detection is an existence heuristic; automatic
 startup failure has no dedicated voice-surface banner yet; errors are currently
 coarse rather than categorized; settings/startup may hash concurrently. This
 is a focused review, not blanket approval or a real-device acceptance.
+
+## Actionable CLI failures — 2026-10-05
+
+The offline import/verify CLI now emits bounded diagnostic categories rather
+than interpolating raw errors: busy, space, integrity, unsafe-path, read, write,
+cancelled or invalid. Each includes a recovery hint. Exit codes stay 0 for a
+verified JSON receipt, 1 for operation failure and 2 for usage errors. Failure
+output never includes source/store paths; successful explicit verified_path is
+unchanged. Busy instructions explicitly forbid deleting the lock file.
+
+osstack task_f5cb0a45 / run_c52c2bc8-1fb2-4c8f-b3f8-055f71771feb passed CLI build,
+original five failure cases, preservation checks, Ruff and diff validation.
+A follow-up real flock-contention case also passed: import reports busy while
+the lock is held, retains the lock and emits no receipt. Final six exit cases
+and four preservation checks passed. Tests use temporary synthetic directories;
+no real models, production cache or network were touched. Disk-full/hash-error
+categories compile but were not newly fault-injected in this increment. No new
+independent Claude audit is claimed. This changes the CLI, not App error UI.
