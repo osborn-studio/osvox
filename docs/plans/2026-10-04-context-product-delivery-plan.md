@@ -489,3 +489,12 @@ Live slow-request/minimize/restore showed no late result; a new request worked.
 osstack task_de754474 passed GUI build, translation regression and diff checks.
 Q00 remains partial: this is isolated component evidence, not installed-App or
 audible VoiceOver acceptance. See interactive-gui.md for audit disposition.
+
+### 2026-10-05 — offline import diagnostics
+
+PR84 `2313c7a` replaces raw CLI errors with actionable bounded categories and
+preserves exit codes. osstack task_f5cb0a45 passed CLI build/failure-preservation
+checks/Ruff; a follow-up real flock contention test passed, for six exit cases
+and four preservation checks. No real model/cache/network operations. This is
+CLI usability work; App error categories, real model loading and signed updates
+remain outstanding. See PR84 offline-import.md for verification limits.
