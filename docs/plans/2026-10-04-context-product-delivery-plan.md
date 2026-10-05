@@ -550,3 +550,15 @@ Claude Opus 5.5 failed with tool-call parsing error, so this increment has host
 review and independent checks, not completed Claude audit. U03 remains partial:
 legacy model snapshot/1.7B selection, packaged Release and installation gates
 are not closed. No deployed service or installed app was changed.
+
+### 2026-10-05 14:59 Asia/Shanghai — settings/runtime consistency
+
+PR84 `eb14542`: settings runtime availability and actual ASR launch now use the
+same resolver, so Release cannot show a developer-only runtime as available.
+Executable directories are rejected. Actual ModelManager and server manager
+were tested in Debug and non-DEBUG modes using temporary-home and bundled
+fixtures; exact selected fixture paths are asserted. Claude Opus 5.5 completed
+a supplied-diff audit; its valid fixture-ambiguity and directory findings were
+fixed, then osstack task_d89a00c7 passed policy, lifecycle, build and Ruff checks.
+No installed App replacement or production deployment; U03's legacy model
+selection and packaged Release acceptance remain open.
