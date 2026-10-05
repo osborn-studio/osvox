@@ -203,3 +203,34 @@ unverified. Installed-App activation, bundled-runtime equivalence, helper
 network protocol, real spoken audio, leases, signed updates and second-device
 acceptance are still separate gates. No new Claude audit is claimed for this
 execution-only increment; the existing source audit is unchanged.
+
+## Real helper protocol acceptance — 2026-10-05 11:55 Asia/Shanghai
+
+Closed the helper protocol gate listed above for the existing release runtime
+and the isolated verified model projection (not the installed App). Launched
+`macos/qwen3-asr-server/server.py --model-path <verified_path>` with the same
+Python runtime and offline environment as the direct Session check. The helper
+performed its production 4-bit quantization and warmup, announced a dynamic
+loopback port, and returned `/health` with `status=ok`, `model_loaded=true`,
+`llm_loaded=false`.
+
+A loopback WebSocket client sent exactly 16,000 zero PCM16 samples, followed by
+an empty binary frame. Received `completed`, no error and no transcript event.
+This confirms the synthetic-silence protocol path, not speech accuracy or
+microphone capture. Terminated and reaped only the test helper. Fresh CLI
+verification of the managed projection passed afterward.
+
+Sandbox profile denied network operations except localhost, and denied writes
+to the entire acceptance store. The first harness attempt used an unsupported
+literal-IP sandbox predicate and exited before helper startup; changing the
+predicate to supported `localhost:*` fixed the harness. No production change
+was required. No real Feishu calls, employee input, user configuration, default
+model cache or installed application were used.
+
+osstack task `task_d2fcd2da`, run
+`run_2b3b5f92-03b2-4cfc-a19a-dab2f7c39937`: helper acceptance and post-run model
+verification both exit 0. Local reproduction script `helper.py`, result
+`helper-result.json`, and `HELPER-STATE.md` are in ignored
+`build/real-model-acceptance/`. No new Claude audit is claimed for this
+execution-only evidence. Installed-App activation, bundled-runtime equivalence,
+real spoken audio, leases, signed updates and second-device acceptance remain.
