@@ -308,3 +308,34 @@ osstack follow-up task `task_fa226c27`, run
 `run_1e2ad4ec-08a7-43a9-abcd-4585f4dc5145` verified the strengthened receipt and
 fresh cache integrity. Both commands exit 0. Human reference listening,
 microphone/installed-App/VoiceOver and multi-device acceptance are still open.
+
+## Release helper boundary — 2026-10-05 13:56 Asia/Shanghai
+
+Closed one U03 implementation gap: `SenseVoiceServerManager` now compiles the
+Python/developer-checkout launch fallback only with `DEBUG`. Release launch
+configuration skips developer-directory/Python discovery entirely. A missing
+or non-executable bundled helper returns `serverNotFound`; the existing
+explicit startup error path handles it. Release packages must include their
+helper; installing a Python environment beside a broken package is no longer a
+fallback. Bundled executable priority and Debug fallback remain unchanged.
+This does not yet remove legacy model snapshot/1.7B selection or implement a
+signed-runtime trust check, and it is not an installed release acceptance.
+
+`python3 scripts/verify_asr_exit.py --launch-policy --sdk
+/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk` compiles the actual
+production manager both with and without DEBUG and tests bundled priority,
+missing/invalid bundle behavior and absent helper. No subprocess runtime is
+launched by these policy cases. The existing exit/health lifecycle harness,
+macOS debug build and Python Ruff checks also passed.
+
+osstack task `task_143d2228`, run
+`run_9fbbc761-cd72-46e2-bc1f-36607ef29ace`, completed execute and verify commands
+with exit 0. CLI SDK 26.5 was explicit. Full-app Release build and packaged
+helper launch are separate gates; the Release policy harness does compile the
+production manager's non-DEBUG branch.
+
+Claude CLI actual `claude-opus-5-5` returned exit 1, reporting that its tool call
+could not be parsed (internal retry also failed). No completed audit or audit
+pass is claimed. Host diff review and independent two-configuration verification
+completed; no broad audit approval is inferred. No production deployment,
+installed-App replacement, model-cache mutation or real Feishu calls occurred.

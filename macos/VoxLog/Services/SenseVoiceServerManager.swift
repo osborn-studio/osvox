@@ -281,13 +281,22 @@ actor SenseVoiceServerManager {
     // MARK: - Qwen3-ASR
 
     private func configureQwen3Server(proc: Process, args: inout [String], managedModel: URL?) throws {
+        #if DEBUG
         let devDir = findDevServerDir(name: "qwen3-asr-server")
+        #else
+        let devDir: String? = nil
+        #endif
         let bundled = Bundle.main.executableURL?.deletingLastPathComponent()
             .appendingPathComponent("qwen3-asr-server").path
-        let candidates = devDir.map { [$0 + "/.venv/bin/python"] } ?? []
+        #if DEBUG
+        let candidates = (devDir.map { [$0 + "/.venv/bin/python"] } ?? [])
+            + ModelManager.qwen3PythonPaths(home: NSHomeDirectory())
+        #else
+        let candidates: [String] = []
+        #endif
         let (executable, serverScript) = try Self.resolveServerLaunch(
             bundledBinary: bundled, devDirectory: devDir,
-            pythonCandidates: candidates + ModelManager.qwen3PythonPaths(home: NSHomeDirectory())
+            pythonCandidates: candidates
         )
 
         // Model path: bundled or ModelScope cache
@@ -324,12 +333,15 @@ actor SenseVoiceServerManager {
         if let bundledBinary, fm.isExecutableFile(atPath: bundledBinary) {
             return (bundledBinary, "")
         }
+        // Release builds must fail closed if the packaged helper is missing.
+        #if DEBUG
         if let devDirectory {
             guard let python = pythonCandidates.first(where: { fm.isExecutableFile(atPath: $0) }) else {
                 throw ServerError.venvNotFound
             }
             return (python, devDirectory + "/server.py")
         }
+        #endif
         throw ServerError.serverNotFound
     }
 
