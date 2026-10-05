@@ -87,6 +87,8 @@ actor ModelManager {
         let fm = FileManager.default
         let home = NSHomeDirectory()
 
+        guard isQwen3ASRServerAvailable(home: home) else { return false }
+
         // 1. Bundled in app (production DMG)
         if let bundled = Bundle.main.executableURL?
             .deletingLastPathComponent()
@@ -123,19 +125,7 @@ actor ModelManager {
     }
 
     nonisolated static func isQwen3ASRServerAvailable(home: String) -> Bool {
-        let fm = FileManager.default
-        if let bundled = Bundle.main.executableURL?
-            .deletingLastPathComponent()
-            .appendingPathComponent("qwen3-asr-server"),
-           fm.fileExists(atPath: bundled.path) {
-            return true
-        }
-        if let bundledServer = Bundle.main.resourceURL?
-            .appendingPathComponent("qwen3-asr-server/server.py").path,
-           fm.fileExists(atPath: bundledServer) {
-            return true
-        }
-        return qwen3ServerScriptPaths(home: home).contains { fm.fileExists(atPath: $0) }
+        (try? SenseVoiceServerManager.resolveCurrentServerLaunch(home: home)) != nil
     }
 
     nonisolated static func qwen3ServerScriptPaths(home: String) -> [String] {

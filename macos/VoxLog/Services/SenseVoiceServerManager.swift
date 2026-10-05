@@ -281,23 +281,7 @@ actor SenseVoiceServerManager {
     // MARK: - Qwen3-ASR
 
     private func configureQwen3Server(proc: Process, args: inout [String], managedModel: URL?) throws {
-        #if DEBUG
-        let devDir = findDevServerDir(name: "qwen3-asr-server")
-        #else
-        let devDir: String? = nil
-        #endif
-        let bundled = Bundle.main.executableURL?.deletingLastPathComponent()
-            .appendingPathComponent("qwen3-asr-server").path
-        #if DEBUG
-        let candidates = (devDir.map { [$0 + "/.venv/bin/python"] } ?? [])
-            + ModelManager.qwen3PythonPaths(home: NSHomeDirectory())
-        #else
-        let candidates: [String] = []
-        #endif
-        let (executable, serverScript) = try Self.resolveServerLaunch(
-            bundledBinary: bundled, devDirectory: devDir,
-            pythonCandidates: candidates
-        )
+        let (executable, serverScript) = try Self.resolveCurrentServerLaunch()
 
         // Model path: bundled or ModelScope cache
         guard let modelPath = managedModel?.path ?? resolveQwen3ModelPath() else {
@@ -324,19 +308,46 @@ actor SenseVoiceServerManager {
         logger.info("Starting Qwen3-ASR server")
     }
 
+    /// Shared by settings availability and launch; release cannot discover developer runtimes.
+    nonisolated static func resolveCurrentServerLaunch(home: String = NSHomeDirectory()) throws
+        -> (executable: String, script: String) {
+        #if DEBUG
+        let devDir = findDevServerDir(name: "qwen3-asr-server", home: home)
+        #else
+        let devDir: String? = nil
+        #endif
+        let bundled = Bundle.main.executableURL?.deletingLastPathComponent()
+            .appendingPathComponent("qwen3-asr-server").path
+        #if DEBUG
+        let candidates = (devDir.map { [$0 + "/.venv/bin/python"] } ?? [])
+            + ModelManager.qwen3PythonPaths(home: home)
+        #else
+        let candidates: [String] = []
+        #endif
+        return try resolveServerLaunch(
+            bundledBinary: bundled, devDirectory: devDir,
+            pythonCandidates: candidates
+        )
+    }
+
     nonisolated static func resolveServerLaunch(
         bundledBinary: String?, devDirectory: String?, pythonCandidates: [String]
     ) throws -> (executable: String, script: String) {
         let fm = FileManager.default
+        func isExecutableFile(_ path: String) -> Bool {
+            var directory: ObjCBool = false
+            return fm.fileExists(atPath: path, isDirectory: &directory)
+                && !directory.boolValue && fm.isExecutableFile(atPath: path)
+        }
         // Installed offline apps must use their bundled runtime, even when an
         // older developer checkout happens to exist on this machine.
-        if let bundledBinary, fm.isExecutableFile(atPath: bundledBinary) {
+        if let bundledBinary, isExecutableFile(bundledBinary) {
             return (bundledBinary, "")
         }
         // Release builds must fail closed if the packaged helper is missing.
         #if DEBUG
         if let devDirectory {
-            guard let python = pythonCandidates.first(where: { fm.isExecutableFile(atPath: $0) }) else {
+            guard let python = pythonCandidates.first(where: isExecutableFile) else {
                 throw ServerError.venvNotFound
             }
             return (python, devDirectory + "/server.py")
@@ -383,7 +394,7 @@ actor SenseVoiceServerManager {
 
     // MARK: - Dev server discovery
 
-    private func findDevServerDir(name: String) -> String? {
+    nonisolated private static func findDevServerDir(name: String, home: String) -> String? {
         // Walk up from binary location to find server directory
         var dir = Bundle.main.bundlePath
         for _ in 0..<5 {
@@ -400,7 +411,7 @@ actor SenseVoiceServerManager {
         }
 
         guard name == "qwen3-asr-server" else { return nil }
-        for path in ModelManager.qwen3ServerDirectories(home: NSHomeDirectory()) {
+        for path in ModelManager.qwen3ServerDirectories(home: home) {
             if FileManager.default.fileExists(atPath: (path as NSString).appendingPathComponent("server.py")) {
                 return path
             }

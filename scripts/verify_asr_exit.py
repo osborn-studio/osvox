@@ -26,12 +26,9 @@ services = root / "macos/VoxLog/Services"
 func L(_ zh: String, _ en: String) -> String { en }
 enum DebugFileLogger { static func log(_ text: String) {} }
 enum HotwordStorage { static func loadEffective() -> [String] { fatalError("not in scope") } }
-enum ModelManager {
- static func qwen3PythonPaths(home: String) -> [String] { fatalError("not in scope") }
- static func qwen3ServerDirectories(home: String) -> [String] { fatalError("not in scope") }
-}
 """)
 names = [
+    "ModelManager",
     "ASRPortReader",
     "ASRProcessRegistry",
     "ASRProcessOutputPolicy",

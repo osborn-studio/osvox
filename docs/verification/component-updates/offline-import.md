@@ -339,3 +339,40 @@ could not be parsed (internal retry also failed). No completed audit or audit
 pass is claimed. Host diff review and independent two-configuration verification
 completed; no broad audit approval is inferred. No production deployment,
 installed-App replacement, model-cache mutation or real Feishu calls occurred.
+
+## Settings/runtime availability alignment — 2026-10-05 14:57 Asia/Shanghai
+
+`ModelManager.isQwen3ASRServerAvailable` and actual Qwen launch now call the same
+`SenseVoiceServerManager.resolveCurrentServerLaunch`. The legacy availability
+entry point also checks that resolver before its existing model checks. Release
+settings no longer report an old developer checkout or non-executable helper as
+an available runtime; Debug retains developer fallback. This is runtime
+availability alignment, not complete legacy model validation: the existing
+legacy-model shortcut and snapshot selection are still separate U03 work.
+
+The launch harness now compiles the actual ModelManager as well as the actual
+server manager (no ModelManager stub). Private temporary-home fixtures contain
+a synthetic server script and executable Python candidate; neither is run.
+Debug recognizes that runtime, Release rejects it. A harness-local bundled
+helper fixture is refused when non-executable in Release, accepted when
+executable, and is selected by the actual shared resolver. Existing helper files
+are never overwritten. Both build-mode tests and prior lifecycle checks pass.
+
+osstack task `task_7e1fff03`, run
+`run_abcd1cc2-8216-4e87-bfe0-ab6544213723`: two-mode policy/availability and
+lifecycle harnesses passed, macOS debug build and Ruff passed. No installed App,
+user model directory, production service or real Feishu was changed.
+
+Claude CLI actual `claude-opus-5-5` completed the supplied-diff audit (exit 0).
+Two findings were accepted and fixed: assert that Debug actually resolves the
+fixture script/Python (rather than accidentally passing via a real checkout),
+and reject executable directories as helper/Python candidates. Directory
+rejection and exact fixture-path assertions pass in the actual-manager harness.
+The conditional model-presence concern is tracked separately: the legacy API
+already combined runtime and model availability, and its remaining legacy-model
+shortcut is not promoted to managed-cache verification by this patch. No model
+download or import behavior was added. Audit was of the supplied diff, not a
+blanket repository/release approval; post-fix verification is independent.
+
+Final post-fix osstack task `task_d89a00c7` passed both Debug/Release policy and
+availability fixtures, exit/health regression, macOS debug build and Ruff.
