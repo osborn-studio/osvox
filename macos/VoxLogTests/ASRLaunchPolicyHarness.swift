@@ -68,6 +68,41 @@ struct ASRLaunchPolicyHarness {
         precondition(ModelManager.isQwen3ASRServerAvailable(home: home.path))
         let current = try SenseVoiceServerManager.resolveCurrentServerLaunch(home: home.path)
         precondition(current.executable == helper.path && current.script.isEmpty)
+        precondition(ModelManager.isQwen3ASRBundled, "Bundled runtime preflight must not require a legacy model")
+        precondition(QwenModelCatalog.revision.count == 40 && QwenModelCatalog.revision.allSatisfy(\.isHexDigit))
+        // Legacy discovery has explicit precedence and revision, but does not claim byte trust.
+        let resources = home.appendingPathComponent("Resources")
+        let support = home.appendingPathComponent("Support")
+        func legacy() -> URL? {
+            ASRComponentResolver.legacyQwenModel(bundleResources: resources,
+                applicationSupport: support, home: home)
+        }
+        func weight(_ directory: URL) throws {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data().write(to: directory.appendingPathComponent("model.safetensors"))
+        }
+        let snapshots = home.appendingPathComponent(".cache/huggingface/hub/models--Qwen--Qwen3-ASR-0.6B/snapshots")
+        try weight(snapshots.appendingPathComponent("zzzz-other-revision"))
+        try weight(home.appendingPathComponent(".cache/modelscope/hub/models/Qwen/Qwen3-ASR-1.7B"))
+        precondition(legacy() == nil)
+        let ms = home.appendingPathComponent(".cache/modelscope/hub/models/Qwen/Qwen3-ASR-0.6B")
+        try weight(ms)
+        precondition(legacy()?.path == ms.path)
+        let pinned = snapshots.appendingPathComponent(QwenModelCatalog.revision)
+        try weight(pinned)
+        precondition(legacy()?.path == pinned.path)
+        let installed = support.appendingPathComponent("VoxLog/Models/Qwen3-ASR")
+        try fm.createDirectory(at: installed.appendingPathComponent("model.safetensors"), withIntermediateDirectories: true)
+        precondition(legacy()?.path == pinned.path, "A directory is not a weights file")
+        try fm.removeItem(at: installed.appendingPathComponent("model.safetensors"))
+        try weight(installed)
+        precondition(legacy()?.path == installed.path)
+        let bundledModel = resources.appendingPathComponent("Models/Qwen3-ASR")
+        try fm.createDirectory(at: bundledModel, withIntermediateDirectories: true)
+        precondition(legacy()?.path == installed.path, "Empty bundle directory is not a model")
+        try weight(bundledModel)
+        precondition(legacy()?.path == bundledModel.path)
+        print("Legacy selection: wrong revision/1.7B rejected, fixed precedence and missing weights checked")
         #if DEBUG
         print("Debug launch policy: bundled priority, missing/invalid bundle fallback and missing helper passed")
         #else

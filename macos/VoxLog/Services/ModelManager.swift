@@ -75,49 +75,26 @@ actor ModelManager {
             if model != nil {
                 return isQwen3ASRServerAvailable ? QwenAvailability.managedVerified : .unavailable
             }
-            return isQwen3ASRBundled ? QwenAvailability.legacyUnverified : .unavailable
+            return isQwen3ASRServerAvailable && legacyQwenModel() != nil
+                ? QwenAvailability.legacyUnverified : .unavailable
         }
         return try await withTaskCancellationHandler {
             try await worker.value
         } onCancel: { worker.cancel() }
     }
 
-    /// Whether Qwen3-ASR is available (bundled, dev, or HuggingFace cache).
+    /// Synchronous compatibility preflight, not model verification. Bundled runtimes
+    /// may use only the managed cache; authoritative launch/settings checks are async.
     nonisolated static var isQwen3ASRBundled: Bool {
-        let fm = FileManager.default
-        let home = NSHomeDirectory()
+        guard let runtime = try? SenseVoiceServerManager.resolveCurrentServerLaunch() else { return false }
+        return runtime.script.isEmpty || legacyQwenModel() != nil
+    }
 
-        guard isQwen3ASRServerAvailable(home: home) else { return false }
-
-        // 1. Bundled in app (production DMG)
-        if let bundled = Bundle.main.executableURL?
-            .deletingLastPathComponent()
-            .appendingPathComponent("qwen3-asr-server"),
-           fm.fileExists(atPath: bundled.path) {
-            return true
-        }
-
-        // 2. Server script (bundled in Resources, or dev locations)
-        var hasServer = isQwen3ASRServerAvailable(home: home)
-        // Also need a Python venv with mlx-qwen3-asr
-        let hasVenv = qwen3PythonPaths(home: home).contains { fm.fileExists(atPath: $0) }
-        hasServer = hasServer && hasVenv
-
-        // Check HuggingFace cache for downloaded model
-        let hfCache = "\(home)/.cache/huggingface/hub/models--Qwen--Qwen3-ASR-0.6B/snapshots"
-        let hasModel: Bool
-        if let snapshots = try? fm.contentsOfDirectory(atPath: hfCache),
-           let latest = snapshots.sorted().last {
-            hasModel = fm.fileExists(atPath: "\(hfCache)/\(latest)/model.safetensors")
-        } else {
-            hasModel = false
-        }
-
-        // Also check ModelScope cache
-        let msCache = "\(home)/.cache/modelscope/hub/models/Qwen/Qwen3-ASR-0.6B"
-        let hasMSModel = fm.fileExists(atPath: msCache)
-
-        return hasServer && (hasModel || hasMSModel)
+    /// Shared compatibility path. Managed-cache verification remains authoritative when present.
+    nonisolated static func legacyQwenModel() -> URL? {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return ASRComponentResolver.legacyQwenModel(bundleResources: Bundle.main.resourceURL,
+            applicationSupport: support, home: URL(fileURLWithPath: NSHomeDirectory()))
     }
 
     nonisolated static var isQwen3ASRServerAvailable: Bool {

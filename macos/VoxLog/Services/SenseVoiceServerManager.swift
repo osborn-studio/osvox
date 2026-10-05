@@ -357,39 +357,7 @@ actor SenseVoiceServerManager {
     }
 
     private func resolveQwen3ModelPath() -> String? {
-        // 1. Bundled in app (production DMG)
-        let bundled = Bundle.main.resourceURL?
-            .appendingPathComponent("Models")
-            .appendingPathComponent("Qwen3-ASR")
-        if let b = bundled, FileManager.default.fileExists(atPath: b.path) {
-            return b.path
-        }
-        // 2. App Support (user-downloaded)
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let userModel = appSupport
-            .appendingPathComponent("VoxLog")
-            .appendingPathComponent("Models/Qwen3-ASR")
-        if FileManager.default.fileExists(atPath: userModel.path) {
-            return userModel.path
-        }
-        // 3. HuggingFace cache (VoxLog default)
-        let hfCache = NSHomeDirectory() + "/.cache/huggingface/hub/models--Qwen--Qwen3-ASR-0.6B/snapshots"
-        if FileManager.default.fileExists(atPath: hfCache) {
-            // Find the latest snapshot
-            if let snapshots = try? FileManager.default.contentsOfDirectory(atPath: hfCache),
-               let latest = snapshots.sorted().last {
-                let path = hfCache + "/" + latest
-                if FileManager.default.fileExists(atPath: path + "/model.safetensors") {
-                    return path
-                }
-            }
-        }
-        // 4. ModelScope cache (dev fallback)
-        let cache06 = NSHomeDirectory() + "/.cache/modelscope/hub/models/Qwen/Qwen3-ASR-0.6B"
-        if FileManager.default.fileExists(atPath: cache06) { return cache06 }
-        let cache17 = NSHomeDirectory() + "/.cache/modelscope/hub/models/Qwen/Qwen3-ASR-1.7B"
-        if FileManager.default.fileExists(atPath: cache17) { return cache17 }
-        return nil
+        ModelManager.legacyQwenModel()?.path
     }
 
     // MARK: - Dev server discovery

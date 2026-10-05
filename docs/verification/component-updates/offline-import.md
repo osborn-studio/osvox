@@ -376,3 +376,43 @@ blanket repository/release approval; post-fix verification is independent.
 
 Final post-fix osstack task `task_d89a00c7` passed both Debug/Release policy and
 availability fixtures, exit/health regression, macOS debug build and Ruff.
+
+## Shared legacy model selection — 2026-10-05 15:59 Asia/Shanghai
+
+Settings and startup now share `ASRComponentResolver.legacyQwenModel` via
+ModelManager. Compatibility precedence is explicit: bundled model, Application
+Support model, the exact QwenModelCatalog Hugging Face revision, then the
+0.6B ModelScope directory. Arbitrary lexicographically-last snapshots and the
+1.7B fallback are removed. Each candidate must contain a non-directory
+`model.safetensors`; an empty bundle or weights directory no longer qualifies.
+
+This intentionally remains **unverified legacy discovery**. Neither a 0.6B
+folder name nor file presence proves byte identity or completeness; hash trust
+still comes from the unchanged managed-store verifier. Existing managed stores
+still fail closed on verification failure. Installations that only have an
+unlisted HF revision or the 1.7B cache will no longer silently use it: they need
+the supported 0.6B package/import path. No files are moved, deleted or downloaded
+by this compatibility lookup. Legacy config/tokenizer completeness and first-use
+byte verification remain separate delivery work.
+
+Actual-manager harness in Debug and non-DEBUG configurations verifies explicit
+precedence, rejection of wrong-revision-only and 1.7B-only caches, missing
+weights and directory-as-weights behavior, using synthetic files. Initial
+harness failed comparing directory URLs with different directory hints; changed
+the assertions to compare actual paths. The first osstack task_42a348df failed
+and remains recorded under ignored build evidence. Its generated helper fixture
+was removed only after exact synthetic-content verification; no user helper was
+touched. Corrected task `task_836abbda` passed both configurations, prior
+lifecycle regression and macOS debug build. This is not installed-App or
+second-device acceptance.
+
+Claude CLI actual `claude-opus-5-5` completed supplied-diff review. Its managed-
+cache preflight regression finding was accepted: synchronous recording preflight
+retains the bundled-runtime compatibility behavior (not a claim of model trust),
+while async settings availability now checks the shared legacy lookup only after
+managed-cache verification reports no store. Actual launch still verifies the
+managed store first. The harness asserts bundled-runtime preflight does not
+require a legacy model, and that the pinned HF revision is 40 hex characters.
+Post-fix Debug/non-DEBUG harness and macOS debug build passed independently
+(exit 0); the osstack run above predates this audit correction. No new review
+approval is inferred for unreviewed product surfaces or packaged installation.

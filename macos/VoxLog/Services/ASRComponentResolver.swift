@@ -23,6 +23,25 @@ enum ASRComponentResolver {
         return try verifiedModel(in: components, modelID: modelID, manifest: manifest)
     }
 
+    /// Compatibility discovery only: existence is not hash verification.
+    /// Select the declared 0.6B snapshot, never guess a revision or substitute 1.7B.
+    static func legacyQwenModel(bundleResources: URL?, applicationSupport: URL, home: URL) -> URL? {
+        var candidates: [URL] = []
+        if let bundleResources {
+            candidates.append(bundleResources.appendingPathComponent("Models/Qwen3-ASR"))
+        }
+        candidates.append(applicationSupport.appendingPathComponent("VoxLog/Models/Qwen3-ASR"))
+        candidates.append(home.appendingPathComponent(
+            ".cache/huggingface/hub/models--Qwen--Qwen3-ASR-0.6B/snapshots/" + QwenModelCatalog.revision))
+        candidates.append(home.appendingPathComponent(".cache/modelscope/hub/models/Qwen/Qwen3-ASR-0.6B"))
+        return candidates.first { candidate in
+            var isDirectory: ObjCBool = false
+            let weights = candidate.appendingPathComponent("model.safetensors").path
+            return FileManager.default.fileExists(atPath: weights, isDirectory: &isDirectory)
+                && !isDirectory.boolValue
+        }
+    }
+
     static func qwenModel(in components: URL) throws -> URL {
         try verifiedModel(in: components, modelID: QwenModelCatalog.modelID,
                           manifest: QwenModelCatalog.manifest())
