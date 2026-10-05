@@ -585,3 +585,13 @@ task_c4ffc0e0; Ruby YAML parsing validated workflow syntax and the blocking step
 Existing CI already included Release build; this adds the missing selection
 regression gate. New remote CI is pending; signing, packaging and installed GUI
 acceptance remain separate. No production or installed App changed.
+
+### 2026-10-05 18:00 Asia/Shanghai — ASR readiness payload validation
+
+PR84 `9640b1b`: startup and ongoing probes require HTTP200 plus `status=ok` and
+boolean `model_loaded=true`, not HTTP success alone. Fourteen payload cases,
+12 stale-response checks and 1,000 lifecycle sequences pass; macOS debug build
+passed via osstack task_f43ed088. Actual Opus 5.5 audit led to valid-JSON size
+boundary checks; its private-access concern does not apply to the concatenated
+same-file harness. No installed App/service changed. U05 remains partial,
+including session leases; current PRs still lack approval and mobile CI is blocked.
