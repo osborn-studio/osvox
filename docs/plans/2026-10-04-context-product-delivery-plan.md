@@ -562,3 +562,16 @@ a supplied-diff audit; its valid fixture-ambiguity and directory findings were
 fixed, then osstack task_d89a00c7 passed policy, lifecycle, build and Ruff checks.
 No installed App replacement or production deployment; U03's legacy model
 selection and packaged Release acceptance remain open.
+
+### 2026-10-05 16:01 Asia/Shanghai — explicit legacy model selection
+
+PR84 `e8c97ee`: settings and startup share legacy model discovery. HF lookup
+uses the catalog's full revision, never sorted snapshot names; 1.7B fallback is
+removed. Candidate requires a weights file, not an empty directory. Legacy
+bytes remain explicitly unverified. Opus 5.5's managed-only preflight regression
+finding was corrected: bundled-runtime compatibility preflight is retained,
+while async settings and actual launch perform authoritative managed checks.
+Debug/non-DEBUG fixture tests and macOS debug build passed after correction.
+osstack task_836abbda records the earlier successful verification; the initial
+URL-comparison fixture failure and post-audit standalone checks are documented.
+U03 remains partial for legacy byte trust and installed/package acceptance.
