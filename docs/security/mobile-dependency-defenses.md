@@ -57,3 +57,13 @@ records fixtures/typecheck/tests and diff verification. No device release claime
 Claude CLI Opus 5.5 targeted audit timed out at 55 seconds; independent audit is
 NOT counted as passing. Release gate remains blocked pending upstream fixes and
 completed review.
+
+## Installer failure-path acceptance
+
+2026-10-05: four disposable-fixture scenarios execute the actual installer:
+check-only leaves pristine files untouched; application and reapplication succeed;
+corrupting the final source file rejects the entire batch without partial edits;
+unknown package versions and nested lockfile copies reject without edits. These
+checks are included in security:regression, before the unchanged CI audit gate.
+osstack task task_9ac6fc55 passed the installer and vulnerability regressions.
+Only temporary synthetic fixture trees are removed by this test.
