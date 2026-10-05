@@ -512,3 +512,14 @@ This clears the real import/source-free reuse and local runtime component gate;
 it is not a spoken-quality, installed-App, bundled-runtime or second-device pass.
 No user/default model cache was changed. Source/method/version evidence is in
 PR84 offline-import.md; U03/U04 remain IN_PROGRESS for their other requirements.
+
+### 2026-10-05 11:55 Asia/Shanghai — real helper protocol acceptance
+
+PR84 `86370fd`: production Qwen helper loaded the isolated verified projection,
+performed 4-bit quantization and warmup, returned healthy, and completed a
+WebSocket request containing one second of synthetic PCM16 silence plus the
+end frame. No transcript/error event; test process was reaped. Localhost-only
+network sandbox and cache-write denial applied; fresh integrity verification
+passed. osstack task_d2fcd2da completed successfully. U03/U04 remain IN_PROGRESS:
+this closes helper protocol acceptance for this runtime, not installed-App,
+real microphone/speech quality, bundled-runtime equivalence or second-device QA.
