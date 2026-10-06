@@ -430,6 +430,103 @@ import Foundation
             precondition(restoredEcho.deliveryState(eventID: "echo-event") == .delivered)
             await restoredEcho.refreshReceipts(configuration: config)
         }
+        let upperDir = root.appendingPathComponent("retained-upper-bound")
+        try FileManager.default.createDirectory(at: upperDir, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: receiptDir.appendingPathComponent("scope-salt"), to: upperDir.appendingPathComponent("scope-salt"))
+        let upperReceipts = full.map { entry -> [String:Any] in var row = entry; row["state"] = "unknown"; return row }
+        let upperPending = upperReceipts.map { ["eventID": $0["eventID"]!, "text": "synthetic context", "scope": $0["scope"]!] }
+        try JSONSerialization.data(withJSONObject: upperReceipts).write(to: upperDir.appendingPathComponent("receipts-v1.json"))
+        try JSONSerialization.data(withJSONObject: ["version":2,"items":upperPending]).write(to: upperDir.appendingPathComponent("pending.json"))
+        let upperQueue = InputBackupClient(directory: upperDir, credential: { actor }, send: { _ in fatalError("upper-bound review network") })
+        try upperQueue.configure(config)
+        let upperStart = Date()
+        let upperFirst = try upperQueue.retainedPage()
+        let upperLast = try upperQueue.retainedPage(offset: 4980, snapshot: upperFirst.snapshot)
+        precondition(upperFirst.total == 5000 && upperLast.items.count == 20 && upperLast.nextOffset == nil)
+        precondition(upperQueue.canReview(upperLast.items[19]))
+        print("OBSERVATION: synthetic5000 originals two pages plus selected-copy check elapsed=\(Date().timeIntervalSince(upperStart)) seconds; not GUI latency acceptance")
+        let collisionDir = root.appendingPathComponent("retained-key-collision")
+        try FileManager.default.createDirectory(at: collisionDir, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: receiptDir.appendingPathComponent("scope-salt"), to: collisionDir.appendingPathComponent("scope-salt"))
+        var collisionReceipt = sample; collisionReceipt["scope"] = (sample["scope"] as! String) + ":suffix"; collisionReceipt["eventID"] = "poison"; collisionReceipt["state"] = "unknown"
+        let collisionPending = ["eventID":"suffix:poison", "text":"synthetic context", "scope": sample["scope"]!]
+        try JSONSerialization.data(withJSONObject: [collisionReceipt]).write(to: collisionDir.appendingPathComponent("receipts-v1.json"))
+        try JSONSerialization.data(withJSONObject: ["version":2,"items":[collisionPending]]).write(to: collisionDir.appendingPathComponent("pending.json"))
+        let collisionQueue = InputBackupClient(directory: collisionDir, credential: { actor }, send: { _ in fatalError("corrupt legacy review network") })
+        try collisionQueue.configure(config)
+        do { _ = try collisionQueue.retainedPage(); fatalError("invalid legacy event identifier accepted") } catch InputBackupError.storage {}
+        var validDuplicate = upperPending[0]
+        validDuplicate["eventID"] = "duplicated-event"
+        try JSONSerialization.data(withJSONObject: ["version":2,"items":[validDuplicate,validDuplicate]]).write(to: collisionDir.appendingPathComponent("pending.json"))
+        let duplicateQueue = InputBackupClient(directory: collisionDir, credential: { actor }, send: { _ in fatalError("duplicate original review network") })
+        try duplicateQueue.configure(config)
+        do { _ = try duplicateQueue.retainedPage(); fatalError("duplicate scope/event original accepted") } catch InputBackupError.storage {}
+        let ambiguousOriginal = RetainedContextInput(id: "duplicated-event", text: "synthetic context", project: nil, state: .unknown, scope: sample["scope"] as? String)
+        precondition(!duplicateQueue.canReview(ambiguousOriginal))
+        let duplicateReceiptBytes = try JSONSerialization.data(withJSONObject: [upperReceipts[0],upperReceipts[0]])
+        try duplicateReceiptBytes.write(to: collisionDir.appendingPathComponent("receipts-v1.json"))
+        try JSONSerialization.data(withJSONObject: ["version":2,"items":[upperPending[0]]]).write(to: collisionDir.appendingPathComponent("pending.json"))
+        let duplicateReceiptQueue = InputBackupClient(directory: collisionDir, credential: { actor }, send: { _ in fatalError("duplicate receipt review network") })
+        try duplicateReceiptQueue.configure(config)
+        do { _ = try duplicateReceiptQueue.retainedPage(); fatalError("duplicate receipt accepted") } catch InputBackupError.storage {}
+        let unchangedDuplicateReceipt = try Data(contentsOf: collisionDir.appendingPathComponent("receipts-v1.json"))
+        precondition(unchangedDuplicateReceipt == duplicateReceiptBytes)
+        var pageCalls = 0
+        var pageActor = actor
+        let pageDir = root.appendingPathComponent("retained-paging")
+        let pageQueue = InputBackupClient(directory: pageDir, credential: { pageActor }, send: { _ in
+            pageCalls += 1; return (Data(#"{"detail":"PROJECT_DENIED"}"#.utf8), 400)
+        })
+        try pageQueue.configure(config)
+        for index in 0..<41 { try pageQueue.enqueue(eventID: "page-\(index)", text: "original-\(index)", configuration: config) }
+        let localFirst = try pageQueue.retainedPage()
+        let localLast = try pageQueue.retainedPage(offset: 40, snapshot: localFirst.snapshot)
+        precondition(localFirst.total == 41 && localLast.items[0].state == .local && pageQueue.canReview(localLast.items[0]) && pageCalls == 0, "receipt-less local originals lost or read sent HTTP")
+        for _ in 0..<3 { await pageQueue.flush(configuration: config) }
+        precondition(!pageQueue.canReview(localLast.items[0]), "old local state copied after receipt changed")
+        do { _ = try pageQueue.retainedPage(offset: 20); fatalError("unanchored later page accepted") } catch InputBackupError.conflict {}
+        let firstPage = try pageQueue.retainedPage()
+        let secondPage = try pageQueue.retainedPage(offset: 20, snapshot: firstPage.snapshot)
+        let lastPage = try pageQueue.retainedPage(offset: 40, snapshot: firstPage.snapshot)
+        precondition(firstPage.items.count == 20 && firstPage.total == 41 && firstPage.nextOffset == 20)
+        precondition(secondPage.items.count == 20 && secondPage.nextOffset == 40)
+        precondition(lastPage.items.count == 1 && lastPage.nextOffset == nil && lastPage.items[0].id == "page-40")
+        precondition(Set((firstPage.items + secondPage.items + lastPage.items).map(\.id)).count == 41)
+        precondition(pageQueue.canReview(lastPage.items[0]), "copy from later page blocked")
+        let forged = RetainedContextInput(id: lastPage.items[0].id, text: "forged", project: nil, state: .rejected, scope: lastPage.items[0].scope)
+        precondition(!pageQueue.canReview(forged))
+        let otherScopeRow = RetainedContextInput(id: lastPage.items[0].id, text: lastPage.items[0].text, project: nil, state: .rejected, scope: "another-scope")
+        precondition(otherScopeRow.reviewKey != lastPage.items[0].reviewKey && !pageQueue.canReview(otherScopeRow))
+        for offset in [-20, 1, 60, Int.max] {
+            do { _ = try pageQueue.retainedPage(offset: offset); fatalError("invalid page offset") } catch InputBackupError.conflict {}
+        }
+        let restartedPages = InputBackupClient(directory: pageDir, credential: { pageActor }, send: { _ in fatalError("paging performed HTTP") })
+        try restartedPages.configure(config)
+        let restartedPage = try restartedPages.retainedPage(offset: 20, snapshot: firstPage.snapshot)
+        precondition(restartedPage.items == secondPage.items)
+        pageActor = try InputBackupClient.bindCredential("another-page-actor", to: config.endpoint)
+        do { _ = try pageQueue.retainedPage(offset: 20, snapshot: firstPage.snapshot); fatalError("page crossed actor") } catch InputBackupError.conflict {}
+        precondition(!pageQueue.canReview(lastPage.items[0]))
+        pageActor = actor
+        try pageQueue.enqueue(eventID: "page-new", text: "new rejected original", configuration: config)
+        await pageQueue.flush(configuration: config)
+        do { _ = try pageQueue.retainedPage(offset: 20, snapshot: firstPage.snapshot); fatalError("changed snapshot silently skipped rows") } catch InputBackupError.conflict {}
+        let changedPage = try pageQueue.retainedPage()
+        precondition(changedPage.total == 42)
+        precondition(pageCalls == 42, "read-only paging sent requests")
+        var dualActor = try InputBackupClient.bindCredential("dual-legacy-token", to: config.endpoint)
+        let dualQueue = InputBackupClient(directory: root.appendingPathComponent("dual-scopes"), credential: { dualActor }, send: { _ in (Data(#"{"detail":"PROJECT_DENIED"}"#.utf8), 400) })
+        try dualQueue.configure(config)
+        try dualQueue.enqueue(eventID: "same-event", text: "legacy original", configuration: config)
+        await dualQueue.flush(configuration: config)
+        dualActor = String(decoding: try JSONEncoder().encode(["token":"vox_sso_dual", "origin":config.endpoint.absoluteString, "scopeIdentity":"verified-dual"]), as: UTF8.self)
+        try dualQueue.enqueue(eventID: "same-event", text: "current original", configuration: config)
+        await dualQueue.flush(configuration: config)
+        dualActor = String(decoding: try JSONEncoder().encode(["token":"vox_sso_dual", "origin":config.endpoint.absoluteString, "scopeIdentity":"verified-dual", "legacyToken":"dual-legacy-token"]), as: UTF8.self)
+        let dualPage = try dualQueue.retainedPage()
+        precondition(dualPage.items.count == 2 && Set(dualPage.items.map(\.id)).count == 1 && Set(dualPage.items.map(\.reviewKey)).count == 2)
+        precondition(dualPage.items.allSatisfy { dualQueue.canReview($0) }, "scope-specific originals lost or copy unavailable")
+        print("PASS: stable 20-row retained pages, later-page copy scope validation, restart, queue/actor invalidation and zero paging HTTP")
         print("PASS: missing/wrong/unsupported/boolean project echo stays unknown without repost; exact GET echo confirms delivery and survives restart")
         print("PASS: validated GET catalog, stale-account rejection, unknown/draft freeze, project snapshot survives restart and cannot be rebound")
         print("PASS: 20 retained blocked inputs do not starve the 21st; pause during renewal prevents POST")

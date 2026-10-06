@@ -59,6 +59,8 @@ struct ChatWindowView: View {
     @State private var repositoryInspecting = false
     @State private var retainedReview: [RetainedContextInput] = []
     @State private var retainedReviewKey = ""
+    @State private var retainedPage: RetainedContextPage?
+    @State private var retainedReviewError = ""
     @State private var showAddAgent = false
     @State private var newAgentName = ""
     @State private var newAgentEmoji = "🤖"
@@ -121,7 +123,11 @@ struct ChatWindowView: View {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            retainedReview = []; retainedPage = nil; retainedReviewKey = ""; retainedReviewError = ""
+        }
         .onDisappear {
+            retainedReview = []; retainedPage = nil; retainedReviewKey = ""; retainedReviewError = ""
             engineMessageTimer?.invalidate()
             engineMessageTimer = nil
         }
@@ -146,6 +152,7 @@ struct ChatWindowView: View {
             draftProjects.removeAll()
             retainedReview = []
             retainedReviewKey = ""
+            retainedPage = nil; retainedReviewError = ""
             contextDraft.reset()
             contextProjects = []
             repositoryInspectionMessage = nil
@@ -524,11 +531,19 @@ struct ChatWindowView: View {
                 ContextWeeklyReviewView(scope: appState.inputBackup.attributionScope, fetch: appState.inputBackup.fetchWeeklySources)
                     .id(retainedScopeKey)
                 Button(L("核对保留原文", "Review retained originals")) {
-                    retainedReview = appState.inputBackup.retainedInputs()
-                    retainedReviewKey = retainedScopeKey
+                    loadRetainedPage(offset: 0, restart: true)
                 }
                 .padding(.horizontal, TF.spacingMD)
-                RetainedContextInputsView(inputs: retainedReviewKey == retainedScopeKey ? retainedReview : [], mayCopy: appState.inputBackup.canReview)
+                RetainedContextInputsView(inputs: retainedReviewKey == retainedScopeKey ? retainedReview : [],
+                    page: retainedReviewKey == retainedScopeKey ? retainedPage : nil,
+                    error: retainedReviewKey == retainedScopeKey ? retainedReviewError : "",
+                    previous: { if let page = retainedPage { loadRetainedPage(offset: max(0, page.offset - 20)) } },
+                    next: { if let offset = retainedPage?.nextOffset { loadRetainedPage(offset: offset) } },
+                    onCopyRefused: {
+                        retainedReview = []; retainedPage = nil; retainedReviewKey = retainedScopeKey
+                        retainedReviewError = L("复制未执行，原剪贴板未改变；身份或记录已变化，请重新核对保留原文。", "Copy refused; clipboard unchanged. Identity or record changed; review originals again.")
+                    },
+                    mayCopy: appState.inputBackup.canReview)
             }
 
             ChatInputBar(
@@ -988,6 +1003,19 @@ struct ChatWindowView: View {
         switch appState.barPhase {
         case .preparing, .recording, .processing: return true
         default: return false
+        }
+    }
+
+    private func loadRetainedPage(offset: Int, restart: Bool = false) {
+        let owner = retainedScopeKey
+        guard restart || retainedReviewKey == owner else { retainedReview = []; retainedPage = nil; return }
+        do {
+            let page = try appState.inputBackup.retainedPage(offset: offset, snapshot: restart ? nil : retainedPage?.snapshot)
+            guard retainedScopeKey == owner else { retainedReview = []; retainedPage = nil; return }
+            retainedReview = page.items; retainedPage = page; retainedReviewKey = owner; retainedReviewError = ""
+        } catch {
+            retainedReview = []; retainedPage = nil; retainedReviewKey = owner
+            retainedReviewError = L("保留记录已变化或身份不可用；请重新点击核对保留原文。未重发或删除记录。", "Retained records changed or identity unavailable; review originals again. Nothing resent or deleted.")
         }
     }
 

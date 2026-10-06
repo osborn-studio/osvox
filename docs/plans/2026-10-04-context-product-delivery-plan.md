@@ -673,3 +673,12 @@ Open Context Flow已接入真实私人API消费者，显式加载/标签正文�
 osstack task_ca9f7d1a / run_25a06dd8-9519-4cf1-b42f-6e29555b6f27：三套生产Swift隔离harness、完整SDK26.5编译、Ruff/diff通过；实际静态Sonnet5.5审计及处置见docs/verification/context-project-audits/private-drafts-disposition.md。实现/测试边界详见docs/verification/context-private-drafts.md。P01/P02仍IN_PROGRESS：未提交输入/未知写入持久ledger、私人项目选择、代码证据、显式分享发布、留存删除/配额、真实Keychain/GUI/VoiceOver/第二Mac和生产启用仍待完成。
 
 补充：严格Keychain读取只在errSecItemNotFound时创建，权限/锁定/其他错误不当作不存在；新key仅SecItemAdd不覆盖，注入读错误验证零key写入。最终osstack task_eae5bf52 / run_1b978ef7-c531-405a-92bf-f4ba74670eb1与实际Sonnet5.5第三次静态复审完成；无该范围发布阻断问题，留存/恢复入口和主线程存储耗时仍是明确残余。GUI工具仍返回锁屏，未声称实际GUI通过。
+
+
+### 2026-10-06 T03：保留原文分页与本机未发送核对
+
+已挂载每页20条的原文核对、上一/下一页与范围总数；scope与完整当前值HMAC绑定快照，队列/身份变化拒绝旧页并提示显式重载。复制按当前选中scope/event/原文/project/state/回执核验，不受首20条限制；拒绝时不改剪贴板，清过期页并显示内联原因。本机尚无receipt的.local原文也可核对复制，不触发发送。新旧scope同event两份原文独立保留；损坏编号与同scope重复原文拒绝，原文件不删。前台失去激活/视图离开清可见快照。
+
+osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生产Swift合成harness、完整SDK26.5编译和Ruff/diff。合成5000条两页+选中复制核对约0.265秒，仅本机观测非GUI保证。详见docs/verification/retained-context-pages.md及静态审计处置。未安装/部署，T03仍IN_PROGRESS：容量归档/回收、5000回执上限、旧scope迁移/未核验身份、轮询年龄和GUI/VoiceOver/真人验收仍待；私人未提交输入和unknown请求的持久ledger仍未实现，不以分页或已加密草稿代替。
+
+最终防御性回执重复项核对由osstack task_9c867fba / run_e0fc1a5d-ea08-4b0f-8dbd-f7cc4019c10e通过；既有loader及新review/copy都拒绝歧义，合成原文件字节保留。三轮实际Sonnet5.5静态审计完成，逐项处置见retained-pages-disposition.md。fb688bc CI已完结：7通过、mobile安全检查失败；本增量提交将单独触发新CI，未自动合并。

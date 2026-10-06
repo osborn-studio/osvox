@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 39385,
+  "stop_reason": "end_turn",
+  "session_id": "4dc7b82c-f992-4657-b96c-3af5c46b14ac",
+  "total_cost_usd": 0.1100478,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 15265,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 4855,
+    "output_tokens_details": {
+      "thinking_tokens": 3680
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 15265,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 4855,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 15265,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 15265
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 4855,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 15265,
+      "webSearchRequests": 0,
+      "costUSD": 0.1100478,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 3680,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict (static, pasted code only): no release-blocking defect found in the paged-review path. Two hardening items are worth fixing. I ran no tools or tests, so nothing here is a pass claim.**\n\n**Confirmed by reading**\n- **Later rows copyable:** `canReview` checks the full current snapshot with whole-struct equality (id, text, project, state, scope). That covers every page, not just the first 20.\n- **Read-only path:** `retainedSnapshot` requires an existing salt before calling `scopeKey`, so salt creation is unreachable here. `retainedPage`, `canReview` and the view contain no network call or file write, and no migration, archive or cleanup.\n- **Offsets:** negative, non-multiple-of-20 and beyond-count offsets throw `.conflict`.\n- **Snapshot token:** it is an HMAC over scope plus the full encoded rows with sorted keys, so any queue, text, state, project or actor change invalidates it. It never exposes plaintext.\n- **UI wiring:** the view is gated on `retainedScopeKey`. A failure clears rows and page and shows a static error with no record content. `mayCopy` defaults to `false`, so it fails closed.\n- **Copy isolation:** the only pasteboard write is `input.text`, behind `mayCopy`.\n\n**Fix before accepting**\n1. **Silent copy refusal:** when `mayCopy` returns false, the button does nothing. The user may paste the old clipboard contents believing the copy worked. Show an inline, non-toast message per `DESIGN.md` and clear or reload the stale page.\n2. **Unanchored paging:** `retainedPage(offset > 0, snapshot: nil)` skips the staleness check. The UI can't reach it today, but the API permits it. Add `guard offset == 0 || expected != nil`.\n\n**Minor**\n- **Dead first-20 API:** `retainedInputs(limit:)` still exists and keeps the original first-20 limit. Remove it, or confirm it has no callers.\n- **Duplicate IDs:** `ForEach` identity is `eventID`. The same event in both current and legacy scope would duplicate IDs, which is unlikely but undefined in SwiftUI.\n- **Click cost:** each click recomputes up to 5000 HMACs on the caller, probably the main actor.\n- **Token domain separation:** the token HMAC has no domain prefix, which is harmless today.\n- **Stale rows:** after a credential rotation with the same `configurationRevision`, the old rows stay visible until the next interaction. Copy is still blocked.\n- **Paste artifact:** `digest(_:project:)` appears twice in the paste. If both copies are in the file, it won't compile.\n\n**Not verifiable from the paste**\n- **Enqueue cap:** the 500 cap on original enqueue is not shown. Only the 5000 receipt cap and the snapshot guard are visible.\n- **Strict malformed-legacy loading:** the loader is absent, and `InputBackupClient.swift` is modified, so check the diff to confirm it is untouched.\n- **Unseen getters:** `readable`, `configuration` and `credential()` are not shown. Confirm they have no side effects.\n- **Tests:** the 41-row 20+20+1 restart, actor-change, cipher-guard, count-change and no-API cases are requirements here, not evidence.\n- **Out of scope:** copied text and screenshots can't be revoked at the OS level, and there are no GUI acceptance claims.",
+  "ttft_ms": 31371,
+  "type": "result",
+  "duration_ms": 39764,
+  "uuid": "19fe6fa4-aaa1-4e29-805e-0cb145888898",
+  "ttft_stream_ms": 1863,
+  "time_to_request_ms": 192,
+  "first_content_frame_ms": 1863,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

@@ -125,12 +125,23 @@ enum InputBackupDeliveryState: String, Codable {
     }
 }
 
-struct RetainedContextInput: Identifiable, Equatable {
+struct RetainedContextInput: Identifiable, Equatable, Codable {
     let id: String
     let text: String
     let project: InputBackupProjectSnapshot?
     let state: InputBackupDeliveryState
     var scope: String? = nil
+    var reviewKey: String { (scope ?? "") + ":" + id }
+}
+
+private struct RetainedIdentityKey: Hashable { let scope: String; let eventID: String }
+
+struct RetainedContextPage {
+    let items: [RetainedContextInput]
+    let snapshot: String
+    let offset: Int
+    let total: Int
+    var nextOffset: Int? { offset + items.count < total ? offset + items.count : nil }
 }
 
 private struct InputBackupReceipt: Codable {
@@ -384,22 +395,56 @@ final class InputBackupClient {
         return states
     }
 
-    /// A bounded local review, scoped exactly like submission. Never retries or deletes.
-    func retainedInputs(limit: Int = 20) -> [RetainedContextInput] {
-        guard readable, salt != nil, let config = configuration, let raw = credential(),
-              let scope = try? scopeKey(config, snapshot: raw),
-              let legacy = try? scopeKey(config, legacy: true, snapshot: raw) else { return [] }
-        return pending.lazy.filter { $0.scope == scope || $0.scope == legacy }.compactMap { [self] item -> RetainedContextInput? in
-            guard let receipt = self.receipts.first(where: { $0.eventID == item.eventID && $0.scope == item.scope }) else { return nil }
-            let state: InputBackupDeliveryState = receipt.textDigest == self.digest(item.text, project: item.project) ? receipt.state : .conflict
-            guard [.rejected, .blocked, .unknown, .conflict].contains(state) else { return nil }
+    /// Read-only scoped paging. A changed queue invalidates the page token rather than skipping rows.
+    private func retainedSnapshot() throws -> (scope: String, items: [RetainedContextInput]) {
+        guard readable, salt != nil, pending.count <= 5000, receipts.count <= 5000 else { throw InputBackupError.storage }
+        guard let config = configuration else { throw InputBackupError.configuration }
+        guard let raw = credential() else { throw InputBackupError.credential }
+        let scope = try scopeKey(config, snapshot: raw)
+        let legacy = try scopeKey(config, legacy: true, snapshot: raw)
+        let owned = pending.filter { $0.scope == scope || $0.scope == legacy }
+        guard owned.allSatisfy({ $0.eventID.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) == $0.eventID.startIndex..<$0.eventID.endIndex }),
+              Set(owned.map { RetainedIdentityKey(scope: $0.scope, eventID: $0.eventID) }).count == owned.count else { throw InputBackupError.storage }
+        var index: [String: [String: InputBackupReceipt]] = [:]
+        for receipt in receipts {
+            guard index[receipt.scope]?[receipt.eventID] == nil else { throw InputBackupError.storage }
+            index[receipt.scope, default: [:]][receipt.eventID] = receipt
+        }
+        let items = owned.compactMap { [self] item -> RetainedContextInput? in
+            let receipt = index[item.scope]?[item.eventID]
+            let state: InputBackupDeliveryState = receipt.map { $0.textDigest == self.digest(item.text, project: item.project) ? $0.state : .conflict } ?? .local
+            guard [.local, .rejected, .blocked, .unknown, .conflict].contains(state) else { return nil }
             return RetainedContextInput(id: item.eventID, text: item.text, project: item.project, state: state, scope: item.scope)
-        }.prefix(max(0, min(limit, 20))).map { $0 }
+        }
+        return (scope, items)
     }
-
+    func retainedInputs(limit: Int = 20) -> [RetainedContextInput] {
+        Array(((try? retainedSnapshot().items) ?? []).prefix(max(0, min(limit, 20))))
+    }
+    func retainedPage(offset: Int = 0, snapshot expected: String? = nil) throws -> RetainedContextPage {
+        let current = try retainedSnapshot()
+        guard offset >= 0, offset % 20 == 0, offset == 0 || expected != nil, offset == 0 || offset < current.items.count else { throw InputBackupError.conflict }
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let token = digest("retained-review-v1|" + current.scope + "|" + String(decoding: try encoder.encode(current.items), as: UTF8.self))
+        guard expected == nil || expected == token else { throw InputBackupError.conflict }
+        return RetainedContextPage(items: Array(current.items.dropFirst(offset).prefix(20)), snapshot: token, offset: offset, total: current.items.count)
+    }
     func canReview(_ input: RetainedContextInput) -> Bool {
-        // Revalidate at the click, not only when SwiftUI rendered a previous actor.
-        retainedInputs().contains(input)
+        // Recheck only the selected scoped record, including its current receipt/digest.
+        guard readable, salt != nil, pending.count <= 5000, receipts.count <= 5000,
+              let config = configuration, let raw = credential(), let itemScope = input.scope,
+              let scope = try? scopeKey(config, snapshot: raw),
+              let legacy = try? scopeKey(config, legacy: true, snapshot: raw),
+              itemScope == scope || itemScope == legacy,
+              input.id.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) == input.id.startIndex..<input.id.endIndex else { return false }
+        let candidates = pending.filter { $0.eventID == input.id && $0.scope == itemScope }
+        guard candidates.count == 1, let item = candidates.first else { return false }
+        let matchingReceipts = receipts.filter { $0.eventID == item.eventID && $0.scope == itemScope }
+        guard matchingReceipts.count <= 1 else { return false }
+        let receipt = matchingReceipts.first
+        let state: InputBackupDeliveryState = receipt.map { $0.textDigest == digest(item.text, project: item.project) ? $0.state : .conflict } ?? .local
+        guard [.local, .rejected, .blocked, .unknown, .conflict].contains(state) else { return false }
+        return RetainedContextInput(id: item.eventID, text: item.text, project: item.project, state: state, scope: item.scope) == input
     }
 
     func fetchProjects() async throws -> [InputBackupProject] {

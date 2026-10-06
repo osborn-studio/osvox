@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 48285,
+  "stop_reason": "end_turn",
+  "session_id": "fb8446a6-e7f6-42db-ada0-7b047d546e2e",
+  "total_cost_usd": 0.1263518,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 16741,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 5895,
+    "output_tokens_details": {
+      "thinking_tokens": 4719
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 16741,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 5895,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 16741,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 16741
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 5895,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 16741,
+      "webSearchRequests": 0,
+      "costUSD": 0.1263518,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 4719,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static audit verdict: no blocking findings in the excerpts you pasted.** This is a read of the pasted code only. I ran nothing, and I can't confirm test results, the 0.265s timing, or GUI behavior.\n\n**Confirmed fixes**\n- **Paging:** the 20-row cap no longer limits copying. `canReview` rechecks only the selected record, so rows on later pages stay copyable.\n- **Offset bounds:** `offset` must be non-negative, a multiple of 20, and below the item count. Any `offset > 0` without a snapshot token throws `conflict`.\n- **Snapshot token:** an HMAC over `retained-review-v1|scope|` plus the sorted-key JSON of all current items. Any change in scope, text, project, state, or order invalidates the cursor. UI failure clears the page and asks for a manual reload.\n- **Copy guard:** one scope derivation, one pending match, one HMAC, then a full `Equatable` comparison (id, text, project, state, scope). Everything runs synchronously on the main actor with no `await` between check and pasteboard write, so there's no TOCTOU window.\n- **No salt write on read:** `salt != nil` is guarded before any `scopeKey` call, so review and copy can't create a salt file. The `salt!` force-unwraps in `digest` are covered by those guards.\n- **Identity checks:** the regex is compared against the full range, so a trailing-newline `$` match is rejected. Pending IDs must be unique per (scope, eventID).\n- **Receipt index and UI keys:** the nested scope→event index avoids concatenation collisions. `reviewKey` is safe because scopes are hex and IDs exclude `:`.\n- **Boundaries:** nothing in the excerpts does network I/O, resend, delete, or archive.\n\n**Non-blocking observations**\n1. **Duplicate receipts:** `retainedSnapshot` keeps the last duplicate receipt, but `canReview` uses `receipts.first`. This is harmless if the loader's duplicate guard holds, but `persistReceipts` doesn't enforce it. Rejecting `count > 1` in `canReview` would make the two paths agree.\n2. **Pasteboard exposure:** copied text reaches clipboard managers and Universal Clipboard. `prepareForNewContents(with: [.currentHostOnly])` and a concealed-type marker would reduce that without changing behavior.\n3. **Dead `copyRefused` flag:** `onChange(of: page?.snapshot)` resets it as soon as `onCopyRefused` nils the page. The parent's `retainedReviewError` is what the user actually sees. This is cosmetic.\n4. **Over-cap storage fails closed:** this is consistent with your corruption policy, but it leaves no read-only salvage path. That is only reachable by corruption, since the enqueue cap is 500.\n5. **Reload churn:** the token covers the whole queue, so enqueues or state changes during review force a reload. That is safe, if slightly noisy.\n6. **Token domain separation:** it is by content prefix only, with the same HMAC key as text digests. A text equal to the full preimage would collide, but the token isn't a secret, so this is informational.\n\n**Not verifiable from the paste**\n- The loader's duplicate-receipt guard.\n- The `didResignActive` and `onDisappear` clearing.\n- Account-change clearing.\n- The test-only status of `retainedInputs`, which you reported from `rg`.\n- All test and performance claims.",
+  "ttft_ms": 40468,
+  "type": "result",
+  "duration_ms": 48678,
+  "uuid": "2217a012-a2b3-4a0b-95a5-95ca85e9a8cc",
+  "ttft_stream_ms": 1944,
+  "time_to_request_ms": 200,
+  "first_content_frame_ms": 1944,
+  "queued_turn_count": 0,
+  "result_index": 0
+}
