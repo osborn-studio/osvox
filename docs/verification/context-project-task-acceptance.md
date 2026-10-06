@@ -140,3 +140,7 @@
 - **UNKNOWN / 数据恢复风险**：损坏/丢Keychain密钥保留密文，当前不自动生成新key；容量满时也不删孤儿/旧文件。归档copy不能代替durable decision。库存/回收/密钥保管流程待开发。
 - **NOT_RUN / 人工依赖**：真实设备/签名、最终安装和组织权限验收；全部集中最后，不能说编译已证明。
 - **DEFERRED**：VoiceOver专项；现有无障碍基础不移除。
+
+## 2026-10-06 私人存储库存增量
+
+P01 只读元数据库存工具已实现：四类存储逐项有界扫描、容量/权限/异常条目提示，无正文/Keychain/网络/写入。20项合成测试和Ruff通过，osstack final task_private_inventory_final成功；实际Sonnet5.5审计后完成不完整计数和异常提示修正，20项再次通过。见 private-storage-inventory.md。这是诊断增量，不是丢key恢复、历史迁移或生产验收；项目选择/完整恢复仍未完成。a7c36e5 head最新CI为7成功、mobile失败；下一提交CI尚未运行。
