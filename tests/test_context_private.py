@@ -53,6 +53,7 @@ def other_headers(context, role='member', org='default-org'):
 def test_private_default_disabled_has_no_schema_or_routes(setup):
     client, store, headers, _, _ = setup
     assert create(client, headers).status_code == 404
+    assert client.get('/v1/context-private-events/personal-1', headers=headers).status_code == 404
     assert not store.db.execute("SELECT 1 FROM sqlite_master WHERE name='private_context_v1'").fetchone()
 
 
@@ -521,3 +522,140 @@ def test_private_browser_origin_rejected_even_with_valid_credential(private, ori
         assert response.status_code == 403
         assert response.json()['detail'] == 'NATIVE_CLIENT_REQUIRED'
     assert check(client, headers, own['id'], 1).json()['valid'] is True
+
+
+def test_event_lookup_owner_scoped_and_not_absence_proof(private):
+    client, store, headers, _, context = private
+    unknown = client.get('/v1/context-private-events/personal-1', headers=headers)
+    assert unknown.status_code == 200
+    assert unknown.json() == {'version': 1, 'meaning': 'point-in-time-only-not-absence-proof',
+                              'status': 'not-observed', 'source': None, 'mutationId': None}
+    created = create(client, headers).json()
+    observed = client.get('/v1/context-private-events/personal-1', headers=headers)
+    assert observed.status_code == 200 and observed.json()['source'] == created
+    for role in ['member', 'admin']:
+        other = client.get('/v1/context-private-events/personal-1', headers=other_headers(context, role))
+        assert other.status_code == 200 and other.json()['source'] is None
+    changed = client.put('/v1/context-private/' + created['id'], headers=headers,
+                         json={'expectedRevision': 1, 'text': 'new revision', 'tags': []}).json()
+    assert changed['revision'] == 2
+    assert client.get('/v1/context-private-events/personal-1', headers=headers).json()['source'] == created
+    for origin in ['', 'null', 'https://example.test']:
+        assert client.get('/v1/context-private-events/personal-1', headers={**headers, 'Origin': origin}).status_code == 403
+    assert client.get('/v1/context-private-events/personal-1?q=x', headers=headers).status_code == 422
+    assert client.get('/v1/context-private-events/personal%0A', headers=headers).status_code == 422
+    assert store.db.execute('SELECT count(*) FROM backup_records').fetchone()[0] == 0
+
+
+def test_event_lookup_project_revoke_and_other_org(private):
+    client, _, headers, target, context = private
+    actor = next(iter(target.allowed_users))
+    context.projects = (ContextProject(id='vox', org_id=target.org_id, name='Vox', repository_id='team/repo', allowed_users=(actor,)),)
+    assert create(client, headers, projectId='vox').status_code == 200
+    assert client.get('/v1/context-private-events/personal-1', headers=other_headers(context, org='separate-org')).json()['source'] is None
+    context.projects = ()
+    result = client.get('/v1/context-private-events/personal-1', headers=headers)
+    assert result.status_code == 404 and 'source' not in result.json()
+
+
+@pytest.mark.parametrize('change', ['feature', 'credential', 'suspend'])
+def test_event_lookup_late_identity_narrowing(private, monkeypatch, change):
+    client, _, headers, target, context = private
+    assert create(client, headers).status_code == 200
+    original = context.private_context_store.own
+    changed_once = False
+
+    def altered(*args):
+        nonlocal changed_once
+        row = original(*args)
+        if changed_once:
+            return row
+        changed_once = True
+        actor = next(iter(target.allowed_users))
+        if change == 'feature':
+            context.private_context_enabled = False
+        elif change == 'suspend':
+            context.auth_service.org_store.update_user(actor, status='suspended')
+        else:
+            credential = context.auth_service.org_store._db.execute('SELECT id FROM api_credential WHERE user_id=?', (actor,)).fetchone()[0]
+            assert context.auth_service.revoke_credential(credential)
+        return row
+
+    monkeypatch.setattr(context.private_context_store, 'own', altered)
+    result = client.get('/v1/context-private-events/personal-1', headers=headers)
+    assert result.status_code in (401, 403, 503) and 'source' not in result.json()
+
+
+def test_mutation_proof_survives_new_revision_without_replay(private):
+    client, store, headers, _, context = private
+    own = create(client, headers).json()
+    path = '/v1/context-private/' + own['id']
+    body = {'requestId': 'mutation-1', 'expectedRevision': 1, 'text': 'edited', 'tags': []}
+    first = client.put(path, headers=headers, json=body)
+    assert first.status_code == 200 and first.json()['revision'] == 2
+    later = client.put(path, headers=headers, json={'requestId': 'mutation-2', 'expectedRevision': 2, 'text': 'later', 'tags': []})
+    assert later.status_code == 200 and later.json()['revision'] == 3
+    replay = client.put(path, headers=headers, json=body)
+    assert replay.status_code == 200 and replay.json() == first.json()
+    assert client.get(path, headers=headers).json() == later.json()
+    proof = client.get('/v1/context-private-events/personal-1/requests/mutation-1', headers=headers)
+    assert proof.status_code == 200 and proof.json()['source'] == first.json() and proof.json()['mutationId'] == 'mutation-1'
+    assert proof.headers['cache-control'] == 'no-store'
+    assert client.put(path, headers=headers, json={**body, 'text': 'different'}).status_code == 409
+    missing = client.get('/v1/context-private-events/personal-1/requests/missing', headers=headers)
+    assert missing.json()['status'] == 'not-observed' and missing.json()['source'] is None
+    assert client.get('/v1/context-private-events/personal-1/requests/mutation-1', headers=other_headers(context, 'admin')).json()['source'] is None
+    withdrawal = {'requestId': 'withdrawal-1', 'expectedRevision': 3}
+    result = client.post(path + '/withdraw', headers=headers, json=withdrawal)
+    assert result.status_code == 200 and result.json()['withdrawn']
+    assert client.post(path + '/withdraw', headers=headers, json=withdrawal).json() == result.json()
+    assert client.post(path + '/withdraw', headers=headers, json={**withdrawal, 'requestId': 'other-withdrawal'}).status_code == 409
+    assert store.db.execute('SELECT count(*) FROM private_context_mutations_v1').fetchone()[0] == 3
+
+
+def test_same_mutation_concurrent_retry_is_one_revision(private):
+    from concurrent.futures import ThreadPoolExecutor
+    client, store, headers, _, _ = private
+    own = create(client, headers).json()
+    body = {'requestId': 'concurrent-original', 'expectedRevision': 1, 'text': 'one mutation', 'tags': []}
+    path = '/v1/context-private/' + own['id']
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda _: client.put(path, headers=headers, json=body), range(2)))
+    assert [r.status_code for r in responses] == [200, 200]
+    assert responses[0].json() == responses[1].json()
+    assert store.db.execute('SELECT count(*) FROM private_context_mutations_v1').fetchone()[0] == 1
+    assert client.get(path, headers=headers).json()['revision'] == 2
+    different = create(client, headers, eventId='other-event').json()
+    assert client.put('/v1/context-private/' + different['id'], headers=headers, json=body).status_code == 409
+    assert client.put(path, headers=headers, json={**body, 'requestId': 'bad\n'}).status_code == 422
+
+
+def test_mutation_proofs_are_immutable(private):
+    import sqlite3
+    client, store, headers, _, _ = private
+    own = create(client, headers).json()
+    assert client.put('/v1/context-private/' + own['id'], headers=headers,
+                      json={'requestId': 'immutable-proof', 'expectedRevision': 1, 'text': 'changed'}).status_code == 200
+    for statement in ('UPDATE private_context_mutations_v1 SET revision=1', 'DELETE FROM private_context_mutations_v1'):
+        with pytest.raises(sqlite3.IntegrityError, match='PRIVATE_MUTATION_IMMUTABLE'):
+            store.db.execute(statement)
+        store.db.rollback()
+    result = client.get('/v1/context-private-events/personal-1/requests/immutable-proof', headers=headers)
+    assert result.status_code == 200 and result.json()['source']['revision'] == 2
+
+
+def test_event_creation_history_and_terminal_body_denial(private):
+    client, _, headers, _, _ = private
+    original = create(client, headers).json()
+    path = '/v1/context-private/' + original['id']
+    edit = {'requestId': 'edit-history', 'expectedRevision': 1, 'text': 'newer', 'tags': []}
+    assert client.put(path, headers=headers, json=edit).status_code == 200
+    proof = client.get('/v1/context-private-events/personal-1', headers=headers)
+    assert proof.json()['source'] == original
+    assert client.get(path, headers=headers).json()['revision'] == 2
+    assert client.post(path + '/withdraw', headers=headers, json={'requestId': 'terminal-proof', 'expectedRevision': 2}).status_code == 200
+    for result in (client.get('/v1/context-private-events/personal-1', headers=headers),
+                   client.get('/v1/context-private-events/personal-1/requests/edit-history', headers=headers),
+                   client.put(path, headers=headers, json=edit)):
+        assert result.status_code == 200 and result.json().get('source', result.json())['withdrawn']
+        assert 'text' not in result.json().get('source', result.json())

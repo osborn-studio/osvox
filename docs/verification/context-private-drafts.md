@@ -85,8 +85,9 @@ retention/deletion UI, quota reclamation or key export/recovery. Lost keys canno
 be recovered from ciphertext. Local operations are bounded but synchronous on
 the UI actor and may briefly wait for Keychain/storage.
 
-Unsubmitted private input and uncertain mutation requests are still volatile;
-this increment does not implement their durable ledger. Personal project choice,
+Unsubmitted private input remains volatile. The later submitted-request increment
+(context-private-requests.md) now persists uncertain original mutations in a
+separate encrypted namespace; this derivative draft store is not that ledger. Personal project choice,
 code evidence, explicit report review/share/publish, backend activation, two-Mac
 acceptance and final release remain separate unfinished work.
 

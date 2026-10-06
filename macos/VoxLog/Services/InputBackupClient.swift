@@ -511,6 +511,11 @@ final class InputBackupClient {
         let allowed = (path == prefix && method == "POST")
             || (path == prefix + "-search" && method == "POST")
             || (path == prefix + "-reference-check" && method == "POST")
+            || (components.count == 5 && components[0] == "v1" && components[1] == "context-private-events"
+                && Self.privateIdentifier(String(components[2])) && components[3] == "requests"
+                && Self.privateIdentifier(String(components[4])) && method == "GET")
+            || (components.count == 3 && components[0] == "v1" && components[1] == "context-private-events"
+                && Self.privateIdentifier(String(components[2])) && method == "GET")
             || (components.count == 3 && components[0] == "v1" && components[1] == "context-private"
                 && Self.privateIdentifier(String(components[2])) && ["GET", "PUT"].contains(method))
             || (components.count == 4 && components[0] == "v1" && components[1] == "context-private"

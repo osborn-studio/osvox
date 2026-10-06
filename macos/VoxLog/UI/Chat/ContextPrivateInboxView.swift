@@ -5,7 +5,11 @@ struct ContextPrivateInboxView: View {
     let scope: () throws -> String
     let request: ContextPrivateInbox.Request
     @Environment(\.scenePhase) private var scenePhase
-    @State private var inbox = ContextPrivateInbox()
+    @State private var inbox: ContextPrivateInbox
+    init(store: ContextPrivateDraftStore, scope: @escaping () throws -> String, request: @escaping ContextPrivateInbox.Request) {
+        self.store = store; self.scope = scope; self.request = request
+        _inbox = State(initialValue: ContextPrivateInbox(requestStore: ContextPrivateRequestStore()))
+    }
     @State private var expanded = false
     @State private var withdrawalReview = false
     @State private var discardReview = false
@@ -16,8 +20,22 @@ struct ContextPrivateInboxView: View {
                 VStack(alignment: .leading, spacing: TF.spacingSM) {
                     Text(L("仅本人可见，不投递飞书。来源核对失败会隐藏未提交编辑，可同身份复核后恢复。服务端需管理员单独启用；当前复用已配置的团队服务与登录凭据。显示最近七天的创建记录，个人陈述不证明代码成果。", "Visible only to you, never delivered to Feishu. Failed source checks hide unsaved edits; same-identity revalidation can restore them. Requires separate server activation; uses your configured team service and credential. Shows records created in the last seven days; statements do not prove code outcomes."))
                         .font(.caption).foregroundStyle(.secondary)
-                    Text(L("未保存输入、未确认请求和草稿仅保留在页面内存，离开前台清空可见文字。只有显式保存的草稿加密保留；重新读取会替换当前编辑。", "Unsaved input, unconfirmed requests and drafts remain in page memory; leaving foreground clears visible text. Only explicitly saved drafts persist encrypted. Reload replaces the current editor."))
+                    Text(L("未保存输入仍只保留在内存；提交前请求加密保留，未知结果不自动重放。离开前台清空可见文字；恢复需同身份联网核对。", "Unsaved input remains in memory. Requests persist encrypted before submission; unknown outcomes never replay automatically. Leaving foreground clears visible text; recovery requires same-identity online verification."))
                         .font(.caption).foregroundStyle(.secondary)
+                    Button(L("离线读取隐藏的未确认请求", "Read encrypted pending request offline")) { inbox.stageSavedRequest(scope: scope) }
+                        .disabled(!inbox.canStageSavedRequest)
+                    if inbox.hasStagedRequest {
+                        Text(L("原文仍隐藏；联网核对不会发送原请求。", "Original text remains hidden; online verification does not submit it."))
+                        Button(L("联网核对原请求", "Verify original request online")) { Task { await inbox.restoreSavedRequest(request: request, scope: scope) } }
+                            .disabled(inbox.busy || inbox.writeInFlight || !inbox.input.isEmpty || inbox.hasDraft)
+                        if !inbox.input.isEmpty || inbox.hasDraft { Text(L("先保留或清空当前编辑，再恢复旧请求。", "Preserve or clear the current editor before restoring an earlier request.")) }
+                    }
+                    if inbox.requestRecoveryStatus == "durability" {
+                        Text(L("无法确认文件夹持久写入；加密请求保留，发送暂停。请核对存储卷后再恢复。", "Directory durability could not be confirmed; the encrypted request is retained and sending paused. Check the storage volume before recovery."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if !inbox.requestRecoveryStatus.isEmpty {
+                        Text(inbox.requestRecoveryStatus == "confirmed" ? L("原请求已确认并在本机落盘。", "Original request confirmed and saved locally.") : L("请求恢复尚未确认；损坏或钥匙串不可用时保留加密文件。", "Request recovery is unconfirmed; encrypted files are retained on corruption or unavailable Keychain."))
+                    }
                     TextField(L("正文搜索（不放入网址）", "Text search (never in URL)"), text: Binding(get: { inbox.query }, set: { inbox.setQuery($0) })).id(inbox.inputEditorEpoch).disabled(inbox.busy || inbox.hasDraft)
                     if inbox.queryLimit { Text(L("搜索超过128字元，此次修改未应用。", "Search exceeds128 scalar values; edit rejected.")) }
                     Picker(L("筛选标签", "Filter tag"), selection: $inbox.filterTag) {
@@ -47,7 +65,7 @@ struct ContextPrivateInboxView: View {
                         Text(L("请求失败或服务未启用；来源核对失败会使来源与草稿失效。未提交编辑恢复及未确认写入请按页面提示处理。", "Request failed or service disabled; failed source checks invalidate sources and drafts. Follow the recovery and unconfirmed-write notices for your local edits."))
                     }
                     if inbox.writeUncertain {
-                        Text(L("写入结果未确认，未自动重试。重新读取不能确认写入结果；可用原编号显式重试，修订冲突需核对；历史仍保留。", "Write outcome unconfirmed; no automatic retry. Reload cannot confirm the write. Explicit retry uses the original identifier; revision conflicts need review. History remains."))
+                        Text(L("写入结果未确认，未自动重试。创建按唯一事件核对；编辑和撤回按独立请求编号核对历史回执，相同内容本身不作证明。冲突时停止重放。历史仍保留。", "Write outcome unconfirmed; no automatic retry. Creation is checked by unique event; edits and withdrawals require their distinct historical request receipt. Matching content alone is not proof. Conflicts stop replay. History remains."))
                     }
                     if inbox.writeUncertain {
                         Button(L("用原编号和原文重试未确认请求", "Retry unconfirmed request with original ID and text")) {
@@ -55,10 +73,10 @@ struct ContextPrivateInboxView: View {
                         }.disabled(inbox.busy || inbox.writeInFlight)
                     }
                     if inbox.writeUncertain {
-                        Button(L("核对丢弃未确认请求", "Review discarding unconfirmed request")) { discardReview = true }.disabled(inbox.busy)
+                        Button(L("核对隐藏未确认请求", "Review hiding unconfirmed request")) { discardReview = true }.disabled(inbox.busy)
                         if discardReview {
-                            Text(L("丢弃只清除本机请求编号与原文，服务器可能已保存；再次新建可能重复。不会撤回服务器记录。", "Discard removes only this local request ID/text; it may already be saved on the server and creating it again may duplicate it. Server records are not withdrawn."))
-                            Button(L("确认丢弃本机未确认请求", "Confirm discarding local unconfirmed request")) { inbox.discardUncertain(); discardReview = false }
+                            Text(L("只隐藏页面内存，磁盘原请求仍保留；未核对确认前新请求会被阻止。不会撤回服务器记录。", "Only hides page memory. The encrypted original remains and blocks new requests until verified. Server records are not withdrawn."))
+                            Button(L("隐藏页面中的未确认请求", "Hide unconfirmed request in this page")) { inbox.discardUncertain(); discardReview = false }
                                 .disabled(inbox.busy)
                         }
                     }

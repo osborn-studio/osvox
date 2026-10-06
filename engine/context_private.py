@@ -54,7 +54,15 @@ class PrivateInput(BaseModel):
         return value
 
 
+def valid_request_id(value):
+    if value is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+        raise ValueError("invalid request id")
+    return value
+
+
 class PrivateEdit(BaseModel):
+    requestId: Identifier | None = None
+    _request = field_validator("requestId")(valid_request_id)
     model_config = ConfigDict(strict=True, extra="forbid")
     expectedRevision: int = Field(ge=1, le=1_000_000)
     text: str = Field(min_length=1, max_length=8192)
@@ -81,6 +89,8 @@ class PrivateSearch(BaseModel):
 
 
 class Withdrawal(BaseModel):
+    requestId: Identifier | None = None
+    _request = field_validator("requestId")(valid_request_id)
     model_config = ConfigDict(strict=True, extra="forbid")
     expectedRevision: int = Field(ge=1, le=1_000_000)
 
@@ -124,6 +134,10 @@ class PrivateContextJournal:
                     id INTEGER PRIMARY KEY CHECK(id=1), bytes INTEGER NOT NULL, records INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS private_context_actor_budget_v1 (
                     org TEXT NOT NULL, actor TEXT NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY(org,actor));
+                CREATE TABLE IF NOT EXISTS private_context_mutations_v1 (
+                    org TEXT NOT NULL, actor TEXT NOT NULL, request TEXT NOT NULL,
+                    id TEXT NOT NULL, revision INTEGER NOT NULL, withdrawn INTEGER NOT NULL,
+                    fingerprint TEXT NOT NULL, PRIMARY KEY(org,actor,request));
                 CREATE INDEX IF NOT EXISTS private_context_owner_time_v1
                     ON private_context_v1(org,actor,created DESC,id DESC);
             """
@@ -134,6 +148,9 @@ class PrivateContextJournal:
                 db.execute(f"CREATE TRIGGER IF NOT EXISTS private_revision_no_{action.lower()}_v1 "
                            f"BEFORE {action} ON private_context_revisions_v1 BEGIN "
                            "SELECT RAISE(ABORT,'PRIVATE_REVISION_IMMUTABLE'); END")
+                db.execute(f"CREATE TRIGGER IF NOT EXISTS private_mutation_no_{action.lower()}_v1 "
+                           f"BEFORE {action} ON private_context_mutations_v1 BEGIN "
+                           "SELECT RAISE(ABORT,'PRIVATE_MUTATION_IMMUTABLE'); END")
             if not had_actor_budget:
                 db.execute("INSERT OR IGNORE INTO private_context_actor_budget_v1 "
                            "SELECT r.org,r.actor,sum(length(CAST(v.text AS BLOB))+length(CAST(v.tags AS BLOB))) "
@@ -264,25 +281,55 @@ class PrivateContextJournal:
                        (identifier, value.text, json.dumps(value.tags), project.repository_id if project else None, now))
             return self.dto(self.own(db, principal, identifier))
 
+    def mutation_source(self, db, principal, mutation):
+        # Reconstruct the accepted historical revision, not today's possibly newer state.
+        current = dict(self.own(db, principal, mutation["id"]))
+        if current["withdrawn"] and not mutation["withdrawn"]:
+            return current  # Terminal state never re-exposes a historical body through recovery.
+        revision = db.execute("SELECT substr(text,1,8193) AS text,length(CAST(text AS BLOB)) AS text_size,"
+                              "substr(tags,1,1025) AS tags,repository,changed FROM private_context_revisions_v1 WHERE id=? AND revision=?",
+                              (mutation["id"], mutation["revision"])).fetchone()
+        if revision is None:
+            raise HTTPException(503, "PRIVATE_CONTEXT_UNAVAILABLE")
+        current.update(dict(revision))
+        current.update(revision=mutation["revision"], withdrawn=mutation["withdrawn"])
+        return current
+
     def change(self, context, principal, identifier, value, *, withdraw=False):
         self.authorize(context, principal)
         with self.connection(write=True) as db:
             row = self.own(db, principal, identifier)
             if not withdraw and not self.visible(context, principal, row):
                 raise HTTPException(404, "PRIVATE_CONTEXT_NOT_FOUND")
-            if withdraw and row["withdrawn"] and row["revision"] == value.expectedRevision + 1:
+            request_id = value.requestId
+            fingerprint = hashlib.sha256(json.dumps({"id": identifier, "withdraw": withdraw, **value.model_dump()},
+                                                     sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            if request_id is not None:
+                previous = db.execute("SELECT * FROM private_context_mutations_v1 WHERE org=? AND actor=? AND request=?",
+                                      (principal.org_id, principal.user_id, request_id)).fetchone()
+                if previous is not None:
+                    if previous["id"] != identifier or previous["fingerprint"] != fingerprint:
+                        raise HTTPException(409, "PRIVATE_CONTEXT_REQUEST_CONFLICT")
+                    return self.dto(self.mutation_source(db, principal, previous))
+                if not withdraw and db.execute("SELECT count(*) FROM private_context_mutations_v1 WHERE org=? AND actor=?",
+                                               (principal.org_id, principal.user_id)).fetchone()[0] >= 50000:
+                    raise HTTPException(413, "PRIVATE_CONTEXT_CAPACITY")
+            if request_id is None and withdraw and row["withdrawn"] and row["revision"] == value.expectedRevision + 1:
                 return self.dto(row)  # Same logical withdrawal retry; never restore.
             if row["withdrawn"] or row["revision"] != value.expectedRevision:
                 raise HTTPException(409, "PRIVATE_CONTEXT_REVISION_CONFLICT")
             if row["revision"] >= 1_000_000 or (row["revision"] >= 100 and not withdraw):
                 raise HTTPException(409, "PRIVATE_CONTEXT_REVISION_LIMIT")
             if not withdraw:
-                self.reserve(db, principal, value.text, json.dumps(value.tags))
+                self.reserve(db, principal, value.text, json.dumps(value.tags) + (request_id or "") + (fingerprint if request_id else ""))
             revision = row["revision"] + 1
             db.execute("INSERT INTO private_context_revisions_v1 VALUES(?,?,?,?,?,?)",
                        (identifier, revision, "" if withdraw else value.text,
                         "[]" if withdraw else json.dumps(value.tags), row["repository"], time.time()))
             db.execute("UPDATE private_context_v1 SET revision=?,withdrawn=? WHERE id=?", (revision, int(withdraw), identifier))
+            if request_id is not None:
+                db.execute("INSERT INTO private_context_mutations_v1 VALUES(?,?,?,?,?,?,?)",
+                           (principal.org_id, principal.user_id, request_id, identifier, revision, int(withdraw), fingerprint))
             return self.dto(self.own(db, principal, identifier))
 
     def check_references(self, context, principal, references):
@@ -421,6 +468,32 @@ def register_private_context_routes(app):
         return await run_in_threadpool(context.private_context_store.listing, context, principal,
                                        start=start, end=end, limit=value.limit, cursor=decode_cursor(value.cursor),
                                        search=value.q, tag=value.tag, project=value.projectId)
+
+    @app.get("/v1/context-private-events/{event_id}/requests/{request_id}")
+    @app.get("/v1/context-private-events/{event_id}")
+    def event_status(request: Request, event_id: str, request_id: str | None = None, principal: Principal = Depends(private_principal)):
+        context = _context(request, principal)
+        if request.query_params or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", event_id) or (request_id is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_id)):
+            raise HTTPException(422, "INVALID_PRIVATE_CONTEXT_QUERY")
+        journal = context.private_context_store
+        with getattr(context.auth_service, "identity_lock", journal.auth_lock), journal.auth_lock, journal.connection() as db:
+            record = db.execute("SELECT id FROM private_context_v1 WHERE org=? AND actor=? AND event=?",
+                                (principal.org_id, principal.user_id, event_id)).fetchone()
+            row = journal.own(db, principal, record["id"]) if record else None
+            mutation = None
+            if row is not None and request_id is None and not row["withdrawn"]:
+                row = journal.mutation_source(db, principal, {"id": row["id"], "revision": 1, "withdrawn": 0})
+            if request_id is not None:
+                mutation = db.execute("SELECT * FROM private_context_mutations_v1 WHERE org=? AND actor=? AND request=? AND id=?",
+                                      (principal.org_id, principal.user_id, request_id, record["id"] if record else "")).fetchone()
+                row = journal.mutation_source(db, principal, mutation) if mutation is not None else None
+            _context(request, principal)  # Fresh identity and feature check before exposing any result.
+            if row is not None and not (mutation is not None and mutation["withdrawn"]) and not journal.visible(context, principal, row):
+                raise HTTPException(404, "PRIVATE_CONTEXT_NOT_FOUND")
+            return {"version": 1, "meaning": "point-in-time-only-not-absence-proof",
+                    "status": "observed" if row is not None else "not-observed",
+                    "source": journal.dto(row) if row is not None else None,
+                    "mutationId": request_id if mutation is not None else None}
 
     @app.get("/v1/context-private/{identifier}")
     def get(request: Request, identifier: str, principal: Principal = Depends(private_principal)):

@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 115866,
+  "stop_reason": "end_turn",
+  "session_id": "86ffff0d-225a-43a6-991b-5e0f1a214d9b",
+  "total_cost_usd": 0.28379980000000005,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 36338,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 13801,
+    "output_tokens_details": {
+      "thinking_tokens": 12176
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 36338,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 13801,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 36338,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 36338
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 13801,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 36338,
+      "webSearchRequests": 0,
+      "costUSD": 0.28379980000000005,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 12176,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static audit only. Nothing was executed, and no tests are claimed. Verdict: not ready; blockers B1-B5 stand.**\n\n**Blockers**\n\n- **B1. \"Failed\" save can leave a live request.** `save()` renames the file, then opens and fsyncs the parent directory. A failure after the rename throws, but the new unconfirmed ciphertext is already in place. `mutate` treats any save error as zero-HTTP: `pendingWrite` stays nil and `writeUncertain` stays false. The user is told it failed, yet stage, restore and retry can later POST that text. It also blocks every different save in that scope. Required: distinguish pre-rename from post-rename failure, and handle the post-rename case as an installed unknown request. Add fault-injection tests through `replace` and the directory fsync.\n\n- **B2. No terminal resolution or purge.** These cases leave an unconfirmed record that blocks the scope forever:\n  - newer, terminal or mismatched revision;\n  - a 404 from the project guard;\n  - a lost or replaced Keychain key (`key(create:)` refuses when the directory is non-empty);\n  - corruption.\n\n  `discardUncertain` only clears memory, and the ciphertext persists. Required: an explicit user-authorized abandon/purge for the scope. It must be bounded and idempotent, and it must preserve a content-free record that the request was abandoned. It also needs a key-loss path and tests.\n\n- **B3. False confirmation for edit and withdraw.** `pending.eventId` is the record's creation event, so it is not unique per mutation. `readBack` and `matchesAcknowledgment` accept any revision+1 state with equal text, tags and withdrawn flag. Another device or session can produce that state, and the UI then reports \"verified and finalized\". Required: a per-mutation request id persisted with the revision and compared on readback. Without it, the UI cannot claim confirmation. Create-by-eventId idempotency and CAS live in `store.create`/`change`, which weren't supplied, so they are unverified. Required tests: retry after commit, and two inbox instances retrying concurrently.\n\n- **B4. Possible lock deadlock in `event_status`.** The route holds `identity_lock` and `journal.auth_lock`, then calls `_context`. That calls `private_principal`, which re-acquires `identity_lock`, and `authorize` may take `auth_lock`. If either is a plain `Lock`, the read-back route hangs. This is the only recovery path, and the sync route would also starve the threadpool. Required: prove both are `RLock` with a test, or restructure.\n\n- **B5. Plaintext retention.**\n  - A confirmed record keeps the full body (`data` and `text`) indefinitely, even after the server has the record, and still keeps it if the record is later withdrawn elsewhere. Required: reduce it to a body-less record (scope, eventId, revision, confirmed) at finalization.\n  - `suspend()` keeps the plaintext `pendingWrite` in memory, which contradicts the claim that lifecycle resets plaintext.\n  - Readback GETs return private text. `send()` isn't shown, so confirm no on-disk URLCache entry (ephemeral session or ignore-cache). The shown private routes set no `Cache-Control: no-store`.\n  - The Keychain accessibility and synchronizable attributes in `addSecureScalarIfAbsent` aren't shown. They need to be ThisDeviceOnly and non-synchronizable.\n\n**Further required changes**\n\n- **Cross-instance contention.** `NSLock` is per instance, and flock uses `LOCK_NB`. Contention between two inbox instances surfaces as \"unavailable\", which the UI reports as a generic failure.\n- **Main-actor I/O.** `save` does fsync, `F_FULLFSYNC` and Keychain access synchronously on `@MainActor`.\n- **Stage/restore identity.** Neither checks or clears `identity` or loaded `sources`. `restore` sets `writeUncertain` before verification.\n- **Stale status.** After a successful retry or POST finalization, `requestRecoveryStatus` is not updated and still displays \"unconfirmed\".\n- **Withdrawn-row visibility.** Whether `visible()` returns withdrawn rows on the event endpoint is unproven. If it doesn't, finalizing a withdraw hits the B2 dead-end.\n- **Saved-record validation.** `valid` doesn't check the format of `projectId` or `repositoryId`.\n\n**Checked as written**\n\n- The directory and file permission, symlink and nlink checks look sound.\n- The AAD scope binding and the add-only key behavior look sound.\n- The body/path/method cross-validation in `valid` looks sound.\n- Confirmed-save failure keeps the request unknown, and the `readBack` finalize path never POSTs.",
+  "ttft_ms": 104576,
+  "type": "result",
+  "duration_ms": 116304,
+  "uuid": "03a3a9f8-f7d8-49f0-b3e2-ef39afee216c",
+  "ttft_stream_ms": 1597,
+  "time_to_request_ms": 247,
+  "first_content_frame_ms": 1597,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

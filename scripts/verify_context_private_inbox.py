@@ -12,7 +12,7 @@ import CryptoKit
 import Darwin
 @main struct Check {
  @MainActor static func main() async throws {
-  func expect(_ value: Bool) { precondition(value) }
+  func expect(_ value: Bool, line: Int = #line) { if !value { preconditionFailure("synthetic assertion at line \(line)") } }
   let root = URL(fileURLWithPath: CommandLine.arguments[1])
   let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))) as! [String: Any]
   var source = fixture["source"] as! [String: Any]
@@ -50,7 +50,7 @@ import Darwin
   expect(inbox.draft == "本人编辑")
   await inbox.reviewDraft(create: false, request: { _, _, _ in try bytes(fixture["references"]!) }, scope: { identity })
   expect(inbox.failed && !inbox.hasDraft && inbox.draft.isEmpty && inbox.sources.isEmpty && !inbox.hasMore && inbox.pages == 0)
-  expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
+  expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty && !inbox.canStageSavedRequest)
   identity = "other-recovery-actor"
   await inbox.recoverUnsubmitted(request: { _, _, _ in preconditionFailure("cross-actor recovery transport") }, scope: { identity })
   expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
@@ -99,7 +99,8 @@ import Darwin
   await inbox.mutate(withdraw: true, request: { path, method, body in
    expect(path.hasSuffix("/withdraw") && method == "POST")
    let request = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
-   expect(Set(request.keys) == ["expectedRevision"])
+   expect(Set(request.keys) == ["expectedRevision", "requestId"])
+   expect(ContextWeeklySource.identifier(request["requestId"] as! String, maximum: 128))
    var terminal = fixture["withdrawn"] as! [String: Any]
    terminal["createdAt"] = stamp; terminal["revisionChangedAt"] = stamp
    return try bytes(terminal)
@@ -332,6 +333,169 @@ import Darwin
   expect(inbox.draft == "new live draft")
   await inbox.revealSavedDraft(request: { _, _, _ in preconditionFailure("overwriting existing live draft") }, scope: { owner })
   expect(inbox.draft == "new live draft")
+
+  do {
+  // Injected request vault only: no actual Keychain, user directories or tenant calls.
+  let durableScope = String(repeating: "a", count: 64)
+  var requestKey: String?; var requestReads = 0
+  let requestRoot = root.appendingPathComponent("request-vault")
+  let requestVault = ContextPrivateRequestStore(directory: requestRoot,
+    readKey: { requestReads += 1; return requestKey }, saveKey: { requestKey = $0 })
+  let beforeInit = requestReads
+  let durable = ContextPrivateInbox(requestStore: requestVault)
+  expect(requestReads == beforeInit)
+  durable.setInput("durable original")
+  var writes = 0; var pinned: Data?
+  await durable.mutate(request: { path, method, body in
+    expect(path == "v1/context-private" && method == "POST")
+    let onDisk = try requestVault.load(scope: durableScope)
+    expect(!onDisk.confirmed && onDisk.pending.data == body && onDisk.scope == durableScope)
+    pinned = body; writes += 1
+    throw ContextPrivateInbox.Failure.invalid
+  }, scope: { durableScope })
+  expect(writes == 1 && durable.writeUncertain && pinned != nil)
+  let original = try requestVault.load(scope: durableScope)
+  let cipherPath = requestRoot.appendingPathComponent(durableScope + ".v1.aes")
+  let originalCipher = try Data(contentsOf: cipherPath)
+  expect(!String(decoding: originalCipher, as: UTF8.self).contains("durable original"))
+  let coldReads = requestReads
+  let restarted = ContextPrivateInbox(requestStore: requestVault)
+  expect(requestReads == coldReads && restarted.input.isEmpty && !restarted.writeUncertain)
+  restarted.stageSavedRequest(scope: { String(repeating: "b", count: 64) })
+  expect(!restarted.hasStagedRequest && restarted.input.isEmpty)
+  restarted.stageSavedRequest(scope: { durableScope })
+  expect(restarted.hasStagedRequest && restarted.input.isEmpty)
+  let notObserved = try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "not-observed", "source": NSNull(), "mutationId": NSNull()])
+  var reads = 0
+  await restarted.restoreSavedRequest(request: { path, method, body in
+    reads += 1; expect(method == "GET" && body == nil && path == "v1/context-private-events/" + original.pending.eventId)
+    return notObserved
+  }, scope: { durableScope })
+  expect(reads == 1 && writes == 1 && restarted.writeUncertain && restarted.input.isEmpty)
+  await restarted.retryUncertain(request: { path, method, body in
+    if method == "GET" { reads += 1; return notObserved }
+    writes += 1; expect(body == pinned && path == original.pending.path && method == original.pending.method)
+    var ack = source; ack["eventId"] = original.pending.eventId; ack["text"] = "durable original"; ack["tags"] = []
+    ack["revision"] = 1; ack["projectId"] = NSNull(); ack["repositoryId"] = NSNull()
+    return try bytes(ack)
+  }, scope: { durableScope })
+  expect(try reads == 2 && writes == 2 && !restarted.writeUncertain && requestVault.load(scope: durableScope).confirmed)
+  let deniedRequestVault = ContextPrivateRequestStore(directory: root.appendingPathComponent("request-denied"),
+    readKey: { nil }, saveKey: { _ in throw ContextPrivateRequestStore.Failure.unavailable })
+  let deniedRequest = ContextPrivateInbox(requestStore: deniedRequestVault); deniedRequest.setInput("must stay unsent")
+  await deniedRequest.mutate(request: { _, _, _ in writes += 1; return Data() }, scope: { durableScope })
+  expect(writes == 2 && deniedRequest.input == "must stay unsent" && deniedRequest.failed && !deniedRequest.writeUncertain)
+  var finalizeKey: String?; var allowReplace = true
+  let finalizeRoot = root.appendingPathComponent("request-finalize")
+  let finalizeVault = ContextPrivateRequestStore(directory: finalizeRoot,
+    readKey: { finalizeKey }, saveKey: { finalizeKey = $0 }, replace: { from, to in allowReplace && rename(from, to) == 0 })
+  let finalize = ContextPrivateInbox(requestStore: finalizeVault); finalize.setInput("ack survived")
+  var savedAck: Data?
+  await finalize.mutate(request: { _, _, body in
+    writes += 1; let payload = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
+    var ack = source; ack["eventId"] = payload["eventId"]; ack["text"] = "ack survived"; ack["tags"] = []
+    ack["revision"] = 1; ack["projectId"] = NSNull(); ack["repositoryId"] = NSNull()
+    savedAck = try bytes(ack); allowReplace = false; return savedAck!
+  }, scope: { durableScope })
+  expect(try writes == 3 && finalize.writeUncertain && !finalizeVault.load(scope: durableScope).confirmed)
+  await finalize.retryUncertain(request: { _, method, _ in
+    expect(method == "GET")
+    let ack = try JSONSerialization.jsonObject(with: savedAck!)
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": ack, "mutationId": NSNull()])
+  }, scope: { durableScope })
+  expect(writes == 3 && finalize.writeUncertain) // Known ack but durable finalize failed: zero additional POST.
+  allowReplace = true
+  await finalize.reconcileUncertain(request: { _, method, _ in
+    expect(method == "GET")
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": try JSONSerialization.jsonObject(with: savedAck!), "mutationId": NSNull()])
+  }, scope: { durableScope })
+  expect(try writes == 3 && !finalize.writeUncertain && finalizeVault.load(scope: durableScope).confirmed)
+  let previousKey = requestKey
+  requestKey = Data(repeating: 9, count: 32).base64EncodedString()
+  expect((try? requestVault.load(scope: durableScope)) == nil)
+  expect(try Data(contentsOf: cipherPath) != originalCipher) // Finalized ciphertext differs; wrong key did not mutate it.
+  let unchangedCipher = try Data(contentsOf: cipherPath)
+  do { try requestVault.save(original); preconditionFailure("wrong key overwritten cipher") } catch {}
+  expect(try Data(contentsOf: cipherPath) == unchangedCipher)
+  requestKey = previousKey
+
+  let originalRef = ContextPrivateInbox.WithdrawalReference(id: source["id"] as! String,
+    eventId: source["eventId"] as! String, revision: 1, createdAt: stamp, changedAt: stamp)
+  let editBody = try bytes(["expectedRevision": 1, "text": "durable edit", "tags": [], "requestId": "mutation-edit-1"])
+  let editPending = ContextPrivateInbox.PendingWrite(path: "v1/context-private/" + originalRef.id, method: "PUT", data: editBody, mutationId: "mutation-edit-1",
+    selected: originalRef, withdrawn: false, eventId: originalRef.eventId, text: "durable edit", tags: [], projectId: nil, repositoryId: nil)
+  let editRecord = ContextPrivateSavedRequest(version: 1, scope: durableScope, pending: editPending, confirmed: false)
+  try requestVault.save(editRecord)
+  let editCipher = try Data(contentsOf: cipherPath)
+  do { try requestVault.save(original); preconditionFailure("overwritten immutable unknown request") } catch {}
+  expect(try Data(contentsOf: cipherPath) == editCipher)
+  let editRestored = ContextPrivateInbox(requestStore: requestVault)
+  editRestored.stageSavedRequest(scope: { durableScope })
+  var currentScope = durableScope
+  var newRevision = source; newRevision["revision"] = 3; newRevision["eventId"] = originalRef.eventId
+  await editRestored.restoreSavedRequest(request: { _, method, _ in
+    expect(method == "GET"); return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": newRevision, "mutationId": "mutation-edit-1"])
+  }, scope: { currentScope })
+  expect(editRestored.writeUncertain && editRestored.failed && editRestored.input.isEmpty)
+  await editRestored.retryUncertain(request: { _, method, _ in
+    expect(method == "GET"); return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": newRevision, "mutationId": "mutation-edit-1"])
+  }, scope: { currentScope })
+  expect(writes == 3 && editRestored.writeUncertain) // Later revision is not the original ack and cannot be replayed.
+  await editRestored.retryUncertain(request: { _, method, _ in
+    expect(method == "GET"); currentScope = String(repeating: "b", count: 64); return notObserved
+  }, scope: { currentScope })
+  expect(writes == 3 && editRestored.writeUncertain && editRestored.input.isEmpty)
+  currentScope = durableScope
+  editRestored.suspend()
+  expect(editRestored.input.isEmpty && editRestored.writeUncertain && editRestored.canStageSavedRequest)
+  editRestored.stageSavedRequest(scope: { durableScope })
+  await editRestored.restoreSavedRequest(request: { _, _, _ in return notObserved }, scope: { durableScope })
+  var oldRevision = source; oldRevision["revision"] = 1; oldRevision["eventId"] = originalRef.eventId
+  oldRevision["projectId"] = NSNull(); oldRevision["repositoryId"] = NSNull()
+  await editRestored.retryUncertain(request: { path, method, body in
+    if method == "GET" {
+      return path.contains("/requests/") ? notObserved : try bytes(oldRevision)
+    }
+    expect(method == "PUT" && body == editBody); writes += 1
+    var ack = oldRevision; ack["revision"] = 2; ack["text"] = "durable edit"; ack["tags"] = []
+    return try bytes(ack)
+  }, scope: { currentScope })
+  expect(writes == 4 && !editRestored.writeUncertain)
+
+  // A historical exact nonce proof resolves this edit even if today's source has advanced.
+  try requestVault.save(editRecord)
+  let proofRestored = ContextPrivateInbox(requestStore: requestVault)
+  proofRestored.stageSavedRequest(scope: { durableScope })
+  var proof = oldRevision; proof["revision"] = 2; proof["text"] = "durable edit"; proof["tags"] = []
+  await proofRestored.restoreSavedRequest(request: { path, method, _ in
+    expect(method == "GET" && path.hasSuffix("/requests/mutation-edit-1"))
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": proof, "mutationId": "mutation-edit-1"])
+  }, scope: { durableScope })
+  expect(!proofRestored.writeUncertain && proofRestored.requestRecoveryStatus == "confirmed" && writes == 4)
+  try requestVault.save(editRecord)
+  let mismatchProof = ContextPrivateInbox(requestStore: requestVault)
+  mismatchProof.stageSavedRequest(scope: { durableScope })
+  await mismatchProof.restoreSavedRequest(request: { _, _, _ in
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": proof, "mutationId": "someone-else"])
+  }, scope: { durableScope })
+  expect(mismatchProof.writeUncertain && mismatchProof.failed && writes == 4)
+  let goodCipher = try Data(contentsOf: cipherPath)
+  var corruptCipher = goodCipher; corruptCipher[corruptCipher.count-1] ^= 1
+  try corruptCipher.write(to: cipherPath)
+  expect((try? requestVault.load(scope: durableScope)) == nil)
+  do { try requestVault.save(editRecord); preconditionFailure("corrupt cipher overwritten") } catch {}
+  expect(try Data(contentsOf: cipherPath) == corruptCipher)
+  try goodCipher.write(to: cipherPath) // Restore only this test's own temporary ciphertext.
+
+  var postRenameKey: String?
+  let postRenameVault = ContextPrivateRequestStore(directory: root.appendingPathComponent("request-postrename"),
+    readKey: { postRenameKey }, saveKey: { postRenameKey = $0 }, syncParent: { _ in false })
+  let postRename = ContextPrivateInbox(requestStore: postRenameVault); postRename.setInput("installed but unsent")
+  await postRename.mutate(request: { _, _, _ in writes += 1; return Data() }, scope: { durableScope })
+  expect(writes == 4 && postRename.writeUncertain && postRename.input == "installed but unsent" && postRename.requestRecoveryStatus == "durability")
+  expect(!(try postRenameVault.load(scope: durableScope)).confirmed)
+  print("durable request write-before-HTTP/restart/same-event/finalize-failure/key isolation scenarios passed")
+  }
   print("private production consumer/client scenarios passed; no network, Keychain, history or backup writes")
  }
 }
@@ -353,6 +517,7 @@ def main():
                         str(repo / 'macos/VoxLog/Services/ContextWeeklySources.swift'),
                         str(repo / 'macos/VoxLog/Services/ContextPrivateInbox.swift'),
                         str(repo / 'macos/VoxLog/Services/ContextPrivateDraftStore.swift'),
+                        str(repo / 'macos/VoxLog/Services/ContextPrivateRequestStore.swift'),
                         str(work / 'Dependencies.swift'), str(work / 'Check.swift'), '-o', str(binary)], check=True)
         subprocess.run([str(binary), str(work / 'queue'), str(repo / 'tests/fixtures/context-private-v1.json')], check=True)
 

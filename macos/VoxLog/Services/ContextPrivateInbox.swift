@@ -71,11 +71,12 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     var inputTag = ""
     var query = ""
     var filterTag = ""
-    struct WithdrawalReference { let id: String; let eventId: String; let revision: Int; let createdAt: String; let changedAt: String }
+    struct WithdrawalReference: Codable, Equatable { let id: String; let eventId: String; let revision: Int; let createdAt: String; let changedAt: String }
     var withdrawalOutsideLoadedPage: Bool { withdrawalReference.map { ref in !sources.contains(where: { $0.id == ref.id && $0.revision == ref.revision }) } ?? false }
     private(set) var withdrawalReference: WithdrawalReference?
-    private struct PendingWrite {
+    struct PendingWrite: Codable, Equatable {
         let path: String; let method: String; let data: Data
+        let mutationId: String?
         let selected: WithdrawalReference?; let withdrawn: Bool
         let eventId: String; let text: String?; let tags: [String]?
         let projectId: String?; let repositoryId: String?
@@ -84,6 +85,13 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     private var unsubmittedRecovery: UnsubmittedRecovery?
     var hasUnsubmittedRecovery: Bool { unsubmittedRecovery != nil }
     private var pendingWrite: PendingWrite?
+    private var pendingScope: String?
+    private let requestStore: ContextPrivateRequestStore?
+    init(requestStore: ContextPrivateRequestStore? = nil) { self.requestStore = requestStore }
+    private var stagedRequest: ContextPrivateSavedRequest?
+    var hasStagedRequest: Bool { stagedRequest != nil }
+    var canStageSavedRequest: Bool { !busy && !writeInFlight && input.isEmpty && !hasDraft && !hasUnsubmittedRecovery && pendingWrite == nil }
+    private(set) var requestRecoveryStatus = ""
     private(set) var editing: ContextPrivateSource?
     private(set) var hasMore = false
     private(set) var omitted = false
@@ -105,17 +113,20 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     func invalidateDraft() { draftEpoch += 1; draftLimit = false; draftTooLarge = false; draft = ""; refs = []; draftValid = false; hasDraft = false }
     func reset() {
         generation += 1; inputEditorEpoch += 1; sources = []; input = ""; editing = nil; query = ""; inputTag = ""; filterTag = ""
-        identity = nil; stagedDraft = nil; savedStatus = ""; unsubmittedRecovery = nil; queryLimit = false; inputLimit = false; draftLimit = false; withdrawalReference = nil; pendingWrite = nil; busy = false; failed = false; writeUncertain = false
+        identity = nil; pendingScope = nil; stagedRequest = nil; requestRecoveryStatus = ""; stagedDraft = nil; savedStatus = ""; unsubmittedRecovery = nil; queryLimit = false; inputLimit = false; draftLimit = false; withdrawalReference = nil; pendingWrite = nil; busy = false; failed = false; writeUncertain = false
         cursor = nil; visited = []; pages = 0; hasMore = false; omitted = false; window = nil; searchSnapshot = nil
         invalidateDraft()
     }
     var searchChanged: Bool { searchSnapshot.map { $0 != (query, filterTag) } ?? false }
     func suspend() {
-        stagedDraft = nil; savedStatus = ""
+        stagedRequest = nil; requestRecoveryStatus = ""; stagedDraft = nil; savedStatus = ""
         generation += 1; inputEditorEpoch += 1; inputLimit = false; draftLimit = false; queryLimit = false; failed = false; busy = false; sources = []; editing = nil; input = ""; inputTag = ""
         pages = 0; hasMore = false; query = ""; filterTag = ""; searchSnapshot = nil; omitted = false; window = nil; invalidateDraft()
         // Keep the full immutable pending request (including private body) and minimal withdrawal metadata in memory for explicit same-scope recovery.
-        if pendingWrite != nil { writeUncertain = true }
+        if pendingWrite != nil {
+            writeUncertain = true
+            if requestStore != nil { pendingWrite = nil; pendingScope = nil; requestRecoveryStatus = "reload" }
+        }
     }
     func setQuery(_ value: String) {
         queryLimit = value.unicodeScalars.count > 128
@@ -204,6 +215,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             let reference = withdraw ? withdrawalReference : selected.map { WithdrawalReference(id: $0.id, eventId: $0.eventId, revision: $0.revision, createdAt: $0.createdAt, changedAt: $0.revisionChangedAt) }
             if let reference {
                 payload["expectedRevision"] = reference.revision
+                payload["requestId"] = UUID().uuidString.lowercased()
                 path += "/" + reference.id
                 if withdraw { path += "/withdraw" } else { method = "PUT" }
             } else { payload["eventId"] = UUID().uuidString.lowercased(); payload["visibility"] = "private" }
@@ -213,11 +225,19 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                 // Preserve all existing tags when only the original first tag remains selected.
                 if let selected, inputTag == (selected.tags?.first ?? "") { payload["tags"] = selected.tags ?? [] }
             }
-            let pending = PendingWrite(path: path, method: method, data: try body(payload), selected: reference, withdrawn: withdraw,
+            let pending = PendingWrite(path: path, method: method, data: try body(payload), mutationId: payload["requestId"] as? String, selected: reference, withdrawn: withdraw,
                                        eventId: reference?.eventId ?? (payload["eventId"] as! String),
                                        text: payload["text"] as? String, tags: payload["tags"] as? [String],
                                        projectId: selected?.projectId, repositoryId: selected?.repositoryId)
-            pendingWrite = pending // Pin original event/body before any I/O; never auto-replay.
+            let originalScope = try scope()
+            // Durable write before HTTP; a failure never installs a different in-memory request.
+            do { try requestStore?.save(.init(version: 1, scope: originalScope, pending: pending, confirmed: false)) }
+            catch ContextPrivateRequestStore.Failure.installed {
+                pendingWrite = pending; pendingScope = originalScope; requestRecoveryStatus = "durability"
+                throw Failure.invalid // Ciphertext installed but durability unconfirmed; zero HTTP.
+            }
+            pendingWrite = pending; pendingScope = originalScope
+            guard try scope() == originalScope else { throw Failure.invalid }
             let data = try await scoped(path, method, pending.data, request: request, scope: scope)
             guard token == generation else { return }
             try acceptWrite(data, pending: pending)
@@ -226,23 +246,107 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             writeUncertain = pendingWrite != nil; failed = true; clearList(); editing = nil // Never silently replay an ambiguous write.
         }
     }
-    private func acceptWrite(_ data: Data, pending: PendingWrite) throws {
-        let value = try ContextPrivateSource.decode(data)
-        guard ContextWeeklySource.timestamp(value.revisionChangedAt)! <= Date().addingTimeInterval(300),
+    private func matchesAcknowledgment(_ value: ContextPrivateSource, pending: PendingWrite) -> Bool {
+        guard let changed = ContextWeeklySource.timestamp(value.revisionChangedAt),
+              changed <= Date().addingTimeInterval(300),
               value.withdrawn == pending.withdrawn, value.eventId == pending.eventId,
               pending.selected.map({ value.id == $0.id && value.revision == $0.revision + 1 && value.createdAt == $0.createdAt
-                  && ContextWeeklySource.timestamp(value.revisionChangedAt)! >= ContextWeeklySource.timestamp($0.changedAt)! })
+                  && ContextWeeklySource.timestamp($0.changedAt).map({ changed >= $0 }) == true })
                   ?? (value.revision == 1 && value.createdAt == value.revisionChangedAt),
               pending.withdrawn || (value.text == pending.text && Set(value.tags ?? []) == Set(pending.tags ?? [])
-                 && value.projectId == pending.projectId && value.repositoryId == pending.repositoryId) else { throw Failure.invalid }
+                 && value.projectId == pending.projectId && value.repositoryId == pending.repositoryId) else { return false }
+        return true
+    }
+    private func acceptWrite(_ data: Data, pending: PendingWrite) throws {
+        let value = try ContextPrivateSource.decode(data)
+        guard matchesAcknowledgment(value, pending: pending) else { throw Failure.invalid }
+        if let requestStore {
+            guard let pendingScope else { throw Failure.invalid }
+            do { try requestStore.save(.init(version: 1, scope: pendingScope, pending: pending, confirmed: true)) }
+            catch ContextPrivateRequestStore.Failure.installed {
+                requestRecoveryStatus = "durability"
+                throw Failure.invalid
+            }
+        }
+        unsubmittedRecovery = nil
         sources = []; pages = 0; hasMore = false; inputEditorEpoch += 1; inputLimit = false; editing = nil; input = ""; inputTag = ""
-        withdrawalReference = nil; pendingWrite = nil; writeUncertain = false; failed = false
+        withdrawalReference = nil; pendingScope = nil; pendingWrite = nil; writeUncertain = false; failed = false; requestRecoveryStatus = "confirmed"
+    }
+    func stageSavedRequest(scope: () throws -> String) {
+        guard canStageSavedRequest else { return }
+        stagedRequest = nil; requestRecoveryStatus = ""
+        do {
+            guard let requestStore else { throw Failure.invalid }
+            let current = try scope(), record = try requestStore.load(scope: current)
+            guard !record.confirmed, record.scope == current else { throw Failure.invalid }
+            clearList(); identity = nil; editing = nil; withdrawalReference = nil
+            stagedRequest = record; requestRecoveryStatus = "staged"
+        } catch { requestRecoveryStatus = "unavailable" }
+    }
+    func restoreSavedRequest(request: Request, scope: () throws -> String) async {
+        guard !busy, !writeInFlight, pendingWrite == nil, input.isEmpty, !hasDraft, !hasUnsubmittedRecovery, let staged = stagedRequest else { return }
+        do {
+            guard staged.scope == (try scope()) else { throw Failure.invalid }
+            pendingScope = staged.scope; pendingWrite = staged.pending; writeUncertain = true
+            stagedRequest = nil
+            await reconcileUncertain(request: request, scope: scope)
+        } catch { stagedRequest = nil; requestRecoveryStatus = "unavailable" }
+    }
+    private func readBack(_ pending: PendingWrite, token: Int, request: Request, scope: () throws -> String) async throws -> Bool {
+        guard pendingScope == (try scope()) else { throw Failure.invalid }
+        let path = "v1/context-private-events/" + pending.eventId + (pending.mutationId.map { "/requests/" + $0 } ?? "")
+        let data = try await scoped(path, "GET", nil, request: request, scope: scope)
+        guard token == generation, pendingScope == (try scope()),
+              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              Set(object.keys) == Set(["version", "meaning", "status", "source", "mutationId"]) else { throw Failure.invalid }
+        struct Status: Decodable { let version: Int; let meaning: String; let status: String; let mutationId: String? }
+        let status = try JSONDecoder().decode(Status.self, from: data)
+        guard status.version == 1, status.meaning == "point-in-time-only-not-absence-proof" else { throw Failure.invalid }
+        if object["source"] is NSNull {
+            guard status.status == "not-observed", status.mutationId == nil else { throw Failure.invalid }
+            if pending.selected != nil {
+                guard pending.mutationId != nil else { throw Failure.invalid }
+                let current = try await scoped("v1/context-private/" + pending.selected!.id, "GET", nil, request: request, scope: scope)
+                guard token == generation, pendingScope == (try scope()) else { throw Failure.invalid }
+                let source = try ContextPrivateSource.decode(current)
+                guard let selected = pending.selected, !source.withdrawn, source.eventId == pending.eventId,
+                      source.id == selected.id, source.revision == selected.revision,
+                      source.createdAt == selected.createdAt, source.revisionChangedAt == selected.changedAt,
+                      pending.withdrawn || (source.projectId == pending.projectId && source.repositoryId == pending.repositoryId) else { throw Failure.invalid }
+            }
+            return false // Never evidence of non-commit; only an explicit original-event retry is allowed.
+        }
+        guard status.status == "observed", let raw = object["source"] as? [String: Any] else { throw Failure.invalid }
+        let source = try ContextPrivateSource.decode(JSONSerialization.data(withJSONObject: raw))
+        guard source.eventId == pending.eventId, status.mutationId == pending.mutationId else { throw Failure.invalid }
+        if status.mutationId == pending.mutationId && matchesAcknowledgment(source, pending: pending) {
+            try acceptWrite(try JSONSerialization.data(withJSONObject: raw), pending: pending)
+            return true // A durable finalize failure throws, preserving unknown; never POST in this path.
+        }
+        guard let selected = pending.selected, !source.withdrawn,
+              source.id == selected.id, source.revision == selected.revision,
+              source.createdAt == selected.createdAt, source.revisionChangedAt == selected.changedAt,
+              pending.withdrawn || (source.projectId == pending.projectId && source.repositoryId == pending.repositoryId) else { throw Failure.invalid }
+        return false
+    }
+    func reconcileUncertain(request: Request, scope: () throws -> String) async {
+        guard !busy, !writeInFlight, writeUncertain, let pending = pendingWrite else { return }
+        let token = generation; busy = true; failed = false
+        defer { if token == generation { busy = false } }
+        do {
+            let confirmed = try await readBack(pending, token: token, request: request, scope: scope)
+            guard token == generation else { return }
+            requestRecoveryStatus = confirmed ? "confirmed" : "unknown"
+        } catch { if token == generation { failed = true; requestRecoveryStatus = "unknown" } }
     }
     func retryUncertain(request: Request, scope: () throws -> String) async {
         guard !busy, !writeInFlight, writeUncertain, let pending = pendingWrite else { return }
         let token = generation; busy = true; failed = false; writeInFlight = true; invalidateDraft()
         defer { writeInFlight = false; if token == generation { busy = false } }
         do {
+            guard pendingScope == (try scope()) else { throw Failure.invalid }
+            if requestStore != nil, try await readBack(pending, token: token, request: request, scope: scope) { return }
+            guard token == generation, pendingScope == (try scope()) else { throw Failure.invalid }
             let data = try await scoped(pending.path, pending.method, pending.data, request: request, scope: scope)
             guard token == generation else { return }
             try acceptWrite(data, pending: pending)

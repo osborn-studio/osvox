@@ -692,3 +692,10 @@ osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生�
 ### 2026-10-06 uuid父依赖定向升级
 
 完成xcode3.0.1 → uuid11.1.1 scoped override：两个真实安装的合成Expo副本分别解析到uuid7.0.3与11.1.1，iOS prebuild均完成，17个文件除严格双射项目ID/引用外完全一致。152测试/类型检查/干净安装及配置解析通过，新增父版本/range/其他consumer/嵌套副本守卫和四项对比拒绝测试。实际Sonnet5.5 scoped审计有效，已处置hoisting/漂移/弱ID归一化疑问。S00仍BLOCKED；moderate7→0不等同于修复七个独立可利用漏洞，两个官方无补丁高危根仍传播为16项。详见docs/security/mobile-uuid-scoped-2026-10-06.md。未编译原生iOS/上真机/上线或合并。私人请求崩溃恢复与GUI仍未完成，继续独立推进。
+
+
+### 2026-10-06 私人原始请求持久恢复增量
+
+已将请求独立加密保存挂载到生产私人收件箱，先落盘再HTTP；离线隐藏载入、在线只读核验、显式同原始编号/正文重试，编辑/撤回新增独立nonce绑定不可变历史回执，不通过当前相同文字推定本次提交成功。osstack task_f493beae/run_382c6ecb-e639-4cff-aeec-3132de86ea19的STATE和日志已实读：52项Python测试、两套真实生产Swift合成harness、完整SDK26.5编译和Ruff/diff通过。详见docs/verification/context-private-requests.md。P01仍IN_PROGRESS：未提交输入、已确认密文留存策略、冲突/损坏的非破坏性放弃及恢复入口、真实Keychain/GUI/VoiceOver仍待；未上线/安装/开启后端。旧925d49b CI已完结7成功1移动安全失败，不能作为本增量CI通过证据。
+
+审计后末端：原create使用revision1历史核对，终态不通过旧edit回执泄露原文；阻止未提交恢复记录与pending覆盖并消除回执日期强制unwrap，目录刷盘异常内联说明。53项API测试、两套harness/编译通过task_8aca2eff/run_11fab765-bdec-4875-b1cb-5dde0805cfdc，最后native状态改动单独通过task_512888c0。保留实际三轮Sonnet5.5及NOT READY整功能判定：业务拒绝分类、非破坏性archive/abandon、留存、真实Keychain/GUI仍未闭环；macOS旧file-based Keychain不能仅以属性声明data-protection语义。未开启生产或删除任何真实数据。

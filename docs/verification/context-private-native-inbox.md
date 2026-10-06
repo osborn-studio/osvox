@@ -21,9 +21,12 @@ fail closed. Imported tags named verification never prove verified code.
 The input editor and temporary draft are explicitly volatile. Closing/collapsing,
 leaving, changing account/service and page replacement clear state; leaving the
 foreground clears visible text immediately. This privacy behavior is stated
-before editing. There is **no durable offline draft or request ledger yet**;
-closing during an unknown write loses its in-memory recovery record and can
-require manual server reconciliation. Do not call this durable personal capture.
+before editing. Later increments added explicitly saved encrypted derivative
+drafts (context-private-drafts.md) and a dedicated durable original submitted
+request store (context-private-requests.md). Unknown requests survive restart;
+offline staging keeps text hidden and fresh owner/nonce proof is required for
+confirmation or explicit original retry. Typed-but-unsubmitted input remains
+volatile. Do not call this complete durable personal capture.
 TextEditor system copy remains possible; copied text cannot be revoked.
 
 ## Real revision gate and failure semantics
@@ -38,12 +41,16 @@ snapshot revalidation, not atomic publication or push revocation; no export or
 publication action exists. Draft user edits survive successful rechecks.
 
 Before any mutation I/O, immutable original path/method/body/event/revision and
-scope are retained in memory. Unknown/timeout/invalid acknowledgements prohibit
+scope are now encrypted and flushed to the independent request store before
+HTTP (as well as pinned in memory). Persistence failure sends nothing. Unknown/timeout/invalid acknowledgements prohibit
 new mutations. A filtered/empty reload **does not clear uncertainty**. Only an
 explicit original-request retry is allowed, with the same pinned event/body;
 identity/config changes prevent transport and no automatic retries occur.
-Create replay and withdrawal are server-idempotent; an already-committed PUT
-retry can return a revision conflict and remain unresolved until manual review.
+Create replay is event-idempotent. New edits/withdrawals carry a distinct mutation
+nonce and immutable historical receipt, so committed PUT recovery does not rely
+on today's matching text or replay over later revisions. Historical proof is
+not authorization for a current citation. Conflicting/newer/corrupt/key-loss
+outcomes still fail closed and need unfinished non-destructive operator recovery.
 Response acknowledgements check event, ID, revision, exact text/tags, preserved
 project/repository, original creation time and revision-time ordering.
 
@@ -73,8 +80,9 @@ The private harness is also added to native CI.
 
 No live service flag, production configuration, installed app, real tenant or
 user data changed. GUI is locked/not executed; compilation and accessible labels
-are **not GUI/VoiceOver acceptance**. P01/P02 remain IN_PROGRESS: durable drafts,
-private offline recovery, project choice for new private input, complete retention
+are **not GUI/VoiceOver acceptance**. P01/P02 remain IN_PROGRESS: unsubmitted
+input durability, retention/abandon/key recovery, project choice for new private
+input, complete retention
 and quota recovery, code evidence, explicit sharing/publication, enabled-cloud
 multi-member/two-Mac, actual GUI/VoiceOver and release remain separate tasks.
 
@@ -87,8 +95,9 @@ Filtered successful loads intentionally retain a previous minimal withdrawal
 reference with a warning; discarding it because a grant hides a record would
 remove the owner's revocation-safe withdrawal path. Original revision CAS
 prevents withdrawing a subsequently revised record. Explicit warned discard
-clears only local memory, never the server record; it can lose reconciliation
-evidence and allow later duplicate retyping.
+clears only local memory, never the server record or saved request ciphertext.
+The encrypted unknown request still prevents replacement by a different request;
+it must be reconciled. A non-destructive abandon workflow remains unfinished.
 
 The actual server emits200 and preserves eventId verbatim. Lowercase UUIDs are
 a defensive normalization, not evidence of a server canonicalization bug.
@@ -128,3 +137,10 @@ are tracked in context-project-audits/private-native-disposition.md. No request
 or audit result is counted as an executed GUI/undo test.
 
 Final explicit recovery scope/timestamp hardening: osstack task_8a72a9ec / run_93cc72f0-f50c-4b01-95c5-e3317fba57ff, real private state/client harness, full SDK26.5 build and Ruff/diff passed. Final generic error copy distinguishes source invalidation from recovery/unknown writes.
+
+
+Current submitted-request verification supersedes the old volatile pending-write
+limitation above: osstack task_f493beae/run_382c6ecb-e639-4cff-aeec-3132de86ea19
+passed 52 Python cases, production private/store and backup-client synthetic
+harnesses, full build and Ruff/diff. See context-private-requests.md for exact
+scope, static audit disposition and residual gates. No GUI/Keychain pass added.
