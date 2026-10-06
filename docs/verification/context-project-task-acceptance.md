@@ -148,3 +148,5 @@ P01 只读元数据库存工具已实现：四类存储逐项有界扫描、容�
 ## 2026-10-06 新私人输入项目绑定协议增量
 
 P01服务端/shared contracts增加可选expectedRepositoryId。目录改仓库时新事件409拒绝并保留输入；原事件重试返回不可变历史快照；旧 omitted/null字段fingerprint保持不变。osstack task_private_project_snapshot两阶段exit0，86 Python测试/9协议测试及Ruff/typecheck通过，完整gateway suite另通过。Sonnet5.5明确90秒有界运行超时，没有实际modelUsage完成证据，审计NOT_PASS，不静默降级。Native项目picker/冻结/加密离线恢复仍待开发。库存审计原JSON及九条逐项处置已保存在项目docs，只有部分修复，其余限制明确保留。未部署、未调用飞书、未删除数据。
+
+本增量代码提交：eb2a805e7e87bb7237c763f312941fad1785ae6f（codex/sidebar-groups，Mac mini项目）。完整gateway suite为104/104通过。为避免5f07569现有CI运行中重复启动成本，当前新增提交先本地保留，等待该轮结束后合并批次推送；不能把本地提交说成PR当前head。
