@@ -702,3 +702,38 @@ def test_input_authorization_rechecks_current_identity(private, monkeypatch, cha
     assert response.status_code in (401, 403, 503)
     assert 'allowed' not in response.json()
     assert store.count() == 0
+
+
+def test_expected_repository_rejects_remap_before_write_and_replays_snapshot(private):
+    client, store, headers, target, context = private
+    actor = next(iter(target.allowed_users))
+    context.projects = (ContextProject(id='vox', org_id=target.org_id, name='Vox', repository_id='team/repo', allowed_users=(actor,)),)
+    assert create(client, headers, projectId='vox', expectedRepositoryId='team/other').status_code == 409
+    assert listing(client, headers).json()['items'] == []
+    own = create(client, headers, projectId='vox', expectedRepositoryId='team/repo')
+    assert own.status_code == 200 and own.json()['repositoryId'] == 'team/repo'
+    context.projects = (context.projects[0].model_copy(update={'repository_id':'team/renamed'}),)
+    assert create(client, headers, projectId='vox', expectedRepositoryId='team/repo').json() == own.json()
+    assert create(client, headers, eventId='new', projectId='vox', expectedRepositoryId='team/repo').status_code == 409
+    assert create(client, headers, projectId='vox', expectedRepositoryId='team/renamed').status_code == 409
+    assert len(listing(client, headers).json()['items']) == 1
+    assert store.count() == 0
+
+
+@pytest.mark.parametrize('repository', ['team/repo\n', 'file:///repo', '../repo', 'team/repo/path', True, '', 'x' * 201])
+def test_expected_repository_snapshot_validation(private, repository):
+    client, _, headers, _, _ = private
+    assert create(client, headers, projectId='vox', expectedRepositoryId=repository).status_code == 422
+
+
+def test_repository_snapshot_requires_project_and_preserves_legacy_fingerprint(private):
+    import hashlib
+    client, _, headers, _, context = private
+    assert create(client, headers, expectedRepositoryId='team/repo').status_code == 422
+    own = create(client, headers)
+    assert own.status_code == 200
+    legacy = {'eventId':'personal-1','text':'需要修复 parser','tags':[], 'projectId':None,'visibility':'private'}
+    fingerprint = hashlib.sha256(json.dumps(legacy, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+    with context.private_context_store.connection() as db:
+        assert db.execute('SELECT fingerprint FROM private_context_v1').fetchone()[0] == fingerprint
+    assert create(client, headers, expectedRepositoryId=None).json() == own.json()

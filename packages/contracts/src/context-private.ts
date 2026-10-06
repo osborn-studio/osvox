@@ -13,8 +13,9 @@ const text = z.string().min(1).max(16384).refine((value) => {
 const revision = z.number().int().min(1).max(1_000_000);
 export const contextPrivateInputSchema = z.object({
   eventId: id(), text, tags: tags.default([]),
-  projectId: id(80).nullable().optional(), visibility: z.literal("private").default("private")
-}).strict();
+  projectId: id(80).nullable().optional(),
+  expectedRepositoryId: contextInputAttributionSchema.shape.repositoryId.nullable().optional(), visibility: z.literal("private").default("private")
+}).strict().refine((value) => value.expectedRepositoryId == null || value.projectId != null);
 export const contextPrivateEditSchema = z.object({
   expectedRevision: revision, text, tags: tags.default([])
 }).strict();

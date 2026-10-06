@@ -67,3 +67,14 @@ describe("own private Context protocol", () => {
     assert.equal(contextPrivatePageSchema.safeParse({ ...page, items: [source, source] }).success, false);
   });
 });
+
+
+it("private input repository snapshot is optional, canonical and paired", () => {
+  const base = { eventId: "a", text: "raw" };
+  assert.equal(contextPrivateInputSchema.safeParse(base).success, true);
+  assert.equal(contextPrivateInputSchema.safeParse({ ...base, expectedRepositoryId: "team/repo" }).success, false);
+  assert.equal(contextPrivateInputSchema.safeParse({ ...base, projectId: "vox", expectedRepositoryId: "team/repo" }).success, true);
+  for (const repository of ["team/repo\n", "../repo", "file:///repo", "team/repo/path", true]) {
+    assert.equal(contextPrivateInputSchema.safeParse({ ...base, projectId: "vox", expectedRepositoryId: repository }).success, false);
+  }
+});

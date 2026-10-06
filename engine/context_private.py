@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from fastapi import Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .auth import Principal, require_principal
 from .org_schema import ORG_DATABASE_NAME
@@ -33,7 +33,21 @@ class PrivateInput(BaseModel):
     text: str = Field(min_length=1, max_length=8192)
     tags: list[Tag] = Field(default_factory=list, max_length=5)
     projectId: ProjectIdentifier | None = None
+    expectedRepositoryId: str | None = Field(default=None, min_length=3, max_length=200)
     visibility: Literal["private"] = "private"
+
+    @field_validator("expectedRepositoryId")
+    @classmethod
+    def repository_snapshot(cls, value):
+        if value is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", value):
+            raise ValueError("invalid repository snapshot")
+        return value
+
+    @model_validator(mode="after")
+    def paired_snapshot(self):
+        if self.expectedRepositoryId is not None and self.projectId is None:
+            raise ValueError("repository snapshot requires project")
+        return self
 
     @field_validator("text")
     @classmethod
@@ -255,7 +269,11 @@ class PrivateContextJournal:
 
     def create(self, context, principal, value):
         self.authorize(context, principal)
-        canonical = json.dumps(value.model_dump(), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        payload = value.model_dump()
+        # Keep legacy omitted/null-snapshot fingerprints byte-for-byte unchanged.
+        if value.expectedRepositoryId is None:
+            payload.pop("expectedRepositoryId")
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
         with self.connection(write=True) as db:
             old = db.execute("SELECT id,fingerprint FROM private_context_v1 WHERE org=? AND actor=? AND event=?",
@@ -271,6 +289,8 @@ class PrivateContextJournal:
                             and p.id == value.projectId and principal.user_id in p.allowed_users), None)
             if value.projectId is not None and project is None:
                 raise HTTPException(403, "PRIVATE_CONTEXT_PROJECT_DENIED")
+            if value.expectedRepositoryId is not None and project.repository_id != value.expectedRepositoryId:
+                raise HTTPException(409, "PRIVATE_CONTEXT_PROJECT_CHANGED")
             if db.execute("SELECT count(*) FROM private_context_v1 WHERE org=? AND actor=?", (principal.org_id, principal.user_id)).fetchone()[0] >= 500:
                 raise HTTPException(413, "PRIVATE_CONTEXT_CAPACITY")
             self.reserve(db, principal, value.text, json.dumps(value.tags), new_record=True)

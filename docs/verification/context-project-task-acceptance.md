@@ -144,3 +144,7 @@
 ## 2026-10-06 私人存储库存增量
 
 P01 只读元数据库存工具已实现：四类存储逐项有界扫描、容量/权限/异常条目提示，无正文/Keychain/网络/写入。20项合成测试和Ruff通过，osstack final task_private_inventory_final成功；实际Sonnet5.5审计后完成不完整计数和异常提示修正，20项再次通过。见 private-storage-inventory.md。这是诊断增量，不是丢key恢复、历史迁移或生产验收；项目选择/完整恢复仍未完成。a7c36e5 head最新CI为7成功、mobile失败；下一提交CI尚未运行。
+
+## 2026-10-06 新私人输入项目绑定协议增量
+
+P01服务端/shared contracts增加可选expectedRepositoryId。目录改仓库时新事件409拒绝并保留输入；原事件重试返回不可变历史快照；旧 omitted/null字段fingerprint保持不变。osstack task_private_project_snapshot两阶段exit0，86 Python测试/9协议测试及Ruff/typecheck通过，完整gateway suite另通过。Sonnet5.5明确90秒有界运行超时，没有实际modelUsage完成证据，审计NOT_PASS，不静默降级。Native项目picker/冻结/加密离线恢复仍待开发。库存审计原JSON及九条逐项处置已保存在项目docs，只有部分修复，其余限制明确保留。未部署、未调用飞书、未删除数据。
