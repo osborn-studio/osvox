@@ -37,9 +37,9 @@ validation is deliberately not tightened retroactively: its trust remains
 unverified and it is never consumed as approved attribution. AuthService rejects
 inactive members; existing authorization test suite is separate from model review.
 
-P00 remains IN_PROGRESS. Client project selector/recent choices, input-time
-snapshot freeze, voice-switch guard, Git/worktree/IDE resolution, operator
-provisioning and actual team acceptance remain. No production configuration,
+P00 remains IN_PROGRESS. Client selector/recent choices and input-time draft
+freeze are implemented in the increment below. Git/worktree/IDE resolution,
+operator provisioning and actual team acceptance remain. No production configuration,
 service, installed app or Feishu messages were changed. This is not the full
 repository-to-weekly-report knowledge loop.
 
@@ -56,3 +56,54 @@ rows missing a resolved snapshot fail closed and require operator reconciliation
 no automatic requeue or mutation is added. Final task_0923cdf4 reruns repaired
 source. These are static model reviews plus separate executable tests, not
 a model-executed security test or a whole-product audit.
+
+
+## Client increment (2026-10-06, local verification)
+
+Open Context Flow has an accessible inline project picker with name/repository
+labels, refresh and conservative unknown attribution. Only authenticated catalog
+entries are selectable. Recent choice is scoped by account and service origin;
+only explicit selection writes the preference, not catalog resets. First typed
+input or microphone-start action freezes an optional project snapshot, account
+identity and salted credential/destination scope. Emptying the draft releases it.
+Conversation switches restore that conversation's draft binding; another actor
+cannot enqueue an old actor's draft. Catalog GET validates version, size, IDs,
+labels, repository slugs and actor scope before installing any response.
+
+Submission includes projectId/repoSource=manual/repository only when selected;
+no model inference, local paths or Git discovery runs. Digest includes the frozen
+snapshot. Attributed pending records use version2 envelope storage so an older
+client fails closed instead of silently dropping project fields. Legacy arrays
+remain readable, and originals remain on rejected/conflicting submission.
+Project-specific 403 PROJECT_DENIED skips only that record; TARGET_DENIED and
+other authentication/policy failures stop the pass. Async Polish send checks its
+composer generation and captured conversation/account before sending; a changed
+text or disappeared composer cannot submit the replacement conversation's input.
+
+Executable Swift harness covers catalog validation, trailing-newline rejection,
+actor changes, frozen unknown/selected input, credential-bound enqueue, v2
+restart/downgrade behavior, project mismatch, project denial vs target denial,
+and existing queue/receipt crash/retry behavior. Full macOS debug build passes
+with CLT SDK26.5 (existing linker search-path warnings). The separate140 server,
+login/renewal and conversation authorization tests pass. Initial osstack client
+harness task task_1a96ff7c passed; final task_a641fc0f / run_62656e42-bd94-4bc6-9778-bac8157d4c6b passed both harness and full compile after repairs. State baseline007e5b6 denotes pre-commit source, not a new feature commit.
+
+Actual firstParty Sonnet5.5 CLI2.1.291 static review identified project-denial
+starvation, async composer send race, recent-choice reset, same-name ambiguity,
+credential identity drift and downgrade metadata loss; fixes and executable
+regressions above address these. Review is static, not model-run tests.
+Receipt project echo/capability negotiation is a remaining protocol hardening
+item: the current strict server rejects unknown project fields on rollback
+rather than silently accepting them; do not claim cross-version deployments
+fully verified. No production service/config, installed app, genuine microphone,
+audible VoiceOver, second Mac, Feishu message or user history was changed.
+
+Final bounded Sonnet recheck exceeded160seconds and was terminated without a
+review result. It is not counted as passing. Independent full compile, harness,
+140 server regressions, Ruff and diff checks are the executable evidence; the
+first completed static review and its addressed findings remain the model audit.
+A repeated compile exposed SwiftUI expression-complexity in the long lifecycle
+modifier chain; splitting lifecycleView/body resolved it without changing events.
+The pause-during-POST regression caught an overstrict generation guard: a confirmed
+response for the same actor can still be stored after pausing, while the next
+POST is prevented. Actor changes are still checked after the response.

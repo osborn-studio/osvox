@@ -8,6 +8,7 @@ struct ChatInputBar: View {
     @Binding var textInput: String
     let selectedAgent: String
     var onSend: (String) -> Bool
+    var onDraftStart: () -> Void = {}
 
     @State private var voiceState = VoiceInputStateMachine()
     @State private var voiceSamplerTask: Task<Void, Never>?
@@ -39,6 +40,7 @@ struct ChatInputBar: View {
             syncPhaseFromAppState()
         }
         .onDisappear {
+            inputGeneration = UUID()
             if isCapturing || voiceState.stage == .processing {
                 handleEscape()
             }
@@ -221,6 +223,7 @@ struct ChatInputBar: View {
     private func startRecording() {
         guard appState.activeFeishuVoiceID == nil else { return }
         guard let delegate = AppDelegate.shared else { return }
+        onDraftStart()
         voiceInputPrefix = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
         rawTranscript = ""
         voiceStartedAt = Date()
@@ -298,12 +301,15 @@ struct ChatInputBar: View {
             return
         }
 
+        let generation = inputGeneration
         Task { @MainActor in
+            guard inputGeneration == generation else { return }
             let corrected = SnippetStorage.applyEffective(to: textInput)
             if corrected != textInput {
                 textInput = corrected
             }
-            await polishInPlace()
+            guard await polishInPlace() else { return }
+            guard !Task.isCancelled, inputGeneration == generation else { return }
             sendCurrentText()
         }
     }
@@ -447,11 +453,11 @@ struct ChatInputBar: View {
         return prefix + (prefix.last?.isWhitespace == true ? "" : " ") + voiceText
     }
 
-    private func polishInPlace() async {
+    private func polishInPlace() async -> Bool {
         let text = await MainActor.run { textInput }
         let generation = await MainActor.run { inputGeneration }
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        guard let cfg = KeychainService.loadSelectedLLMConfig() else { return }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard let cfg = KeychainService.loadSelectedLLMConfig() else { return true }
 
         let llmCfg = cfg.toLLMConfig()
         let client = DoubaoChatClient(provider: KeychainService.selectedLLMProvider)
@@ -468,14 +474,17 @@ struct ChatInputBar: View {
         do {
             let result = try await client.process(text: text, prompt: prompt, config: llmCfg)
             let cleaned = result.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !cleaned.isEmpty && cleaned != text {
-                await MainActor.run {
-                    guard inputGeneration == generation, textInput == text else { return }
+            return await MainActor.run {
+                guard !Task.isCancelled, inputGeneration == generation, textInput == text else { return false }
+                if !cleaned.isEmpty && cleaned != text {
                     textInput = cleaned
                     hasPolished = true
                 }
+                return true
             }
-        } catch { }
+        } catch {
+            return await MainActor.run { !Task.isCancelled && inputGeneration == generation && textInput == text }
+        }
     }
 
     private var inputPlaceholder: String {

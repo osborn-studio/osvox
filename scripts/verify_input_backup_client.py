@@ -287,13 +287,73 @@ import Foundation
         for _ in 0..<21 { await starvation.flush(configuration: config) }
         precondition(starvationPosts.count == 21 && starvationPosts.last == "unblocked-last")
         precondition(starvation.pendingCount == 20 && starvation.deliveryState(eventID: "unblocked-last") == .pending)
+        precondition(!InputBackupProjectSnapshot(id: "vox\n", repositoryID: "team/vox").isValid)
+        precondition(!InputBackupProjectSnapshot(id: "vox", repositoryID: "team/vox\n").isValid)
+        let snapshot = InputBackupProjectSnapshot(id: "vox", repositoryID: "team/vox")
+        var draft = ContextProjectDraft()
+        draft.begin(project: snapshot)
+        draft.begin(project: InputBackupProjectSnapshot(id: "other", repositoryID: "team/other"))
+        precondition(draft.project == snapshot && draft.frozen)
+        draft.reset()
+        draft.begin(project: nil)
+        draft.begin(project: snapshot)
+        precondition(draft.project == nil && draft.frozen, "unknown attribution is frozen too")
+        var catalogActor = try InputBackupClient.bindCredential("catalog-alice", to: config.endpoint)
+        var changeCatalogActor = false
+        var catalogVersion = 1
+        var catalogRepo = "team/vox"
+        let catalog = InputBackupClient(directory: root.appendingPathComponent("catalog"), credential: { catalogActor }, send: { request in
+            precondition(request.httpMethod == "GET" && request.url!.path == "/v1/context-projects" && request.httpBody == nil)
+            if changeCatalogActor { catalogActor = try InputBackupClient.bindCredential("catalog-bob", to: config.endpoint) }
+            return (try JSONSerialization.data(withJSONObject: ["version":catalogVersion, "projects":[["id":"vox", "name":"Vox", "repositoryId":catalogRepo]]]), 200)
+        })
+        try catalog.configure(config)
+        let originalScope = try catalog.attributionScope()
+        let available = try await catalog.fetchProjects()
+        precondition(available.count == 1 && available[0].snapshot == snapshot)
+        catalogRepo = "/Users/private/repo"
+        do { _ = try await catalog.fetchProjects(); fatalError("catalog accepted local path") } catch InputBackupError.configuration {}
+        catalogRepo = "team/vox"; catalogVersion = 2
+        do { _ = try await catalog.fetchProjects(); fatalError("unknown catalog version accepted") } catch InputBackupError.configuration {}
+        catalogActor = try InputBackupClient.bindCredential("catalog-bob", to: config.endpoint)
+        do { try catalog.enqueue(eventID: "cross-actor-draft", text: "retained draft", configuration: config, expectedScope: originalScope); fatalError("draft crossed credential scope") } catch InputBackupError.credential {}
+        catalogActor = try InputBackupClient.bindCredential("catalog-alice", to: config.endpoint)
+        catalogVersion = 1; changeCatalogActor = true
+        do { _ = try await catalog.fetchProjects(); fatalError("old actor catalog accepted") } catch InputBackupError.credential {}
+        var attributedPosts = 0
+        let attributedDir = root.appendingPathComponent("attributed")
+        let attributed = InputBackupClient(directory: attributedDir, credential: { actor }, send: { request in
+            attributedPosts += 1
+            let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
+            precondition(body["projectId"] == "vox" && body["repoSource"] == "manual" && body["repository"] == "team/vox")
+            return (Data(#"{"eventId":"attributed","status":"pending"}"#.utf8), 202)
+        })
+        try attributed.configure(config)
+        try attributed.enqueue(eventID: "attributed", text: "frozen project", configuration: config, project: snapshot)
+        let v2Data = try Data(contentsOf: attributedDir.appendingPathComponent("pending.json"))
+        let envelope = try JSONSerialization.jsonObject(with: v2Data) as! [String: Any]
+        precondition(envelope["version"] as? Int == 2)
+        do { _ = try JSONDecoder().decode([[String:String]].self, from: v2Data); fatalError("old client could silently erase project") } catch is DecodingError {}
+        let restoredAttribution = InputBackupClient(directory: attributedDir, credential: { actor }, send: { request in
+            let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
+            precondition(body["projectId"] == "vox" && body["repository"] == "team/vox")
+            return (Data(#"{"eventId":"attributed","status":"pending"}"#.utf8), 202)
+        })
+        await restoredAttribution.flush(configuration: config)
+        try restoredAttribution.enqueue(eventID: "attributed", text: "frozen project", configuration: config, project: snapshot)
+        do {
+            try restoredAttribution.enqueue(eventID: "attributed", text: "frozen project", configuration: config, project: InputBackupProjectSnapshot(id: "other", repositoryID: "team/other"))
+            fatalError("event silently rebound to another project")
+        } catch InputBackupError.conflict {}
+        precondition(attributedPosts == 0 && restoredAttribution.pendingCount == 0)
+        print("PASS: validated GET catalog, stale-account rejection, unknown/draft freeze, project snapshot survives restart and cannot be rebound")
         print("PASS: 20 retained blocked inputs do not starve the 21st; pause during renewal prevents POST")
-        for status in [400, 413, 422, 409] {
+        for status in [400, 413, 422, 409, 403] {
             var poisonPosts: [String] = []
             let poison = InputBackupClient(directory: root.appendingPathComponent("poison-\(status)"), credential: { actor }, send: { request in
                 let event = (try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String])["eventId"]!
                 poisonPosts.append(event)
-                if event == "poison" { return (Data(), status) }
+                if event == "poison" { return (Data(#"{"detail":"PROJECT_DENIED"}"#.utf8), status) }
                 return (Data(#"{"eventId":"valid","status":"pending"}"#.utf8), 202)
             })
             try poison.configure(config)
@@ -310,6 +370,18 @@ import Foundation
                 precondition(poisonPosts == ["poison", "valid"], "conflicting text cannot be reconciled with status-only GET")
             }
         }
+        var deniedEvents: [String] = []
+        let denied = InputBackupClient(directory: root.appendingPathComponent("target-denied"), credential: { actor }, send: { request in
+            let event = (try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String])["eventId"]!
+            deniedEvents.append(event)
+            return (Data(#"{"detail":"TARGET_DENIED"}"#.utf8), 403)
+        })
+        try denied.configure(config)
+        try denied.enqueue(eventID: "first", text: "first", configuration: config)
+        try denied.enqueue(eventID: "second", text: "second", configuration: config)
+        await denied.flush(configuration: config)
+        precondition(deniedEvents == ["first"] && denied.pendingCount == 2)
+        print("PASS: project denial isolates only the item; target denial stops the pass")
         print("PASS: definitive 400/413/422 and ambiguous 409 do not starve valid input or trigger repost")
         let faultDir = root.appendingPathComponent("receipt-write-fault")
         var faultPosts = 0

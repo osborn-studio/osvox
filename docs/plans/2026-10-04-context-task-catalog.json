@@ -314,7 +314,7 @@
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
       ],
-      "evidence": "PR82 runtime optional member-scoped project catalog, authenticated GET and manual submission attribution wired into backup service. Original request fingerprint and separate frozen resolvedRepository snapshot preserve replay; worker rechecks project membership/snapshot before delivery. 140 local affected tests pass; osstack tasks task_033572e2/task_267fb82c; actual Sonnet5.5 review repairs. Client selector/input freeze/Git resolution/provisioning/live acceptance pending. See docs/verification/context-project-catalog.md."
+      "evidence": "PR82 authenticated server catalog and manual immutable attribution; client accessible picker/recent choice, typing/voice-start draft freeze and credential/account isolation, v2 downgrade-safe queue, project403 isolation, async composer send guard implemented. Swift harness and macOS debug build plus140 affected server tests verified; static actual Sonnet5.5 review. Git/worktree/IDE parsing, operator provisioning, receipt attribution echo and installed GUI/team acceptance remain. See docs/verification/context-project-catalog.md."
     },
     {
       "id": "P01",

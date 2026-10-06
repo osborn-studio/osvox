@@ -45,6 +45,15 @@ struct ChatWindowView: View {
     }
     @State private var textInput = ""
     @State private var localDrafts: [String: String] = [:]
+    @State private var draftProjects: [String: ContextProjectDraft] = [:]
+    @State private var contextDraft = ContextProjectDraft()
+    @State private var contextProjects: [InputBackupProject] = []
+    @State private var contextProjectsScope = ""
+    @State private var contextProjectsCredentialScope: String?
+    @State private var selectedProjectID = ""
+    @State private var projectCatalogMessage: String?
+    @State private var projectCatalogLoading = false
+    @State private var projectFetchID = UUID()
     @State private var showAddAgent = false
     @State private var newAgentName = ""
     @State private var newAgentEmoji = "🤖"
@@ -73,7 +82,7 @@ struct ChatWindowView: View {
     private let historyStore = HistoryStore()
     let taskStore: TaskStore
 
-    var body: some View {
+    private var lifecycleView: some View {
         chatLayout
         .safeAreaInset(edge: .bottom) { FeishuDraftRecoveryView(outbox: appState.feishuOutbox, account: appState.feishuAccount) }
         .frame(minWidth: windowMinWidth, minHeight: 620)
@@ -116,14 +125,32 @@ struct ChatWindowView: View {
             // App stays alive in menu bar, so sync completes in background
             appState.performSync()
         }
+    }
+
+    var body: some View {
+        lifecycleView
+        .task(id: projectCatalogScope + "|" + String(selection.isBackupGroup)) { await refreshProjectCatalog() }
+        .onChange(of: textInput) { old, new in
+            if selection.isBackupGroup && old.isEmpty && !new.isEmpty { beginContextDraft() }
+            if new.isEmpty && !contextCaptureActive { contextDraft.reset() }
+        }
+        .onChange(of: appState.barPhase) {
+            if textInput.isEmpty && !contextCaptureActive { contextDraft.reset() }
+        }
         .onChange(of: localDraftAccountKey) {
+            draftProjects.removeAll()
+            contextDraft.reset()
+            contextProjects = []
+            selectedProjectID = ""
             localDrafts.removeAll()
             textInput = ""
             backupSubmissionError = nil
         }
         .onChange(of: selection) { old, new in
             backupSubmissionError = nil
-            if let id = old.localHistoryID { localDrafts[id] = textInput }
+            if let id = old.localHistoryID { localDrafts[id] = textInput; draftProjects[id] = contextDraft }
+            contextDraft = new.localHistoryID.flatMap { draftProjects[$0] } ?? ContextProjectDraft()
+            if contextDraft.frozen { selectedProjectID = contextDraft.project?.id ?? "" }
             textInput = new.localHistoryID.flatMap { localDrafts[$0] } ?? ""
             if approvalConversationAgentID != selectedAgent {
                 approvalConversationAgentID = nil
@@ -357,7 +384,9 @@ struct ChatWindowView: View {
     }
 
     private var conversationPane: some View {
-        VStack(spacing: 0) {
+        let conversationID = selection.localHistoryID
+        let accountKey = localDraftAccountKey
+        return VStack(spacing: 0) {
             if let notification = engine?.eventHandler.latestNotification {
                 NotificationToast(notification: notification) {
                     engine?.eventHandler.latestNotification = nil
@@ -478,12 +507,16 @@ struct ChatWindowView: View {
                     .padding(.vertical, TF.spacingXS)
             }
 
+            if selection.isBackupGroup { contextProjectPicker }
+
             ChatInputBar(
                 textInput: $textInput,
                 selectedAgent: selection.localHistoryID ?? "",
                 onSend: { text in
-                    saveTextMessage(text)
-                }
+                    guard selection.localHistoryID == conversationID, localDraftAccountKey == accountKey else { return false }
+                    return saveTextMessage(text)
+                },
+                onDraftStart: beginContextDraft
             )
             .id((selection.localHistoryID ?? "") + "|" + localDraftAccountKey)
             .background(TF.surface)
@@ -929,12 +962,110 @@ struct ChatWindowView: View {
         }
     }
 
+    private var contextCaptureActive: Bool {
+        switch appState.barPhase {
+        case .preparing, .recording, .processing: return true
+        default: return false
+        }
+    }
+
+    private var projectCatalogScope: String {
+        localDraftAccountKey + "|" + (appState.inputBackup.configuration?.endpoint.absoluteString ?? "")
+    }
+
+    private var projectPreferenceKey: String { "vox_context_recent_project|" + projectCatalogScope }
+
+    private func beginContextDraft() {
+        guard selection.isBackupGroup else { return }
+let scope = try? appState.inputBackup.attributionScope()
+        contextDraft.begin(project: scope == contextProjectsCredentialScope ? authorizedContextProjects.first(where: { $0.id == selectedProjectID })?.snapshot : nil, accountScope: localDraftAccountKey, credentialScope: scope)
+    }
+
+    private var authorizedContextProjects: [InputBackupProject] {
+        contextProjectsScope == projectCatalogScope ? contextProjects : []
+    }
+
+    private var contextProjectPicker: some View {
+        VStack(alignment: .leading, spacing: TF.spacingXS) {
+            HStack(spacing: TF.spacingSM) {
+                Picker(L("项目", "Project"), selection: Binding(get: { selectedProjectID }, set: selectContextProject)) {
+                    Text(L("未指定项目", "No project selected")).tag("")
+                    ForEach(authorizedContextProjects) { project in Text(project.name + " · " + project.repositoryId).tag(project.id) }
+                    if let frozen = contextDraft.project, contextDraft.accountScope == localDraftAccountKey, !authorizedContextProjects.contains(where: { $0.id == frozen.id }) {
+                        Text(frozen.repositoryID + L("（原项目）", " (original project)")).tag(frozen.id)
+                    }
+                }
+                .disabled(contextDraft.frozen || contextCaptureActive || projectCatalogLoading)
+                .accessibilityLabel(L("输入归属项目", "Project for this input"))
+                Button(L("刷新目录", "Refresh projects")) { Task { await refreshProjectCatalog() } }
+                    .disabled(projectCatalogLoading || contextCaptureActive)
+                if projectCatalogLoading { ProgressView().controlSize(.small) }
+            }
+            if contextDraft.frozen && contextDraft.accountScope == localDraftAccountKey {
+                Text(L("本次输入归属已固定：", "Attribution fixed for this input: ") + (contextDraft.project?.repositoryID ?? L("未指定", "Unspecified")))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text(L("先选择项目再输入；清空草稿后可切换。目录加载前输入会固定为未指定项目。", "Select a project before typing; clear the draft to switch. Input started before loading stays unattributed."))
+                .font(.caption).foregroundStyle(.secondary)
+            if let projectCatalogMessage { Text(projectCatalogMessage).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(.horizontal, TF.spacingMD).padding(.vertical, TF.spacingXS)
+    }
+
+    private func selectContextProject(_ value: String) {
+        guard !contextDraft.frozen, textInput.isEmpty, !contextCaptureActive, !projectCatalogLoading,
+              authorizedContextProjects.contains(where: { $0.id == value }) || value.isEmpty else { return }
+        selectedProjectID = value
+        UserDefaults.standard.set(value, forKey: projectPreferenceKey)
+    }
+
+    @MainActor private func refreshProjectCatalog() async {
+        let scope = projectCatalogScope
+        let fetchID = UUID()
+        projectFetchID = fetchID
+        guard selection.isBackupGroup, appState.feishuAccount.profile != nil, !appState.feishuAccount.loginBlocked,
+              appState.inputBackup.configuration != nil else {
+            contextProjects = []; selectedProjectID = ""; projectCatalogMessage = nil; projectCatalogLoading = false
+            return
+        }
+        projectCatalogLoading = true
+        defer { if projectFetchID == fetchID { projectCatalogLoading = false } }
+        do {
+            let projects = try await appState.inputBackup.fetchProjects()
+            guard projectFetchID == fetchID, projectCatalogScope == scope else { return }
+            contextProjects = projects
+            contextProjectsCredentialScope = try appState.inputBackup.attributionScope()
+            contextProjectsScope = scope
+            if !contextDraft.frozen {
+                let recent = UserDefaults.standard.string(forKey: projectPreferenceKey) ?? ""
+                selectedProjectID = projects.contains(where: { $0.id == recent }) ? recent : ""
+            }
+            projectCatalogMessage = projects.isEmpty ? L("管理员尚未授权项目；可以先记录未指定项目的输入。", "No authorized projects yet; you can record unattributed input.") : nil
+        } catch is CancellationError {
+            return
+        } catch {
+            guard projectFetchID == fetchID, projectCatalogScope == scope else { return }
+            contextProjects = []
+            if !contextDraft.frozen { selectedProjectID = "" }
+            projectCatalogMessage = L("项目目录暂不可用；原输入保留，未选项目仍可记录。", "Project catalog unavailable; draft retained. Unattributed input can still be recorded.")
+        }
+    }
+
     private var localDraftAccountKey: String {
         let profile = appState.feishuAccount.profile
         return [appState.feishuAccount.endpoint, profile?.tenantKey ?? "", profile?.openId ?? ""].joined(separator: "|")
     }
 
     private func saveTextMessage(_ text: String) -> Bool {
+        guard !contextDraft.frozen || contextDraft.accountScope == localDraftAccountKey else {
+            backupSubmissionError = L("账号已变更，原草稿不能跨账号发送。", "Account changed; this draft cannot be sent by another account.")
+            return false
+        }
+        beginContextDraft()
+        guard !selection.isBackupGroup || contextDraft.credentialScope != nil else {
+            backupSubmissionError = L("请重新登录后清空并重新开始本次输入；原草稿仍保留。", "Sign in, then clear and restart this input; original draft retained.")
+            return false
+        }
         guard let historyID = selection.localHistoryID else { return false }
         guard selection.isBackupGroup || Agent.defaults.contains(where: { $0.id == selectedAgent }) else { return false }
         let repository: String?
@@ -986,7 +1117,7 @@ struct ChatWindowView: View {
         )
         if selection.usesInputBackup, let configuration = appState.inputBackup.configuration {
             do {
-                try appState.inputBackup.enqueue(eventID: record.id, text: text, configuration: configuration)
+                try appState.inputBackup.enqueue(eventID: record.id, text: text, configuration: configuration, project: selection.isBackupGroup ? contextDraft.project : nil, expectedScope: selection.isBackupGroup ? contextDraft.credentialScope : nil)
                 backupSubmissionError = nil
                 Task { await appState.inputBackup.flush(configuration: configuration) }
             } catch {

@@ -60,10 +60,52 @@ enum InputBackupError: Error, LocalizedError {
     }
 }
 
+struct InputBackupProjectSnapshot: Codable, Equatable {
+    let id: String
+    let repositoryID: String
+    var isValid: Bool {
+        id.range(of: "^[A-Za-z0-9_-]{1,80}$", options: .regularExpression) == id.startIndex..<id.endIndex &&
+        repositoryID.utf8.count <= 200 && repositoryID.range(of: "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$", options: .regularExpression) == repositoryID.startIndex..<repositoryID.endIndex
+    }
+}
+
+struct InputBackupProject: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let repositoryId: String
+    var snapshot: InputBackupProjectSnapshot { InputBackupProjectSnapshot(id: id, repositoryID: repositoryId) }
+    var isValid: Bool {
+        snapshot.isValid && !name.isEmpty && name.unicodeScalars.count <= 120 &&
+        name == name.trimmingCharacters(in: .whitespacesAndNewlines) &&
+        name.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) }
+    }
+}
+
+struct ContextProjectDraft: Equatable {
+    private(set) var frozen = false
+    private(set) var project: InputBackupProjectSnapshot?
+    private(set) var accountScope: String?
+    private(set) var credentialScope: String?
+    mutating func begin(project: InputBackupProjectSnapshot?, accountScope: String? = nil, credentialScope: String? = nil) {
+        guard !frozen else { return }
+        self.project = project
+        self.accountScope = accountScope
+        self.credentialScope = credentialScope
+        frozen = true // Unknown attribution is also frozen, never inferred later.
+    }
+    mutating func reset() { self = ContextProjectDraft() }
+}
+
+private struct PendingInputBackupEnvelope: Codable {
+    let version: Int
+    let items: [PendingInputBackup]
+}
+
 private struct PendingInputBackup: Codable, Equatable {
     let eventID: String
     let text: String
     let scope: String
+    var project: InputBackupProjectSnapshot? = nil
 }
 
 enum InputBackupDeliveryState: String, Codable {
@@ -145,7 +187,13 @@ final class InputBackupClient {
                 guard salt != nil else { throw InputBackupError.storage }
                 let data = try Data(contentsOf: file)
                 guard data.count <= 4_000_000 else { throw InputBackupError.limit }
-                pending = try JSONDecoder().decode([PendingInputBackup].self, from: data)
+                if let envelope = try? JSONDecoder().decode(PendingInputBackupEnvelope.self, from: data) {
+                    guard envelope.version == 2 else { throw InputBackupError.storage }
+                    pending = envelope.items
+                } else {
+                    pending = try JSONDecoder().decode([PendingInputBackup].self, from: data)
+                }
+                guard pending.allSatisfy({ $0.project?.isValid ?? true }) else { throw InputBackupError.storage }
             }
             if FileManager.default.fileExists(atPath: receiptFile.path) {
                 guard salt != nil else { throw InputBackupError.storage }
@@ -172,15 +220,17 @@ final class InputBackupClient {
         statusText = value == nil ? L("备份已暂停，待同步记录保留", "Backup paused; pending records retained") : L("备份已启用", "Backup enabled")
     }
 
-    func enqueue(eventID: String, text: String, configuration: InputBackupConfiguration) throws {
+    func enqueue(eventID: String, text: String, configuration: InputBackupConfiguration, project: InputBackupProjectSnapshot? = nil, expectedScope: String? = nil) throws {
+        guard project?.isValid ?? true else { throw InputBackupError.configuration }
         guard readable else { throw InputBackupError.storage }
         guard !text.isEmpty, text.utf8.count <= 7000, eventID.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil else { throw InputBackupError.limit }
         guard let snapshot = credential() else { throw InputBackupError.credential }
         let scope = try scopeKey(configuration, snapshot: snapshot)
         let legacy = try scopeKey(configuration, legacy: true, snapshot: snapshot)
-        let item = PendingInputBackup(eventID: eventID, text: text, scope: scope)
+        guard expectedScope == nil || expectedScope == scope || expectedScope == legacy else { throw InputBackupError.credential }
+        let item = PendingInputBackup(eventID: eventID, text: text, scope: scope, project: project)
         if let receipt = receipts.first(where: { $0.eventID == eventID && ($0.scope == scope || $0.scope == legacy) }) {
-            guard receipt.textDigest == digest(text) else { throw InputBackupError.conflict }
+            guard receipt.textDigest == digest(text, project: project) else { throw InputBackupError.conflict }
             return
         }
         if let prior = pending.first(where: { $0.eventID == eventID && $0.scope == scope }) {
@@ -229,6 +279,13 @@ final class InputBackupClient {
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Action-time identity capture; never call from a rendered property.
+    func attributionScope() throws -> String {
+        guard readable else { throw InputBackupError.storage }
+        guard let configuration else { throw InputBackupError.configuration }
+        return try scopeKey(configuration)
+    }
+
     var currentScopePendingCount: Int {
         // Rendering settings must not create or mutate a salt file.
         guard salt != nil else { return 0 }
@@ -248,14 +305,21 @@ final class InputBackupClient {
     }
 
     private func persist(_ values: [PendingInputBackup]) throws {
-        try persistPrivateJSON(values, to: file)
+        if values.contains(where: { $0.project != nil }) {
+            // Older clients must fail closed rather than erase attribution on rewrite.
+            try persistPrivateJSON(PendingInputBackupEnvelope(version: 2, items: values), to: file)
+        } else {
+            try persistPrivateJSON(values, to: file)
+        }
         pending = values
         pendingCount = values.count
     }
 
-    private func digest(_ text: String) -> String {
+    private func digest(_ text: String, project: InputBackupProjectSnapshot? = nil) -> String {
+        let content = project.map { "\(text.utf8.count):" + text + "\($0.id.utf8.count):" + $0.id + "\($0.repositoryID.utf8.count):" + $0.repositoryID } ?? text
+        let prefix = project == nil ? "" : "project-v1:"
         // Scope creation precedes every digest operation.
-        HMAC<SHA256>.authenticationCode(for: Data(text.utf8), using: SymmetricKey(data: salt!))
+        return prefix + HMAC<SHA256>.authenticationCode(for: Data(content.utf8), using: SymmetricKey(data: salt!))
             .map { String(format: "%02x", $0) }.joined()
     }
 
@@ -299,6 +363,30 @@ final class InputBackupClient {
         for item in pending where item.scope == scope || item.scope == legacy { states[item.eventID] = .local }
         for receipt in receipts where receipt.scope == scope || receipt.scope == legacy { states[receipt.eventID] = receipt.state }
         return states
+    }
+
+    func fetchProjects() async throws -> [InputBackupProject] {
+        guard readable else { throw InputBackupError.storage }
+        guard let config = configuration else { throw InputBackupError.configuration }
+        let activeGeneration = generation
+        if let raw = credential(), Self.credentialToken(raw, for: config.endpoint)?.hasPrefix("vox_sso_") == true,
+           let ensureCredential, !(await ensureCredential()) { throw InputBackupError.credential }
+        guard generation == activeGeneration, let initial = credential(),
+              let token = Self.credentialToken(initial, for: config.endpoint) else { throw InputBackupError.credential }
+        let scope = try scopeKey(config, snapshot: initial)
+        var request = URLRequest(url: config.endpoint.appendingPathComponent("v1/context-projects"))
+        request.httpMethod = "GET"
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        let (data, code) = try await send(request)
+        try Task.checkCancellation()
+        guard generation == activeGeneration, configuration == config, let current = credential(),
+              try scopeKey(config, snapshot: current) == scope else { throw InputBackupError.credential }
+        struct Reply: Decodable { let version: Int; let projects: [InputBackupProject] }
+        guard code == 200, data.count <= 1_000_000,
+              let reply = try? JSONDecoder().decode(Reply.self, from: data), reply.version == 1,
+              reply.projects.count <= 1000, reply.projects.allSatisfy({ $0.isValid }),
+              Set(reply.projects.map(\.id)).count == reply.projects.count else { throw InputBackupError.configuration }
+        return reply.projects
     }
 
     /// A bounded, read-only pass. Never reposts unknown or missing deliveries.
@@ -393,7 +481,7 @@ final class InputBackupClient {
                       try scopeKey(configuration, snapshot: snapshot) == scope,
                       let token = Self.credentialToken(snapshot, for: configuration.endpoint) else { return }
                 if let receipt = receipts.first(where: { $0.eventID == item.eventID && ($0.scope == scope || $0.scope == legacy) }) {
-                    guard receipt.textDigest == digest(item.text) else {
+                    guard receipt.textDigest == digest(item.text, project: item.project) else {
                         var updated = receipts
                         if let index = updated.firstIndex(where: { $0.eventID == receipt.eventID && $0.scope == receipt.scope }) {
                             updated[index].state = .conflict
@@ -409,16 +497,25 @@ final class InputBackupClient {
                 request.httpMethod = "POST"
                 request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                request.httpBody = try JSONSerialization.data(withJSONObject: ["eventId": item.eventID, "targetId": configuration.targetID, "text": item.text])
+                var payload = ["eventId": item.eventID, "targetId": configuration.targetID, "text": item.text]
+                if let project = item.project {
+                    payload["projectId"] = project.id
+                    payload["repoSource"] = "manual"
+                    payload["repository"] = project.repositoryID
+                }
+                request.httpBody = try JSONSerialization.data(withJSONObject: payload)
                 let (data, code) = try await send(request)
+                guard readable, let current = credential(),
+                      try scopeKey(configuration, snapshot: current) == scope else { return }
                 guard code == 202 else {
                     statusText = Self.failureMessage(data: data, statusCode: code)
-                    if [400, 413, 422, 409].contains(code) {
+                    let detail = data.count <= 4096 ? (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String : nil
+                    if [400, 413, 422, 409].contains(code) || (code == 403 && detail == "PROJECT_DENIED") {
                         // Keep the original locally; one poison item must not block
                         // unrelated inputs. Conflict could represent prior acceptance.
                         var updated = receipts
                         updated.append(InputBackupReceipt(eventID: item.eventID, scope: item.scope,
-                            textDigest: digest(item.text), state: code == 409 ? .conflict : .rejected, messageID: nil))
+                            textDigest: digest(item.text, project: item.project), state: code == 409 ? .conflict : .rejected, messageID: nil))
                         try persistReceipts(updated)
                         continue
                     }
@@ -432,7 +529,7 @@ final class InputBackupClient {
                 let state = reply.0.rawValue
                 var updated = receipts
                 if !updated.contains(where: { $0.eventID == item.eventID && $0.scope == item.scope }) {
-                    updated.append(InputBackupReceipt(eventID: item.eventID, scope: item.scope, textDigest: digest(item.text), state: reply.0, messageID: reply.1))
+                    updated.append(InputBackupReceipt(eventID: item.eventID, scope: item.scope, textDigest: digest(item.text, project: item.project), state: reply.0, messageID: reply.1))
                     // Store the receipt before removing a locally queued input.
                     try persistReceipts(updated)
                 }
