@@ -273,9 +273,9 @@ struct ContextPrivateInboxView: View {
         }
         .onChange(of: expanded) { _, value in if !value { inbox.reset(); withdrawalReview = false; discardReview = false } }
         .onChange(of: currentScope()) { previous, current in
-            guard previous != nil || current == nil else { return }
+            guard inbox.reconcileDisplayIdentity(previous: previous, current: current) else { return }
             // Account/origin change hides volatile old-scope content; encrypted snapshots remain untouched.
-            inbox.reset(); withdrawalReview = false; discardReview = false
+            withdrawalReview = false; discardReview = false
         }
         .onDisappear { inbox.reset() }
     }

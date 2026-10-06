@@ -255,3 +255,8 @@ Final source SHA256 manifest:
 - `scripts/launch_context_private_picker_gui.py`: `1d4703edcb16d29dc7dfbdcd2311088741a2cbdbe23ab67ad2d89be14aa4f358`
 
 Functional archive-browser commit: `7e7d9e3d5579c0f3284cd4de3cdd9a9898dd48ff`. This evidence-only follow-up does not change verified source. Both commits are pushed together to avoid duplicate CI.
+
+
+### Final LAContext and identity-transition follow-up, 2026-10-07
+
+Final complete supplied modern LAContext call-chain audit retained in private-archive-final-lacontext-sonnet.json, scoped fix reaudit in private-archive-identity-transition-sonnet.json: actual sole canonical claude-sonnet-5-5/provider firstParty, neither is_error. No confirmed blockers within supplied scope, not release approval. AppState defaults verified; legacy ACL prompt suppression remains physical NOT_RUN. Nil-to-other captured owner now clears volatile input; nil-to-same preserves first input. Injected A/B/nil/no-fallback and salt-unchanged negative cases pass in final osstack task_e4e83ebf/run_b5aa6502-d437-43e8-9c42-3f83f22fbfbe (execution0/full native build0/diff0). GUI locked; staged scope-prefix hiding/per-render lookup performance remain limitations. Local batch held while preceding remote CI runs, no duplicate push. Next catalog P01 remains IN_PROGRESS, read-only corruption/key-unavailable diagnostics must distinguish unreadable key from damaged content without regeneration, deletion or replay; not yet implemented by this review batch.

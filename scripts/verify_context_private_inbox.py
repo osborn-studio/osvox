@@ -26,6 +26,13 @@ import Darwin
   }
   var gate = fixture["references"] as! [String: Any]; gate["valid"] = true
   let validGate = try bytes(gate)
+  let transition = ContextPrivateInbox()
+  transition.setInput("synthetic owner A", scope: { "A" })
+  expect(!transition.reconcileDisplayIdentity(previous: nil, current: "A") && !transition.input.isEmpty)
+  expect(transition.reconcileDisplayIdentity(previous: nil, current: "B") && transition.input.isEmpty)
+  transition.setInput("synthetic owner A", scope: { "A" })
+  expect(transition.reconcileDisplayIdentity(previous: "A", current: nil) && transition.input.isEmpty)
+  expect(!transition.reconcileDisplayIdentity(previous: nil, current: "B") && transition.input.isEmpty)
   let inbox = ContextPrivateInbox()
   var identity = "actor-a", calls = 0
   let read: ContextPrivateInbox.Request = { path, method, body in
@@ -271,6 +278,17 @@ import Darwin
   try deniedDisplay.configure(config)
   interactiveReads = 0
   expect(deniedDisplay.attributionScopeForDisplay() == nil && interactiveReads == 0)
+  var displayIdentity: String? = credential
+  let displaySwitch = InputBackupClient(directory: root, credential: { interactiveReads += 1; return credential }, displayCredential: { displayIdentity }, send: { _ in preconditionFailure("display identity transport") })
+  try displaySwitch.configure(config)
+  interactiveReads = 0
+  let displayA = displaySwitch.attributionScopeForDisplay()
+  expect(displayA != nil)
+  displayIdentity = try InputBackupClient.bindCredential("actor-other-display", to: config.endpoint)
+  expect(displaySwitch.attributionScopeForDisplay() != displayA)
+  displayIdentity = nil
+  expect(displaySwitch.attributionScopeForDisplay() == nil)
+  expect(try Data(contentsOf: displaySaltFile) == displaySaltBytes && interactiveReads == 0)
   for path in ["v1/input-backups", "v1/context-private/../../auth", "https://evil.test", "v1/context-private-search?q=leak"] {
    do { _ = try await client.privateContextRequest(path: path, method: "POST", body: nil); preconditionFailure("invalid private path") } catch {}
   }

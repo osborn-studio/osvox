@@ -229,6 +229,13 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         sources = []; pages = 0; hasMore = false; omitted = false; cursor = nil; visited = []; window = nil; searchSnapshot = nil
     }
     func invalidateDraft() { draftEpoch += 1; draftLimit = false; draftTooLarge = false; draft = ""; refs = []; draftValid = false; hasDraft = false }
+    /// First display identity may arrive after input captures a scope. Preserve only the same owner.
+    @discardableResult
+    func reconcileDisplayIdentity(previous: String?, current: String?) -> Bool {
+        guard previous != nil || current == nil || (identity != nil && identity != current) else { return false }
+        reset()
+        return true
+    }
     func reset() {
         archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         resetInputProject(clearCatalog: true)
