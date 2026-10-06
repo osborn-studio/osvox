@@ -133,7 +133,7 @@ import Foundation
         try switched.configure(config)
         try switched.enqueue(eventID: "actor-switch", text: "synthetic", configuration: config)
         await switched.flush(configuration: config)
-        precondition(switched.deliveryState(eventID: "actor-switch") == nil)
+        precondition(switched.deliveryState(eventID: "actor-switch") == nil && switched.retainedInputs().isEmpty)
         switchingActor = initialActor
         precondition(switched.deliveryState(eventID: "actor-switch") == .pending)
         await switched.flush(configuration: config)
@@ -351,7 +351,7 @@ import Foundation
             attributedPosts += 1
             let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
             precondition(body["projectId"] == "vox" && body["repoSource"] == "manual" && body["repository"] == "team/vox")
-            return (Data(#"{"eventId":"attributed","status":"pending"}"#.utf8), 202)
+            return (Data(#"{"eventId":"attributed","status":"pending","attribution":{"version":1,"projectId":"vox","repositoryId":"team/vox"}}"#.utf8), 202)
         })
         try attributed.configure(config)
         try attributed.enqueue(eventID: "attributed", text: "frozen project", configuration: config, project: snapshot)
@@ -362,7 +362,7 @@ import Foundation
         let restoredAttribution = InputBackupClient(directory: attributedDir, credential: { actor }, send: { request in
             let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
             precondition(body["projectId"] == "vox" && body["repository"] == "team/vox")
-            return (Data(#"{"eventId":"attributed","status":"pending"}"#.utf8), 202)
+            return (Data(#"{"eventId":"attributed","status":"pending","attribution":{"version":1,"projectId":"vox","repositoryId":"team/vox"}}"#.utf8), 202)
         })
         await restoredAttribution.flush(configuration: config)
         try restoredAttribution.enqueue(eventID: "attributed", text: "frozen project", configuration: config, project: snapshot)
@@ -371,6 +371,66 @@ import Foundation
             fatalError("event silently rebound to another project")
         } catch InputBackupError.conflict {}
         precondition(attributedPosts == 0 && restoredAttribution.pendingCount == 0)
+        for echoCase in 0..<4 {
+            var echoPosts = 0
+            var confirmEcho = false
+            let echoDir = root.appendingPathComponent("echo-\(echoCase)")
+            let echoQueue = InputBackupClient(directory: echoDir, credential: { actor }, send: { request in
+                if request.httpMethod == "POST" { echoPosts += 1 }
+                var reply: [String:Any] = ["eventId":"echo-event", "status":request.httpMethod == "GET" ? "delivered" : "pending", "messageId":"om_echo"]
+                if confirmEcho {
+                    reply["attribution"] = ["version":1, "projectId":"vox", "repositoryId":"team/vox"]
+                } else if echoCase == 1 {
+                    reply["attribution"] = ["version":1, "projectId":"other", "repositoryId":"team/other"]
+                } else if echoCase == 2 {
+                    reply["attribution"] = ["version":2, "projectId":"vox", "repositoryId":"team/vox"]
+                } else if echoCase == 3 {
+                    reply["attribution"] = ["version":true, "projectId":"vox", "repositoryId":"team/vox"]
+                }
+                return (try JSONSerialization.data(withJSONObject: reply), request.httpMethod == "POST" ? 202 : 200)
+            })
+            try echoQueue.configure(config)
+            try echoQueue.enqueue(eventID: "echo-event", text: "synthetic attribution", configuration: config, project: snapshot)
+            await echoQueue.flush(configuration: config)
+            await echoQueue.flush(configuration: config)
+            precondition(echoQueue.deliveryState(eventID: "echo-event") == .unknown && echoPosts == 1 && echoQueue.pendingCount == 1)
+            let review = echoQueue.retainedInputs()
+            precondition(review.count == 1 && review[0].text == "synthetic attribution" && review[0].project == snapshot && review[0].state == .unknown)
+            precondition(echoQueue.retainedInputs(limit: 0).isEmpty && echoQueue.canReview(review[0]))
+            let previewActor = actor
+            actor = try InputBackupClient.bindCredential("other-preview-actor", to: config.endpoint)
+            precondition(echoQueue.retainedInputs().isEmpty && !echoQueue.canReview(review[0]), "stale rendered copy crossed actor")
+            actor = previewActor
+            if echoCase == 0 {
+                let migrationDir = root.appendingPathComponent("old-project-receipt")
+                try FileManager.default.copyItem(at: echoDir, to: migrationDir)
+                let oldReceiptFile = migrationDir.appendingPathComponent("receipts-v1.json")
+                var oldReceipts = try JSONSerialization.jsonObject(with: Data(contentsOf: oldReceiptFile)) as! [[String:Any]]
+                oldReceipts[0].removeValue(forKey: "project")
+                oldReceipts[0]["state"] = "pending"
+                try JSONSerialization.data(withJSONObject: oldReceipts).write(to: oldReceiptFile)
+                let migrated = InputBackupClient(directory: migrationDir, credential: { actor }, send: { request in
+                    precondition(request.httpMethod == "GET", "migration cannot repost")
+                    return (Data(#"{"eventId":"echo-event","status":"delivered","messageId":"om_echo","attribution":{"version":1,"projectId":"vox","repositoryId":"team/vox"}}"#.utf8), 200)
+                })
+                try migrated.configure(config)
+                precondition(migrated.deliveryState(eventID: "echo-event") == .unknown && migrated.retainedInputs().count == 1)
+                await migrated.refreshReceipts(configuration: config, eventID: "echo-event")
+                await migrated.flush(configuration: config)
+                precondition(migrated.deliveryState(eventID: "echo-event") == .delivered && migrated.pendingCount == 0)
+            }
+            await echoQueue.refreshReceipts(configuration: config, eventID: "echo-event")
+            precondition(echoQueue.deliveryState(eventID: "echo-event") == .unknown, "bad echo confirmed delivery")
+            confirmEcho = true
+            await echoQueue.refreshReceipts(configuration: config, eventID: "echo-event")
+            await echoQueue.flush(configuration: config)
+            precondition(echoQueue.deliveryState(eventID: "echo-event") == .delivered && echoPosts == 1 && echoQueue.pendingCount == 0 && echoQueue.retainedInputs().isEmpty)
+            let restoredEcho = InputBackupClient(directory: echoDir, credential: { actor }, send: { _ in fatalError("confirmed attributed receipt queried after restart") })
+            try restoredEcho.configure(config)
+            precondition(restoredEcho.deliveryState(eventID: "echo-event") == .delivered)
+            await restoredEcho.refreshReceipts(configuration: config)
+        }
+        print("PASS: missing/wrong/unsupported/boolean project echo stays unknown without repost; exact GET echo confirms delivery and survives restart")
         print("PASS: validated GET catalog, stale-account rejection, unknown/draft freeze, project snapshot survives restart and cannot be rebound")
         print("PASS: 20 retained blocked inputs do not starve the 21st; pause during renewal prevents POST")
         for status in [400, 413, 422, 409, 403] {
@@ -390,6 +450,7 @@ import Foundation
             precondition(poison.deliveryState(eventID: "poison") == (status == 409 ? .conflict : .rejected))
             precondition(poison.deliveryState(eventID: "valid") == .pending)
             precondition(poison.pendingCount == 1, "rejected/conflicting original must remain local")
+            precondition(poison.retainedInputs().count == 1 && poison.retainedInputs()[0].text == "keep rejected original")
             if status == 409 {
                 await poison.refreshReceipts(configuration: config, eventID: "poison")
                 precondition(poisonPosts == ["poison", "valid"], "conflicting text cannot be reconciled with status-only GET")

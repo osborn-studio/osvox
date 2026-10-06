@@ -142,3 +142,39 @@ claim that the new changes were already committed. Git fixture CI is now include
 in the Swift job. Installed-app GUI, audible VoiceOver, real mic, remote IDE
 integration, production project provisioning, receipt echo and retained-queue
 recovery remain open. No formal release or production/Feishu call was made.
+
+## Receipt attribution echo and local original review increment
+
+Server replies for selected projects now include version1 attribution(projectId,
+repositoryId) from the original resolved snapshot; legacy valid unattributed
+reply shape stays unchanged. Invalid/nested stored data yields only a fixed
+invalid marker. Selected new store records require a validated manual snapshot;
+replay remains before current snapshot checks. Worker corruption is per-job denial.
+
+Client POST/GET verifies exact echo against its frozen project. Missing/wrong/
+boolean/unsupported version is unknown, not success, and never autoPOSTed again.
+Explicit matching GET can confirm delivery, including after restart. Legacy
+project receipts missing metadata are rebuilt only from event/scope/HMAC-matching
+original pending data, and still require explicit GET; otherwise remain unknown.
+Conflict/rejected/blocked states remain intact. No catalog-based guessing.
+
+A group action loads a bounded current actor/origin/target retained-original
+snapshot. Copy revalidates current scope/state/content; other-account, changed
+config and terminal records cannot be copied through an old cached row. No
+retries, target migration, deletion or raw-text upload is triggered. Text
+selection is disabled to keep copy on the guarded action. Preview does not query
+Keychain per render or row; the explicit action and copy perform the scope check.
+
+Final independent executable evidence:160 affected Python tests, production
+Swift harness, full macOS debug compile, native synthetic review fixture build,
+Ruff and diff pass. osstack task_a77672a6 / run_7dbc58f8-3c13-4845-8bec-c5bd3a879216 is recorded in
+build/context-projects/ECHO-ACCEPTANCE-STATE.md (use exact run ID there).
+Actual effective completed Sonnet5.5 protocol, recovery and final diff reviews
+plus modelUsage and condition closure are in context-project-audits/echo-*.
+
+GUI interaction/AX/scroll/clipboard are **NOT EXECUTED**: CUA returned Mac locked.
+Fixture compilation is not GUI or VoiceOver acceptance. After unlock, the
+assistant can perform synthetic GUI/AX checks; human mic, second-device/member,
+signing credentials and production authorization remain separate final gates.
+No real Feishu calls, user-data deletion, live permissions or production deployment.
+Missing-original/unverified-old-scope recovery and archive/pagination remain debt.

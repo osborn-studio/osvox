@@ -630,3 +630,9 @@ T03 补充复审：Sonnet 5.5 有效复审发现队列饥饿、续期中暂停�
 Open Context Flow已接入项目选择、账号/服务隔离的最近选择、键入/录音开始时冻结和异步发送保护。只读Git/worktree/submodule核对已接入GUI，候选只供明确选择，路径、remote凭据和分支不外发，不启动仓库脚本。管理员项目目录预检完成，核验现有成员同企业且active，不写权限/生产配置。153项相关Python测试、两套生产Swift/Git隔离harness、完整macOS编译和Ruff/diff通过。有效拆分Sonnet5.5补修复审完成，原160秒超时仍保留为未通过记录；真实modelUsage及关闭清单见 docs/verification/context-project-audits/。
 
 P00仍IN_PROGRESS：IDE自动多root发现、管理员实际配置上线、回执归属echo/旧队列恢复及安装版GUI/VoiceOver/真人双设备验收未完成。代码知识闭环仍未等同于“提交→代码证据→团队周报”的完整交付；P01/P02保持既有状态。本轮不发布正式客户端、不修改生产、不调用真实飞书。21cda2f的CI为7通过、mobile安全检查失败，未绕过。
+
+### P00/T03 归属回执与保留原文核对（2026-10-06）
+
+项目归属echo已实现：服务端按原始resolved快照返回，客户端POST/GET严格核对。缺失/错误/不支持的echo标为unknown保留原文，禁止自动重发；明确GET匹配后才确认。旧回执只能根据同event/scope的原文HMAC恢复快照，仍需确认，缺原始快照不能猜测。保留原文面板只读，按当前身份/目标隔离，复制时再次核验，不迁移/重发/删除。160项Python、Swift生产harness、完整macOS编译和隔离原生fixture构建通过；有效Sonnet5.5分段/最终diff复审及真实modelUsage已保存。
+
+本次GUI工具报告Mac锁屏，点击/滚动/AX/剪贴板验收为未执行，未绕过。最终人工批次要分开：解锁后助手可代做的合成GUI/AX验收；用户需真人麦克风/第二成员与Mac/签名或生产审批。编译不是GUI通过。P00/T03仍IN_PROGRESS：旧目标/未核验身份迁移、缺原快照、分页/归档上限、IDE自动roots及正式部署未完成。P01/P02知识可见性与周报工作仍需实际开发，不能作为模糊发布门槛替代实现。

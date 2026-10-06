@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -137,6 +138,13 @@ class BackupStore:
                 if existing["fingerprint"] != fingerprint:
                     raise BackupConflict()
                 return self.status(org, actor, value.eventId)
+            if value.projectId is not None and (
+                value.repoSource != "manual" or not isinstance(repository_snapshot, str)
+                or len(repository_snapshot) > 200
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", repository_snapshot)
+                or value.repository not in {None, repository_snapshot}
+            ):
+                raise ValueError("invalid project snapshot")
             created = time.time() if now is None else now
             # Attribution is supplied by the trusted server, never the request body.
             # Snapshot it once so retries after a profile rename remain idempotent.
@@ -182,12 +190,31 @@ class BackupStore:
     def status(self, org, actor, event):
         with self.lock:
             row = self.db.execute(
-                """SELECT r.event AS eventId, o.status, o.message_id AS messageId
+                """SELECT r.event AS eventId, o.status, o.message_id AS messageId, r.raw_payload AS rawPayload
                 FROM backup_records r JOIN backup_outbox o ON r.id=o.id
                 WHERE r.org=? AND r.actor=? AND r.event=?""",
                 (org, actor, event),
             ).fetchone()
-            return dict(row) if row else None
+            if row is None:
+                return None
+            result = dict(row)
+            raw = result.pop("rawPayload")
+            try:
+                payload = json.loads(raw)
+                if not isinstance(payload, dict):
+                    raise ValueError("invalid stored attribution")
+                project = payload.get("projectId")
+                if project is not None:
+                    repository = payload.get("resolvedRepository")
+                    if not isinstance(project, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", project):
+                        raise ValueError("invalid stored attribution")
+                    if not isinstance(repository, str) or len(repository) > 200 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", repository):
+                        raise ValueError("invalid stored attribution")
+                    result["attribution"] = {"version": 1, "projectId": project, "repositoryId": repository}
+            except (ValueError, TypeError, RecursionError):
+                # Do not echo damaged raw text, paths or credentials, or confirm it.
+                result["attribution"] = {"version": 1, "valid": False}
+            return result
 
     def project_attribution(self, record_id):
         """Only attribution fields cross into worker authorization, never text."""

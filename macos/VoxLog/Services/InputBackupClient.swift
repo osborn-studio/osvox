@@ -125,12 +125,21 @@ enum InputBackupDeliveryState: String, Codable {
     }
 }
 
+struct RetainedContextInput: Identifiable, Equatable {
+    let id: String
+    let text: String
+    let project: InputBackupProjectSnapshot?
+    let state: InputBackupDeliveryState
+    var scope: String? = nil
+}
+
 private struct InputBackupReceipt: Codable {
     let eventID: String
     let scope: String
     let textDigest: String
     var state: InputBackupDeliveryState
     var messageID: String?
+    var project: InputBackupProjectSnapshot? = nil
 }
 
 private final class BackupRedirectPolicy: NSObject, URLSessionTaskDelegate {
@@ -156,6 +165,7 @@ final class InputBackupClient {
     var ensureCredential: (() async -> Bool)?
     private var flushing = false
     private var generation = 0
+    var configurationRevision: Int { generation }
     private var salt: Data?
     private let directory: URL
     private let credential: () -> String?
@@ -204,6 +214,15 @@ final class InputBackupClient {
                       receipts.allSatisfy({ $0.state != .local && $0.eventID.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) == $0.eventID.startIndex..<$0.eventID.endIndex }),
                       Set(receipts.map { $0.scope + ":" + $0.eventID }).count == receipts.count else { throw InputBackupError.storage }
             }
+            for index in receipts.indices where receipts[index].project == nil && receipts[index].textDigest.hasPrefix("project-v1:") {
+                // Recover the expected snapshot only from the HMAC-matching local
+                // original, never infer it from the current project catalog.
+                if let original = pending.first(where: { $0.eventID == receipts[index].eventID && $0.scope == receipts[index].scope && $0.project != nil && digest($0.text, project: $0.project) == receipts[index].textDigest }) {
+                    receipts[index].project = original.project
+                }
+                if ![.conflict, .rejected, .blocked].contains(receipts[index].state) { receipts[index].state = .unknown }
+            }
+            guard receipts.allSatisfy({ $0.project?.isValid ?? true }) else { throw InputBackupError.storage }
             pendingCount = pending.count
             if configuration != nil { statusText = L("备份已启用", "Backup enabled") }
         } catch {
@@ -365,6 +384,24 @@ final class InputBackupClient {
         return states
     }
 
+    /// A bounded local review, scoped exactly like submission. Never retries or deletes.
+    func retainedInputs(limit: Int = 20) -> [RetainedContextInput] {
+        guard readable, salt != nil, let config = configuration, let raw = credential(),
+              let scope = try? scopeKey(config, snapshot: raw),
+              let legacy = try? scopeKey(config, legacy: true, snapshot: raw) else { return [] }
+        return pending.lazy.filter { $0.scope == scope || $0.scope == legacy }.compactMap { [self] item -> RetainedContextInput? in
+            guard let receipt = self.receipts.first(where: { $0.eventID == item.eventID && $0.scope == item.scope }) else { return nil }
+            let state: InputBackupDeliveryState = receipt.textDigest == self.digest(item.text, project: item.project) ? receipt.state : .conflict
+            guard [.rejected, .blocked, .unknown, .conflict].contains(state) else { return nil }
+            return RetainedContextInput(id: item.eventID, text: item.text, project: item.project, state: state, scope: item.scope)
+        }.prefix(max(0, min(limit, 20))).map { $0 }
+    }
+
+    func canReview(_ input: RetainedContextInput) -> Bool {
+        // Revalidate at the click, not only when SwiftUI rendered a previous actor.
+        retainedInputs().contains(input)
+    }
+
     func fetchProjects() async throws -> [InputBackupProject] {
         guard readable else { throw InputBackupError.storage }
         guard let config = configuration else { throw InputBackupError.configuration }
@@ -422,7 +459,7 @@ final class InputBackupClient {
                 let (data, code) = try await send(request)
                 guard readable, generation == activeGeneration, let current = credential(),
                       try scopeKey(configuration, snapshot: current) == scope else { return }
-                guard code == 200, let value = Self.receiptReply(data, eventID: receipt.eventID) else { continue }
+                guard code == 200, let value = Self.receiptReply(data, eventID: receipt.eventID, project: receipt.project, requiresProject: receipt.textDigest.hasPrefix("project-v1:")) else { continue }
                 guard let position = receipts.firstIndex(where: { $0.eventID == receipt.eventID && $0.scope == receipt.scope }) else { continue }
                 // A concurrent POST acknowledgement cannot regress a final receipt.
                 guard receipts[position].state != .delivered, receipts[position].state != .conflict else { continue }
@@ -436,18 +473,23 @@ final class InputBackupClient {
         }
     }
 
-    private static func receiptReply(_ data: Data, eventID: String) -> (InputBackupDeliveryState, String?)? {
-        guard data.count <= 4096,
-              let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              reply["eventId"] as? String == eventID,
-              let raw = reply["status"] as? String,
-              let state = InputBackupDeliveryState(rawValue: raw), state != .local, state != .conflict else { return nil }
-        let messageID = reply["messageId"] as? String
+    private static func receiptReply(_ data: Data, eventID: String, project: InputBackupProjectSnapshot? = nil, requiresProject: Bool = false) -> (InputBackupDeliveryState, String?)? {
+        struct Attribution: Decodable { let version: Int; let projectId: String; let repositoryId: String }
+        struct Reply: Decodable { let eventId: String; let status: InputBackupDeliveryState; let messageId: String?; let attribution: Attribution? }
+        guard data.count <= 4096, let reply = try? JSONDecoder().decode(Reply.self, from: data),
+              reply.eventId == eventID, reply.status != .local, reply.status != .conflict else { return nil }
+        if let project {
+            guard let echoed = reply.attribution, echoed.version == 1,
+                  echoed.projectId == project.id, echoed.repositoryId == project.repositoryID else { return nil }
+        } else {
+            guard !requiresProject, reply.attribution == nil else { return nil }
+        }
+        let messageID = reply.messageId
         if let messageID, messageID.utf8.count > 132 { return nil }
-        if state == .delivered {
+        if reply.status == .delivered {
             guard let messageID, messageID.range(of: "^om_[A-Za-z0-9_-]{1,128}$", options: .regularExpression) == messageID.startIndex..<messageID.endIndex else { return nil }
         }
-        return (state, messageID)
+        return (reply.status, messageID)
     }
 
     func flush(configuration: InputBackupConfiguration) async {
@@ -511,10 +553,10 @@ final class InputBackupClient {
                     // Record an authentic in-flight acceptance only under its original
                     // actor scope. It is invisible to the new actor and prevents repost.
                     if code == 202 {
-                        let reply = Self.receiptReply(data, eventID: item.eventID) ?? (.unknown, nil)
+                        let reply = Self.receiptReply(data, eventID: item.eventID, project: item.project) ?? (.unknown, nil)
                         var updated = receipts
                         updated.append(InputBackupReceipt(eventID: item.eventID, scope: item.scope,
-                            textDigest: digest(item.text, project: item.project), state: reply.0, messageID: reply.1))
+                            textDigest: digest(item.text, project: item.project), state: reply.0, messageID: reply.1, project: item.project))
                         try persistReceipts(updated)
                     }
                     return
@@ -527,7 +569,7 @@ final class InputBackupClient {
                         // unrelated inputs. Conflict could represent prior acceptance.
                         var updated = receipts
                         updated.append(InputBackupReceipt(eventID: item.eventID, scope: item.scope,
-                            textDigest: digest(item.text, project: item.project), state: code == 409 ? .conflict : .rejected, messageID: nil))
+                            textDigest: digest(item.text, project: item.project), state: code == 409 ? .conflict : .rejected, messageID: nil, project: item.project))
                         try persistReceipts(updated)
                         continue
                     }
@@ -536,12 +578,12 @@ final class InputBackupClient {
                 }
                 // HTTP acceptance with an invalid body is ambiguous, never a reason
                 // to automatically submit again. Keep it for explicit GET reconciliation.
-                let parsed = Self.receiptReply(data, eventID: item.eventID)
+                let parsed = Self.receiptReply(data, eventID: item.eventID, project: item.project)
                 let reply = parsed ?? (.unknown, nil)
                 let state = reply.0.rawValue
                 var updated = receipts
                 if !updated.contains(where: { $0.eventID == item.eventID && $0.scope == item.scope }) {
-                    updated.append(InputBackupReceipt(eventID: item.eventID, scope: item.scope, textDigest: digest(item.text, project: item.project), state: reply.0, messageID: reply.1))
+                    updated.append(InputBackupReceipt(eventID: item.eventID, scope: item.scope, textDigest: digest(item.text, project: item.project), state: reply.0, messageID: reply.1, project: item.project))
                     // Store the receipt before removing a locally queued input.
                     try persistReceipts(updated)
                 }

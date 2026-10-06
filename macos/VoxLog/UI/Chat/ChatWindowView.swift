@@ -57,6 +57,8 @@ struct ChatWindowView: View {
     @State private var repositoryInspectionID = UUID()
     @State private var repositoryInspectionMessage: String?
     @State private var repositoryInspecting = false
+    @State private var retainedReview: [RetainedContextInput] = []
+    @State private var retainedReviewKey = ""
     @State private var showAddAgent = false
     @State private var newAgentName = ""
     @State private var newAgentEmoji = "🤖"
@@ -142,6 +144,8 @@ struct ChatWindowView: View {
         }
         .onChange(of: localDraftAccountKey) {
             draftProjects.removeAll()
+            retainedReview = []
+            retainedReviewKey = ""
             contextDraft.reset()
             contextProjects = []
             repositoryInspectionMessage = nil
@@ -513,7 +517,15 @@ struct ChatWindowView: View {
                     .padding(.vertical, TF.spacingXS)
             }
 
-            if selection.isBackupGroup { contextProjectPicker }
+            if selection.isBackupGroup {
+                contextProjectPicker
+                Button(L("核对保留原文", "Review retained originals")) {
+                    retainedReview = appState.inputBackup.retainedInputs()
+                    retainedReviewKey = retainedScopeKey
+                }
+                .padding(.horizontal, TF.spacingMD)
+                RetainedContextInputsView(inputs: retainedReviewKey == retainedScopeKey ? retainedReview : [], mayCopy: appState.inputBackup.canReview)
+            }
 
             ChatInputBar(
                 textInput: $textInput,
@@ -973,6 +985,10 @@ struct ChatWindowView: View {
         case .preparing, .recording, .processing: return true
         default: return false
         }
+    }
+
+    private var retainedScopeKey: String {
+        localDraftAccountKey + "|" + (appState.inputBackup.configuration?.endpoint.absoluteString ?? "") + "|" + (appState.inputBackup.configuration?.targetID ?? "") + "|" + String(appState.inputBackup.configurationRevision)
     }
 
     private var projectCatalogScope: String {

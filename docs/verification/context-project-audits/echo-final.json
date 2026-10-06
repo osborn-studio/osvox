@@ -1,0 +1,23 @@
+{
+  "review_type": "static, tools disabled; not executed tests",
+  "baseline_commit": "6a8d4cc",
+  "source_scope": "working receipt/review increment; see echo-disposition.md",
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 3591,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 14269,
+      "webSearchRequests": 0,
+      "costUSD": 0.0934238,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 2215,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result": "# Post-fix static review\n\n**Verdict: no confirmed blockers.** This covers only the supplied source. The production GUI is unexecuted and fixture compilation is not GUI acceptance, so the UI points below are source-level conclusions only.\n\n## Repairs confirmed\n\n1. **Salt and pending validation before HMAC rehydrate: confirmed.**\n   - Salt loads first and must be exactly 32 bytes.\n   - The pending and receipt files each throw `.storage` if the salt is nil.\n   - Pending is decoded (envelope version 2 or the legacy array) and project validity is asserted before the rehydrate loop calls `digest`.\n   - Rehydrate restores `project` only from a local original whose scope, eventID and HMAC digest all match, never from the catalog.\n   - Receipts with no recoverable original keep `project == nil` and are downgraded to `.unknown`, which fails closed.\n\n2. **Conflict, rejected and blocked retained: confirmed.**\n   - The downgrade excludes those three states, so they are preserved.\n   - `retainedInputs` surfaces `rejected`, `blocked`, `unknown` and `conflict`.\n   - A digest mismatch is promoted to `.conflict`.\n\n3. **Copy click revalidates identity: confirmed.**\n   - `canReview` re-derives scope from the current credential and configuration, rebuilds the list, and requires `contains(input)`.\n   - This holds only if `RetainedContextInput` is `Equatable` over the id, text, project, state and scope fields. That file was not supplied, so verify it.\n   - The check fails closed: if more than 20 newer items push the input out of the window, copy is refused.\n\n4. **Preview is an explicit action snapshot: confirmed.**\n   - The Keychain read happens only inside the button action (`retainedInputs()`) and at copy time.\n   - `body` reads `retainedScopeKey`, which is `localDraftAccountKey`, the endpoint and the target ID.\n   - A change of account, origin or target hides the snapshot. This assumes `localDraftAccountKey` does not itself hit Keychain, which is unverified here.\n\n5. **Server `RecursionError` catch: confirmed in `status()`.**\n   - `except (ValueError, TypeError, RecursionError)` covers `JSONDecodeError`, a `None` payload and deep nesting.\n   - A damaged record yields `{\"version\":1,\"valid\":False}` and echoes no raw content.\n   - Because `accept()` on replay returns `status()`, POST and replay share this path, as stated.\n\n## Non-blocking residuals\n\n- **Stale text under credential rotation.** The scope key includes the credential snapshot, but `retainedScopeKey` does not. After a rotation within the same account, origin and target, the old snapshot's text stays visible. Copy is still refused by `canReview`, so this is display-only. Adding a scope digest to the key, or clearing `retainedReview` on credential change, would close it.\n- **Project record without a snapshot.** `accept()` stores `resolvedRepository = None` if `projectId` is set and `repository_snapshot` is None. The record is accepted but echoes `valid: false`. I can't see the caller, so confirm it always supplies a snapshot, or reject at accept time.\n- **Uncaught parse errors in `project_attribution`.** `json.loads` there is unguarded, so a corrupt payload raises `ValueError` or `RecursionError`. That is acceptable only if the worker caller treats any exception as deny and not retry-forever. Check it.\n- **Receipt-less pending items.** Pending items with no receipt are never listed. That is correct for in-flight items, but it means a pending item whose receipt was lost is invisible to review.\n- **Recovery limit.** As you state, recovering a missing project needs the HMAC-matching original. A receipt without one correctly stays project-less and `unknown`, and the client must not infer a project.\n\n## Gates still open\n\nThe GUI acceptance run is still outstanding, as is whether the client treats `attribution.valid == false` as a non-match. The latter wasn't in the supplied source."
+}

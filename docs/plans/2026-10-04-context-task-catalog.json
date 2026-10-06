@@ -185,7 +185,7 @@
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
       ],
-      "evidence": "PR82 durable scoped receipt UI and bounded GET queries implemented. Swift client harness and full macOS debug build pass; 68 server fixture tests pass. Completed Sonnet5.5 static reviews prompted queue fairness, renewal pause, private persistence, batch rendering and poison-response repairs. HTTP409/digest conflict retains original with no POST/status-only automatic reconciliation. Final osstack evidence in docs/verification/input-backup-receipts.md. Installed GUI/VoiceOver, approved real canary and historical migration remain; cap/archival and polling age policy remain debt."
+      "evidence": "PR82 durable scoped receipt UI and bounded GET queries implemented. Swift client harness and full macOS debug build pass; 68 server fixture tests pass. Completed Sonnet5.5 static reviews prompted queue fairness, renewal pause, private persistence, batch rendering and poison-response repairs. HTTP409/digest conflict retains original with no POST/status-only automatic reconciliation. Final osstack evidence in docs/verification/input-backup-receipts.md. Installed GUI/VoiceOver, approved real canary and historical migration remain; cap/archival and polling age policy remain debt. Current-scope retained original review/copy UI added; identity revalidated at copy, no auto send/delete/migrate. Locked GUI NOT EXECUTED; old-target/unverified actor migration/archive cap remain."
     },
     {
       "id": "F00",
@@ -314,7 +314,7 @@
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
       ],
-      "evidence": "PR82 server catalog/manual immutable attribution, client picker/recent/frozen account+credential draft, v2 downgrade-safe queue and async composer guards. Read-only local Git/worktree/submodule hints wired to group picker, never auto-select/upload. Operator member/catalog preflight added, no permission/config writes.153 affected Python tests plus real synthetic Git/Swift queue harness and full macOS compile pass. Actual Sonnet5.5 split post-fix audits completed; final targeted review evidence in context-project-audits. IDE automatic roots, operator apply/live provisioning, receipt echo and installed GUI/team acceptance remain. See docs/verification/context-project-catalog.md and context-project-operator-guide.md."
+      "evidence": "PR82 server catalog/manual immutable attribution, client picker/recent/frozen account+credential draft, v2 downgrade-safe queue and async composer guards. Read-only local Git/worktree/submodule hints wired to group picker, never auto-select/upload. Operator member/catalog preflight added, no permission/config writes.153 affected Python tests plus real synthetic Git/Swift queue harness and full macOS compile pass. Actual Sonnet5.5 split post-fix audits completed; final targeted review evidence in context-project-audits. IDE automatic roots, operator apply/live provisioning, receipt echo and installed GUI/team acceptance remain. See docs/verification/context-project-catalog.md and context-project-operator-guide.md. Receipt attribution echo implemented and strict POST/GET client validation added; invalid echo unknown/no repost. HMAC-bound old receipt reconstruction requires original.160 affected Python tests + Swift harness/build and native synthetic GUI fixture compile pass; actual Sonnet split/final diff reviews retained. GUI CUA execution blocked by lock screen; operator/IDE/live gates unchanged."
     },
     {
       "id": "P01",

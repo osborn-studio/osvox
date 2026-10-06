@@ -398,6 +398,10 @@ def test_project_catalog_and_snapshot_attribution(setup):
     assert payload["repository"] is None
     assert payload["resolvedRepository"] == "osborn-studio/osvox"
     assert payload["projectId"] == "vox" and payload["repoSource"] == "manual"
+    echo = {"version": 1, "projectId": "vox", "repositoryId": "osborn-studio/osvox"}
+    receipt = client.get("/v1/input-backups/event-1", headers=headers)
+    assert receipt.json()["attribution"] == echo
+    assert "rawPayload" not in receipt.json()
     assert client.post("/v1/input-backups", headers=headers, json=selected).status_code == 202
     job = store.claim(now=10000000000)
     assert context.authorize_delivery(job)
@@ -412,6 +416,8 @@ def test_project_catalog_and_snapshot_attribution(setup):
     assert store.count() == 1
     assert not context.authorize_delivery(job), "changed repository cannot silently reroute a queued snapshot"
     assert json.loads(store.db.execute("SELECT raw_payload FROM backup_records").fetchone()[0]) == payload
+    assert client.post("/v1/input-backups", headers=headers, json=selected).json()["attribution"] == echo
+    assert client.get("/v1/input-backups/event-1", headers=headers).json()["attribution"] == echo
 
 
 def test_project_fields_cannot_smuggle_local_paths_or_execution_context(setup):
@@ -466,7 +472,7 @@ def test_project_members_immutable_and_duplicates_fail_early():
         RuntimeSettings(data_dir="/tmp/unused-fixture", app_id="cli_fixture", app_secret_ref="unused", projects=[project, project])
 
 
-@pytest.mark.parametrize("payload", ['broken', '[]', '{"projectId": true}', '{"projectId": "vox"}'])
+@pytest.mark.parametrize("payload", ['broken', '[]', '{"projectId": true}', '{"projectId": "vox"}', '[' * 2000 + '0' + ']' * 2000])
 def test_invalid_project_snapshot_blocks_only_its_job(setup, payload):
     client, store, headers, _, context = setup
     assert client.post("/v1/input-backups", headers=headers, json=body()).status_code == 202
@@ -475,3 +481,29 @@ def test_invalid_project_snapshot_blocks_only_its_job(setup, payload):
         store.db.execute("UPDATE backup_records SET raw_payload=? WHERE id=?", (payload, job["id"]))
     assert not context.authorize_delivery(job)
     assert context.enabled, "bad attribution must not disable entire service"
+
+
+@pytest.mark.parametrize("damaged", ['broken', '[]', '{"projectId": "vox", "resolvedRepository": "/private/secret"}', '{"projectId": true, "resolvedRepository": "team/vox"}', '[' * 2000 + '0' + ']' * 2000])
+def test_status_attribution_corruption_is_safe_and_not_echoed(setup, damaged):
+    client, store, headers, _, _ = setup
+    assert client.post("/v1/input-backups", headers=headers, json=body()).status_code == 202
+    with store.db:
+        store.db.execute("UPDATE backup_records SET raw_payload=?", (damaged,))
+    response = client.get("/v1/input-backups/event-1", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["attribution"] == {"version": 1, "valid": False}
+    assert "secret" not in response.text
+    assert "rawPayload" not in response.json()
+
+
+def test_store_selected_project_requires_snapshot_but_replay_is_frozen(setup):
+    _, store, _, _, _ = setup
+    target = Target("archive", 1, "org", "oc_fixture", frozenset({"actor"}))
+    value = BackupInput(**body(projectId="vox", repoSource="manual"))
+    with pytest.raises(ValueError, match="invalid project snapshot"):
+        store.accept("org", "actor", value, target)
+    assert store.count() == 0
+    first = store.accept("org", "actor", value, target, repository_snapshot="team/vox")
+    replay = store.accept("org", "actor", value, target)
+    assert first["attribution"] == replay["attribution"] == {"version": 1, "projectId": "vox", "repositoryId": "team/vox"}
+    assert store.count() == 1

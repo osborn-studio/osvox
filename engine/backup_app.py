@@ -115,7 +115,7 @@ class BackupAppContext:
             return False
         try:
             project_id, repository_id = self.backup_store.project_attribution(job["id"])
-        except (LookupError, ValueError, TypeError):
+        except (LookupError, ValueError, TypeError, RecursionError):
             return False
         if project_id is not None and not any(
             p.id == project_id and p.org_id == job["org"]
