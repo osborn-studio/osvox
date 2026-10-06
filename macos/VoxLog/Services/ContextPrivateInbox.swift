@@ -196,6 +196,8 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             try inputStore.save(record)
             guard token == generation, epoch == inputValueEpoch, try scope() == current else { return }
             inputSavedStatus = "saved"; stagedInput = nil
+        } catch ContextPrivateInputStore.Failure.capacity {
+            if token == generation { inputSavedStatus = "capacity" }
         } catch ContextPrivateInputStore.Failure.installed {
             if token == generation { inputSavedStatus = "durability" }
         } catch { if token == generation { inputSavedStatus = "unavailable" } }

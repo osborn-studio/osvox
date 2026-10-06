@@ -151,3 +151,7 @@ claimed for this execution-only increment; earlier source audit remains scoped.
 osstack task `task_02189c75` separately ran the offline production translation
 regression harness and diff validation, both exit 0. The GUI observations above
 were performed through native UI tools, not by the osstack command adapter.
+
+## 2026-10-06 desktop / VoiceOver availability recheck
+
+Native CUA screenshot confirmed the existing isolated translation/model fixture windows are visible (no longer lock-screen blocked). Translation fixture remains the existing synthetic build; this is not current-head installed-App acceptance. Selected Success scenario; no translation or copy action was activated and synthetic call count remained6. System Settings VoiceOver switch initiallyoff; enabling displayedon, but reading VoiceOver app timed out and subsequent Settings showedoff. No spoken/caption or screen-reader focus navigation was obtained; VoiceOver remains NOT VERIFIED. Keyboard-navigation setting was observedoff and not changed. No Keychain, tenant/model requests or microphone capture; VoiceOver final switch visiblyoff. Do not infer a live accessibility pass from the AX tree or transient on-state.

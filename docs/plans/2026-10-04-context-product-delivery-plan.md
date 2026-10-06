@@ -719,3 +719,7 @@ osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生�
 ### 2026-10-06 P02：私人草稿刷盘可靠性与流式容量管理
 
 保持现有schema/key/AAD/路径不迁移，补齐中间目录安全核验、首建及重试完整目录链刷盘，已安装但未确认与容量满分开。相同快照不重seal但重新刷盘；64 scope/64MB/256直接条目限制，fd/readdir流式扫描到第257项即拒绝，原密文与外来/孤儿文件不自动清理。现有草稿正文在容量错误后保留并给准确内联提示。有效的缩小范围Sonnet5.5审计及处置已记录；整体90s审计timeout不算pass。P02仍IN_PROGRESS，错key/损坏/孤儿恢复工具、留存回收、真人Keychain/GUI/VoiceOver、周报完整性和发布未完成；新代码未安装/部署/启用。
+
+### 2026-10-06 P01 input/request streamed storage increment
+
+Implemented bounded256-entry enumeration for input/request key-bootstrap and request archive paths; exact archive capacity refuses new allocation without cleanup, input/draft new scope requires a free entry. Existing input replacement/idempotent archive restoration preserved; renamed temp paths are no longer unlinked. Bilingual inline input capacity status retains editor. Final actual osstack task_7a68bdb1/run_9d2e00d4-176d-41ca-b1a8-75d8187b31ee readback:1680 assertions/full build/Ruff/diff passed, initial fixture failures excluded. Sonnet5.5 full scoped verdict/disposition retained. Active request root quotas, operator recovery/retention and live release gates remain; P01 still IN_PROGRESS.

@@ -55,7 +55,7 @@ final class ContextPrivateRequestStore {
     private struct Decision: Codable {
         let version: Int; let scope: String; let cipherFingerprint: String; let eventFingerprint: String; let state: String
     }
-    enum Failure: Error { case unavailable, invalid, installed }
+    enum Failure: Error { case unavailable, invalid, installed, capacity }
     private let directory: URL
     private let durabilityBoundary: URL
     private let readKey: () throws -> String?
@@ -144,13 +144,37 @@ final class ContextPrivateRequestStore {
               flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { close(descriptor); throw Failure.unavailable }
         return descriptor
     }
+    private func boundedEntries(in directory: URL) throws -> [URL] {
+        // Stream at most 256 direct entries, rather than allocating an unbounded directory listing.
+        let fd = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw Failure.unavailable }
+        var info = stat()
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
+              info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { close(fd); throw Failure.unavailable }
+        guard let stream = fdopendir(fd) else { close(fd); throw Failure.unavailable }
+        defer { closedir(stream) }
+        var result: [URL] = []
+        while true {
+            errno = 0
+            guard let entry = readdir(stream) else {
+                guard errno == 0 else { throw Failure.unavailable }
+                return result
+            }
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
+            }
+            if name == "." || name == ".." { continue }
+            guard result.count < 256 else { throw Failure.capacity }
+            result.append(directory.appendingPathComponent(name))
+        }
+    }
     private func key(create: Bool) throws -> SymmetricKey {
         if let encoded = try readKey() {
             guard let bytes = Data(base64Encoded: encoded), bytes.count == 32 else { throw Failure.unavailable }
             return SymmetricKey(data: bytes)
         }
         // Never replace a missing key while any encrypted request may depend on it.
-        guard create, try FileManager.default.contentsOfDirectory(atPath: directory.path).filter({ $0 != ".vault.lock" }).isEmpty else { throw Failure.unavailable }
+        guard create, try boundedEntries(in: directory).filter({ $0.lastPathComponent != ".vault.lock" }).isEmpty else { throw Failure.unavailable }
         let key = SymmetricKey(size: .bits256)
         let bytes = key.withUnsafeBytes { Data($0) }
         try saveKey(bytes.base64EncodedString())
@@ -197,7 +221,8 @@ final class ContextPrivateRequestStore {
         let descriptor = mkstemp(&template)
         guard descriptor >= 0 else { throw Failure.unavailable }
         let temporary = String(cString: template)
-        defer { close(descriptor); unlink(temporary) }
+        var installed = false
+        defer { close(descriptor); if !installed { unlink(temporary) } }
         guard fchmod(descriptor, 0o600) == 0, fcntl(descriptor, F_SETFD, FD_CLOEXEC) == 0 else { throw Failure.unavailable }
         try bytes.withUnsafeBytes { pointer in
             var position = 0
@@ -209,6 +234,7 @@ final class ContextPrivateRequestStore {
             }
         }
         guard fsync(descriptor) == 0, fcntl(descriptor, F_FULLFSYNC) == 0, replace(temporary, target.path) else { throw Failure.unavailable }
+        installed = true
         let parent = open(parentURL.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard parent >= 0 else { throw Failure.installed }
         defer { close(parent) }
@@ -292,8 +318,8 @@ final class ContextPrivateRequestStore {
         if FileManager.default.fileExists(atPath: copy.path) {
             guard try fileData(copy) == bytes else { throw Failure.invalid }
         } else {
-            let files = try FileManager.default.contentsOfDirectory(at: archiveDirectory, includingPropertiesForKeys: nil)
-            guard files.count <= 256 else { throw Failure.unavailable }
+            let files = try boundedEntries(in: archiveDirectory)
+            guard files.count < 256 else { throw Failure.capacity }
             let snapshots = files.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.[a-f0-9]{64}\.v1\.aes$"#, options: .regularExpression) != nil }
             guard snapshots.count < 64 else { throw Failure.unavailable }
             var size = 0

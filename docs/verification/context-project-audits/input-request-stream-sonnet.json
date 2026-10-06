@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 52157,
+  "stop_reason": "end_turn",
+  "session_id": "3471c974-ec56-4119-8036-6c07698dd72b",
+  "total_cost_usd": 0.1406118,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 19751,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 6117,
+    "output_tokens_details": {
+      "thinking_tokens": 5290
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 19751,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 6117,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 19751,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 19751
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 6117,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 19751,
+      "webSearchRequests": 0,
+      "costUSD": 0.1406118,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 5290,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static review (not executed). No Critical or High findings.**\n\n**Medium**\n1. **Missing-key test doesn't exercise the new code** (`verify_context_private_inbox.py`, request-stream-key). The directory has 256 orphans plus the lock file, and the old `contentsOfDirectory(...).isEmpty` rule also refuses key creation there. The `scanKeyWrites == 0` and `scanHTTP == 0` assertions would hold with the old code too. To pin the streaming cap, use a directory whose only failure cause is the cap, or assert the cap error directly. The refusal-before-dispatch property is real but not discriminating.\n2. **New 0700 requirement on the scanned directory** (both `boundedEntries`). The `st_mode & 0o077 == 0` check is stricter than the old listing. The test creates `Archived` with an explicit 0700, so it never verifies the mode production creates. If production or legacy installs make `Archived` with umask-default 0755, archiving fails closed, and key creation is refused with it. I can't see the creation code in this diff, so this needs confirming.\n\n**Low**\n3. **Cap errors are untested on the success side.** The exact-256 pass is tested only for the input store, not the archive path. The archive test hits the cap through `boundedEntries`, which makes the later `files.count <= 256` guard (and the input-store `entries.count <= 256` guard) dead code.\n4. **`installed` is set only when `replace` returns true.** If the injectable `replace` renames and then returns false, the `defer` unlinks a path this write no longer owns. Production `rename` likely can't do that, so this is a seam-only risk.\n5. **Lossy names.** `String(cString:)` repairs invalid UTF-8, so returned URLs may not match on-disk names. Only the count matters today, but nothing should open these URLs.\n6. **Capacity.** `.vault.lock` counts toward the 256 limit, so the effective capacity is 255. Orphan temp files from a crash between `mkstemp` and `rename` also count, and with no cleanup they can eventually leave the store permanently `unavailable`. That is a pre-existing consequence of the no-deletion decision, but the recovery path should be documented.\n\n**Verified OK:** descriptor ownership (`fdopendir` takes the fd, with a single `closedir`/`close` on each path), `errno = 0` before `readdir`, and no double close. The temp-file survival test does exercise the `installed` branch.",
+  "ttft_ms": 45634,
+  "type": "result",
+  "duration_ms": 52615,
+  "uuid": "4c093c28-ed1e-4c79-9fcd-d4650a3b5519",
+  "ttft_stream_ms": 1334,
+  "time_to_request_ms": 223,
+  "first_content_frame_ms": 1334,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

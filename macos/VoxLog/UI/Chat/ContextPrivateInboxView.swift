@@ -21,6 +21,7 @@ struct ContextPrivateInboxView: View {
         case "restored": return L("已恢复未提交输入；不会自动发送。", "Unsubmitted input restored; never sent automatically.")
         case "not-found": return L("当前身份没有输入快照。", "No input snapshot for this identity.")
         case "pending": return L("当前身份有未确认或已归档未知请求；请先核对原请求，恢复暂停。", "This identity has an unconfirmed or archived unknown request; verify it first. Snapshot restoration is paused.")
+        case "capacity": return L("本机输入快照容量已满；当前编辑和原密文保留，未发送或自动清理。", "Local input snapshot capacity reached; current editor and original ciphertext retained. Nothing sent or cleaned automatically.")
         case "durability": return L("新密文可能已安装，但持久写入未确认；未发送，请核对存储后重新保存。", "New ciphertext may be installed, but durability is unconfirmed. Nothing sent; check storage before saving again.")
         case "submitted": return L("此快照已关联提交请求；请核对原请求，不能作为新记录恢复。", "Snapshot is linked to a submission; verify the original request rather than restoring as a new record.")
         default: return L("保存或恢复未确认，现有密文未自动删除；请核对身份、钥匙串、原修订和存储。", "Save or restore unconfirmed; existing ciphertext never deleted automatically. Check identity, Keychain, original revision and storage.")
@@ -44,6 +45,7 @@ struct ContextPrivateInboxView: View {
                     }
                     if !inbox.inputSavedStatus.isEmpty {
                         Text(inputSnapshotStatus).font(.caption).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("privateContext.inputSnapshotStatus")
                     }
                     Button(L("离线读取隐藏的未确认请求", "Read encrypted pending request offline")) { inbox.stageSavedRequest(scope: scope) }
                         .disabled(!inbox.canStageSavedRequest)

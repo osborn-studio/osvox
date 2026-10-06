@@ -848,6 +848,106 @@ import Darwin
   expect(try Data(contentsOf: inputPath) == changedInputCipher)
 
 
+  // Streamed enumeration boundaries: exact cap supports existing replacement; overflow refuses without cleanup.
+  var scanInputKey: String?
+  let scanInputRoot = root.appendingPathComponent("input-stream-boundary")
+  let scanInput = ContextPrivateInputStore(directory: scanInputRoot, readKey: { scanInputKey }, saveKey: { scanInputKey = $0 })
+  try scanInput.save(savedInput)
+  for index in 0..<254 {
+    expect(FileManager.default.createFile(atPath: scanInputRoot.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+  }
+  try scanInput.save(editedInput)
+  expect(try scanInput.load(scope: durableScope) == editedInput)
+  let scanInputPath = scanInputRoot.appendingPathComponent(durableScope + ".v1.aes")
+  let scanCipher = try Data(contentsOf: scanInputPath)
+  expect(FileManager.default.createFile(atPath: scanInputRoot.appendingPathComponent("foreign-overflow").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+  do { try scanInput.save(savedInput); fatalError("input streamed cap ignored") } catch ContextPrivateInputStore.Failure.capacity {} catch { fatalError("wrong input scan failure") }
+  expect(try Data(contentsOf: scanInputPath) == scanCipher)
+  expect(try scanInput.load(scope: durableScope) == editedInput) // Reads remain possible above cap.
+  let scanModelRequests = ContextPrivateRequestStore(directory: root.appendingPathComponent("scan-model-requests"), readKey: { nil }, saveKey: { _ in fatalError("offline save created request key") })
+  let scanModel = ContextPrivateInbox(requestStore: scanModelRequests, inputStore: scanInput)
+  scanModel.setInput("visible editor must survive scan refusal")
+  scanModel.saveInputOffline(scope: { durableScope })
+  expect(scanModel.input == "visible editor must survive scan refusal" && scanModel.inputSavedStatus == "capacity")
+  expect(try Data(contentsOf: scanInputPath) == scanCipher)
+  expect(try FileManager.default.contentsOfDirectory(atPath: scanInputRoot.path).count == 257)
+
+  // A missing key plus an oversized populated request directory cannot generate a replacement key or dispatch HTTP.
+  let scanRequestRoot = root.appendingPathComponent("request-stream-key")
+  try FileManager.default.createDirectory(at: scanRequestRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+  for index in 0..<256 {
+    expect(FileManager.default.createFile(atPath: scanRequestRoot.appendingPathComponent("orphan-\(index)").path, contents: Data([1]), attributes: [.posixPermissions: 0o600]))
+  }
+  var scanKeyWrites = 0
+  let scanRequests = ContextPrivateRequestStore(directory: scanRequestRoot, readKey: { nil }, saveKey: { _ in scanKeyWrites += 1 })
+  do { try scanRequests.save(original); fatalError("request missing-key scan cap ignored") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong request scan failure") }
+  let scanRequestModel = ContextPrivateInbox(requestStore: scanRequests)
+  scanRequestModel.setInput("no dispatch after directory refusal")
+  var scanHTTP = 0
+  await scanRequestModel.mutate(request: { _, _, _ in scanHTTP += 1; return Data() }, scope: { durableScope })
+  expect(scanHTTP == 0 && scanKeyWrites == 0 && scanRequestModel.input == "no dispatch after directory refusal")
+  expect(try FileManager.default.contentsOfDirectory(atPath: scanRequestRoot.path).count == 257)
+
+  var exactArchiveKey: String?
+  let exactArchiveRoot = root.appendingPathComponent("archive-exact-boundary")
+  let exactArchive = ContextPrivateRequestStore(directory: exactArchiveRoot, readKey: { exactArchiveKey }, saveKey: { exactArchiveKey = $0 })
+  try exactArchive.save(original)
+  let exactReview = try exactArchive.reviewArchive(scope: durableScope, pending: original.pending)
+  try exactArchive.archive(exactReview, pending: original.pending) // Production creates the private directory.
+  let exactArchiveDir = exactArchiveRoot.appendingPathComponent("Archived")
+  var exactMode = stat(); expect(lstat(exactArchiveDir.path, &exactMode) == 0 && exactMode.st_mode & 0o077 == 0)
+  try exactArchive.holdArchived(exactReview)
+  try exactArchive.archive(exactReview, pending: original.pending)
+  try exactArchive.save(replacement)
+  let nextExactReview = try exactArchive.reviewArchive(scope: durableScope, pending: replacement.pending)
+  for index in 0..<255 { // One existing ciphertext + 255 foreign entries = exact scan cap.
+    expect(FileManager.default.createFile(atPath: exactArchiveDir.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+  }
+  let exactActive = try Data(contentsOf: exactArchiveRoot.appendingPathComponent(durableScope + ".v1.aes"))
+  do { try exactArchive.archive(nextExactReview, pending: replacement.pending); fatalError("archive exact cap allocated 257th entry") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong exact archive capacity error") }
+  expect(try Data(contentsOf: exactArchiveRoot.appendingPathComponent(durableScope + ".v1.aes")) == exactActive)
+  // Remove only this fixture's empty sentinel to test one available slot, never production data.
+  try FileManager.default.removeItem(at: exactArchiveDir.appendingPathComponent("foreign-254"))
+  try exactArchive.archive(nextExactReview, pending: replacement.pending)
+  expect(try FileManager.default.contentsOfDirectory(atPath: exactArchiveDir.path).count == 256)
+  try exactArchive.archive(nextExactReview, pending: replacement.pending) // Idempotent recovery at exact cap.
+  expect(try exactArchive.load(scope: durableScope).pending == replacement.pending)
+
+  var scanArchiveKey: String?
+  let scanArchiveRoot = root.appendingPathComponent("archive-stream-boundary")
+  let scanArchive = ContextPrivateRequestStore(directory: scanArchiveRoot, readKey: { scanArchiveKey }, saveKey: { scanArchiveKey = $0 })
+  try scanArchive.save(original)
+  let scanArchiveReview = try scanArchive.reviewArchive(scope: durableScope, pending: original.pending)
+  let scanArchiveDir = scanArchiveRoot.appendingPathComponent("Archived")
+  try FileManager.default.createDirectory(at: scanArchiveDir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+  for index in 0..<257 {
+    expect(FileManager.default.createFile(atPath: scanArchiveDir.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+  }
+  let scanArchiveActive = scanArchiveRoot.appendingPathComponent(durableScope + ".v1.aes")
+  let scanArchiveCipher = try Data(contentsOf: scanArchiveActive)
+  do { try scanArchive.archive(scanArchiveReview, pending: original.pending); fatalError("archive streamed cap ignored") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong archive scan failure") }
+  expect(try Data(contentsOf: scanArchiveActive) == scanArchiveCipher)
+  expect(!FileManager.default.fileExists(atPath: scanArchiveRoot.appendingPathComponent(durableScope + ".v1.decision").path))
+  expect(try FileManager.default.contentsOfDirectory(atPath: scanArchiveDir.path).count == 257)
+
+  // After rename, the former temp pathname no longer belongs to this write and must not be unlinked.
+  var installInputKey: String?; var recreatedInputTemp: String?
+  let installedInput = ContextPrivateInputStore(directory: root.appendingPathComponent("input-temp-install"), readKey: { installInputKey }, saveKey: { installInputKey = $0 }, replace: { from, to in
+    guard rename(from, to) == 0 else { return false }; recreatedInputTemp = from
+    return FileManager.default.createFile(atPath: from, contents: Data("synthetic replacement".utf8), attributes: [.posixPermissions: 0o600])
+  })
+  try installedInput.save(savedInput)
+  expect(try Data(contentsOf: URL(fileURLWithPath: recreatedInputTemp!)) == Data("synthetic replacement".utf8))
+  expect(try installedInput.load(scope: durableScope) == savedInput)
+  var installRequestKey: String?; var recreatedRequestTemp: String?
+  let installedRequest = ContextPrivateRequestStore(directory: root.appendingPathComponent("request-temp-install"), readKey: { installRequestKey }, saveKey: { installRequestKey = $0 }, replace: { from, to in
+    guard rename(from, to) == 0 else { return false }; recreatedRequestTemp = from
+    return FileManager.default.createFile(atPath: from, contents: Data("synthetic replacement".utf8), attributes: [.posixPermissions: 0o600])
+  })
+  try installedRequest.save(original)
+  expect(try Data(contentsOf: URL(fileURLWithPath: recreatedRequestTemp!)) == Data("synthetic replacement".utf8))
+  expect(try installedRequest.load(scope: durableScope).pending == original.pending)
+
   // Existing snapshots remain readable after a system clock rollback; future skew only rejects writes.
   let rollbackInput = ContextPrivateInputStore(directory: inputRoot, readKey: { inputKey }, saveKey: { _ in fatalError("rollback regenerated") }, now: { Date(timeIntervalSince1970: 1) })
   expect(try rollbackInput.load(scope: durableScope) == editedInput)
