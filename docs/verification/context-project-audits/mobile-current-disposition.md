@@ -2,7 +2,7 @@
 
 mobile-current-sonnet.json: explicit --model claude-sonnet-5-5, sole modelUsage /
 canonicalModel claude-sonnet-5-5, firstParty, is_error false, substantive result.
-145-second bounded static review of installer, manifest and regression scripts;
+141-second bounded static review of installer, manifest and regression scripts;
 not a live/device/whole-repository security pass.
 
 1. Confirmed stringify behavior regression: passing the parent changed
@@ -12,7 +12,8 @@ not a live/device/whole-repository security pass.
 2. Lockfile copy check does not detect arbitrary vendored/bundled or other-project
    copies. Scope remains installed mobile pinned source files; no whole ecosystem
    defense claim. A broader inventory/replacement is part of the migration gate.
-3. Installed CI wiring already runs security:regression after npm ci and before
+3. Read .github/workflows/test-engine.yml lines 111–124: CI already runs
+   security:regression after npm ci and before
    unchanged high audit. Tests also enforce it. EAS/archive packaging outside this
    repo is not verified; do not release from omitted scripts or ignore-scripts.
 4. RSA regression demonstrates ASN.1 leniency only; not practical forgery proof
