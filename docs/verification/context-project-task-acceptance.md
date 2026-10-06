@@ -228,3 +228,5 @@ Updated byte fingerprints (supersede previous hashes only for changed files):
 - `docs/verification/context-project-audits/private-picker-context-sonnet.json`: 4774 bytes SHA256 `db835ed42ad2c2c3f6061ee585a0c09bf0293aa8d2f261d575d774874ee690d4`.
 - `docs/verification/context-project-audits/private-receipt-diagnostics-sonnet.json`: 5202 bytes SHA256 `75cf0727f40f1aa04b52984489ea17e63b3fdf50cb12be96b05030e76ed9d8f9`.
 - `docs/verification/context-project-audits/private-readonly-final-sonnet.json`: 5047 bytes SHA256 `14b7b3f0dd069cd96cbf30fd8501378b97038c956725a6317cbc04e9ca08e6a5`.
+
+Follow-up verified implementation is commit `6e968ddd763d95101b3620cf51d21e7bbb731214`; next commit is documentation-only.
