@@ -78,3 +78,20 @@ The Git runner caps output64KiB and applies a2second process timeout per command
 errors show a generic inline message without raw command output or local paths.
 No assertion is made that inaccessible directories were tested with a real
 non-admin account or that audible VoiceOver/microphone/two-Mac acceptance passed.
+
+## Consolidated final human acceptance batch (pending, not PASS)
+
+Run this batch only after dependency safety gates, signed packaging and operator prerequisites are satisfied. Reuse synthetic text; never infer that historical cloud deployment verifies a newer client.
+
+| Gate | Required operator evidence |
+|---|---|
+| PR landing | Independent reviewer approval and protected-branch checks; no admin bypass. Current mobile security audit remains blocking. |
+| Signed client / Keychain | Named installed build and device; real credential access/renewal/revocation, app identity continuity; retain encrypted originals on key failure. |
+| GUI | Chinese and English installed view; assigned and unassigned first-input freeze/reset, tag-only freeze, account switch clears catalog/text, inline remap/revocation errors. Existing isolated English fixture is separate evidence. |
+| Second member/device | Explicitly authorized member and target; login once/renew/logout/admin revoke across two named Macs. No unattended real tenant calls. |
+| Real speech / translation | Synthetic authorized speech and configured Polish samples; microphone cancel/switch/logout and model cache offline. No employee speech corpus uploads. |
+| Storage recovery | Operator safe directory/key setup, capacity/corrupt/key-loss handling, archive release/undo with originals preserved, encrypted restore isolation; no production replay/deletion. |
+| Cloud operations | Independently authorized alert receiver/COS retention, fresh complete encrypted backup and isolated restore, external failure notification; observe deployed exact revision. |
+| Release / update | Apple signing/notarization and update trust/rollback evidence before enabling auto-install or formal publication. |
+
+VoiceOver specialist batch remains DEFERRED, not passed. Do not ask the user to repeat Go between assistant-completable development steps; request only exact missing operator prerequisites at this final batch boundary.

@@ -191,3 +191,40 @@ Execution host: OsborNs-Mac-mini.local, mounted /Volumes/AIMATE_WORK project wor
 - `docs/verification/context-project-audits/private-readonly-final-sonnet.json`: 5047 bytes, SHA256 `14b7b3f0dd069cd96cbf30fd8501378b97038c956725a6317cbc04e9ca08e6a5`.
 
 Functional implementation and byte fingerprints above are bound to commit `3fca258d01e75150ac1f18bc4945012d1b210a52`; this subsequent documentation-only commit does not alter tested code.
+
+## Follow-up scope/receipt closure — 2026-10-07 Shanghai
+
+All new assigned/unassigned mutations now require a frozen current account scope. Offline new-input save also refuses nil identity/frozen scope; nil legacy input test proves zero HTTP and unchanged original ciphertext. Original edit attribution is preserved as a pair in offline save too. Observed mismatching receipts fail closed, transport remains unknown, and installed local finalization retains durability with a distinct error case. No missing receipt causes replay.
+
+Actual scoped diagnostic Sonnet review flagged B1 in a captured intermediate snapshot; fixed both installed branches, retained B1 JSON, and correction re-audit confirms closure in visible code. All7 delta/4 contextual/5 final findings have numbered dispositions; helper/liveness/diagnostic taxonomy and operator recovery limits remain open, not blanket PASS.
+
+Final osstack task_8425dcf5 / loop_27fe6806-3f34-46a9-afa2-987089e2b5bf / run_ccf29467-be7a-477f-8d64-213e6bec4ae0:2362 expect assertions, macOS build11.79s, Ruff and diff verification exit0. Ignored local STATE/log: build/context-projects/PRIVATE-SCOPE-DIAGNOSTICS-CLOSED-20261007. Earlier failed capacity fixture and first installed-finalize fixture are preserved and NOT_PASS; final fixture correctly fails the confirmation rename's directory flush rather than an earlier root check.
+
+Remote prior head8bcfc6bb6f419e20510f44da256b3bc91c2bb694 finished7SUCCESS/mobileFAIL; that CI is not applied to this follow-up. Mobile safety gate still blocks release/merge. Final human batch in context-project-operator-guide.md; VoiceOverDEFERRED, signed/real Keychain/second-device/live activation NOT_RUN. No formal release, tenant calls, permission changes, history deletion or extra Actions budget.
+
+Updated byte fingerprints (supersede previous hashes only for changed files):
+- `macos/VoxLog/Services/ContextPrivateInbox.swift`: 52706 bytes SHA256 `500540ae5751d98369ae1c80c3a045b602f34702226bd0d6b1a3e7a7284e36e5`.
+- `macos/VoxLog/UI/Chat/ContextPrivateInboxView.swift`: 27339 bytes SHA256 `cf166caa410e00a674d7d2cb753b5f601a678557550a2da2abb12fe6d651f481`.
+- `scripts/verify_context_private_inbox.py`: 112257 bytes SHA256 `7b60bd91e5b32d910a70f8917729063afff527679dc83842bbff088ed6fc4391`.
+- `docs/verification/context-project-audits/private-picker-disposition.md`: 8789 bytes SHA256 `dd511e73d4f077dfdeb7697e606843c6f9dbaeb2a16bf12f66c9fee05b93d511`.
+- `docs/verification/context-project-operator-guide.md`: 5954 bytes SHA256 `91d9f04dd7aec1e1573a7e9636976afd4a6b9ec7fff42a51041dd2f965178549`.
+- `docs/verification/context-project-audits/private-scope-final-sonnet.json`: 4889 bytes SHA256 `40af4885956ad1be11fd2ebe6f3c02259caba942ce115a02e256a2c325553e55`.
+- `docs/verification/context-project-audits/private-context-sonnet.json`: 10776 bytes SHA256 `0be5b676230bd811620f923b8249f8bce6318b3fef46f783bcb3b31ac707f82f`.
+- `docs/verification/context-project-audits/private-scope-correction-sonnet.json`: 4264 bytes SHA256 `819c8a0a2c82d5b57b0e9eaefabbf76ddbc4c8da58a9e7718586a23c504addd4`.
+- `docs/verification/context-project-audits/private-drafts-final-sonnet.json`: 5593 bytes SHA256 `90c0cfbb98b8f54bb4a8e817a0eebc9929a81cb6817df24d59955c2eeb069e9a`.
+- `docs/verification/context-project-audits/private-drafts-key-sonnet.json`: 5513 bytes SHA256 `983845182b8b0285fe22989ae6d788869c8814ec3ed6faef5f89220b5e46e3d1`.
+- `docs/verification/context-project-audits/private-drafts-sonnet.json`: 5459 bytes SHA256 `f8fea9eba09b53ce72438341db3fe3b45f5d81acda689ae411e6702162cdec60`.
+- `docs/verification/context-project-audits/private-requests2-sonnet.json`: 7370 bytes SHA256 `c6c7641a9ffd264534cca911bef55726b7fa61677f6d11198659e02790a7e146`.
+- `docs/verification/context-project-audits/private-request-archive-sonnet.json`: 5392 bytes SHA256 `acd50f39a764f4e1f486a8be9bd54f420d14bfc686e391be87063caeff055e0b`.
+- `docs/verification/context-project-audits/private-request-archive2-sonnet.json`: 4618 bytes SHA256 `460a4b478ce6786d1a3f647b1d440d838d933fa2acfb2fbfee95056806d470e5`.
+- `docs/verification/context-project-audits/private-picker-delta-sonnet.json`: 4996 bytes SHA256 `38702084c746c2b13f788e1583a8fe51edc3c0ade0956cafbfb18914d8471814`.
+- `docs/verification/context-project-audits/private-input-consumer-sonnet.json`: 6535 bytes SHA256 `80ffa2944d1e1b403262b9f3a35c187513e00c2d7aadefd5ff8de82d1a46fe08`.
+- `docs/verification/context-project-audits/private-native-sonnet.json`: 7703 bytes SHA256 `6b800513d5f7c1e559992a2ea519634b773aff5d8ff5ec00ada1180d7c32de5e`.
+- `docs/verification/context-project-audits/private-input-store-sonnet.json`: 4475 bytes SHA256 `f26727341d664430fc2f5b45dcb7f0d7ca82aae7baed448377e6d5b0f0ac7235`.
+- `docs/verification/context-project-audits/private-requests3-sonnet.json`: 5557 bytes SHA256 `bf6dde9816836b113e2b556c0ad12b5205fa8fb8ff11eab7f0879b1d40ee5270`.
+- `docs/verification/context-project-audits/private-requests-sonnet.json`: 6965 bytes SHA256 `c922d1dfe7961ecbbd922f15c5a8fbde24f9aefd02511b813e25cdb3b92cdbd7`.
+- `docs/verification/context-project-audits/private-inventory-sonnet.json`: 6865 bytes SHA256 `5d6f0b406825ae4f830337103829984878beee1e41c717a74a0bd009520b7cb5`.
+- `docs/verification/context-project-audits/private-project-snapshot-reaudit-sonnet.json`: 4693 bytes SHA256 `f457c643cc4642ee2de7475634187afb1e00be86eebfcc373b5372420bdd8f95`.
+- `docs/verification/context-project-audits/private-picker-context-sonnet.json`: 4774 bytes SHA256 `db835ed42ad2c2c3f6061ee585a0c09bf0293aa8d2f261d575d774874ee690d4`.
+- `docs/verification/context-project-audits/private-receipt-diagnostics-sonnet.json`: 5202 bytes SHA256 `75cf0727f40f1aa04b52984489ea17e63b3fdf50cb12be96b05030e76ed9d8f9`.
+- `docs/verification/context-project-audits/private-readonly-final-sonnet.json`: 5047 bytes SHA256 `14b7b3f0dd069cd96cbf30fd8501378b97038c956725a6317cbc04e9ca08e6a5`.

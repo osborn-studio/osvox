@@ -82,6 +82,8 @@ struct ContextPrivateInboxView: View {
                     } else if inbox.requestRecoveryStatus == "durability" {
                         Text(L("无法确认文件夹持久写入；加密请求保留，发送暂停。请核对存储卷后再恢复。", "Directory durability could not be confirmed; the encrypted request is retained and sending paused. Check the storage volume before recovery."))
                             .font(.caption).foregroundStyle(.secondary)
+                    } else if inbox.requestRecoveryStatus == "invalid-receipt" {
+                        Text(L("回执与原请求不一致或身份核验失败；原文和加密记录保留，不重发。", "Receipt does not match the original request or identity validation failed; text and encrypted records retained, no resend."))
                     } else if !inbox.requestRecoveryStatus.isEmpty {
                         Text(inbox.requestRecoveryStatus == "confirmed" ? L("原请求已确认并在本机落盘。", "Original request confirmed and saved locally.") : L("请求恢复尚未确认；损坏或钥匙串不可用时保留加密文件。", "Request recovery is unconfirmed; encrypted files are retained on corruption or unavailable Keychain."))
                     }

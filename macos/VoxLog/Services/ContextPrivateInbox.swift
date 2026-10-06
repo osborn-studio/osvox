@@ -52,7 +52,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
 
 /// Volatile personal consumer. No chat/history/backup persistence or publication.
 @MainActor @Observable final class ContextPrivateInbox {
-    enum Failure: Error { case invalid }
+    enum Failure: Error { case invalid, durability }
     typealias Request = (String, String, Data?) async throws -> Data
     private(set) var sources: [ContextPrivateSource] = []
     private(set) var busy = false
@@ -263,10 +263,14 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         let token = generation, epoch = inputValueEpoch
         do {
             let current = try scope()
-            guard identity == nil || identity == current else { throw Failure.invalid }
+            guard identity == current,
+                  editing != nil || (inputAttribution.frozen && inputAttribution.accountScope == current) else { throw Failure.invalid }
             let ref = editing.map { WithdrawalReference(id: $0.id, eventId: $0.eventId, revision: $0.revision, createdAt: $0.createdAt, changedAt: $0.revisionChangedAt) }
+            let attribution: (String, String)?
+            if let editing { attribution = editing.projectId.flatMap { id in editing.repositoryId.map { (id, $0) } } }
+            else { attribution = inputAttribution.project.map { ($0.id, $0.repositoryID) } }
             let record = ContextPrivateSavedInput(version: 1, scope: current, text: input, tag: inputTag,
-                reference: ref, projectId: editing?.projectId ?? inputAttribution.project?.id, repositoryId: editing?.repositoryId ?? inputAttribution.project?.repositoryID,
+                reference: ref, projectId: attribution?.0, repositoryId: attribution?.1,
                 savedAt: ISO8601DateFormatter().string(from: max(Date(), ref.flatMap { ContextWeeklySource.timestamp($0.changedAt) } ?? Date())), editorId: inputLineage)
             try inputStore.save(record)
             guard token == generation, epoch == inputValueEpoch, try scope() == current else { return }
@@ -403,6 +407,9 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             let currentScope = try scope()
             guard identity == nil || identity == currentScope, inputAttribution.accountScope == nil || inputAttribution.accountScope == currentScope else { throw Failure.invalid }
             let selected = editing
+            if selected == nil, !withdraw {
+                guard inputAttribution.frozen, inputAttribution.accountScope == currentScope else { throw Failure.invalid }
+            }
             if selected == nil, !withdraw, let project = inputAttribution.project {
                 guard inputAttribution.accountScope == currentScope else { throw Failure.invalid }
                 let epoch = inputValueEpoch
@@ -446,7 +453,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             }
             catch ContextPrivateRequestStore.Failure.installed {
                 pendingWrite = pending; pendingScope = originalScope; requestRecoveryStatus = "durability"
-                throw Failure.invalid // Ciphertext installed but durability unconfirmed; zero HTTP.
+                throw Failure.durability // Ciphertext installed but durability unconfirmed; zero HTTP.
             }
             pendingWrite = pending; pendingScope = originalScope
             guard try scope() == originalScope else { throw Failure.invalid }
@@ -487,7 +494,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             do { try requestStore.save(.init(version: 1, scope: pendingScope, pending: pending, confirmed: true)) }
             catch ContextPrivateRequestStore.Failure.installed {
                 requestRecoveryStatus = "durability"
-                throw Failure.invalid
+                throw Failure.durability
             }
         }
         resetInputProject()
@@ -547,11 +554,9 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             try acceptWrite(try JSONSerialization.data(withJSONObject: raw), pending: pending)
             return true // A durable finalize failure throws, preserving unknown; never POST in this path.
         }
-        guard let selected = pending.selected, !source.withdrawn,
-              source.id == selected.id, source.revision == selected.revision,
-              source.createdAt == selected.createdAt, source.revisionChangedAt == selected.changedAt,
-              pending.withdrawn || (source.projectId == pending.projectId && source.repositoryId == pending.repositoryId) else { throw Failure.invalid }
-        return false
+        // An observed nonce must prove the exact committed revision. A baseline
+        // source under that nonce contradicts the receipt; never treat it as absence.
+        throw Failure.invalid
     }
     func reviewArchive(scope: () throws -> String) {
         archiveReview = nil; archiveReviewGeneration = nil
@@ -596,7 +601,10 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             requestRecoveryStatus = confirmed ? "confirmed" : "unknown"
         } catch { if token == generation {
             if let reply = error as? ContextPrivateHTTPFailure { serverReplyStatus = reply.status; serverReplyCode = reply.code }
-            failed = true; requestRecoveryStatus = "unknown"
+            failed = true
+            if case Failure.durability = error { requestRecoveryStatus = "durability" }
+            else if error is Failure || error is DecodingError || (error as NSError).domain == NSCocoaErrorDomain { requestRecoveryStatus = "invalid-receipt" }
+            else { requestRecoveryStatus = "unknown" }
         } }
     }
     func retryUncertain(request: Request, scope: () throws -> String) async {

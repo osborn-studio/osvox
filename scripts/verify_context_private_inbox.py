@@ -136,7 +136,7 @@ import Darwin
   inbox.suspend(); expect(inbox.inputEditorEpoch > editorBefore)
   inbox.setQuery("previous query"); inbox.setQuery(String(repeating: "q", count: 129))
   expect(inbox.query == "previous query" && inbox.queryLimit)
-  inbox.setInput("previous"); inbox.setInput(String(repeating: "😀", count: 8193))
+  inbox.chooseProject("", scope: { identity }); inbox.setInput("previous"); inbox.chooseProject("", scope: { identity }); inbox.setInput(String(repeating: "😀", count: 8193))
   expect(inbox.input == "previous" && inbox.inputLimit)
   inbox.setDraft("previous draft"); inbox.setDraft(String(repeating: "x", count: 300001))
   expect(inbox.draft == "previous draft" && inbox.draftLimit)
@@ -154,18 +154,18 @@ import Darwin
   expect(inbox.sources.isEmpty && inbox.pages == 0 && !inbox.hasMore && inbox.writeUncertain)
   inbox.reset()
   await inbox.load(request: { _, _, _ in try page([source]) }, scope: { identity })
-  inbox.setInput("volatile new input")
+  inbox.chooseProject("", scope: { identity }); inbox.setInput("volatile new input")
   await inbox.reviewDraft(create: true, request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { identity })
   expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
   await inbox.recoverUnsubmitted(request: { path, method, body in
     expect(path == "v1/context-private-authorization" && method == "GET" && body == nil)
-    inbox.setInput("new typing during volatile recovery")
+    inbox.chooseProject("", scope: { identity }); inbox.setInput("new typing during volatile recovery")
     return try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"])
   }, scope: { identity })
   expect(inbox.input == "new typing during volatile recovery" && inbox.hasUnsubmittedRecovery)
   await inbox.mutate(request: { _, _, _ in fatalError("hidden recovery lineage was submitted as new text") }, scope: { identity })
   await inbox.recoverUnsubmitted(request: { _, _, _ in fatalError("nonempty editor was overwritten") }, scope: { identity })
-  inbox.setInput("")
+  inbox.chooseProject("", scope: { identity }); inbox.setInput("")
   await inbox.recoverUnsubmitted(request: { _, _, _ in inbox.inputTag = "decision"; return try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"]) }, scope: { identity })
   expect(inbox.input.isEmpty && inbox.inputTag == "decision" && inbox.hasUnsubmittedRecovery)
   inbox.inputTag = ""
@@ -222,7 +222,7 @@ import Darwin
   await inbox.load(more: true, request: { _, _, _ in try largePage(20, more: false) }, scope: { identity })
   await inbox.reviewDraft(create: true, request: { _, _, _ in preconditionFailure("oversize draft called gate") }, scope: { identity })
   expect(inbox.draftTooLarge && inbox.sources.count == 40 && !inbox.failed)
-  inbox.reset(); inbox.input = "in-flight original"
+  inbox.reset(); inbox.chooseProject("", scope: { identity }); inbox.input = "in-flight original"
   var releaseWrite: CheckedContinuation<Data, Never>?
   var pinned: [String: Any]?
   let inFlight = Task { @MainActor in
@@ -479,7 +479,7 @@ import Darwin
   let beforeInit = requestReads
   let durable = ContextPrivateInbox(requestStore: requestVault)
   expect(requestReads == beforeInit)
-  durable.setInput("durable original")
+  durable.chooseProject("", scope: { durableScope }); durable.setInput("durable original")
   var writes = 0; var pinned: Data?
   await durable.mutate(request: { path, method, body in
     expect(path == "v1/context-private" && method == "POST")
@@ -516,14 +516,14 @@ import Darwin
   expect(try reads == 2 && writes == 1 && !restarted.writeUncertain && requestVault.load(scope: durableScope).confirmed)
   let deniedRequestVault = ContextPrivateRequestStore(directory: root.appendingPathComponent("request-denied"),
     readKey: { nil }, saveKey: { _ in throw ContextPrivateRequestStore.Failure.unavailable })
-  let deniedRequest = ContextPrivateInbox(requestStore: deniedRequestVault); deniedRequest.setInput("must stay unsent")
+  let deniedRequest = ContextPrivateInbox(requestStore: deniedRequestVault); deniedRequest.chooseProject("", scope: { durableScope }); deniedRequest.setInput("must stay unsent")
   await deniedRequest.mutate(request: { _, _, _ in writes += 1; return Data() }, scope: { durableScope })
   expect(writes == 1 && deniedRequest.input == "must stay unsent" && deniedRequest.failed && !deniedRequest.writeUncertain)
   var finalizeKey: String?; var allowReplace = true
   let finalizeRoot = root.appendingPathComponent("request-finalize")
   let finalizeVault = ContextPrivateRequestStore(directory: finalizeRoot,
     readKey: { finalizeKey }, saveKey: { finalizeKey = $0 }, replace: { from, to in allowReplace && rename(from, to) == 0 })
-  let finalize = ContextPrivateInbox(requestStore: finalizeVault); finalize.setInput("ack survived")
+  let finalize = ContextPrivateInbox(requestStore: finalizeVault); finalize.chooseProject("", scope: { durableScope }); finalize.setInput("ack survived")
   var savedAck: Data?
   await finalize.mutate(request: { _, _, body in
     writes += 1; let payload = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
@@ -575,6 +575,19 @@ import Darwin
     expect(method == "GET"); return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": newRevision, "mutationId": "mutation-edit-1"])
   }, scope: { currentScope })
   expect(writes == 2 && editRestored.writeUncertain) // Later revision is not the original ack and cannot be replayed.
+  expect(editRestored.requestRecoveryStatus == "invalid-receipt")
+  await editRestored.retryUncertain(request: { _, method, body in
+    expect(method == "GET" && body == nil)
+    var baseline = source; baseline["eventId"] = originalRef.eventId
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": baseline, "mutationId": "mutation-edit-1"])
+  }, scope: { currentScope })
+  expect(editRestored.writeUncertain && editRestored.failed && editRestored.requestRecoveryStatus == "invalid-receipt" && writes == 2)
+  await editRestored.retryUncertain(request: { _, method, body in
+    expect(method == "GET" && body == nil)
+    throw URLError(.notConnectedToInternet)
+  }, scope: { currentScope })
+  expect(editRestored.writeUncertain && editRestored.requestRecoveryStatus == "unknown" && writes == 2)
+
   await editRestored.retryUncertain(request: { _, method, _ in
     expect(method == "GET"); currentScope = String(repeating: "b", count: 64); return notObserved
   }, scope: { currentScope })
@@ -624,10 +637,31 @@ import Darwin
       if FileManager.default.fileExists(atPath: root.appendingPathComponent("request-postrename/" + durableScope + ".v1.aes").path) { return false }
       return fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0
     })
-  let postRename = ContextPrivateInbox(requestStore: postRenameVault); postRename.setInput("installed but unsent")
+  let postRename = ContextPrivateInbox(requestStore: postRenameVault); postRename.chooseProject("", scope: { durableScope }); postRename.setInput("installed but unsent")
   await postRename.mutate(request: { _, _, _ in writes += 1; return Data() }, scope: { durableScope })
   expect(writes == 2 && postRename.writeUncertain && postRename.input == "installed but unsent" && postRename.requestRecoveryStatus == "durability")
   expect(!(try postRenameVault.load(scope: durableScope)).confirmed)
+
+  // Confirmation rename succeeds but directory flush fails: retain durability through GET reconciliation.
+  var confirmKey: String?, confirmRenames = 0, confirmWrites = 0
+  let confirmVault = ContextPrivateRequestStore(directory: root.appendingPathComponent("confirmation-flush"),
+    readKey: { confirmKey }, saveKey: { confirmKey = $0 },
+    replace: { from, to in if rename(from, to) != 0 { return false }; confirmRenames += 1; return true },
+    syncParent: { fd in confirmRenames < 2 && fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0 })
+  let confirmModel = ContextPrivateInbox(requestStore: confirmVault)
+  confirmModel.setInput("confirmation flush input", scope: { durableScope })
+  await confirmModel.mutate(request: { _, method, _ in
+    expect(method == "POST"); confirmWrites += 1; throw URLError(.timedOut)
+  }, scope: { durableScope })
+  let confirmPending = try confirmVault.load(scope: durableScope).pending
+  var installedAck = source; installedAck["eventId"] = confirmPending.eventId
+  installedAck["text"] = confirmPending.text; installedAck["tags"] = confirmPending.tags
+  installedAck["projectId"] = NSNull(); installedAck["repositoryId"] = NSNull()
+  await confirmModel.reconcileUncertain(request: { _, method, body in
+    expect(method == "GET" && body == nil)
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": installedAck, "mutationId": NSNull()])
+  }, scope: { durableScope })
+  expect(confirmWrites == 1 && confirmRenames == 2 && confirmModel.writeUncertain && confirmModel.requestRecoveryStatus == "durability")
 
   // Non-destructive archive/release and exact-snapshot rollback: isolated temporary keys/files only.
   var archiveKey: String?; let flushOK = true; var failArchiveFlush = false; var failMarkerFlush = false
@@ -750,7 +784,7 @@ import Darwin
   errorStatus = 413; errorData = try bytes(["detail": "PRIVATE_CONTEXT_CAPACITY"])
   var replyKey: String?
   let replyVault = ContextPrivateRequestStore(directory: root.appendingPathComponent("private-rejected-original"), readKey: { replyKey }, saveKey: { replyKey = $0 })
-  let repliedModel = ContextPrivateInbox(requestStore: replyVault); repliedModel.setInput("retained original after server rejection")
+  let repliedModel = ContextPrivateInbox(requestStore: replyVault); repliedModel.chooseProject("", scope: { durableScope }); repliedModel.setInput("retained original after server rejection")
   await repliedModel.mutate(request: { path, method, body in try await errors.privateContextRequest(path: path, method: method, body: body) }, scope: { durableScope })
   expect(repliedModel.writeUncertain && repliedModel.serverReplyStatus == 413 && repliedModel.serverReplyCode == "PRIVATE_CONTEXT_CAPACITY")
   expect(!(try replyVault.load(scope: durableScope)).confirmed && errors.pendingCount == 0)
@@ -768,7 +802,7 @@ import Darwin
     if String(cString: path).hasSuffix("/queue") { return false } // Newly created first child parent entry flush.
     return fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0
   })
-  let bootstrapModel = ContextPrivateInbox(requestStore: bootstrap); bootstrapModel.setInput("bootstrap unsent")
+  let bootstrapModel = ContextPrivateInbox(requestStore: bootstrap); bootstrapModel.chooseProject("", scope: { durableScope }); bootstrapModel.setInput("bootstrap unsent")
   await bootstrapModel.mutate(request: { _, _, _ in bootstrapHTTP += 1; return Data() }, scope: { durableScope })
   expect(bootstrapHTTP == 0 && bootstrapKeyWrites == 0 && bootstrapModel.input == "bootstrap unsent")
   expect(!FileManager.default.fileExists(atPath: bootstrapRoot.appendingPathComponent(durableScope + ".v1.aes").path))
@@ -865,7 +899,7 @@ import Darwin
   expect(try scanInput.load(scope: durableScope) == editedInput) // Reads remain possible above cap.
   let scanModelRequests = ContextPrivateRequestStore(directory: root.appendingPathComponent("scan-model-requests"), readKey: { nil }, saveKey: { _ in fatalError("offline save created request key") })
   let scanModel = ContextPrivateInbox(requestStore: scanModelRequests, inputStore: scanInput)
-  scanModel.setInput("visible editor must survive scan refusal")
+  scanModel.chooseProject("", scope: { durableScope }); scanModel.setInput("visible editor must survive scan refusal")
   scanModel.saveInputOffline(scope: { durableScope })
   expect(scanModel.input == "visible editor must survive scan refusal" && scanModel.inputSavedStatus == "capacity")
   expect(try Data(contentsOf: scanInputPath) == scanCipher)
@@ -895,7 +929,7 @@ import Darwin
   expect(try rootQuota.load(scope: durableScope).confirmed) // Existing scope confirmation works at64 cap.
   let rootQuotaConfirmed = try Data(contentsOf: rootQuotaFile)
   let quotaRequestModel = ContextPrivateInbox(requestStore: rootQuota)
-  quotaRequestModel.setInput("retain editor at active request cap")
+  quotaRequestModel.chooseProject("", scope: { deniedScope }); quotaRequestModel.setInput("retain editor at active request cap")
   var rootQuotaHTTP = 0
   await quotaRequestModel.mutate(request: { _, _, _ in rootQuotaHTTP += 1; return Data() }, scope: { deniedScope })
   expect(rootQuotaHTTP == 0 && !quotaRequestModel.writeUncertain && quotaRequestModel.requestRecoveryStatus == "capacity")
@@ -988,7 +1022,7 @@ import Darwin
       if kind == "oversize" { let handle = try FileHandle(forWritingTo: sibling); try handle.truncate(atOffset: 2_000_001); try handle.close() }
     }
     do { try unsafeVault.save(extraRequest); fatalError("unsafe recognized sibling allocated request") } catch ContextPrivateRequestStore.Failure.unavailable {} catch { fatalError("unsafe sibling incorrectly classified") }
-    let unsafeModel = ContextPrivateInbox(requestStore: unsafeVault); unsafeModel.setInput("unsafe sibling retains editor")
+    let unsafeModel = ContextPrivateInbox(requestStore: unsafeVault); unsafeModel.chooseProject("", scope: { durableScope }); unsafeModel.setInput("unsafe sibling retains editor")
     var unsafeHTTP = 0
     await unsafeModel.mutate(request: { _, _, _ in unsafeHTTP += 1; return Data() }, scope: { extraScope })
     expect(unsafeHTTP == 0 && unsafeModel.input == "unsafe sibling retains editor" && unsafeModel.failed && !unsafeModel.writeUncertain)
@@ -999,7 +1033,7 @@ import Darwin
   var ackQuotaKey: String?
   let ackQuotaDir = root.appendingPathComponent("request-ack-quota")
   let ackQuota = ContextPrivateRequestStore(directory: ackQuotaDir, readKey: { ackQuotaKey }, saveKey: { ackQuotaKey = $0 })
-  let ackQuotaModel = ContextPrivateInbox(requestStore: ackQuota); ackQuotaModel.setInput("ack must remain unknown on capacity failure")
+  let ackQuotaModel = ContextPrivateInbox(requestStore: ackQuota); ackQuotaModel.chooseProject("", scope: { durableScope }); ackQuotaModel.setInput("ack must remain unknown on capacity failure")
   var quotaAck: Data?; var ackQuotaHTTP = 0; var ackQuotaCipher: Data?
   await ackQuotaModel.mutate(request: { _, _, body in
     ackQuotaHTTP += 1
@@ -1032,7 +1066,7 @@ import Darwin
   let scanRequests = ContextPrivateRequestStore(directory: scanRequestRoot, readKey: { nil }, saveKey: { _ in scanKeyWrites += 1 })
   do { try scanRequests.save(original); fatalError("request missing-key scan cap ignored") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong request scan failure") }
   let scanRequestModel = ContextPrivateInbox(requestStore: scanRequests)
-  scanRequestModel.setInput("no dispatch after directory refusal")
+  scanRequestModel.chooseProject("", scope: { durableScope }); scanRequestModel.setInput("no dispatch after directory refusal")
   var scanHTTP = 0
   await scanRequestModel.mutate(request: { _, _, _ in scanHTTP += 1; return Data() }, scope: { durableScope })
   expect(scanHTTP == 0 && scanKeyWrites == 0 && scanRequestModel.input == "no dispatch after directory refusal")
@@ -1111,7 +1145,7 @@ import Darwin
   let consumer = ContextPrivateInbox(requestStore: consumerRequests, inputStore: consumerVault)
   var consumerHTTP = 0
   let authReply = try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"])
-  consumer.setInput("synthetic unsubmitted input"); consumer.inputTag = "question"
+  consumer.chooseProject("", scope: { durableScope }); consumer.setInput("synthetic unsubmitted input"); consumer.inputTag = "question"
   consumer.saveInputOffline(scope: { durableScope })
   expect(consumer.inputSavedStatus == "saved" && consumerHTTP == 0)
   consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
@@ -1129,7 +1163,7 @@ import Darwin
   }
   await consumer.restoreInput(request: { path, method, body in
     consumerHTTP += 1; expect(path == "v1/context-private-authorization" && method == "GET" && body == nil)
-    consumer.setInput("typed while awaiting verification")
+    consumer.chooseProject("", scope: { durableScope }); consumer.setInput("typed while awaiting verification")
     return authReply
   }, scope: { durableScope })
   expect(consumer.input == "typed while awaiting verification" && consumer.inputSavedStatus == "unavailable")
@@ -1146,7 +1180,7 @@ import Darwin
   expect(consumer.input == "synthetic unsubmitted input" && consumer.inputTag == "question" && consumer.inputSavedStatus == "restored")
   let originalEditorId = try consumerVault.load(scope: durableScope).editorId
   await consumer.load(request: { _, _, _ in try page([source]) }, scope: { durableScope })
-  consumer.setInput("synthetic unsubmitted input"); consumer.inputTag = "question"
+  consumer.chooseProject("", scope: { durableScope }); consumer.setInput("synthetic unsubmitted input"); consumer.inputTag = "question"
   await consumer.reviewDraft(create: true, request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { durableScope })
   expect(consumer.hasUnsubmittedRecovery && consumer.input.isEmpty)
   consumer.suspend()
@@ -1192,7 +1226,7 @@ import Darwin
   var brokenRequestKey: String?
   let brokenRequests = ContextPrivateRequestStore(directory: root.appendingPathComponent("consumer-bind-fail"), readKey: { brokenRequestKey }, saveKey: { brokenRequestKey = $0 })
   let bindFail = ContextPrivateInbox(requestStore: brokenRequests, inputStore: brokenInput)
-  bindFail.setInput("binder unsent"); var bindHTTP = 0
+  bindFail.chooseProject("", scope: { durableScope }); bindFail.setInput("binder unsent"); var bindHTTP = 0
   await bindFail.mutate(request: { _, _, _ in bindHTTP += 1; return Data() }, scope: { durableScope })
   let bindRetained = try brokenRequests.load(scope: durableScope)
   expect(bindHTTP == 0 && bindFail.writeUncertain && !bindRetained.confirmed)
@@ -1204,7 +1238,7 @@ import Darwin
   consumer.stageInputOffline(scope: { durableScope }); expect(consumer.inputSavedStatus == "unavailable")
 
   let unpaired = ContextPrivateInbox(inputStore: consumerVault)
-  unpaired.setInput("unpaired input")
+  unpaired.chooseProject("", scope: { durableScope }); unpaired.setInput("unpaired input")
   expect(!unpaired.canSaveInput && !unpaired.canStageInput)
   var unpairedHTTP = 0
   await unpaired.mutate(request: { _, _, _ in unpairedHTTP += 1; return Data() }, scope: { durableScope })
@@ -1284,6 +1318,14 @@ import Darwin
     return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "not-observed", "source": NSNull(), "mutationId": NSNull()])
    }, scope: { owner })
    expect(probes == 1 && unknown.writeUncertain && unknown.requestRecoveryStatus == "unknown")
+   let legacyScope = ContextPrivateInbox(requestStore: requestStore, inputStore: inputStore)
+   let legacyCipher = try Data(contentsOf: root.appendingPathComponent("project-input/" + owner + ".v1.aes"))
+   legacyScope.setInput("legacy text without a scope")
+   await legacyScope.mutate(request: { _, _, _ in preconditionFailure("nil frozen scope dispatched") }, scope: { owner })
+   expect(legacyScope.failed && !legacyScope.writeUncertain && legacyScope.input == "legacy text without a scope")
+   legacyScope.saveInputOffline(scope: { owner })
+   expect(legacyScope.inputSavedStatus == "unavailable")
+   expect(try Data(contentsOf: root.appendingPathComponent("project-input/" + owner + ".v1.aes")) == legacyCipher)
    let unassigned = ContextPrivateInbox()
    await unassigned.loadProjects(request: { _, _, _ in catalog }, scope: { owner })
    unassigned.setInput("unassigned", scope: { owner }); unassigned.chooseProject("vox", scope: { owner })
