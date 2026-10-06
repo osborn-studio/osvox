@@ -1476,14 +1476,17 @@ import Darwin
    expect(try Data(contentsOf: ownFile) == originalBytes && !FileManager.default.fileExists(atPath: inventoryRoot.appendingPathComponent(".vault.lock").path))
    expect(chmod(ownFile.path, 0o644) == 0)
    do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("unsafe archive metadata exposed") } catch {}
+   do { _ = try inventory.archiveFingerprintMatches(scope: owner, label: label); preconditionFailure("unsafe fingerprint input: unsafe archive metadata exposed") } catch {}
    expect(chmod(ownFile.path, 0o600) == 0)
    let linkName = archive.appendingPathComponent(owner + "." + String(repeating: "c", count: 64) + ".v1.aes")
    try FileManager.default.createSymbolicLink(at: linkName, withDestinationURL: ownFile)
    do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("symlink archive exposed") } catch {}
+   do { _ = try inventory.archiveFingerprintMatches(scope: owner, label: label); preconditionFailure("unsafe fingerprint input: symlink archive exposed") } catch {}
    try FileManager.default.removeItem(at: linkName) // This fixture's synthetic symlink only.
    let hardName = archive.appendingPathComponent(owner + "." + String(repeating: "d", count: 64) + ".v1.aes")
    expect(link(ownFile.path, hardName.path) == 0)
    do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("hardlink archive exposed") } catch {}
+   do { _ = try inventory.archiveFingerprintMatches(scope: owner, label: label); preconditionFailure("unsafe fingerprint input: hardlink archive exposed") } catch {}
    try FileManager.default.removeItem(at: hardName)
    expect(chmod(otherFile.path, 0o644) == 0)
    expect(try inventory.listArchiveFiles(scope: owner) == list) // Other-scope unsafe bytes are not stat'ed.
@@ -1494,13 +1497,16 @@ import Darwin
    expect(ownFD >= 0)
    expect(ftruncate(ownFD, 0) == 0)
    do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("zero-byte archive exposed") } catch {}
+   do { _ = try inventory.archiveFingerprintMatches(scope: owner, label: label); preconditionFailure("unsafe fingerprint input: zero-byte archive exposed") } catch {}
    expect(ftruncate(ownFD, 2_000_000) == 0)
    expect(try inventory.listArchiveFiles(scope: owner)[0].bytes == 2_000_000)
    expect(ftruncate(ownFD, 2_000_001) == 0)
    do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("oversized archive exposed") } catch {}
+   do { _ = try inventory.archiveFingerprintMatches(scope: owner, label: label); preconditionFailure("unsafe fingerprint input: oversized archive exposed") } catch {}
    close(ownFD); try originalBytes.write(to: ownFile)
    expect(mkfifo(linkName.path, 0o600) == 0)
    do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("FIFO archive exposed") } catch {}
+   do { _ = try inventory.archiveFingerprintMatches(scope: owner, label: label); preconditionFailure("unsafe fingerprint input: FIFO archive exposed") } catch {}
    try FileManager.default.removeItem(at: linkName)
    let missingArchive = root.appendingPathComponent("missing-archive-root")
    try FileManager.default.createDirectory(at: missingArchive, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
