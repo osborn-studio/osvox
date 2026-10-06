@@ -1,7 +1,22 @@
 import Foundation
 import Security
+import LocalAuthentication
 
 enum KeychainService {
+
+    /// UI identity checks must never prompt or fall back to legacy file storage.
+    static func loadScalarWithoutInteraction(key: String) -> String? {
+        var query = keychainQuery(service: keychainScalarService, account: key)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        query[kSecUseAuthenticationContext as String] = context
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
 
     private static let lock = NSLock()
     private static let llmConfigurationLock = NSRecursiveLock()

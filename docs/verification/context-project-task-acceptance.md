@@ -230,3 +230,26 @@ Updated byte fingerprints (supersede previous hashes only for changed files):
 - `docs/verification/context-project-audits/private-readonly-final-sonnet.json`: 5047 bytes SHA256 `14b7b3f0dd069cd96cbf30fd8501378b97038c956725a6317cbc04e9ca08e6a5`.
 
 Follow-up verified implementation is commit `6e968ddd763d95101b3620cf51d21e7bbb731214`; next commit is documentation-only.
+
+
+## 2026-10-07 current-account archive metadata browser — partial P01 delivery
+
+Mac mini local development, default-off private Context consumer. Explicit bounded filename/size-only archive view, scope pinning and reset/suspend protections; no vault-key/decryption, restore/replay, file deletion, tenant call or production activation. Modern LAContext interactionNotAllowed scalar lookup avoids interactive display credential fallback and legacy file reads. Detailed review limits in private-archive-browser.md. P01 stays IN_PROGRESS: verified archive contents, recovery/retention/key-loss remain incomplete.
+
+osstack task_24a5b985; loop_b886b3d6-9fdd-438e-a5b5-f35473bdda77; run_208233f2-560f-4d69-a161-f1727d867c55. Final command exit0: isolated actual production consumer/client (2720 expect assertions, not cases), full native build, Ruff3scripts; diff check0. Earlier erroneous foreign-scope fixture failure retained NOT_PASS and corrected; no retrospective pass claim. Four raw scoped Sonnet reviews retained, actual canonical model claude-sonnet-5-5/provider firstParty verified; initial B1 context gap corrected, final no confirmed blockers only in supplied scope. Final noninteractive audit predates modern LAContext replacement; native build validates replacement, not real ACL prompt behavior.
+
+Earlier synthetic English GUI showed own32byte row; account switch hid it and second-account scan was empty. Final heading/display-provider GUI recheck PENDING: Mac locked. Installed/signed client, Chinese GUI, second physical device and VoiceOver specialist NOT_PASS/DEFERRED. No final GUI screenshot claimed. Transient identity failure clearing volatile UI, synchronous metadata/Keychain reads, legacy scope support and ancestor/salt hardening remain documented debt.
+
+Remote preceding head1d5cff6 completed7SUCCESS/mobileFAIL. New head CI must be assessed separately. Mobile dependency security gate retained; no merging/budget changes/production actions.
+
+Final source SHA256 manifest:
+
+- `macos/VoxLog/Services/ContextPrivateInbox.swift`: `726f883410b9d7af8425d88b14f5ee981b3ac673dde2367207d754e2bdc37a43`
+- `macos/VoxLog/Services/ContextPrivateRequestStore.swift`: `f27bf554de9b9ec3608fba3d6c8eb71f9a2f0a5aea97d579754ae0d5c7dab5df`
+- `macos/VoxLog/Services/InputBackupClient.swift`: `5601bf83eb205f8602242207f963bf9d537c1fe745036922e45143221f87053e`
+- `macos/VoxLog/Services/KeychainService.swift`: `11d7eabcf03165453a2908ade839b89963cefed4d07b6690b2614715451b740e`
+- `macos/VoxLog/UI/Chat/ChatWindowView.swift`: `1a3078233f67156a1cc3b690edad9a39da81ef3026074142ea04e399b165f383`
+- `macos/VoxLog/UI/Chat/ContextPrivateInboxView.swift`: `b5d5a12eb80bad45a40e308ec649d6c41ab919781ac9dd809bef6b0f40ec0230`
+- `scripts/verify_context_private_inbox.py`: `6195be3389be73e3429826897a14e27038c8ea3bc9d0b595631e85c009ab3766`
+- `scripts/verify_input_backup_client.py`: `6ec022ed9b59ca5df64f654cf78968ae6141dc3405e632d2b9b3cc10e2646ee3`
+- `scripts/launch_context_private_picker_gui.py`: `1d4703edcb16d29dc7dfbdcd2311088741a2cbdbe23ab67ad2d89be14aa4f358`

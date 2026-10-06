@@ -3,11 +3,12 @@ import SwiftUI
 struct ContextPrivateInboxView: View {
     let store: ContextPrivateDraftStore
     let scope: () throws -> String
+    let currentScope: () -> String?
     let request: ContextPrivateInbox.Request
     @Environment(\.scenePhase) private var scenePhase
     @State private var inbox: ContextPrivateInbox
-    init(store: ContextPrivateDraftStore, scope: @escaping () throws -> String, request: @escaping ContextPrivateInbox.Request, inbox: ContextPrivateInbox? = nil) {
-        self.store = store; self.scope = scope; self.request = request
+    init(store: ContextPrivateDraftStore, scope: @escaping () throws -> String, request: @escaping ContextPrivateInbox.Request, currentScope: @escaping () -> String? = { nil }, inbox: ContextPrivateInbox? = nil) {
+        self.store = store; self.scope = scope; self.request = request; self.currentScope = currentScope
         _inbox = State(initialValue: inbox ?? ContextPrivateInbox(requestStore: ContextPrivateRequestStore(), inputStore: ContextPrivateInputStore()))
     }
     @State private var expanded = false
@@ -49,6 +50,30 @@ struct ContextPrivateInboxView: View {
                     }
                     Button(L("离线读取隐藏的未确认请求", "Read encrypted pending request offline")) { inbox.stageSavedRequest(scope: scope) }
                         .disabled(!inbox.canStageSavedRequest)
+                    DisclosureGroup(L("归档文件信息（内容未核验）", "Archive file metadata (contents unverified)")) {
+                        Text(L("只列当前账号的文件标签和大小，不解密、不恢复发送。文件存在不证明飞书已收到；标签不是已验证的内容校验和。", "Lists only this account's file labels and sizes; no decryption or sending. A file is not proof of delivery, and its label is not a verified content checksum."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button(L("只读查看归档文件", "Inspect archive files read-only")) {
+                            inbox.browseArchiveFiles(scope: {
+                                guard let owner = currentScope() else { throw ContextPrivateInbox.Failure.invalid }
+                                return owner
+                            })
+                        }
+                            .disabled(inbox.busy || inbox.writeInFlight)
+                            .accessibilityIdentifier("privateContext.browseArchiveFiles")
+                        if inbox.archiveFilesStatus == "loaded", let owner = currentScope(), inbox.archiveFilesAreCurrent(scope: { owner }) {
+                            if inbox.archiveFiles.isEmpty { Text(L("本次有限扫描未发现当前账号的匹配文件。", "No matching files for this account in this bounded scan.")).font(.caption).foregroundStyle(.secondary) }
+                            ForEach(inbox.archiveFiles) { file in
+                                Text("\(file.id.prefix(16))… · \(file.bytes) " + L("字节", "bytes"))
+                                    .font(.caption.monospaced())
+                                    .accessibilityLabel("\(file.id) · \(file.bytes) " + L("字节", "bytes"))
+                            }
+                        } else if inbox.archiveFilesStatus == "capacity" {
+                            Text(L("归档目录超过只读扫描限制；原文件保留，未清理。", "Archive directory exceeds read-only scan limits; original files retained, no cleanup."))
+                        } else if inbox.archiveFilesStatus == "unavailable" {
+                            Text(L("归档信息不可安全读取或账号已变化；原文件保留。", "Archive metadata cannot be read safely or the account changed; original files retained."))
+                        }
+                    }
                     if inbox.hasStagedRequest {
                         Text(L("原文仍隐藏；联网核对不会发送原请求。", "Original text remains hidden; online verification does not submit it."))
                         Button(L("联网核对原请求", "Verify original request online")) { Task { await inbox.restoreSavedRequest(request: request, scope: scope) } }
@@ -242,7 +267,8 @@ struct ContextPrivateInboxView: View {
             if phase != .active { inbox.suspend(); withdrawalReview = false }
         }
         .onChange(of: expanded) { _, value in if !value { inbox.reset(); withdrawalReview = false; discardReview = false } }
-        .onChange(of: try? scope()) { _, _ in
+        .onChange(of: currentScope()) { previous, current in
+            guard previous != nil || current == nil else { return }
             // Account/origin change hides volatile old-scope content; encrypted snapshots remain untouched.
             inbox.reset(); withdrawalReview = false; discardReview = false
         }

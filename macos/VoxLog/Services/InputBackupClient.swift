@@ -192,6 +192,7 @@ final class InputBackupClient {
     private var salt: Data?
     private let directory: URL
     private let credential: () -> String?
+    private let displayCredential: () -> String?
     private let send: (URLRequest) async throws -> (Data, Int)
     private let defaults: UserDefaults?
     private let settingsKey = "vox_input_backup_configuration_v1"
@@ -199,12 +200,14 @@ final class InputBackupClient {
     private var receiptFile: URL { directory.appendingPathComponent("receipts-v1.json") }
 
     init(directory: URL? = nil, defaults: UserDefaults? = nil,
-         credential: @escaping () -> String? = { KeychainService.load(key: InputBackupClient.credentialKey) },
+         credential: (() -> String?)? = nil,
+         displayCredential: (() -> String?)? = nil,
          send: @escaping (URLRequest) async throws -> (Data, Int) = InputBackupClient.performRequest) {
         self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("VoxLog/InputBackup", isDirectory: true)
         self.defaults = defaults
-        self.credential = credential
+        self.credential = credential ?? { KeychainService.load(key: InputBackupClient.credentialKey) }
+        self.displayCredential = displayCredential ?? credential ?? { KeychainService.loadScalarWithoutInteraction(key: InputBackupClient.credentialKey) }
         self.send = send
         if let data = defaults?.data(forKey: settingsKey) {
             configuration = try? JSONDecoder().decode(InputBackupConfiguration.self, from: data)
@@ -326,6 +329,16 @@ final class InputBackupClient {
         guard readable else { throw InputBackupError.storage }
         guard let configuration else { throw InputBackupError.configuration }
         return try scopeKey(configuration)
+    }
+    /// Read-only display check. Existing account credential may be read, but this
+    /// never initializes a salt/directory or requests credential renewal/network I/O.
+    func attributionScopeForDisplay() -> String? {
+        guard readable, salt != nil, let configuration else { return nil }
+        let before = generation
+        guard let snapshot = displayCredential() else { return nil }
+        let scope = try? scopeKey(configuration, snapshot: snapshot)
+        guard generation == before, self.configuration == configuration else { return nil }
+        return scope
     }
 
     var currentScopePendingCount: Int {

@@ -10,7 +10,7 @@ import tempfile
 
 STUB = '''import Foundation
 func L(_ chinese: String, _ english: String) -> String { english }
-enum KeychainService { static func load(key: String) -> String? { nil } }
+enum KeychainService { static func load(key: String) -> String? { nil }; static func loadScalarWithoutInteraction(key: String) -> String? { nil } }
 '''
 HARNESS = r'''
 import Foundation

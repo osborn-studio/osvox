@@ -257,8 +257,20 @@ import Darwin
    return (try page([source]), 200)
   })
   try client.configure(config)
+  let displaySaltFile = root.appendingPathComponent("scope-salt")
+  let displaySaltExisted = FileManager.default.fileExists(atPath: displaySaltFile.path)
+  expect(client.attributionScopeForDisplay() == nil)
+  expect(FileManager.default.fileExists(atPath: displaySaltFile.path) == displaySaltExisted && transportCalls == 0)
   _ = try await client.privateContextRequest(path: "v1/context-private-search", method: "POST", body: bytes(["q":"private words"]))
   expect(client.pendingCount == 0)
+  let displaySaltBytes = try Data(contentsOf: displaySaltFile)
+  expect(client.attributionScopeForDisplay() == (try client.attributionScope()))
+  expect(try Data(contentsOf: displaySaltFile) == displaySaltBytes && transportCalls == 1)
+  var interactiveReads = 0
+  let deniedDisplay = InputBackupClient(directory: root, credential: { interactiveReads += 1; return credential }, displayCredential: { nil }, send: { _ in preconditionFailure("display transport") })
+  try deniedDisplay.configure(config)
+  interactiveReads = 0
+  expect(deniedDisplay.attributionScopeForDisplay() == nil && interactiveReads == 0)
   for path in ["v1/input-backups", "v1/context-private/../../auth", "https://evil.test", "v1/context-private-search?q=leak"] {
    do { _ = try await client.privateContextRequest(path: path, method: "POST", body: nil); preconditionFailure("invalid private path") } catch {}
   }
@@ -1387,6 +1399,102 @@ import Darwin
    },scope:{ owner })
    expect(racePosts==1 && race.writeUncertain)
    print("project picker, frozen assigned/unassigned scopes, encrypted recovery/remap refusal and GET-only unknown reconciliation passed")
+  }
+  do {
+   let owner = String(repeating: "f", count: 64), other = String(repeating: "e", count: 64)
+   let noStoreBrowser = ContextPrivateInbox()
+   noStoreBrowser.browseArchiveFiles(scope: { owner })
+   expect(noStoreBrowser.archiveFilesStatus == "unavailable" && noStoreBrowser.archiveFiles.isEmpty)
+   let inventoryRoot = root.appendingPathComponent("archive-inventory")
+   var forbiddenKeyCalls = 0
+   let inventory = ContextPrivateRequestStore(directory: inventoryRoot,
+    readKey: { forbiddenKeyCalls += 1; throw ContextPrivateRequestStore.Failure.unavailable },
+    saveKey: { _ in preconditionFailure("archive browse created key") })
+   expect(try inventory.listArchiveFiles(scope: owner).isEmpty)
+   expect(!FileManager.default.fileExists(atPath: inventoryRoot.path) && forbiddenKeyCalls == 0)
+   try FileManager.default.createDirectory(at: inventoryRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   expect(try inventory.listArchiveFiles(scope: owner).isEmpty)
+   let archive = inventoryRoot.appendingPathComponent("Archived")
+   try FileManager.default.createDirectory(at: archive, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   let label = String(repeating: "a", count: 64)
+   let ownFile = archive.appendingPathComponent(owner + "." + label + ".v1.aes")
+   let otherFile = archive.appendingPathComponent(other + "." + String(repeating: "b", count: 64) + ".v1.aes")
+   // Synthetic non-cipher bytes: listing must not pretend to authenticate contents.
+   let originalBytes = Data("synthetic opaque bytes".utf8)
+   expect(FileManager.default.createFile(atPath: ownFile.path, contents: originalBytes, attributes: [.posixPermissions: 0o600]))
+   expect(FileManager.default.createFile(atPath: otherFile.path, contents: Data("other scope bytes".utf8), attributes: [.posixPermissions: 0o600]))
+   let list = try inventory.listArchiveFiles(scope: owner)
+   expect(list == [.init(id: label, bytes: originalBytes.count)] && forbiddenKeyCalls == 0)
+   let browser = ContextPrivateInbox(requestStore: inventory)
+   browser.browseArchiveFiles(scope: { owner })
+   expect(browser.archiveFiles == list && browser.archiveFilesStatus == "loaded" && browser.archiveFilesAreCurrent(scope: { owner }))
+   expect(!browser.archiveFilesAreCurrent(scope: { other }))
+   browser.browseArchiveFiles(scope: { other })
+   expect(browser.archiveFiles.count == 1 && browser.archiveFiles[0].id == String(repeating: "b", count: 64) && browser.archiveFilesStatus == "loaded" && browser.archiveFilesAreCurrent(scope: { other }))
+   browser.reset(); var scopeReads = 0
+   browser.browseArchiveFiles(scope: { scopeReads += 1; return scopeReads == 1 ? owner : other })
+   expect(browser.archiveFiles.isEmpty && browser.archiveFilesStatus == "unavailable")
+   browser.reset(); browser.browseArchiveFiles(scope: { owner }); browser.suspend()
+   expect(browser.archiveFiles.isEmpty && browser.archiveFilesStatus.isEmpty)
+   expect(try Data(contentsOf: ownFile) == originalBytes && !FileManager.default.fileExists(atPath: inventoryRoot.appendingPathComponent(".vault.lock").path))
+   expect(chmod(ownFile.path, 0o644) == 0)
+   do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("unsafe archive metadata exposed") } catch {}
+   expect(chmod(ownFile.path, 0o600) == 0)
+   let linkName = archive.appendingPathComponent(owner + "." + String(repeating: "c", count: 64) + ".v1.aes")
+   try FileManager.default.createSymbolicLink(at: linkName, withDestinationURL: ownFile)
+   do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("symlink archive exposed") } catch {}
+   try FileManager.default.removeItem(at: linkName) // This fixture's synthetic symlink only.
+   let hardName = archive.appendingPathComponent(owner + "." + String(repeating: "d", count: 64) + ".v1.aes")
+   expect(link(ownFile.path, hardName.path) == 0)
+   do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("hardlink archive exposed") } catch {}
+   try FileManager.default.removeItem(at: hardName)
+   expect(chmod(otherFile.path, 0o644) == 0)
+   expect(try inventory.listArchiveFiles(scope: owner) == list) // Other-scope unsafe bytes are not stat'ed.
+   expect(chmod(ownFile.path, 0o400) == 0)
+   expect(try inventory.listArchiveFiles(scope: owner) == list) // Read-only owner mode follows store policy.
+   expect(chmod(ownFile.path, 0o600) == 0)
+   let ownFD = open(ownFile.path, O_WRONLY | O_NOFOLLOW)
+   expect(ownFD >= 0)
+   expect(ftruncate(ownFD, 0) == 0)
+   do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("zero-byte archive exposed") } catch {}
+   expect(ftruncate(ownFD, 2_000_000) == 0)
+   expect(try inventory.listArchiveFiles(scope: owner)[0].bytes == 2_000_000)
+   expect(ftruncate(ownFD, 2_000_001) == 0)
+   do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("oversized archive exposed") } catch {}
+   close(ownFD); try originalBytes.write(to: ownFile)
+   expect(mkfifo(linkName.path, 0o600) == 0)
+   do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("FIFO archive exposed") } catch {}
+   try FileManager.default.removeItem(at: linkName)
+   let missingArchive = root.appendingPathComponent("missing-archive-root")
+   try FileManager.default.createDirectory(at: missingArchive, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   let missingStore = ContextPrivateRequestStore(directory: missingArchive, readKey: { preconditionFailure("missing archive read key") }, saveKey: { _ in preconditionFailure("missing archive write key") })
+   let missingPath = missingArchive.appendingPathComponent("Archived")
+   try FileManager.default.createSymbolicLink(at: missingPath, withDestinationURL: archive)
+   do { _ = try missingStore.listArchiveFiles(scope: owner); preconditionFailure("archive directory symlink accepted") } catch {}
+   try FileManager.default.removeItem(at: missingPath)
+   expect(FileManager.default.createFile(atPath: missingPath.path, contents: Data("not directory".utf8), attributes: [.posixPermissions: 0o600]))
+   do { _ = try missingStore.listArchiveFiles(scope: owner); preconditionFailure("archive directory regular file accepted") } catch {}
+   for index in 0..<254 {
+    expect(FileManager.default.createFile(atPath: archive.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+   }
+   expect(try inventory.listArchiveFiles(scope: owner) == list) // Exactly256 direct entries.
+   expect(FileManager.default.createFile(atPath: archive.appendingPathComponent("foreign-254").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+   do { _ = try inventory.listArchiveFiles(scope: owner); preconditionFailure("unbounded archive browse") } catch ContextPrivateRequestStore.Failure.capacity {} catch { preconditionFailure("wrong archive capacity status") }
+   browser.reset(); browser.browseArchiveFiles(scope: { owner })
+   expect(browser.archiveFiles.isEmpty && browser.archiveFilesStatus == "capacity" && forbiddenKeyCalls == 0)
+   expect(try Data(contentsOf: ownFile) == originalBytes)
+   try FileManager.default.removeItem(at: missingPath)
+   try FileManager.default.createDirectory(at: missingPath, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   for index in 0..<64 {
+    let nonce = String(format: "%064x", index)
+    expect(FileManager.default.createFile(atPath: missingPath.appendingPathComponent(other + "." + nonce + ".v1.aes").path, contents: Data("opaque".utf8), attributes: [.posixPermissions: 0o600]))
+   }
+   expect(try missingStore.listArchiveFiles(scope: owner).isEmpty) // Exactly64 snapshots, other-scope contents never touched.
+   let sorted = try missingStore.listArchiveFiles(scope: other)
+   expect(sorted.count == 64 && sorted.first?.id == String(repeating: "0", count: 64) && sorted.map(\.id) == sorted.map(\.id).sorted())
+   expect(FileManager.default.createFile(atPath: missingPath.appendingPathComponent(other + "." + String(repeating: "f", count: 64) + ".v1.aes").path, contents: Data("opaque".utf8), attributes: [.posixPermissions: 0o600]))
+   do { _ = try missingStore.listArchiveFiles(scope: owner); preconditionFailure("archive snapshot cap ignored") } catch ContextPrivateRequestStore.Failure.capacity {} catch { preconditionFailure("wrong snapshot capacity status") }
+   print("scope-only bounded archive metadata browser passed; no keys/content reads/writes or transport")
   }
   print("PASS: \(assertionCount) expect assertions in isolated production private consumer/client harness; failure-path traps also exercised")
   print("private production consumer/client scenarios passed; no network, Keychain, history or backup writes")

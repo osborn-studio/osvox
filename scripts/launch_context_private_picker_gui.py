@@ -21,7 +21,7 @@ work.mkdir(parents=True, exist_ok=True)
         "static func addSecureScalarIfAbsent(key: String, value: String) throws {}\n static func loadSecureScalarStrict(key: String) throws -> String? { nil }\n static func load(key:",
     )
 )
-(work / "Fixture.swift").write_text(r"""
+fixture_source = r"""
 import SwiftUI
 import AppKit
 import Observation
@@ -36,6 +36,7 @@ import Observation
   let draft = ContextPrivateDraftStore(directory: root.appendingPathComponent("Drafts"), readKey: { draftKey }, saveKey: { draftKey = $0 })
   let inbox = ContextPrivateInbox(requestStore: pending, inputStore: input)
   let account = FixtureAccount()
+  // ARCHIVE_FIXTURE
   let request: ContextPrivateInbox.Request = { path, method, _ in
    precondition(method == "GET", "GUI fixture never dispatches mutations")
    let value: [String: Any] = path == "v1/context-projects"
@@ -45,7 +46,7 @@ import Observation
   }
   let view = VStack {
    Button("Synthetic switch account") { account.owner = String(repeating: "e", count: 64) }
-   ContextPrivateInboxView(store:draft,scope:{ account.owner },request:request,inbox:inbox)
+   ContextPrivateInboxView(store:draft,scope:{ account.owner },request:request,currentScope:{ account.owner },inbox:inbox)
   }
   let window=NSWindow(contentRect:NSRect(x:0,y:0,width:860,height:760),styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
   window.title="Vox Private Picker — Synthetic GUI"
@@ -53,7 +54,14 @@ import Observation
   window.center();window.makeKeyAndOrderFront(nil);app.activate(ignoringOtherApps:true);app.run()
  }
 }
-""")
+"""
+if "--archive-fixture" in sys.argv:
+    fixture_source = fixture_source.replace("// ARCHIVE_FIXTURE", r'''let archive = root.appendingPathComponent("Requests/Archived")
+  for directory in [root, root.appendingPathComponent("Requests"), archive] {
+   try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+  }
+  precondition(FileManager.default.createFile(atPath: archive.appendingPathComponent(account.owner + "." + String(repeating: "a", count: 64) + ".v1.aes").path, contents: Data("synthetic opaque archive fixture".utf8), attributes: [.posixPermissions: 0o600]))''')
+(work / "Fixture.swift").write_text(fixture_source)
 app = work / "Vox Private Picker GUI.app"
 (app / "Contents/MacOS").mkdir(parents=True, exist_ok=True)
 (app / "Contents/Info.plist").write_bytes(

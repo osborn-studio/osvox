@@ -170,6 +170,26 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     private(set) var archiveReview: ContextPrivateRequestStore.ArchiveReview?
     private var archiveReviewGeneration: Int?
     private(set) var archiveUndo: ContextPrivateRequestStore.ArchiveReview?
+    private(set) var archiveFiles: [ContextPrivateRequestStore.ArchiveFileInfo] = []
+    private(set) var archiveFilesStatus = ""
+    private var archiveFilesScope: String?
+    func archiveFilesAreCurrent(scope: () throws -> String) -> Bool {
+        guard let owner = archiveFilesScope, let current = try? scope() else { return false }
+        return owner == current
+    }
+    func browseArchiveFiles(scope: () throws -> String) {
+        archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        guard !busy, !writeInFlight else { return }
+        guard let requestStore else { archiveFilesStatus = "unavailable"; return }
+        do {
+            let owner = try scope()
+            guard identity == nil || identity == owner else { throw Failure.invalid }
+            let files = try requestStore.listArchiveFiles(scope: owner)
+            guard try scope() == owner else { throw Failure.invalid }
+            archiveFilesScope = owner; archiveFiles = files; archiveFilesStatus = "loaded"
+        } catch ContextPrivateRequestStore.Failure.capacity { archiveFilesStatus = "capacity" }
+        catch { archiveFilesStatus = "unavailable" }
+    }
     private var archivablePending: PendingWrite? { pendingWrite ?? stagedRequest?.pending }
     var uncertainProjectInput: Bool { archivablePending.map { $0.selected == nil && $0.projectId != nil } ?? false }
     var canReviewArchive: Bool {
@@ -210,6 +230,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     func invalidateDraft() { draftEpoch += 1; draftLimit = false; draftTooLarge = false; draft = ""; refs = []; draftValid = false; hasDraft = false }
     func reset() {
+        archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil
@@ -221,6 +242,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     var searchChanged: Bool { searchSnapshot.map { $0 != (query, filterTag) } ?? false }
     func suspend() {
+        archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil

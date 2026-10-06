@@ -1,0 +1,41 @@
+# Current-account archive metadata browser
+
+Date: 2026-10-07 Asia/Shanghai. Local development only, default-off private Context consumer; no installed client or production activation.
+
+The archive disclosure provides an explicit read-only scan of filename labels and byte sizes for the current opaque account/org/service scope. It never decrypts/reads ciphertext, accesses the request-vault key, creates a lock/directory, restores pending state, sends any request, deletes a file or asserts delivery. A matching filename is not proof of encryption validity, ciphertext checksum, authorization at the server, archive decision completion or absence elsewhere. The heading and empty state explicitly qualify the scan.
+
+The directory walk is bounded to256 direct entries and64 recognized snapshots across all scopes, matching global archive writer limits. Other-scope metadata/content is never stat'ed/read; their recognized filenames count toward capacity. Current-scope files must be owner-private, current-uid regular files with a single hardlink and0<size<=2MB; fstatat with AT_SYMLINK_NOFOLLOW avoids opening devices/FIFOs. Total current-scope bytes cap64MB. Directory descriptors carry CLOEXEC; root→Archived→entry access is descriptor-relative. The preexisting root path/ancestor check still has a same-uid replacement race and does not provide a fully descriptor-relative root chain. Masks follow existing store convention, accepting owner-read-only0400 and not claiming exact0600.
+
+The native consumer pins scan scope before/after synchronous scanning, keeps a separate archive display scope and does not adopt it as the input/session identity. View rendering requires the current display scope. Production display credential lookup uses an LAContext with interactionNotAllowed=true and only the scalar Keychain item; missing/denied values return nil without interactive credential or legacy file fallback. It may still synchronously consult Keychain on render; no pure-memory performance claim. reset/suspend and existing account-change observer clear rows/status. No stale asynchronous callback or archive-to-intake permission adoption.
+
+Original raw scoped Sonnet review and follow-up JSON are retained separately. Initial B1 assumed reset/suspend/account observer were absent; these paths already cleared rows and were observed in synthetic GUI. Additional render-time pin now makes the visibility boundary explicit. Remaining scope and helper limitations must not be called release approval.
+
+## Verification
+
+The production Swift consumer/store harness exercises missing directories without creation, key traps, no vault lock, current/other scope filtering, scope drift, reset/suspend, file/dir symlinks, hardlinks, unsafe0644/read-only0400, FIFO, zero/2MB/over2MB sizes, exact256/overflow directory bounds, exact64/overflow recognized snapshot bounds and sorted results. All temporary file operations are synthetic fixtures, not user data. A failed follow-up fixture incorrectly expected another authorized scope to contain zero files; corrected expectation proves it lists only that scope's one synthetic row, not the old scope.
+
+Isolated actual production SwiftUI GUI with --archive-fixture showed the synthetic label and32bytes plus no-decryption/no-delivery disclaimer; switching to the synthetic second account immediately hid the old row and the explicit scan showed no matching row. This is English synthetic GUI observation, not installed/signed Chinese UI or second physical device acceptance. Final changed heading/render pin GUI recheck is PENDING: computer-use returned Mac locked; no final GUI PASS is claimed. No screenshot file is claimed: AX/screenshot observations are tool-returned state.
+
+## Audit disposition
+
+| Item | Disposition |
+|---|---|
+| B1 account switch context | Existing reset/suspend/onChange and observed GUI supplied; additional render-time scope pin implemented. Tests cover changed scope/reset/suspend. |
+| N1 inherited scan fd | fcntl F_DUPFD_CLOEXEC replaces dup. |
+| N2 opening special files | fstatat metadata only, no per-file descriptor open. FIFO rejected by type. |
+| N3 root ancestor anchoring | OPEN documented same-uid ancestor replacement limit; no broad security claim. |
+| N4 global caps | Intentional256entry/64snapshot global refusal; no other-scope stat or row exposure. |
+| N5 mode mask | Existing owner-private convention retained;0400 metadata allowed,0644 rejected. Exact-mode global hardening remains separate. |
+| N6 encryption/empty-state claim | Heading says content unverified; empty says no matching file in bounded scan. |
+| N7 identity adoption | Removed; separate archive display scope only, no input/session identity write. |
+| N8 accessibility/style | Short visible label and full accessibility label; native disclosure. VoiceOver specialistDEFERRED; no new status animations/colors. Enum refinement is optional later. |
+| N9 main-thread scan | Bounded synchronous metadata scan under existing lock; slow/unresponsive volumes remain a liveness limit, not benchmarked. |
+| N10 test matrix | Added meaningful privacy/type/size/directory/cap/sort regressions; detailed final STATE in central acceptance MD. |
+
+Full archive browsing with verified decrypted source/revision recovery, retained-file reclamation, corrupt/key-loss operator recovery and explicit team publication remain incomplete P01 work. No deletion/replay control was added here.
+
+## Noninteractive display follow-up
+
+Actual first-party canonical model claude-sonnet-5-5 returned no confirmed blockers for the supplied scope (raw private-archive-noninteractive-sonnet.json). It reviewed the prior deprecated no-UI flag; the final implementation uses LAContext.interactionNotAllowed instead, checked by the full native build. The audit did not inspect the complete keychainQuery, store or init, and is not universal security/GUI approval. Existing init eagerly reads a preexisting32-byte salt; absent salt returns nil. Denied display credentials do not invoke the interactive getter, verified with injected traps.
+
+Remaining UX/performance limits: synchronous Keychain reads during rendering; a transient unavailable identity clears volatile UI through the existing reset observer; unavailable loaded metadata may render no row; legacy file-backed credentials/scopes are not browsed. ACL-restricted real-Keychain prompt behavior and specialist VoiceOver remain untested. Production account validation and legacy migration are separate explicit actions. Existing action-time salt write/chmod hardening and same-uid ancestor anchoring remain technical debt. No installed-client/production completion claimed.

@@ -52,6 +52,10 @@ struct ContextPrivateSavedRequest: Codable {
 /// Explicit operations only; no initialization I/O or automatic upload.
 final class ContextPrivateRequestStore {
     struct ArchiveReview: Equatable { let scope: String; let cipherFingerprint: String; let eventFingerprint: String }
+    struct ArchiveFileInfo: Equatable, Identifiable {
+        let id: String // Filename label only, never a validated content hash or delivery receipt.
+        let bytes: Int
+    }
     private struct Decision: Codable {
         let version: Int; let scope: String; let cipherFingerprint: String; let eventFingerprint: String; let state: String
     }
@@ -380,6 +384,64 @@ final class ContextPrivateRequestStore {
             return false
         }
         return !(try read(scope: scope)).confirmed
+    }
+    /// Explicit, bounded metadata-only inspection. No key access, locks created,
+    /// ciphertext reads, directory creation, receipt claims, restoration or writes.
+    func listArchiveFiles(scope: String) throws -> [ArchiveFileInfo] {
+        lock.lock(); defer { lock.unlock() }
+        _ = try file(scope)
+        try validateDirectoryChain(allowMissing: true)
+        let root = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        if root < 0 {
+            guard errno == ENOENT else { throw Failure.unavailable }
+            return []
+        }
+        defer { close(root) }
+        var info = stat()
+        guard fstat(root, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
+              info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        let archive = openat(root, "Archived", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        if archive < 0 {
+            guard errno == ENOENT else { throw Failure.unavailable }
+            return []
+        }
+        defer { close(archive) }
+        guard fstat(archive, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
+              info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        let scan = fcntl(archive, F_DUPFD_CLOEXEC, 0)
+        guard scan >= 0 else { throw Failure.unavailable }
+        guard let stream = fdopendir(scan) else { close(scan); throw Failure.unavailable }
+        defer { closedir(stream) }
+        var entries = 0, snapshots = 0, totalBytes = 0
+        var result: [ArchiveFileInfo] = []
+        var labels = Set<String>()
+        while true {
+            errno = 0
+            guard let entry = readdir(stream) else {
+                guard errno == 0 else { throw Failure.unavailable }
+                return result.sorted { $0.id < $1.id }
+            }
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
+            }
+            if name == "." || name == ".." { continue }
+            entries += 1
+            guard entries <= 256 else { throw Failure.capacity }
+            guard name.range(of: #"^[a-f0-9]{64}\.[a-f0-9]{64}\.v1\.aes\z"#, options: .regularExpression) != nil else { continue }
+            snapshots += 1
+            guard snapshots <= 64 else { throw Failure.capacity }
+            guard name.hasPrefix(scope + ".") else { continue }
+            var item = stat()
+            guard fstatat(archive, name, &item, AT_SYMLINK_NOFOLLOW) == 0,
+                  (item.st_mode & S_IFMT) == S_IFREG, item.st_uid == geteuid(),
+                  item.st_nlink == 1, item.st_mode & 0o077 == 0,
+                  item.st_size > 0, item.st_size <= 2_000_000 else { throw Failure.unavailable }
+            totalBytes += Int(item.st_size)
+            guard totalBytes <= 64_000_000 else { throw Failure.capacity }
+            let label = String(name.dropFirst(65).prefix(64))
+            guard labels.insert(label).inserted else { throw Failure.unavailable }
+            result.append(.init(id: label, bytes: Int(item.st_size)))
+        }
     }
     func load(scope: String) throws -> ContextPrivateSavedRequest {
         lock.lock(); defer { lock.unlock() }
