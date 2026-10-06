@@ -50,28 +50,47 @@ import Foundation
         })
         await other.flush(configuration: config)
         precondition(other.pendingCount == 1)
-        let wrongReply = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { _ in
-            (Data(#"{"eventId":"wrong","status":"pending"}"#.utf8), 202)
+        func copyQueue(_ name: String) throws -> URL {
+            let target = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+            for file in ["pending.json", "scope-salt"] {
+                try FileManager.default.copyItem(at: root.appendingPathComponent(file), to: target.appendingPathComponent(file))
+            }
+            return target
+        }
+        var ambiguousPosts = 0
+        let wrongReply = InputBackupClient(directory: try copyQueue("wrong"), credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { _ in
+            ambiguousPosts += 1
+            return (Data(#"{"eventId":"wrong","status":"pending"}"#.utf8), 202)
         })
         await wrongReply.flush(configuration: config)
         precondition(wrongReply.pendingCount == 1)
-        let offline = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { _ in
+        try wrongReply.configure(config)
+        precondition(wrongReply.deliveryState(eventID: "event-1") == .unknown)
+        await wrongReply.flush(configuration: config)
+        precondition(wrongReply.pendingCount == 1 && ambiguousPosts == 1, "ambiguous acceptance must retain original without repost")
+        let offline = InputBackupClient(directory: try copyQueue("offline"), credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { _ in
             throw URLError(.timedOut)
         })
         await offline.flush(configuration: config)
         precondition(offline.pendingCount == 1)
-        let blocked = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { _ in
+        let blocked = InputBackupClient(directory: try copyQueue("blocked"), credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { _ in
             (Data(#"{"eventId":"event-1","status":"blocked"}"#.utf8), 202)
         })
         await blocked.flush(configuration: config)
         precondition(blocked.pendingCount == 1 && blocked.statusText.contains("blocked"))
         let accepted = InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }, send: { request in
             precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer original-token")
+            if request.httpMethod == "GET" {
+                return (Data(#"{"eventId":"event-1","status":"pending"}"#.utf8), 200)
+            }
             let payload = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
             precondition(payload["eventId"] == "event-1")
             precondition(payload["text"] == "我想打通 Vox Agent 和飞书。")
             return (Data(#"{"eventId":"event-1","status":"pending"}"#.utf8), 202)
         })
+        try accepted.configure(config)
+        await accepted.refreshReceipts(configuration: config, eventID: "event-1")
         await accepted.flush(configuration: config)
         precondition(accepted.pendingCount == 0)
         precondition(InputBackupClient(directory: root, credential: { try! InputBackupClient.bindCredential("original-token", to: config.endpoint) }).pendingCount == 0)
@@ -129,6 +148,196 @@ import Foundation
         await renewableQueue.flush(configuration: config)
         precondition(Set(delivered) == Set(["old-pending", "new-pending"]) && renewableQueue.pendingCount == 0)
         precondition(renewableQueue.configuration == config)
+        let receiptDir = root.appendingPathComponent("receipts")
+        var actor = try InputBackupClient.bindCredential("alice", to: config.endpoint)
+        var posts = 0
+        var gets = 0
+        var queryStatus = "delivered"
+        var queryEvent = "receipt-event"
+        var changeActorInFlight = false
+        let tracking = InputBackupClient(directory: receiptDir, credential: { actor }, send: { request in
+            if request.httpMethod == "POST" {
+                posts += 1
+                return (Data(#"{"eventId":"receipt-event","status":"pending"}"#.utf8), 202)
+            }
+            gets += 1
+            precondition(request.httpMethod == "GET" && request.httpBody == nil)
+            if changeActorInFlight { actor = try InputBackupClient.bindCredential("bob", to: config.endpoint) }
+            return (try JSONSerialization.data(withJSONObject: ["eventId": queryEvent, "status": queryStatus, "messageId":"om_synthetic"]), 200)
+        })
+        try tracking.configure(config)
+        try tracking.enqueue(eventID: "receipt-event", text: "synthetic context", configuration: config)
+        precondition(tracking.deliveryState(eventID: "receipt-event") == .local)
+        let beforeAcknowledgement = try Data(contentsOf: receiptDir.appendingPathComponent("pending.json"))
+        await tracking.flush(configuration: config)
+        // Simulate a crash after receipt persistence but before queue removal.
+        try beforeAcknowledgement.write(to: receiptDir.appendingPathComponent("pending.json"))
+        let afterCrash = InputBackupClient(directory: receiptDir, credential: { actor }, send: { _ in fatalError("POST after durable receipt") })
+        await afterCrash.flush(configuration: config)
+        precondition(afterCrash.pendingCount == 0)
+        precondition(posts == 1 && tracking.pendingCount == 0)
+        precondition(tracking.deliveryState(eventID: "receipt-event") == .pending)
+        queryEvent = "other-event"
+        await tracking.refreshReceipts(configuration: config)
+        precondition(tracking.deliveryState(eventID: "receipt-event") == .pending)
+        queryEvent = "receipt-event"
+        changeActorInFlight = true
+        await tracking.refreshReceipts(configuration: config)
+        precondition(tracking.deliveryState(eventID: "receipt-event") == nil)
+        actor = try InputBackupClient.bindCredential("alice", to: config.endpoint)
+        precondition(tracking.deliveryState(eventID: "receipt-event") == .pending)
+        changeActorInFlight = false
+        queryStatus = "unknown"
+        await tracking.refreshReceipts(configuration: config)
+        precondition(tracking.deliveryState(eventID: "receipt-event") == .unknown)
+        await tracking.flush(configuration: config)
+        try tracking.enqueue(eventID: "receipt-event", text: "synthetic context", configuration: config)
+        precondition(posts == 1 && tracking.pendingCount == 0)
+        do {
+            try tracking.enqueue(eventID: "receipt-event", text: "different", configuration: config)
+            fatalError("receipt payload conflict accepted")
+        } catch InputBackupError.conflict {}
+        await tracking.refreshReceipts(configuration: config)
+        precondition(gets == 3, "unknown should require explicit status check")
+        queryStatus = "delivered"
+        await tracking.refreshReceipts(configuration: config, eventID: "receipt-event")
+        precondition(tracking.deliveryState(eventID: "receipt-event") == .delivered)
+        let restoredReceipts = InputBackupClient(directory: receiptDir, credential: { actor }, send: { _ in
+            fatalError("delivered record queried or resent after restart")
+        })
+        try restoredReceipts.configure(config)
+        precondition(restoredReceipts.deliveryState(eventID: "receipt-event") == .delivered)
+        await restoredReceipts.refreshReceipts(configuration: config)
+        await restoredReceipts.flush(configuration: config)
+        let receiptBytes = try Data(contentsOf: receiptDir.appendingPathComponent("receipts-v1.json"))
+        precondition(!String(decoding: receiptBytes, as: UTF8.self).contains("synthetic context"))
+        precondition(!String(decoding: receiptBytes, as: UTF8.self).contains("alice"))
+        let receiptMode = try FileManager.default.attributesOfItem(atPath: receiptDir.appendingPathComponent("receipts-v1.json").path)
+        precondition((receiptMode[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+        precondition(gets == 4)
+        actor = String(decoding: try JSONEncoder().encode(["token":"vox_sso_new", "origin":config.endpoint.absoluteString,
+            "scopeIdentity":"verified-alice", "legacyToken":"alice"]), as: UTF8.self)
+        try restoredReceipts.enqueue(eventID: "receipt-event", text: "synthetic context", configuration: config)
+        precondition(restoredReceipts.pendingCount == 0, "verified legacy receipt must prevent renewed-account resend")
+        let capacityDir = root.appendingPathComponent("receipt-capacity")
+        try FileManager.default.createDirectory(at: capacityDir, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: receiptDir.appendingPathComponent("scope-salt"), to: capacityDir.appendingPathComponent("scope-salt"))
+        let sample = (try JSONSerialization.jsonObject(with: receiptBytes) as! [[String: Any]])[0]
+        let full = (0..<5000).map { index -> [String: Any] in
+            var entry = sample; entry["eventID"] = "capacity-\(index)"; return entry
+        }
+        try JSONSerialization.data(withJSONObject: full).write(to: capacityDir.appendingPathComponent("receipts-v1.json"))
+        let capacity = InputBackupClient(directory: capacityDir, credential: { actor }, send: { _ in fatalError("POST when receipt capacity full") })
+        do {
+            try capacity.enqueue(eventID: "over-capacity", text: "retain draft", configuration: config)
+            fatalError("capacity must reject before POST")
+        } catch InputBackupError.limit {}
+        var getCount = 0
+        var observedEvents: Set<String> = []
+        let bounded = InputBackupClient(directory: root.appendingPathComponent("bounded-receipts"), credential: { actor }, send: { request in
+            let event: String
+            if request.httpMethod == "GET" {
+                getCount += 1
+                event = request.url!.lastPathComponent
+                observedEvents.insert(event)
+            } else {
+                event = (try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String])["eventId"]!
+            }
+            return (try JSONSerialization.data(withJSONObject: ["eventId":event, "status":"pending"]), request.httpMethod == "GET" ? 200 : 202)
+        })
+        try bounded.configure(config)
+        for index in 0..<25 { try bounded.enqueue(eventID: "bounded-\(index)", text: "fixture", configuration: config) }
+        await bounded.flush(configuration: config)
+        await bounded.flush(configuration: config)
+        precondition(bounded.pendingCount == 0)
+        await bounded.refreshReceipts(configuration: config)
+        precondition(getCount == 20)
+        await bounded.refreshReceipts(configuration: config)
+        precondition(getCount == 40 && observedEvents.count == 25)
+        var resumedPosts = 0
+        let renewalPause = InputBackupClient(directory: root.appendingPathComponent("renewal-pause"), credential: { actor }, send: { _ in
+            resumedPosts += 1
+            return (Data(), 500)
+        })
+        try renewalPause.configure(config)
+        try renewalPause.enqueue(eventID: "renewal-pause", text: "retain paused draft", configuration: config)
+        renewalPause.ensureCredential = {
+            try! renewalPause.configure(nil)
+            return true
+        }
+        await renewalPause.flush(configuration: config)
+        precondition(resumedPosts == 0 && renewalPause.pendingCount == 1)
+        try renewalPause.configure(config)
+        renewalPause.ensureCredential = {
+            try! renewalPause.configure(InputBackupConfiguration(endpoint: "https://other.example.test", targetID: "other"))
+            return true
+        }
+        await renewalPause.flush(configuration: config)
+        precondition(resumedPosts == 0 && renewalPause.pendingCount == 1)
+        var starvationPosts: [String] = []
+        let starvation = InputBackupClient(directory: root.appendingPathComponent("blocked-starvation"), credential: { actor }, send: { request in
+            let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
+            let event = body["eventId"]!
+            starvationPosts.append(event)
+            return (try JSONSerialization.data(withJSONObject: ["eventId":event, "status":event == "unblocked-last" ? "pending" : "blocked"]), 202)
+        })
+        try starvation.configure(config)
+        for index in 0..<20 { try starvation.enqueue(eventID: "blocked-\(index)", text: "retained failure", configuration: config) }
+        try starvation.enqueue(eventID: "unblocked-last", text: "later valid input", configuration: config)
+        for _ in 0..<21 { await starvation.flush(configuration: config) }
+        precondition(starvationPosts.count == 21 && starvationPosts.last == "unblocked-last")
+        precondition(starvation.pendingCount == 20 && starvation.deliveryState(eventID: "unblocked-last") == .pending)
+        print("PASS: 20 retained blocked inputs do not starve the 21st; pause during renewal prevents POST")
+        for status in [400, 413, 422, 409] {
+            var poisonPosts: [String] = []
+            let poison = InputBackupClient(directory: root.appendingPathComponent("poison-\(status)"), credential: { actor }, send: { request in
+                let event = (try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String])["eventId"]!
+                poisonPosts.append(event)
+                if event == "poison" { return (Data(), status) }
+                return (Data(#"{"eventId":"valid","status":"pending"}"#.utf8), 202)
+            })
+            try poison.configure(config)
+            try poison.enqueue(eventID: "poison", text: "keep rejected original", configuration: config)
+            try poison.enqueue(eventID: "valid", text: "send valid later input", configuration: config)
+            await poison.flush(configuration: config)
+            await poison.flush(configuration: config)
+            precondition(poisonPosts == ["poison", "valid"])
+            precondition(poison.deliveryState(eventID: "poison") == (status == 409 ? .conflict : .rejected))
+            precondition(poison.deliveryState(eventID: "valid") == .pending)
+            precondition(poison.pendingCount == 1, "rejected/conflicting original must remain local")
+            if status == 409 {
+                await poison.refreshReceipts(configuration: config, eventID: "poison")
+                precondition(poisonPosts == ["poison", "valid"], "conflicting text cannot be reconciled with status-only GET")
+            }
+        }
+        print("PASS: definitive 400/413/422 and ambiguous 409 do not starve valid input or trigger repost")
+        let faultDir = root.appendingPathComponent("receipt-write-fault")
+        var faultPosts = 0
+        let fault = InputBackupClient(directory: faultDir, credential: { actor }, send: { request in
+            faultPosts += 1
+            precondition(request.httpMethod == "POST")
+            return (Data("{\"eventId\":\"write-fault\",\"status\":\"pending\"}".utf8), 202)
+        })
+        try fault.configure(config)
+        try fault.enqueue(eventID: "write-fault", text: "preserve original", configuration: config)
+        // A directory at the destination forces atomic rename failure even as root.
+        let obstruction = faultDir.appendingPathComponent("receipts-v1.json")
+        try FileManager.default.createDirectory(at: obstruction, withIntermediateDirectories: false)
+        await fault.flush(configuration: config)
+        precondition(faultPosts == 1 && fault.pendingCount == 1)
+        precondition(fault.deliveryState(eventID: "write-fault") == .local)
+        let faultQueue = try Data(contentsOf: faultDir.appendingPathComponent("pending.json"))
+        precondition(String(decoding: faultQueue, as: UTF8.self).contains("preserve original"))
+        let faultFiles = try FileManager.default.contentsOfDirectory(atPath: faultDir.path)
+        precondition(!faultFiles.contains { $0.hasPrefix("receipt-") && $0.hasSuffix(".tmp") })
+        try FileManager.default.removeItem(at: obstruction) // Generated fixture only.
+        await fault.flush(configuration: config)
+        precondition(faultPosts == 2 && fault.pendingCount == 0)
+        precondition(fault.deliveryState(eventID: "write-fault") == .pending)
+        print("PASS: atomic receipt write failure preserves original and cleans staging; retry requires server idempotency")
+        print("PASS: bounded 20-query passes rotate across 25 events")
+        print("PASS: crash acknowledgement recovery, legacy receipt continuity, capacity rejection before network, invalid acceptance no repost")
+        print("PASS: durable per-event receipts, GET-only recovery, unknown no-resend, stale actor response isolation, payload conflict, delivered restart and private metadata")
         print("PASS: empty queue skips Keychain; durable replay, conflict, private storage, no stored credential, identity isolation, wrong receipt, timeout retention, accepted receipt, URL validation, corruption retention, pause during flush, equivalent URL, blocked retention")
     }
 }

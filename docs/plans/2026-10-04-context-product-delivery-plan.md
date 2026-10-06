@@ -607,3 +607,15 @@ observations are in message-translation/interactive-gui.md. Q00 remains partial
 for audible VoiceOver, installed App and another Mac. System Settings reported
 no microphone, so no physical recording acceptance is claimed. No source or
 production changes were needed for these paths.
+
+### 2026-10-06 — durable per-input delivery receipts
+
+T03 moves from NOT_STARTED to IN_PROGRESS. PR82 adds local receipt durability,
+scoped GET-only reconciliation, per-message status/actions, bounded background
+polling and macOS CI regression. osstack task_6037dd38 passed actual client harness
+and full debug build. Sonnet5.5 initial audit completed; capacity, private staging,
+legacy scope and ambiguous acceptance findings corrected. Follow-up audit timed
+out. No production or installed app changed; full T03 acceptance remains open.
+See docs/verification/input-backup-receipts.md for evidence and limitations.
+
+T03 补充复审：Sonnet 5.5 有效复审发现队列饥饿、续期中暂停及逐行钥匙串读取问题，已修复。新增前20条blocked不挡第21条、续期中暂停、回执原子写失败回归；最终 osstack task_6995af82 通过。5000条非删除上限和长期pending查询仍是明确运维技术债，未声称完整完成。

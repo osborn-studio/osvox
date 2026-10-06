@@ -102,6 +102,7 @@ struct ChatWindowView: View {
             while !Task.isCancelled {
                 if let configuration = appState.inputBackup.configuration {
                     await appState.inputBackup.flush(configuration: configuration)
+                    await appState.inputBackup.refreshReceipts(configuration: configuration)
                 }
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
             }
@@ -403,6 +404,7 @@ struct ChatWindowView: View {
             }
 
             ScrollViewReader { proxy in
+                let deliveryStates = selection.isBackupGroup ? appState.inputBackup.deliveryStates() : [:]
                 ScrollView {
                     LazyVStack(spacing: ChatLayoutMetrics.timelineTurnSpacing / 2) {
                         if conversationTimelineItems.isEmpty {
@@ -410,7 +412,7 @@ struct ChatWindowView: View {
                         } else {
                             ForEach(conversationTimelineItems) { item in
                                 VStack(spacing: ChatLayoutMetrics.timelineTurnSpacing / 2) {
-                                    conversationTimelineTurn(item)
+                                    conversationTimelineTurn(item, deliveryStates: deliveryStates)
                                     Divider()
                                         .opacity(0.55)
                                 }
@@ -537,7 +539,7 @@ struct ChatWindowView: View {
     }
 
     @ViewBuilder
-    private func conversationTimelineTurn(_ item: ConversationTimelineItem) -> some View {
+    private func conversationTimelineTurn(_ item: ConversationTimelineItem, deliveryStates: [String: InputBackupDeliveryState]) -> some View {
         switch item {
         case .voice(let message):
             ChatArea(
@@ -554,6 +556,29 @@ struct ChatWindowView: View {
                 translationContent: AnyView(localTranslationActions(message.id).resultBlock),
                 translationActions: AnyView(localTranslationActions(message.id))
             )
+            if selection.isBackupGroup, let state = deliveryStates[message.id] {
+                HStack(spacing: TF.spacingSM) {
+                    Label(state.label, systemImage: state == .delivered ? "checkmark.circle" : "clock")
+                    if state != .local && state != .delivered && state != .conflict {
+                        Button(L("核对状态", "Check status")) {
+                            Task {
+                                if let config = appState.inputBackup.configuration {
+                                    await appState.inputBackup.refreshReceipts(configuration: config, eventID: message.id)
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(appState.inputBackup.refreshing)
+                        .help(appState.inputBackup.refreshing ? L("正在核对投递状态，请稍候", "Checking delivery status; please wait") : state.label)
+                        .accessibilityLabel(L("核对这条输入的飞书投递状态", "Check Feishu delivery status for this input"))
+                    }
+                }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, TF.spacingMD)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(state.label)
+            }
         case .agent(let message):
             let agentInfo = agents.first(where: { $0.id == message.agentId })
             AgentTimelineTurn(

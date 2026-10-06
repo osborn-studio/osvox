@@ -171,7 +171,7 @@
     {
       "id": "T03",
       "title": "逐条Context投递回执与人工核对恢复",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "T00"
       ],
@@ -184,7 +184,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR82 durable scoped receipt UI and bounded GET queries implemented. Swift client harness and full macOS debug build pass; 68 server fixture tests pass. Completed Sonnet5.5 static reviews prompted queue fairness, renewal pause, private persistence, batch rendering and poison-response repairs. HTTP409/digest conflict retains original with no POST/status-only automatic reconciliation. Final osstack evidence in docs/verification/input-backup-receipts.md. Installed GUI/VoiceOver, approved real canary and historical migration remain; cap/archival and polling age policy remain debt."
     },
     {
       "id": "F00",
