@@ -92,10 +92,10 @@ import Darwin
   await inbox.load(request: { _, _, _ in try page([]) }, scope: { identity })
   expect(inbox.writeUncertain) // Filtered/empty reload does not resolve write ambiguity.
   await inbox.retryUncertain(request: { path, method, body in
-   expect(body == uncertainBody && path == "v1/context-private" && method == "POST")
-   let payload = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
+   expect(body == nil && path.hasPrefix("v1/context-private-events/") && method == "GET")
+   let payload = try JSONSerialization.jsonObject(with: uncertainBody!) as! [String: Any]
    var result = source; result["eventId"] = payload["eventId"]; result["text"] = payload["text"]; result["tags"] = payload["tags"]
-   return try bytes(result)
+   return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": result, "mutationId": NSNull()])
   }, scope: { identity })
   expect(!inbox.writeUncertain && inbox.input.isEmpty)
   inbox.reset(); inbox.query = "parser"; inbox.filterTag = "question"
@@ -238,7 +238,10 @@ import Darwin
   var ack = source; ack["eventId"] = pinned!["eventId"]; ack["text"] = pinned!["text"]; ack["tags"] = pinned!["tags"]
   releaseWrite!.resume(returning: try bytes(ack)); await inFlight.value
   expect(!inbox.writeInFlight && inbox.writeUncertain)
-  await inbox.retryUncertain(request: { _, _, _ in try bytes(ack) }, scope: { identity })
+  await inbox.retryUncertain(request: { _, method, body in
+   expect(method == "GET" && body == nil)
+   return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": ack, "mutationId": NSNull()])
+  }, scope: { identity })
   expect(!inbox.writeUncertain)
   let config = try InputBackupConfiguration(endpoint: "https://private.example.test", targetID: "archive")
   var credential = try InputBackupClient.bindCredential("actor-a", to: config.endpoint)
@@ -505,18 +508,17 @@ import Darwin
   }, scope: { durableScope })
   expect(reads == 1 && writes == 1 && restarted.writeUncertain && restarted.input.isEmpty)
   await restarted.retryUncertain(request: { path, method, body in
-    if method == "GET" { reads += 1; return notObserved }
-    writes += 1; expect(body == pinned && path == original.pending.path && method == original.pending.method)
+    reads += 1; expect(body == nil && path == "v1/context-private-events/" + original.pending.eventId && method == "GET")
     var ack = source; ack["eventId"] = original.pending.eventId; ack["text"] = "durable original"; ack["tags"] = []
     ack["revision"] = 1; ack["projectId"] = NSNull(); ack["repositoryId"] = NSNull()
-    return try bytes(ack)
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": ack, "mutationId": NSNull()])
   }, scope: { durableScope })
-  expect(try reads == 2 && writes == 2 && !restarted.writeUncertain && requestVault.load(scope: durableScope).confirmed)
+  expect(try reads == 2 && writes == 1 && !restarted.writeUncertain && requestVault.load(scope: durableScope).confirmed)
   let deniedRequestVault = ContextPrivateRequestStore(directory: root.appendingPathComponent("request-denied"),
     readKey: { nil }, saveKey: { _ in throw ContextPrivateRequestStore.Failure.unavailable })
   let deniedRequest = ContextPrivateInbox(requestStore: deniedRequestVault); deniedRequest.setInput("must stay unsent")
   await deniedRequest.mutate(request: { _, _, _ in writes += 1; return Data() }, scope: { durableScope })
-  expect(writes == 2 && deniedRequest.input == "must stay unsent" && deniedRequest.failed && !deniedRequest.writeUncertain)
+  expect(writes == 1 && deniedRequest.input == "must stay unsent" && deniedRequest.failed && !deniedRequest.writeUncertain)
   var finalizeKey: String?; var allowReplace = true
   let finalizeRoot = root.appendingPathComponent("request-finalize")
   let finalizeVault = ContextPrivateRequestStore(directory: finalizeRoot,
@@ -529,19 +531,19 @@ import Darwin
     ack["revision"] = 1; ack["projectId"] = NSNull(); ack["repositoryId"] = NSNull()
     savedAck = try bytes(ack); allowReplace = false; return savedAck!
   }, scope: { durableScope })
-  expect(try writes == 3 && finalize.writeUncertain && !finalizeVault.load(scope: durableScope).confirmed)
+  expect(try writes == 2 && finalize.writeUncertain && !finalizeVault.load(scope: durableScope).confirmed)
   await finalize.retryUncertain(request: { _, method, _ in
     expect(method == "GET")
     let ack = try JSONSerialization.jsonObject(with: savedAck!)
     return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": ack, "mutationId": NSNull()])
   }, scope: { durableScope })
-  expect(writes == 3 && finalize.writeUncertain) // Known ack but durable finalize failed: zero additional POST.
+  expect(writes == 2 && finalize.writeUncertain) // Known ack but durable finalize failed: zero additional POST.
   allowReplace = true
   await finalize.reconcileUncertain(request: { _, method, _ in
     expect(method == "GET")
     return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": try JSONSerialization.jsonObject(with: savedAck!), "mutationId": NSNull()])
   }, scope: { durableScope })
-  expect(try writes == 3 && !finalize.writeUncertain && finalizeVault.load(scope: durableScope).confirmed)
+  expect(try writes == 2 && !finalize.writeUncertain && finalizeVault.load(scope: durableScope).confirmed)
   let previousKey = requestKey
   requestKey = Data(repeating: 9, count: 32).base64EncodedString()
   expect((try? requestVault.load(scope: durableScope)) == nil)
@@ -572,11 +574,11 @@ import Darwin
   await editRestored.retryUncertain(request: { _, method, _ in
     expect(method == "GET"); return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": newRevision, "mutationId": "mutation-edit-1"])
   }, scope: { currentScope })
-  expect(writes == 3 && editRestored.writeUncertain) // Later revision is not the original ack and cannot be replayed.
+  expect(writes == 2 && editRestored.writeUncertain) // Later revision is not the original ack and cannot be replayed.
   await editRestored.retryUncertain(request: { _, method, _ in
     expect(method == "GET"); currentScope = String(repeating: "b", count: 64); return notObserved
   }, scope: { currentScope })
-  expect(writes == 3 && editRestored.writeUncertain && editRestored.input.isEmpty)
+  expect(writes == 2 && editRestored.writeUncertain && editRestored.input.isEmpty)
   currentScope = durableScope
   editRestored.suspend()
   expect(editRestored.input.isEmpty && editRestored.writeUncertain && editRestored.canStageSavedRequest)
@@ -585,14 +587,11 @@ import Darwin
   var oldRevision = source; oldRevision["revision"] = 1; oldRevision["eventId"] = originalRef.eventId
   oldRevision["projectId"] = NSNull(); oldRevision["repositoryId"] = NSNull()
   await editRestored.retryUncertain(request: { path, method, body in
-    if method == "GET" {
-      return path.contains("/requests/") ? notObserved : try bytes(oldRevision)
-    }
-    expect(method == "PUT" && body == editBody); writes += 1
+    expect(method == "GET" && body == nil && path.contains("/requests/"))
     var ack = oldRevision; ack["revision"] = 2; ack["text"] = "durable edit"; ack["tags"] = []
-    return try bytes(ack)
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": ack, "mutationId": "mutation-edit-1"])
   }, scope: { currentScope })
-  expect(writes == 4 && !editRestored.writeUncertain)
+  expect(writes == 2 && !editRestored.writeUncertain)
 
   // A historical exact nonce proof resolves this edit even if today's source has advanced.
   try requestVault.save(editRecord)
@@ -603,14 +602,14 @@ import Darwin
     expect(method == "GET" && path.hasSuffix("/requests/mutation-edit-1"))
     return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": proof, "mutationId": "mutation-edit-1"])
   }, scope: { durableScope })
-  expect(!proofRestored.writeUncertain && proofRestored.requestRecoveryStatus == "confirmed" && writes == 4)
+  expect(!proofRestored.writeUncertain && proofRestored.requestRecoveryStatus == "confirmed" && writes == 2)
   try requestVault.save(editRecord)
   let mismatchProof = ContextPrivateInbox(requestStore: requestVault)
   mismatchProof.stageSavedRequest(scope: { durableScope })
   await mismatchProof.restoreSavedRequest(request: { _, _, _ in
     return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": proof, "mutationId": "someone-else"])
   }, scope: { durableScope })
-  expect(mismatchProof.writeUncertain && mismatchProof.failed && writes == 4)
+  expect(mismatchProof.writeUncertain && mismatchProof.failed && writes == 2)
   let goodCipher = try Data(contentsOf: cipherPath)
   var corruptCipher = goodCipher; corruptCipher[corruptCipher.count-1] ^= 1
   try corruptCipher.write(to: cipherPath)
@@ -627,7 +626,7 @@ import Darwin
     })
   let postRename = ContextPrivateInbox(requestStore: postRenameVault); postRename.setInput("installed but unsent")
   await postRename.mutate(request: { _, _, _ in writes += 1; return Data() }, scope: { durableScope })
-  expect(writes == 4 && postRename.writeUncertain && postRename.input == "installed but unsent" && postRename.requestRecoveryStatus == "durability")
+  expect(writes == 2 && postRename.writeUncertain && postRename.input == "installed but unsent" && postRename.requestRecoveryStatus == "durability")
   expect(!(try postRenameVault.load(scope: durableScope)).confirmed)
 
   // Non-destructive archive/release and exact-snapshot rollback: isolated temporary keys/files only.
@@ -1225,6 +1224,127 @@ import Darwin
   print("non-destructive archive, interrupted flush, rollback, stale snapshot, wrong key, capacity and typed response checks passed")
 
   print("durable request write-before-HTTP/restart/same-event/finalize-failure/key isolation scenarios passed")
+  }
+
+  do {
+   let owner = String(repeating: "f", count: 64)
+   var inputKey: String?, requestKey: String?
+   let inputStore = ContextPrivateInputStore(directory: root.appendingPathComponent("project-input"), readKey: { inputKey }, saveKey: { inputKey = $0 })
+   let requestStore = ContextPrivateRequestStore(directory: root.appendingPathComponent("project-request"), readKey: { requestKey }, saveKey: { requestKey = $0 })
+   let catalog = try bytes(["version": 1, "projects": [["id": "vox", "name": "Vox", "repositoryId": "team/repo"]]])
+   let auth = try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"])
+   let model = ContextPrivateInbox(requestStore: requestStore, inputStore: inputStore)
+   await model.loadProjects(request: { path, method, body in expect(path == "v1/context-projects" && method == "GET" && body == nil); return catalog }, scope: { owner })
+   expect(model.projects.count == 1 && model.selectedProject == nil)
+   model.chooseProject("vox", scope: { owner })
+   model.setInput("synthetic scoped input", scope: { owner })
+   model.setInputTag("question", scope: { owner })
+   model.chooseProject("", scope: { owner })
+   expect(model.inputAttribution.frozen && model.inputAttribution.project?.repositoryID == "team/repo" && !model.canChooseProject)
+   model.saveInputOffline(scope: { owner })
+   expect(model.inputSavedStatus == "saved")
+   let restored = ContextPrivateInbox(requestStore: requestStore, inputStore: inputStore)
+   restored.stageInputOffline(scope: { owner })
+   var restoreReads = 0
+   await restored.restoreInput(request: { path, method, body in
+    expect(method == "GET" && body == nil); restoreReads += 1
+    return path == "v1/context-projects" ? catalog : auth
+   }, scope: { owner })
+   expect(restoreReads == 2 && restored.input == "synthetic scoped input" && restored.inputAttribution.project?.repositoryID == "team/repo")
+   let remapped = ContextPrivateInbox(requestStore: requestStore, inputStore: inputStore)
+   remapped.stageInputOffline(scope: { owner })
+   await remapped.restoreInput(request: { path, method, body in
+    expect(method == "GET" && body == nil)
+    if path == "v1/context-projects" { return try bytes(["version": 1, "projects": [["id": "vox", "name": "Vox", "repositoryId": "team/remapped"]]]) }
+    return auth
+   }, scope: { owner })
+   expect(remapped.input.isEmpty && remapped.hasStagedInput && remapped.inputSavedStatus == "unavailable")
+   var posts = 0
+   await restored.mutate(request: { path, method, body in
+    if method == "GET" { return path == "v1/context-projects" ? catalog : auth }
+    expect(method == "POST"); posts += 1
+    let payload = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
+    expect(payload["projectId"] as? String == "vox" && payload["expectedRepositoryId"] as? String == "team/repo")
+    var reply = source; reply["eventId"] = payload["eventId"]; reply["projectId"] = "vox"; reply["repositoryId"] = "team/repo"
+    reply["text"] = payload["text"]; reply["tags"] = payload["tags"]
+    return try bytes(reply)
+   }, scope: { owner })
+   expect(posts == 1 && restored.input.isEmpty && !restored.inputAttribution.frozen && restored.requestRecoveryStatus == "confirmed")
+   let unknown = ContextPrivateInbox(requestStore: requestStore)
+   await unknown.loadProjects(request: { _, _, _ in catalog }, scope: { owner })
+   unknown.chooseProject("vox", scope: { owner }); unknown.setInput("unknown synthetic input", scope: { owner })
+   await unknown.mutate(request: { path, method, _ in
+    if method == "GET" { return path == "v1/context-projects" ? catalog : auth }
+    expect(method == "POST"); throw NSError(domain: "synthetic", code: 1)
+   }, scope: { owner })
+   expect(unknown.writeUncertain)
+   var probes = 0
+   await unknown.retryUncertain(request: { _, method, body in
+    expect(method == "GET" && body == nil); probes += 1
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "not-observed", "source": NSNull(), "mutationId": NSNull()])
+   }, scope: { owner })
+   expect(probes == 1 && unknown.writeUncertain && unknown.requestRecoveryStatus == "unknown")
+   let unassigned = ContextPrivateInbox()
+   await unassigned.loadProjects(request: { _, _, _ in catalog }, scope: { owner })
+   unassigned.setInput("unassigned", scope: { owner }); unassigned.chooseProject("vox", scope: { owner })
+   expect(unassigned.inputAttribution.frozen && unassigned.inputAttribution.project == nil)
+   unassigned.newInput(); expect(!unassigned.inputAttribution.frozen && unassigned.selectedProject == nil)
+   var switched = owner
+   await unassigned.loadProjects(request: { _, _, _ in switched = String(repeating: "e", count: 64); return catalog }, scope: { switched })
+   expect(unassigned.projects.isEmpty && unassigned.projectStatus == "unavailable")
+
+   let tagged = ContextPrivateInbox()
+   await tagged.loadProjects(request: { _, _, _ in catalog }, scope: { owner })
+   tagged.chooseProject("vox", scope: { owner }); tagged.setInputTag("question", scope: { owner })
+   tagged.setInputTag("", scope: { owner }); tagged.chooseProject("", scope: { owner })
+   expect(tagged.inputAttribution.frozen && tagged.inputAttribution.project?.id == "vox")
+   let savedProject = ContextPrivateSavedInput(version: 1, scope: owner, text: "revoked input", tag: "", reference: nil, projectId: "vox", repositoryId: "team/repo", savedAt: stamp)
+   // Isolate revocation recovery from the unknown pending request above.
+   let revokedRequests = ContextPrivateRequestStore(directory: root.appendingPathComponent("revoked-requests"), readKey: { nil }, saveKey: { _ in })
+   let revokedReader = ContextPrivateInbox(requestStore: revokedRequests, inputStore: inputStore)
+   try inputStore.save(savedProject); revokedReader.stageInputOffline(scope: { owner })
+   await revokedReader.restoreInput(request: { path, method, _ in
+    expect(method == "GET")
+    return path == "v1/context-projects" ? try bytes(["version": 1, "projects": []]) : auth
+   }, scope: { owner })
+   expect(revokedReader.input.isEmpty && revokedReader.hasStagedInput)
+   let malformed = ContextPrivateInbox()
+   await malformed.loadProjects(request: { _, _, _ in try bytes(["version": 1, "projects": [["id": "vox", "name": "Vox", "repositoryId": "team/repo"], ["id": "vox", "name": "Vox", "repositoryId": "team/repo"]]]) }, scope: { owner })
+   expect(malformed.projects.isEmpty && malformed.projectStatus == "unavailable")
+
+   let preflight = ContextPrivateInbox(requestStore: revokedRequests)
+   await preflight.loadProjects(request: { _, _, _ in catalog }, scope: { owner })
+   preflight.chooseProject("vox", scope: { owner }); preflight.setInput("stale before submission", scope: { owner })
+   var preflightReads = 0
+   await preflight.mutate(request: { path, method, _ in
+    expect(method == "GET"); preflightReads += 1
+    return path == "v1/context-projects" ? try bytes(["version": 1, "projects": []]) : auth
+   }, scope: { owner })
+   expect(preflightReads == 2 && preflight.failed && !preflight.writeUncertain && preflight.input == "stale before submission")
+   let preflightPending = try revokedRequests.hasUnconfirmed(scope: owner)
+   expect(!preflightPending)
+
+   let partialInput = ContextPrivateSavedInput(version: 1, scope: owner, text: "partial snapshot", tag: "", reference: nil, projectId: "vox", repositoryId: nil, savedAt: stamp)
+   expect(!partialInput.valid)
+   let guardedBody = try bytes(["eventId":"guarded-event","visibility":"private","text":"guarded","tags":[],"projectId":"vox","expectedRepositoryId":"team/repo"])
+   let partialPending = ContextPrivateInbox.PendingWrite(path:"v1/context-private",method:"POST",data:guardedBody,mutationId:nil,selected:nil,withdrawn:false,eventId:"guarded-event",text:"guarded",tags:[],projectId:"vox",repositoryId:nil)
+   expect(!ContextPrivateSavedRequest(version:1,scope:owner,pending:partialPending,confirmed:false).valid)
+   let raceRequests = ContextPrivateRequestStore(directory:root.appendingPathComponent("race-requests"),readKey:{ requestKey },saveKey:{ requestKey=$0 })
+   let race = ContextPrivateInbox(requestStore:raceRequests)
+   await race.loadProjects(request:{ _,_,_ in catalog },scope:{ owner })
+   race.chooseProject("vox",scope:{ owner });race.setInput("retain snapshot after server remap",scope:{ owner })
+   var racePosts=0
+   await race.mutate(request:{ path,method,_ in
+    if method=="GET" { return path=="v1/context-projects" ? catalog : auth }
+    racePosts+=1;throw ContextPrivateHTTPFailure(status:409,data:try bytes(["detail":"PRIVATE_CONTEXT_PROJECT_CHANGED"]))
+   },scope:{ owner })
+   expect(racePosts==1 && race.writeUncertain && race.input=="retain snapshot after server remap" && race.serverReplyCode=="PRIVATE_CONTEXT_PROJECT_CHANGED")
+   await race.retryUncertain(request:{ _,method,_ in
+    expect(method=="GET")
+    return try bytes(["version":1,"meaning":"point-in-time-only-not-absence-proof","status":"not-observed","source":NSNull(),"mutationId":NSNull()])
+   },scope:{ owner })
+   expect(racePosts==1 && race.writeUncertain)
+   print("project picker, frozen assigned/unassigned scopes, encrypted recovery/remap refusal and GET-only unknown reconciliation passed")
   }
   print("PASS: \(assertionCount) expect assertions in isolated production private consumer/client harness; failure-path traps also exercised")
   print("private production consumer/client scenarios passed; no network, Keychain, history or backup writes")

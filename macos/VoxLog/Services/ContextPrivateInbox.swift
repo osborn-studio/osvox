@@ -66,10 +66,81 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     private(set) var draftValid = false
     private(set) var hasDraft = false
     var draft = ""
-    var input = "" { didSet { if oldValue != input { inputValueEpoch += 1 } } }
+    var input = "" { didSet { if oldValue != input { inputValueEpoch += 1; freezeInputProject() } } }
     private(set) var inputLimit = false
     private(set) var draftLimit = false
-    var inputTag = "" { didSet { if oldValue != inputTag { inputValueEpoch += 1 } } }
+    var inputTag = "" { didSet { if oldValue != inputTag { inputValueEpoch += 1; freezeInputProject() } } }
+    private(set) var projects: [InputBackupProject] = []
+    private var catalogScope: String?
+    private(set) var selectedProject: InputBackupProjectSnapshot?
+    private(set) var inputAttribution = ContextProjectDraft()
+    private(set) var projectStatus = ""
+    var canChooseProject: Bool { !busy && !writeInFlight && !writeUncertain && !inputAttribution.frozen && editing == nil && emptyInputFrame }
+    private func freezeInputProject() {
+        if !input.isEmpty || !inputTag.isEmpty { inputAttribution.begin(project: selectedProject, accountScope: identity) }
+    }
+    private func resetInputProject(clearCatalog: Bool = false) {
+        selectedProject = nil; inputAttribution.reset()
+        if clearCatalog { projects = []; catalogScope = nil; projectStatus = "" }
+    }
+    func chooseProject(_ id: String, scope: () throws -> String) {
+        guard canChooseProject else { return }
+        do {
+            let current = try scope()
+            guard identity == nil || identity == current else { throw Failure.invalid }
+            let project = projects.first(where: { $0.id == id })
+            guard id.isEmpty || (catalogScope == current && project != nil) else { throw Failure.invalid }
+            identity = current; selectedProject = project?.snapshot
+        } catch { projects = []; catalogScope = nil; projectStatus = "unavailable" }
+    }
+    func setInput(_ value: String, scope: () throws -> String) {
+        do {
+            let current = try scope()
+            guard identity == nil || identity == current else { throw Failure.invalid }
+            identity = current; setInput(value)
+        } catch { failed = true }
+    }
+    func setInputTag(_ value: String, scope: () throws -> String) {
+        do {
+            let current = try scope()
+            guard identity == nil || identity == current else { throw Failure.invalid }
+            identity = current; inputTag = value
+        } catch { failed = true }
+    }
+    private func decodeProjects(_ data: Data) throws -> [InputBackupProject] {
+        struct Catalog: Decodable { let version: Int; let projects: [InputBackupProject] }
+        guard data.count <= 1_000_000, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              Set(object.keys) == Set(["version", "projects"]),
+              let rows = object["projects"] as? [[String: Any]], rows.count <= 1000,
+              rows.allSatisfy({ Set($0.keys) == Set(["id", "name", "repositoryId"]) }),
+              let catalog = try? JSONDecoder().decode(Catalog.self, from: data), catalog.version == 1,
+              catalog.projects.allSatisfy({ $0.isValid && !$0.repositoryId.contains(where: { $0.isWhitespace }) }),
+              Set(catalog.projects.map(\.id)).count == catalog.projects.count else { throw Failure.invalid }
+        return catalog.projects
+    }
+    func loadProjects(request: Request, scope: () throws -> String) async {
+        guard canChooseProject else { return }
+        let token = generation, epoch = inputValueEpoch
+        busy = true
+        defer { if token == generation { busy = false } }
+        do {
+            let data = try await scoped("v1/context-projects", "GET", nil, request: request, scope: scope)
+            let values = try decodeProjects(data)
+            guard token == generation else { return }
+            guard epoch == inputValueEpoch, !inputAttribution.frozen else { projectStatus = "stale"; return }
+            catalogScope = try scope(); projects = values
+            if let selectedProject, !values.contains(where: { $0.snapshot == selectedProject }) { self.selectedProject = nil }
+            projectStatus = "loaded"
+        } catch { if token == generation { projects = []; catalogScope = nil; if !inputAttribution.frozen { selectedProject = nil }; projectStatus = "unavailable" } }
+    }
+    private func verifyNewProject(_ project: InputBackupProjectSnapshot?, request: Request, scope: () throws -> String) async throws {
+        let data = try await scoped("v1/context-private-authorization", "GET", nil, request: request, scope: scope)
+        try validateInputAuthorization(data)
+        if let project {
+            let data = try await scoped("v1/context-projects", "GET", nil, request: request, scope: scope)
+            guard try decodeProjects(data).contains(where: { $0.snapshot == project }) else { throw Failure.invalid }
+        }
+    }
     var query = ""
     var filterTag = ""
     struct WithdrawalReference: Codable, Equatable { let id: String; let eventId: String; let revision: Int; let createdAt: String; let changedAt: String }
@@ -87,7 +158,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             self.eventId = eventId; self.text = text; self.tags = tags; self.projectId = projectId; self.repositoryId = repositoryId; self.inputEditorId = inputEditorId
         }
     }
-    private struct UnsubmittedRecovery: Equatable { let text: String; let tag: String; let scope: String?; let reference: WithdrawalReference?; let editorId: String }
+    private struct UnsubmittedRecovery: Equatable { let text: String; let tag: String; let scope: String?; let reference: WithdrawalReference?; let editorId: String; let project: InputBackupProjectSnapshot? }
     private var unsubmittedRecovery: UnsubmittedRecovery?
     var hasUnsubmittedRecovery: Bool { unsubmittedRecovery != nil }
     var canRecoverUnsubmitted: Bool {
@@ -100,6 +171,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     private var archiveReviewGeneration: Int?
     private(set) var archiveUndo: ContextPrivateRequestStore.ArchiveReview?
     private var archivablePending: PendingWrite? { pendingWrite ?? stagedRequest?.pending }
+    var uncertainProjectInput: Bool { archivablePending.map { $0.selected == nil && $0.projectId != nil } ?? false }
     var canReviewArchive: Bool {
         !busy && !writeInFlight && !hasUnsubmittedRecovery && !hasDraft && requestStore != nil
             && archivablePending.map { input.isEmpty || input == $0.text } == true
@@ -138,16 +210,18 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     func invalidateDraft() { draftEpoch += 1; draftLimit = false; draftTooLarge = false; draft = ""; refs = []; draftValid = false; hasDraft = false }
     func reset() {
+        resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil
         archiveReview = nil; archiveReviewGeneration = nil; archiveUndo = nil
         generation += 1; inputEditorEpoch += 1; sources = []; input = ""; editing = nil; query = ""; inputTag = ""; filterTag = ""
         identity = nil; pendingScope = nil; stagedRequest = nil; requestRecoveryStatus = ""; stagedDraft = nil; savedStatus = ""; unsubmittedRecovery = nil; queryLimit = false; inputLimit = false; draftLimit = false; withdrawalReference = nil; pendingWrite = nil; busy = false; failed = false; writeUncertain = false
         cursor = nil; visited = []; pages = 0; hasMore = false; omitted = false; window = nil; searchSnapshot = nil
-        invalidateDraft()
+        invalidateDraft(); resetInputProject(clearCatalog: true)
     }
     var searchChanged: Bool { searchSnapshot.map { $0 != (query, filterTag) } ?? false }
     func suspend() {
+        resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil
         archiveReview = nil; archiveReviewGeneration = nil; archiveUndo = nil
@@ -159,6 +233,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             writeUncertain = true
             if requestStore != nil { pendingWrite = nil; pendingScope = nil; requestRecoveryStatus = "reload" }
         }
+        resetInputProject(clearCatalog: true)
     }
     func setQuery(_ value: String) {
         queryLimit = value.unicodeScalars.count > 128
@@ -191,7 +266,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             guard identity == nil || identity == current else { throw Failure.invalid }
             let ref = editing.map { WithdrawalReference(id: $0.id, eventId: $0.eventId, revision: $0.revision, createdAt: $0.createdAt, changedAt: $0.revisionChangedAt) }
             let record = ContextPrivateSavedInput(version: 1, scope: current, text: input, tag: inputTag,
-                reference: ref, projectId: editing?.projectId, repositoryId: editing?.repositoryId,
+                reference: ref, projectId: editing?.projectId ?? inputAttribution.project?.id, repositoryId: editing?.repositoryId ?? inputAttribution.project?.repositoryID,
                 savedAt: ISO8601DateFormatter().string(from: max(Date(), ref.flatMap { ContextWeeklySource.timestamp($0.changedAt) } ?? Date())), editorId: inputLineage)
             try inputStore.save(record)
             guard token == generation, epoch == inputValueEpoch, try scope() == current else { return }
@@ -242,13 +317,15 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                       value.projectId == record.projectId, value.repositoryId == record.repositoryId else { throw Failure.invalid }
                 source = value
             } else {
-                let data = try await scoped("v1/context-private-authorization", "GET", nil, request: request, scope: scope)
-                try validateInputAuthorization(data)
+                let project = record.projectId.flatMap { id in record.repositoryId.map { InputBackupProjectSnapshot(id: id, repositoryID: $0) } }
+                try await verifyNewProject(project, request: request, scope: scope)
             }
             guard token == generation, epoch == inputValueEpoch, emptyInputFrame, stagedInput == record,
                   try scope() == current, try requestStore?.hasUnconfirmed(scope: current) != true,
                   try inputStore.loadIfPresent(scope: current) == record else { throw Failure.invalid }
             inputEditorEpoch += 1; editing = source; withdrawalReference = record.reference; inputLineage = record.editorId
+            resetInputProject(); selectedProject = record.projectId.flatMap { id in record.repositoryId.map { InputBackupProjectSnapshot(id: id, repositoryID: $0) } }
+            inputAttribution.begin(project: selectedProject, accountScope: current)
             input = record.text; inputTag = record.tag; stagedInput = nil; inputSavedStatus = "restored"
         } catch { if token == generation { inputSavedStatus = "unavailable" } }
     }
@@ -311,10 +388,11 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     func select(_ source: ContextPrivateSource) {
         guard !busy, !writeUncertain, sources.contains(source), !source.withdrawn else { return }
+        resetInputProject()
         inputLineage = UUID().uuidString.lowercased()
         inputEditorEpoch += 1; inputLimit = false; editing = source; withdrawalReference = WithdrawalReference(id: source.id, eventId: source.eventId, revision: source.revision, createdAt: source.createdAt, changedAt: source.revisionChangedAt); input = source.text ?? ""; inputTag = source.tags?.first ?? ""
     }
-    func newInput() { guard !busy, !writeUncertain else { return }; inputLineage = UUID().uuidString.lowercased(); stagedInput = nil; inputEditorEpoch += 1; inputLimit = false; unsubmittedRecovery = nil; editing = nil; withdrawalReference = nil; input = ""; inputTag = "" }
+    func newInput() { guard !busy, !writeUncertain else { return }; resetInputProject(); inputLineage = UUID().uuidString.lowercased(); stagedInput = nil; inputEditorEpoch += 1; inputLimit = false; unsubmittedRecovery = nil; editing = nil; withdrawalReference = nil; input = ""; inputTag = ""; resetInputProject() }
     func mutate(withdraw: Bool = false, request: Request, scope: () throws -> String) async {
         guard inputStore == nil || requestStore != nil else { failed = true; return }
         guard !busy, !writeInFlight, !writeUncertain, (withdraw || !hasUnsubmittedRecovery), (!withdraw || withdrawalReference != nil), withdraw || ContextPrivateSource.validText(input) else { return }
@@ -322,7 +400,16 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         let token = generation; busy = true; writeInFlight = true; failed = false; invalidateDraft()
         defer { writeInFlight = false; if token == generation { busy = false } }
         do {
+            let currentScope = try scope()
+            guard identity == nil || identity == currentScope, inputAttribution.accountScope == nil || inputAttribution.accountScope == currentScope else { throw Failure.invalid }
             let selected = editing
+            if selected == nil, !withdraw, let project = inputAttribution.project {
+                guard inputAttribution.accountScope == currentScope else { throw Failure.invalid }
+                let epoch = inputValueEpoch
+                try await verifyNewProject(project, request: request, scope: scope)
+                guard token == generation, epoch == inputValueEpoch, try scope() == currentScope,
+                      inputAttribution.project == project else { throw Failure.invalid }
+            }
             var payload: [String: Any] = [:]
             var path = "v1/context-private", method = "POST"
             let reference = withdraw ? withdrawalReference : selected.map { WithdrawalReference(id: $0.id, eventId: $0.eventId, revision: $0.revision, createdAt: $0.createdAt, changedAt: $0.revisionChangedAt) }
@@ -332,16 +419,24 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                 path += "/" + reference.id
                 if withdraw { path += "/withdraw" } else { method = "PUT" }
             } else { payload["eventId"] = UUID().uuidString.lowercased(); payload["visibility"] = "private" }
+            if reference == nil, let project = inputAttribution.project {
+                payload["projectId"] = project.id; payload["expectedRepositoryId"] = project.repositoryID
+            }
             if !withdraw {
                 guard inputTag.isEmpty || ContextPrivateSource.allowedTags.contains(inputTag) else { throw Failure.invalid }
                 payload["text"] = input; payload["tags"] = inputTag.isEmpty ? [] : [inputTag]
                 // Preserve all existing tags when only the original first tag remains selected.
                 if let selected, inputTag == (selected.tags?.first ?? "") { payload["tags"] = selected.tags ?? [] }
             }
+            // Treat attribution as a pair; never fall back to a new-input picker for an edit/withdrawal.
+            let attribution: (String, String)?
+            if reference != nil {
+                attribution = selected?.projectId.flatMap { id in selected?.repositoryId.map { (id, $0) } }
+            } else { attribution = inputAttribution.project.map { ($0.id, $0.repositoryID) } }
             let pending = PendingWrite(path: path, method: method, data: try body(payload), mutationId: payload["requestId"] as? String, selected: reference, withdrawn: withdraw,
                                        eventId: reference?.eventId ?? (payload["eventId"] as! String),
                                        text: payload["text"] as? String, tags: payload["tags"] as? [String],
-                                       projectId: selected?.projectId, repositoryId: selected?.repositoryId, inputEditorId: inputStore == nil ? nil : inputLineage)
+                                       projectId: attribution?.0, repositoryId: attribution?.1, inputEditorId: inputStore == nil ? nil : inputLineage)
             let originalScope = try scope()
             // Durable write before HTTP; a failure never installs a different in-memory request.
             do { try requestStore?.save(.init(version: 1, scope: originalScope, pending: pending, confirmed: false)) }
@@ -395,8 +490,10 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                 throw Failure.invalid
             }
         }
+        resetInputProject()
         unsubmittedRecovery = nil; stagedInput = nil; inputLineage = UUID().uuidString.lowercased()
         sources = []; pages = 0; hasMore = false; inputEditorEpoch += 1; inputLimit = false; editing = nil; input = ""; inputTag = ""
+        resetInputProject()
         withdrawalReference = nil; pendingScope = nil; pendingWrite = nil; writeUncertain = false; failed = false; requestRecoveryStatus = "confirmed"
     }
     func stageSavedRequest(scope: () throws -> String) {
@@ -441,7 +538,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                       source.createdAt == selected.createdAt, source.revisionChangedAt == selected.changedAt,
                       pending.withdrawn || (source.projectId == pending.projectId && source.repositoryId == pending.repositoryId) else { throw Failure.invalid }
             }
-            return false // Never evidence of non-commit; only an explicit original-event retry is allowed.
+            return false // Never evidence of non-commit; retain the immutable request and reconcile again.
         }
         guard status.status == "observed", let raw = object["source"] as? [String: Any] else { throw Failure.invalid }
         let source = try ContextPrivateSource.decode(JSONSerialization.data(withJSONObject: raw))
@@ -503,22 +600,9 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         } }
     }
     func retryUncertain(request: Request, scope: () throws -> String) async {
-        guard !busy, !writeInFlight, writeUncertain, let pending = pendingWrite else { return }
-        serverReplyStatus = nil; serverReplyCode = nil
-        let token = generation; busy = true; failed = false; writeInFlight = true; invalidateDraft()
-        defer { writeInFlight = false; if token == generation { busy = false } }
-        do {
-            guard pendingScope == (try scope()) else { throw Failure.invalid }
-            if requestStore != nil, try await readBack(pending, token: token, request: request, scope: scope) { return }
-            guard token == generation, pendingScope == (try scope()) else { throw Failure.invalid }
-            try bindInput(pending)
-            let data = try await scoped(pending.path, pending.method, pending.data, request: request, scope: scope)
-            guard token == generation else { return }
-            try acceptWrite(data, pending: pending)
-        } catch { if token == generation {
-            if let reply = error as? ContextPrivateHTTPFailure { serverReplyStatus = reply.status; serverReplyCode = reply.code }
-            failed = true
-        } }
+        // Unknown outcomes are reconciled through authenticated GET proofs only.
+        // Missing proof never authorizes replaying an original POST/PUT/DELETE.
+        await reconcileUncertain(request: request, scope: scope)
     }
     func stageSavedDraft(store: ContextPrivateDraftStore, scope: () throws -> String) {
         guard !busy, !writeInFlight, !hasDraft else { return }
@@ -584,11 +668,11 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                 let data = try await scoped("v1/context-private/" + reference.id, "GET", nil, request: request, scope: scope)
                 let value = try ContextPrivateSource.decode(data)
                 guard !value.withdrawn, value.id == reference.id, value.eventId == reference.eventId, value.revision == reference.revision,
-                      value.createdAt == reference.createdAt, value.revisionChangedAt == reference.changedAt else { throw Failure.invalid }
+                      value.createdAt == reference.createdAt, value.revisionChangedAt == reference.changedAt,
+                      value.projectId == recovery.project?.id, value.repositoryId == recovery.project?.repositoryID else { throw Failure.invalid }
                 source = value
             } else {
-                let data = try await scoped("v1/context-private-authorization", "GET", nil, request: request, scope: scope)
-                try validateInputAuthorization(data)
+                try await verifyNewProject(recovery.project, request: request, scope: scope)
             }
             guard token == generation, valueEpoch == inputValueEpoch, try scope() == expectedScope,
                   unsubmittedRecovery == recovery, input.isEmpty, inputTag.isEmpty, editing == nil,
@@ -596,6 +680,8 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                   try requestStore?.hasUnconfirmed(scope: expectedScope) != true else { throw Failure.invalid }
             editing = source; withdrawalReference = recovery.reference
             stagedInput = nil // Supersede hidden in-memory staging only; encrypted files remain untouched.
+            resetInputProject(); selectedProject = recovery.project
+            inputAttribution.begin(project: recovery.project, accountScope: expectedScope)
             inputLineage = recovery.editorId
             inputEditorEpoch += 1; input = recovery.text; inputTag = recovery.tag; inputLimit = false
             unsubmittedRecovery = nil; failed = false
@@ -629,7 +715,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             guard token == generation, draftToken == draftEpoch else { return }
             if !input.isEmpty || !inputTag.isEmpty {
                 let reference = editing.map { WithdrawalReference(id: $0.id, eventId: $0.eventId, revision: $0.revision, createdAt: $0.createdAt, changedAt: $0.revisionChangedAt) }
-                unsubmittedRecovery = UnsubmittedRecovery(text: input, tag: inputTag, scope: identity, reference: reference, editorId: inputLineage)
+                unsubmittedRecovery = UnsubmittedRecovery(text: input, tag: inputTag, scope: identity, reference: reference, editorId: inputLineage, project: editing?.projectId.flatMap { id in editing?.repositoryId.map { InputBackupProjectSnapshot(id: id, repositoryID: $0) } } ?? inputAttribution.project)
                 inputLineage = UUID().uuidString.lowercased() // New visible edits must not reuse the hidden editor lineage.
             }
             invalidateDraft(); clearList(); inputEditorEpoch += 1; editing = nil; input = ""; inputTag = ""; failed = true

@@ -33,7 +33,7 @@ struct ContextPrivateSavedInput: Codable, Equatable {
                   (1...1_000_000).contains(ref.revision), ref.createdAt.count <= 80, ref.changedAt.count <= 80,
                   let created = ContextWeeklySource.timestamp(ref.createdAt), let changed = ContextWeeklySource.timestamp(ref.changedAt),
                   changed >= created, changed <= saved else { return false }
-        } else if projectId != nil { return false }
+        }
         if let project = projectId, let repo = repositoryId {
             guard ContextWeeklySource.identifier(project, maximum: 80), repo.utf8.count <= 200,
                   repo.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\z"#, options: .regularExpression) != nil,

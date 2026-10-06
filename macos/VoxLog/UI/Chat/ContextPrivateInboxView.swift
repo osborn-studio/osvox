@@ -6,9 +6,9 @@ struct ContextPrivateInboxView: View {
     let request: ContextPrivateInbox.Request
     @Environment(\.scenePhase) private var scenePhase
     @State private var inbox: ContextPrivateInbox
-    init(store: ContextPrivateDraftStore, scope: @escaping () throws -> String, request: @escaping ContextPrivateInbox.Request) {
+    init(store: ContextPrivateDraftStore, scope: @escaping () throws -> String, request: @escaping ContextPrivateInbox.Request, inbox: ContextPrivateInbox? = nil) {
         self.store = store; self.scope = scope; self.request = request
-        _inbox = State(initialValue: ContextPrivateInbox(requestStore: ContextPrivateRequestStore(), inputStore: ContextPrivateInputStore()))
+        _inbox = State(initialValue: inbox ?? ContextPrivateInbox(requestStore: ContextPrivateRequestStore(), inputStore: ContextPrivateInputStore()))
     }
     @State private var expanded = false
     @State private var withdrawalReview = false
@@ -119,14 +119,18 @@ struct ContextPrivateInboxView: View {
                             .font(.caption).monospacedDigit()
                         Text(L("回复不证明此前未知请求未提交；原请求仍保留，请核对或显式归档。", "This response does not prove an earlier unknown request did not commit. The original remains; verify or explicitly archive it."))
                     }
+                    if inbox.serverReplyCode == "PRIVATE_CONTEXT_PROJECT_CHANGED" {
+                        Text(L("项目对应的仓库已变更；原文和原归属保留。请核对原请求，不会自动改绑或作为无项目重发。", "Project repository changed; original text and attribution retained. Verify the original request; never rebound or resent as unassigned automatically."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if inbox.failed {
                         Text(L("请求失败或服务未启用；来源核对失败会使来源与草稿失效。未提交编辑恢复及未确认写入请按页面提示处理。", "Request failed or service disabled; failed source checks invalidate sources and drafts. Follow the recovery and unconfirmed-write notices for your local edits."))
                     }
                     if inbox.writeUncertain {
-                        Text(L("写入结果未确认，未自动重试。创建按唯一事件核对；编辑和撤回按独立请求编号核对历史回执，相同内容本身不作证明。冲突时停止重放。历史仍保留。", "Write outcome unconfirmed; no automatic retry. Creation is checked by unique event; edits and withdrawals require their distinct historical request receipt. Matching content alone is not proof. Conflicts stop replay. History remains."))
+                        Text(L("写入结果未确认，未自动重试。创建按唯一事件核对；编辑和撤回按独立请求编号核对历史回执，相同内容本身不作证明。未找到回执也不会重发。历史仍保留。", "Write outcome unconfirmed; no automatic retry. Creation is checked by unique event; edits and withdrawals require their distinct historical request receipt. Matching content alone is not proof. Missing receipts never trigger replay. History remains."))
                     }
                     if inbox.writeUncertain {
-                        Button(L("用原编号和原文重试未确认请求", "Retry unconfirmed request with original ID and text")) {
+                        Button(L("只读核对未确认请求", "Verify unconfirmed request read-only")) {
                             Task { await inbox.retryUncertain(request: request, scope: scope) }
                         }.disabled(inbox.busy || inbox.writeInFlight)
                     }
@@ -152,16 +156,27 @@ struct ContextPrivateInboxView: View {
                         Divider()
                     }
                     HStack {
-                        Text(inbox.editing == nil ? L("新增私人输入（未归属项目）", "New private input (unassigned project)") : L("编辑已选来源（保留项目）", "Edit selected source (preserve project)"))
+                        Text(inbox.editing == nil ? L("新增私人输入", "New private input") : L("编辑已选来源（保留项目）", "Edit selected source (preserve project)"))
                         Button(L("改为新输入（丢弃本机编辑与暂存）", "Start new input (discard local editor and recovery)")) { inbox.newInput(); withdrawalReview = false }
                             .disabled(inbox.busy || inbox.writeUncertain)
                     }
-                    TextEditor(text: Binding(get: { inbox.input }, set: { inbox.setInput($0) })).id(inbox.inputEditorEpoch)
+                    if inbox.editing == nil {
+                        Button(L("读取可选项目（只读）", "Load available projects (read-only)")) { Task { await inbox.loadProjects(request: request, scope: scope) } }.disabled(!inbox.canChooseProject)
+                        Picker(L("项目归属", "Project attribution"), selection: Binding(get: { inbox.selectedProject?.id ?? "" }, set: { inbox.chooseProject($0, scope: scope) })) {
+                            Text(L("未归属项目", "Unassigned project")).tag("")
+                            ForEach(inbox.projects) { Text(verbatim: $0.name + " · " + $0.repositoryId).tag($0.id) }
+                        }.disabled(!inbox.canChooseProject).accessibilityIdentifier("privateContext.projectPicker")
+                        if inbox.inputAttribution.frozen {
+                            Text(L("输入归属已冻结：", "Input attribution frozen: ") + (inbox.inputAttribution.project?.repositoryID ?? L("未归属项目", "Unassigned project"))).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if inbox.projectStatus == "unavailable" { Text(L("项目读取或身份核验失败；原文保留，不自动改变归属。", "Project or identity check failed; text retained, attribution never changed automatically.")) }
+                    }
+                    TextEditor(text: Binding(get: { inbox.input }, set: { inbox.setInput($0, scope: scope) })).id(inbox.inputEditorEpoch)
                         .frame(height: ChatLayoutMetrics.privateInputEditorHeight)
                         .accessibilityLabel(L("私人输入原文", "Private input text"))
                         .disabled(inbox.busy || inbox.writeUncertain)
                     if inbox.inputLimit { Text(L("输入超过8192字元，此次编辑未应用，原文字保留。", "Input exceeds8192 scalar values; edit was rejected and prior text retained.")) }
-                    Picker(L("标签（其他现有标签保持不变，改选将替换）", "Tag (unchanged selection preserves existing tags; changing replaces them)"), selection: $inbox.inputTag) {
+                    Picker(L("标签（其他现有标签保持不变，改选将替换）", "Tag (unchanged selection preserves existing tags; changing replaces them)"), selection: Binding(get: { inbox.inputTag }, set: { inbox.setInputTag($0, scope: scope) })) {
                         Text(L("无标签", "No tag")).tag("")
                         ForEach(ContextPrivateSource.allowedTags, id: \.self) { Text(verbatim: $0).tag($0) }
                     }.disabled(inbox.busy || inbox.writeUncertain)
@@ -225,6 +240,10 @@ struct ContextPrivateInboxView: View {
             if phase != .active { inbox.suspend(); withdrawalReview = false }
         }
         .onChange(of: expanded) { _, value in if !value { inbox.reset(); withdrawalReview = false; discardReview = false } }
+        .onChange(of: try? scope()) { _, _ in
+            // Account/origin change hides volatile old-scope content; encrypted snapshots remain untouched.
+            inbox.reset(); withdrawalReview = false; discardReview = false
+        }
         .onDisappear { inbox.reset() }
     }
 }

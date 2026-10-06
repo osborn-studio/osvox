@@ -32,9 +32,9 @@ struct ContextPrivateSavedRequest: Codable {
             guard let nonce = pending.mutationId, ContextWeeklySource.identifier(nonce, maximum: 128) else { return false }
             expected["requestId"] = nonce; expected["expectedRevision"] = selected.revision
         } else {
-            guard !pending.withdrawn, pending.mutationId == nil, pending.path == "v1/context-private", pending.method == "POST",
-                  pending.projectId == nil, pending.repositoryId == nil else { return false }
+            guard !pending.withdrawn, pending.mutationId == nil, pending.path == "v1/context-private", pending.method == "POST" else { return false }
             expected["eventId"] = pending.eventId; expected["visibility"] = "private"
+            if let project = pending.projectId, let repository = pending.repositoryId { expected["projectId"] = project; expected["expectedRepositoryId"] = repository }
         }
         if pending.withdrawn {
             guard pending.text == nil, pending.tags == nil else { return false }

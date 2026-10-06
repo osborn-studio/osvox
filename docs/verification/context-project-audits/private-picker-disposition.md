@@ -1,0 +1,13 @@
+# Scoped Sonnet 5.5 review disposition
+
+Actual JSON modelUsage/canonicalModel confirms claude-sonnet-5-5, first-party provider, is_error=false for protocol re-audit and both native scoped reviews. Low effort, tool-less, slash commands disabled, bounded execution. The earlier protocol90s and whole-native150s timeouts remain NOT_PASS; no silent model substitution.
+
+Protocol review found no shown blocker but assumed omitted membership/DTO/transaction helpers. Independent tests cover denied membership before snapshot errors, no budget reservation/insertion on mismatch, revoked replay denial and the literal legacy fingerprint golden.
+
+Native delta findings: scope-less legacy setters remain a limited internal compatibility surface; production bindings are scoped and concrete-project writes require pinned scope. Alleged one-sided snapshot hole was rejected against existing pair guards and new partial-record tests. Preflight authorization/catalog checks were added; server remains final authority. GET-only reconciliation is now universal for unknown writes. Repeated begin/clear preserving attribution is intentional until explicit new input. Edit recovery retains exact original pair; stale catalogs clear or report stale.
+
+Contextual follow-up reported no confirmed blocker in provided snippets. Pair-wise attribution derivation replaces per-field fallback. Catalog scope and view account-change reset were added and observed in synthetic GUI. Alleged weaker repository validator was checked against exact ASCII/canonical validators and tests. Unknown writes remain a retained unresolved state, with explicit non-destructive archive/undo; they are not silently retried or treated as missing.
+
+These are scoped static reviews and dispositions, not full product/release audit PASS. Signed Keychain/device acceptance, operator corrupt/key-loss recovery, archive browsing/retention and explicit team publication remain pending. Final universal GET-only change has its own separately retained scoped audit result.
+
+Final GET-only review completed with actual claude-sonnet-5-5 model proof, no visible security blockers. Nonblocking liveness debt: missing/expired request receipts remain unknown; explicit archive/undo stays reachable through retained archivablePending (covered by existing harness). Error classification still conflates network failure and invalid contradictory receipts. IDs are validated by encrypted-store record validation and decoded wire types; they are nonce identifiers, not credentials. View label now explicitly says read-only verification. Durable-finalize failure and no further writes remain harness traps. This review omitted helper implementations and is not a global approval.

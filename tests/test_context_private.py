@@ -734,6 +734,31 @@ def test_repository_snapshot_requires_project_and_preserves_legacy_fingerprint(p
     assert own.status_code == 200
     legacy = {'eventId':'personal-1','text':'需要修复 parser','tags':[], 'projectId':None,'visibility':'private'}
     fingerprint = hashlib.sha256(json.dumps(legacy, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+    assert fingerprint == 'd9238de98473f6f0c0abfcb39972e308c9940f960a1c4a2b18d807b365cee1f3'
     with context.private_context_store.connection() as db:
         assert db.execute('SELECT fingerprint FROM private_context_v1').fetchone()[0] == fingerprint
     assert create(client, headers, expectedRepositoryId=None).json() == own.json()
+
+
+def test_snapshot_denial_precedes_repository_details_and_replay_revocation(private, monkeypatch):
+    client, _, headers, target, context = private
+    actor = next(iter(target.allowed_users))
+    context.projects = (ContextProject(id='vox', org_id=target.org_id, name='Vox', repository_id='team/repo', allowed_users=(actor,)),)
+    journal = context.private_context_store
+    reservations = []
+    original = journal.reserve
+    monkeypatch.setattr(journal, 'reserve', lambda *args, **kwargs: (reservations.append(True), original(*args, **kwargs))[1])
+    mismatch = create(client, headers, projectId='vox', expectedRepositoryId='team/other')
+    assert mismatch.status_code == 409 and mismatch.json()['detail'] == 'PRIVATE_CONTEXT_PROJECT_CHANGED'
+    assert reservations == []
+    with journal.connection() as db:
+        assert db.execute('SELECT count(*) FROM private_context_v1').fetchone()[0] == 0
+        assert db.execute('SELECT count(*) FROM private_context_revisions_v1').fetchone()[0] == 0
+    own = create(client, headers, projectId='vox', expectedRepositoryId='team/repo')
+    assert own.status_code == 200 and len(reservations) == 1
+    context.projects = ()
+    replay = create(client, headers, projectId='vox', expectedRepositoryId='team/repo')
+    assert replay.status_code == 404
+    denied = create(client, headers, eventId='new', projectId='vox', expectedRepositoryId='team/other')
+    assert denied.status_code == 403 and denied.json()['detail'] == 'PRIVATE_CONTEXT_PROJECT_DENIED'
+    assert len(reservations) == 1

@@ -53,7 +53,7 @@ struct ContextPrivateHTTPFailure: Error {
     let code: String?
     init(status: Int, data: Data) {
         self.status = status
-        let known: Set<String> = ["PRIVATE_CONTEXT_CAPACITY", "PRIVATE_CONTEXT_REVISION_LIMIT", "PRIVATE_CONTEXT_REVISION_CONFLICT", "PRIVATE_CONTEXT_REQUEST_CONFLICT", "PRIVATE_CONTEXT_CONFLICT", "PRIVATE_CONTEXT_NOT_FOUND", "PRIVATE_CONTEXT_DISABLED", "PRIVATE_CONTEXT_UNAVAILABLE", "PRIVATE_CONTEXT_PROJECT_DENIED", "ACCOUNT_DISABLED"]
+        let known: Set<String> = ["PRIVATE_CONTEXT_CAPACITY", "PRIVATE_CONTEXT_REVISION_LIMIT", "PRIVATE_CONTEXT_REVISION_CONFLICT", "PRIVATE_CONTEXT_REQUEST_CONFLICT", "PRIVATE_CONTEXT_CONFLICT", "PRIVATE_CONTEXT_NOT_FOUND", "PRIVATE_CONTEXT_DISABLED", "PRIVATE_CONTEXT_UNAVAILABLE", "PRIVATE_CONTEXT_PROJECT_DENIED", "PRIVATE_CONTEXT_PROJECT_CHANGED", "ACCOUNT_DISABLED"]
         let object = (data.count <= 4096 ? try? JSONSerialization.jsonObject(with: data) : nil) as? [String: Any]
         let detail = object?["detail"] as? String
         code = detail.flatMap { known.contains($0) ? $0 : nil }
@@ -520,7 +520,8 @@ final class InputBackupClient {
     func privateContextRequest(path: String, method: String, body: Data?) async throws -> Data {
         let prefix = "v1/context-private"
         let components = path.split(separator: "/", omittingEmptySubsequences: false)
-        let allowed = (path == prefix + "-authorization" && method == "GET" && body == nil)
+        let allowed = (path == "v1/context-projects" && method == "GET" && body == nil)
+            || (path == prefix + "-authorization" && method == "GET" && body == nil)
             || (path == prefix && method == "POST")
             || (path == prefix + "-search" && method == "POST")
             || (path == prefix + "-reference-check" && method == "POST")
