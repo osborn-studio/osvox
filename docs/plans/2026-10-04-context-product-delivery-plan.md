@@ -642,3 +642,7 @@ P00仍IN_PROGRESS：IDE自动多root发现、管理员实际配置上线、回�
 P01/P02改为IN_PROGRESS，仍非完成：新增仅本人/org/current-target/project授权的原始备份读取API和Asia/Shanghai周来源草稿API。原文保持数据，统一user-statement，不将投递当代码完成。旧记录只标记backup-destination，不能从目标ID猜为private/team。只读WAL连接不占投递mutex；有查询预算、严格cursor、分页/缺口提示、损坏/孤立行检查和兼容index。无飞书读取/模型调用/报告发送。
 
 完整个人收件箱、标签/筛选/搜索、修改撤回与派生失效、原生来源面板/可编辑周报/显式发布仍是未实现代码，非简单验收门槛。详见docs/verification/context-own-sources.md。当前GUI锁屏未执行，最终批次分清助手可做GUI/AX与真人麦克风/成员Mac/签名审批。新代码未部署生产。
+
+### 2026-10-06 P01/P02：跨端协议准备
+
+补充version1共享Zod契约和实际Python合成API golden fixture双语言回归：强制本人来源范围、user-statement、backup-destination、requiresUserReview；拒绝夸大完成/验证、版本/额外字段、路径/凭据、重复来源、错误分页与请求身份注入。没有挂载新gateway/nativeconsumer，不等于GUI或报告交付。Loop证据见docs/verification/context-shared-contracts.md；P01/P02仍IN_PROGRESS。

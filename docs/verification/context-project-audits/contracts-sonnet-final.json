@@ -1,0 +1,23 @@
+{
+  "review_type": "completed tools-disabled static review; tests not run by model",
+  "baseline_commit": "5700b2e",
+  "accepted_final_audit": false,
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 3120,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 15791,
+      "webSearchRequests": 0,
+      "costUSD": 0.09480179999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 2209,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result": "**Verdict: no confirmed blockers.** This is a static review of the files shown; nothing was run.\n\n**Confirmed correct**\n- **Microsecond reconstruction:** `Date.parse` floors to the millisecond. Adding `slice(3,6)` of the fraction as sub-millisecond digits gives the exact value for negative epochs too. For example, `…59.999998Z` gives -1 ms × 1000 + 998 = -2 µs. Digits past six are dropped, matching Python's truncation.\n- **Window limit:** a duration of `> 0n` and `<= 31n * 86400000000n` is exact. The `…00.000001Z` case over 31 days correctly fails, and exactly 31 days passes.\n- **Year and UTC overflow:** the UTC-year check covers `0001-01-01T00:00:00+08:00` (UTC year 0) and `9999-12-31T23:00:00-08:00` (UTC year 10000). The `slice(0,4)` check covers year 0000. The week schema checks the same end-date bound.\n- **Fixture cursor:** it decodes to `[1791129600.25, \"<uuid>\"]`. 1791129600 is 2026-10-04T16:00:00Z, which matches the item's `.250000` timestamp, so the cursor and fractional timestamp are consistent. It also fits the unpadded base64url regex and the 256-character limit.\n- **Contracts:** every schema is strict. Page and draft share `hasMore` ↔ `nextCursor` consistency and duplicate-event rejection. Literals pin scope, coverage, evidence kind and review requirement. Repository IDs reject paths, credentials and `.`/`..` segments.\n- **Golden test:** it parses all three fixture shapes and the parsed result `deepEqual`s the input, so no field is silently stripped or defaulted.\n\n**Residuals (not blockers)**\n1. **Cursor pinning:** the cursor is not bound to the query (window, week or limit). As you noted, a future consumer must pin it. Keep this documented, since it is the one real gap before any route is mounted.\n2. **Short offsets:** zod's `datetime({ offset: true })` also accepts `±hh` with no minutes. The fraction regex in `isoMicroseconds` only matches `Z` or `±hh[:]mm`. If a `±hh` string reaches it, the sub-millisecond digits are ignored. It only matters at the exact 31-day boundary, within under 1 ms. I couldn't confirm statically whether `Date.parse` accepts that form at all. If you want it airtight, either tighten the offset regex in the schema or let the fraction regex accept `[+-]\\d{2}(:?\\d{2})?`."
+}
