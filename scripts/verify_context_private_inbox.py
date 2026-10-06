@@ -1180,6 +1180,11 @@ import Darwin
   expect(consumer.inputSavedStatus == "saved" && consumerHTTP == 0)
   consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
   expect(consumer.hasStagedInput && consumer.input.isEmpty && consumerHTTP == 0)
+  expect(!consumer.reconcileDisplayIdentity(previous: nil, current: durableScope) && consumer.hasStagedInput)
+  expect(consumer.reconcileDisplayIdentity(previous: nil, current: String(repeating: "c", count: 64)) && !consumer.hasStagedInput)
+  consumer.stageInputOffline(scope: { durableScope })
+  expect(consumer.hasStagedInput && consumerHTTP == 0)
+
   for malformed: [String: Any] in [
     ["version": true, "allowed": true, "meaning": "current-private-intake-authorization"],
     ["version": 1, "allowed": 1, "meaning": "current-private-intake-authorization"],

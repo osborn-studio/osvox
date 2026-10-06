@@ -232,7 +232,10 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     /// First display identity may arrive after input captures a scope. Preserve only the same owner.
     @discardableResult
     func reconcileDisplayIdentity(previous: String?, current: String?) -> Bool {
-        guard previous != nil || current == nil || (identity != nil && identity != current) else { return false }
+        let capturedOwners = [identity, pendingScope, catalogScope, inputAttribution.accountScope, stagedRequest?.scope, stagedInput?.scope, stagedDraft?.scope,
+                              archiveReview?.scope, archiveUndo?.scope, archiveFilesScope, unsubmittedRecovery?.scope]
+            .compactMap { $0 }
+        guard previous != nil || current == nil || capturedOwners.contains(where: { $0 != current }) else { return false }
         reset()
         return true
     }
