@@ -47,7 +47,7 @@ def test_auth_strict_identity_and_routes(setup):
         == 403
     )
     paths = {route.path for route in client.app.routes}
-    assert paths == {"/healthz", "/v1/input-backups", "/v1/input-backups/{event_id}", "/v1/context-projects"}
+    assert paths == {"/healthz", "/v1/input-backups", "/v1/input-backups/{event_id}", "/v1/context-projects", "/v1/context-inputs", "/v1/context-weekly-draft"}
 
 
 def test_replay_conflict_disabled_and_no_body_in_status(setup):

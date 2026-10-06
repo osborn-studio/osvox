@@ -94,6 +94,8 @@ class BackupStore:
                 first_attempt REAL, next_attempt REAL NOT NULL DEFAULT 0,
                 attempts INTEGER NOT NULL DEFAULT 0, message_id TEXT
             );
+            CREATE INDEX IF NOT EXISTS backup_records_own_time
+                ON backup_records(org,actor,created DESC,id DESC);
         """)
 
     def close(self):

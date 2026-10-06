@@ -319,7 +319,7 @@
     {
       "id": "P01",
       "title": "个人/团队Context可见性、标签和来源",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "P00"
       ],
@@ -332,12 +332,13 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR82 backend foundation only: owner/org/current-target/project-scoped original backup source readback, bounded readonly WAL pagination, immutable attribution and explicit coverage/gaps; deterministic Asia/Shanghai weekly quoted-source draft with consumable cursor. No private intake, tags/search/revision/withdrawal, native source/editor UI or publication yet. Actual tests/audit/Loop evidence in docs/verification/context-own-sources.md. Not deployed or complete."
     },
     {
       "id": "P02",
       "title": "有来源引用的本人可审阅周报草稿",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "P01"
       ],
@@ -350,7 +351,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR82 backend foundation only: owner/org/current-target/project-scoped original backup source readback, bounded readonly WAL pagination, immutable attribution and explicit coverage/gaps; deterministic Asia/Shanghai weekly quoted-source draft with consumable cursor. No private intake, tags/search/revision/withdrawal, native source/editor UI or publication yet. Actual tests/audit/Loop evidence in docs/verification/context-own-sources.md. Not deployed or complete."
     },
     {
       "id": "U00",

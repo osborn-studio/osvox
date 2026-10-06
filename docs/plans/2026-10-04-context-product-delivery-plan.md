@@ -636,3 +636,9 @@ P00仍IN_PROGRESS：IDE自动多root发现、管理员实际配置上线、回�
 项目归属echo已实现：服务端按原始resolved快照返回，客户端POST/GET严格核对。缺失/错误/不支持的echo标为unknown保留原文，禁止自动重发；明确GET匹配后才确认。旧回执只能根据同event/scope的原文HMAC恢复快照，仍需确认，缺原始快照不能猜测。保留原文面板只读，按当前身份/目标隔离，复制时再次核验，不迁移/重发/删除。160项Python、Swift生产harness、完整macOS编译和隔离原生fixture构建通过；有效Sonnet5.5分段/最终diff复审及真实modelUsage已保存。
 
 本次GUI工具报告Mac锁屏，点击/滚动/AX/剪贴板验收为未执行，未绕过。最终人工批次要分开：解锁后助手可代做的合成GUI/AX验收；用户需真人麦克风/第二成员与Mac/签名或生产审批。编译不是GUI通过。P00/T03仍IN_PROGRESS：旧目标/未核验身份迁移、缺原快照、分页/归档上限、IDE自动roots及正式部署未完成。P01/P02知识可见性与周报工作仍需实际开发，不能作为模糊发布门槛替代实现。
+
+### 2026-10-06 P01/P02：本人原始来源读取与周来源草稿基础
+
+P01/P02改为IN_PROGRESS，仍非完成：新增仅本人/org/current-target/project授权的原始备份读取API和Asia/Shanghai周来源草稿API。原文保持数据，统一user-statement，不将投递当代码完成。旧记录只标记backup-destination，不能从目标ID猜为private/team。只读WAL连接不占投递mutex；有查询预算、严格cursor、分页/缺口提示、损坏/孤立行检查和兼容index。无飞书读取/模型调用/报告发送。
+
+完整个人收件箱、标签/筛选/搜索、修改撤回与派生失效、原生来源面板/可编辑周报/显式发布仍是未实现代码，非简单验收门槛。详见docs/verification/context-own-sources.md。当前GUI锁屏未执行，最终批次分清助手可做GUI/AX与真人麦克风/成员Mac/签名审批。新代码未部署生产。

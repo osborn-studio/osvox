@@ -169,6 +169,9 @@ def create_backup_app(
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.context = context
+    from .context_inputs import register_context_input_routes
+
+    register_context_input_routes(app)
     from .feishu_login import login_router
 
     from .feishu_conversations import conversation_router
@@ -195,8 +198,10 @@ def create_backup_app(
             ):
                 return JSONResponse(status_code=403, content={"detail": "NATIVE_CLIENT_REQUIRED"})
         response = await call_next(request)
-        if request.url.path.startswith("/v1/conversations"):
+        if request.url.path.startswith(("/v1/conversations", "/v1/context-inputs", "/v1/context-weekly-draft")):
             response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["X-Content-Type-Options"] = "nosniff"
         if request.url.path.startswith("/v1/auth/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"

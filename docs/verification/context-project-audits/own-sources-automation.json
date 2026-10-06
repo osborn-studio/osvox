@@ -1,0 +1,12 @@
+{
+  "id": "vox-pr-82-auto-fix",
+  "kind": "heartbeat",
+  "name": "Vox remaining delivery loop",
+  "status": "ACTIVE",
+  "rrule": "FREQ=HOURLY;INTERVAL=1",
+  "target_thread_id": "01a0dc9b-9af0-7f01-a244-82524430dfab",
+  "created_at": 1791091652056,
+  "updated_at": 1791279510954,
+  "model_requirement": "--model claude-sonnet-5-5; verify actual modelUsage/canonicalModel; no fallback",
+  "scope": "Existing human-authorized Vox delivery heartbeat only; all other action boundaries preserved."
+}
