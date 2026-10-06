@@ -68,10 +68,15 @@ struct ContextPrivateInboxView: View {
                                     .font(.caption.monospaced())
                                     .accessibilityLabel("\(file.id) · \(file.bytes) " + L("字节", "bytes"))
                             }
+                        } else if inbox.archiveFilesStatus == "loaded" {
+                            Text(L("当前账号范围暂不可核验；归档文件保留，请稍后重新查看。", "Current account scope cannot be verified; archive files retained. Inspect again later."))
+                                .font(.caption).foregroundStyle(.secondary)
                         } else if inbox.archiveFilesStatus == "capacity" {
                             Text(L("归档目录超过只读扫描限制；原文件保留，未清理。", "Archive directory exceeds read-only scan limits; original files retained, no cleanup."))
+                                .font(.caption).foregroundStyle(.secondary)
                         } else if inbox.archiveFilesStatus == "unavailable" {
                             Text(L("归档信息不可安全读取或账号已变化；原文件保留。", "Archive metadata cannot be read safely or the account changed; original files retained."))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     if inbox.hasStagedRequest {
