@@ -253,3 +253,5 @@ Final source SHA256 manifest:
 - `scripts/verify_context_private_inbox.py`: `6195be3389be73e3429826897a14e27038c8ea3bc9d0b595631e85c009ab3766`
 - `scripts/verify_input_backup_client.py`: `6ec022ed9b59ca5df64f654cf78968ae6141dc3405e632d2b9b3cc10e2646ee3`
 - `scripts/launch_context_private_picker_gui.py`: `1d4703edcb16d29dc7dfbdcd2311088741a2cbdbe23ab67ad2d89be14aa4f358`
+
+Functional archive-browser commit: `7e7d9e3d5579c0f3284cd4de3cdd9a9898dd48ff`. This evidence-only follow-up does not change verified source. Both commits are pushed together to avoid duplicate CI.
