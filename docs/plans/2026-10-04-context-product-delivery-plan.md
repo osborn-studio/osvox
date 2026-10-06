@@ -619,3 +619,7 @@ out. No production or installed app changed; full T03 acceptance remains open.
 See docs/verification/input-backup-receipts.md for evidence and limitations.
 
 T03 补充复审：Sonnet 5.5 有效复审发现队列饥饿、续期中暂停及逐行钥匙串读取问题，已修复。新增前20条blocked不挡第21条、续期中暂停、回执原子写失败回归；最终 osstack task_6995af82 通过。5000条非删除上限和长期pending查询仍是明确运维技术债，未声称完整完成。
+
+## 2026-10-06 P00 服务端增量
+
+已接入成员/企业隔离的项目catalog、手动归属和不可变仓库快照；重放按原请求幂等，catalog变更不改写已保存归属；worker再次核验成员权限与快照。140项本地相关测试通过，Sonnet有效审计发现项已修复。客户端项目选择、输入冻结和Git解析尚未接入，P00仍IN_PROGRESS，未部署/配置生产项目。详见 docs/verification/context-project-catalog.md。

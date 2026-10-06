@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .context_projects import ContextProject
 from .auth import AuthService
 from .backup_app import BackupAppContext, ConversationPolicy, create_backup_app
 from .input_backup import BackupStore, Target
@@ -41,10 +42,13 @@ class RuntimeSettings(BaseModel):
     conversations_enabled: bool = False
     conversation_policy: ConversationPolicy = Field(default_factory=ConversationPolicy)
     targets: list[TargetSettings] = Field(default_factory=list)
+    projects: list[ContextProject] = Field(default_factory=list, max_length=1000)
     feishu_login: FeishuLoginSettings | None = None
 
     @model_validator(mode="after")
     def conversation_identity_boundary(self):
+        if len({(p.org_id, p.id) for p in self.projects}) != len(self.projects):
+            raise ValueError("duplicate project configuration")
         if self.conversations_enabled and (
             self.feishu_login is None or len(self.feishu_login.tenant_orgs) != 1
         ):
@@ -176,6 +180,7 @@ def create_runtime_app(
                 enabled=settings.enabled,
                 conversations_enabled=settings.conversations_enabled,
                 conversation_policy=settings.conversation_policy,
+                projects=tuple(settings.projects),
             )
             app.state.context = context
             client = resources.enter_context(httpx.Client(trust_env=False))

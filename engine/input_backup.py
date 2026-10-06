@@ -15,6 +15,7 @@ import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,6 +26,8 @@ class BackupInput(BaseModel):
     eventId: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
     targetId: str = Field(min_length=1, max_length=80)
     text: str = Field(min_length=1, max_length=8192)
+    projectId: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    repoSource: Literal["manual"] | None = None
     repository: str | None = Field(default=None, max_length=200, pattern=r"^[a-zA-Z0-9_./-]+$")
 
 
@@ -100,10 +103,28 @@ class BackupStore:
         with self.lock:
             return self.db.execute("SELECT COUNT(*) FROM backup_records").fetchone()[0]
 
-    def accept(self, org: str, actor: str, value: BackupInput, target: Target, *, sender_name: str | None = None, now=None):
+    @staticmethod
+    def canonical_request(value):
+        payload = value.model_dump()
+        if value.projectId is None and value.repoSource is None:
+            payload.pop("projectId")
+            payload.pop("repoSource")
+        return json.dumps(payload, ensure_ascii=False, sort_keys=True)
+
+    def replay(self, org, actor, value):
+        fingerprint = hashlib.sha256(self.canonical_request(value).encode()).hexdigest()
+        with self.lock:
+            row = self.db.execute("SELECT fingerprint FROM backup_records WHERE org=? AND actor=? AND event=?", (org, actor, value.eventId)).fetchone()
+            if row is None:
+                return None
+            if row["fingerprint"] != fingerprint:
+                raise BackupConflict()
+            return self.status(org, actor, value.eventId)
+
+    def accept(self, org: str, actor: str, value: BackupInput, target: Target, *, sender_name: str | None = None, repository_snapshot: str | None = None, now=None):
         if target.org_id != org or actor not in target.allowed_users or target.id != value.targetId:
             raise PermissionError("target denied")
-        canonical = json.dumps(value.model_dump(), ensure_ascii=False, sort_keys=True)
+        canonical = self.canonical_request(value)
         fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
         key = json.dumps([org, actor, value.eventId], separators=(",", ":"))
         record_id = str(uuid5(NAMESPACE_URL, "vox-backup-record:" + key))
@@ -142,9 +163,14 @@ class BackupStore:
                     ),
                 )
             )
+            stored_payload = canonical
+            if value.projectId is not None:
+                snapshot = json.loads(canonical)
+                snapshot["resolvedRepository"] = repository_snapshot
+                stored_payload = json.dumps(snapshot, ensure_ascii=False, sort_keys=True)
             self.db.execute(
                 "INSERT INTO backup_records VALUES (?,?,?,?,?,?,?,?)",
-                (record_id, org, actor, value.eventId, fingerprint, rendered, created, canonical),
+                (record_id, org, actor, value.eventId, fingerprint, rendered, created, stored_payload),
             )
             self.db.execute(
                 """INSERT INTO backup_outbox
@@ -162,6 +188,21 @@ class BackupStore:
                 (org, actor, event),
             ).fetchone()
             return dict(row) if row else None
+
+    def project_attribution(self, record_id):
+        """Only attribution fields cross into worker authorization, never text."""
+        with self.lock:
+            row = self.db.execute("SELECT raw_payload FROM backup_records WHERE id=?", (record_id,)).fetchone()
+            if row is None:
+                raise LookupError("record unavailable")
+            payload = json.loads(row["raw_payload"])
+            if not isinstance(payload, dict):
+                raise ValueError("invalid attribution")
+            project = payload.get("projectId")
+            repository = payload.get("resolvedRepository")
+            if (project is not None and not isinstance(project, str)) or (repository is not None and not isinstance(repository, str)):
+                raise ValueError("invalid attribution")
+            return project, repository
 
     def recover(self):
         """Only call after obtaining the worker process lock."""

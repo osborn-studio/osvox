@@ -47,7 +47,7 @@ def test_auth_strict_identity_and_routes(setup):
         == 403
     )
     paths = {route.path for route in client.app.routes}
-    assert paths == {"/healthz", "/v1/input-backups", "/v1/input-backups/{event_id}"}
+    assert paths == {"/healthz", "/v1/input-backups", "/v1/input-backups/{event_id}", "/v1/context-projects"}
 
 
 def test_replay_conflict_disabled_and_no_body_in_status(setup):
@@ -370,3 +370,108 @@ def test_sender_name_is_safe_and_replay_keeps_original_attribution(setup):
     db.commit()
     assert client.post("/v1/input-backups", headers=headers, json=body()).status_code == 202
     assert store.db.execute("SELECT rendered FROM backup_records").fetchone()[0] == first
+
+
+def test_project_catalog_and_snapshot_attribution(setup):
+    import json
+    from engine.context_projects import ContextProject
+
+    client, store, headers, target, context = setup
+    actor = next(iter(target.allowed_users))
+    context.projects = (
+        ContextProject(id="vox", org_id=target.org_id, name="Vox", repository_id="osborn-studio/osvox", allowed_users=[actor]),
+        ContextProject(id="private", org_id=target.org_id, name="Secret project", repository_id="team/private", allowed_users=["other"]),
+        ContextProject(id="foreign", org_id="foreign-org", name="Foreign", repository_id="team/foreign", allowed_users=[actor]),
+    )
+    assert client.get("/v1/context-projects").status_code == 401
+    response = client.get("/v1/context-projects", headers=headers)
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"version": 1, "projects": [{"id": "vox", "name": "Vox", "repositoryId": "osborn-studio/osvox"}]}
+    for project in ("private", "foreign", "missing"):
+        denied = client.post("/v1/input-backups", headers=headers, json=body(projectId=project, repoSource="manual"))
+        assert denied.status_code == 403
+        assert denied.json() == {"detail": "PROJECT_DENIED"}
+    assert store.count() == 0
+    selected = body(projectId="vox", repoSource="manual")
+    assert client.post("/v1/input-backups", headers=headers, json=selected).status_code == 202
+    payload = json.loads(store.db.execute("SELECT raw_payload FROM backup_records").fetchone()[0])
+    assert payload["repository"] is None
+    assert payload["resolvedRepository"] == "osborn-studio/osvox"
+    assert payload["projectId"] == "vox" and payload["repoSource"] == "manual"
+    assert client.post("/v1/input-backups", headers=headers, json=selected).status_code == 202
+    job = store.claim(now=10000000000)
+    assert context.authorize_delivery(job)
+    old_projects = context.projects
+    context.projects = ()
+    assert not context.authorize_delivery(job), "revoked project cannot deliver queued input"
+    assert client.post("/v1/input-backups", headers=headers, json=selected).status_code == 202
+    context.projects = old_projects
+    # Operator changes do not silently rewrite an earlier frozen attribution.
+    context.projects = (context.projects[0].model_copy(update={"repository_id": "team/renamed"}),)
+    assert client.post("/v1/input-backups", headers=headers, json=selected).status_code == 202
+    assert store.count() == 1
+    assert not context.authorize_delivery(job), "changed repository cannot silently reroute a queued snapshot"
+    assert json.loads(store.db.execute("SELECT raw_payload FROM backup_records").fetchone()[0]) == payload
+
+
+def test_project_fields_cannot_smuggle_local_paths_or_execution_context(setup):
+    from engine.context_projects import ContextProject
+
+    client, store, headers, target, context = setup
+    context.projects = (ContextProject(id="vox", org_id=target.org_id, name="Vox", repository_id="team/vox", allowed_users=list(target.allowed_users)),)
+    for extra in (
+        {"projectId": "vox"},
+        {"repoSource": "manual"},
+        {"projectId": "vox", "repoSource": "ide"},
+        {"projectId": "vox", "repoSource": "manual", "repository": "../../local"},
+        {"projectId": "vox", "repoSource": "manual", "repository": "https://credential@example.test/repo"},
+    ):
+        assert client.post("/v1/input-backups", headers=headers, json=body(**extra)).status_code == 422
+    assert store.count() == 0
+
+
+def test_unselected_project_preserves_legacy_fingerprint(setup):
+    import hashlib
+    import json
+    client, store, headers, _, _ = setup
+    assert client.post("/v1/input-backups", headers=headers, json=body()).status_code == 202
+    old_payload = {**body(), "repository": None}
+    canonical = json.dumps(old_payload, ensure_ascii=False, sort_keys=True)
+    row = store.db.execute("SELECT raw_payload, fingerprint FROM backup_records").fetchone()
+    assert row["raw_payload"] == canonical
+    assert row["fingerprint"] == hashlib.sha256(canonical.encode()).hexdigest()
+    assert client.post("/v1/input-backups", headers=headers, json=body()).status_code == 202
+
+
+@pytest.mark.parametrize("repository", ["../repo", "owner/..", "/Users/name/repo", "https://token@host/repo", "git@host:owner/repo", "owner/repo/child"])
+def test_project_repository_identifier_is_never_a_path(repository):
+    from pydantic import ValidationError
+    from engine.context_projects import ContextProject
+    with pytest.raises(ValidationError):
+        ContextProject(id="test", org_id="org", name="Test", repository_id=repository, allowed_users=["actor"])
+
+
+def test_project_members_immutable_and_duplicates_fail_early():
+    from pydantic import ValidationError
+    from engine.context_projects import ContextProject
+    from engine.backup_runtime import RuntimeSettings
+    project = {"id": "vox", "org_id": "org", "name": "Vox", "repository_id": "team/vox", "allowed_users": ["actor"]}
+    configured = ContextProject(**project)
+    assert configured.allowed_users == ("actor",)
+    with pytest.raises(ValidationError):
+        configured.allowed_users = ("other",)
+    with pytest.raises(ValidationError):
+        ContextProject(**{**project, "allowed_users": ["actor", "actor"]})
+    with pytest.raises(ValidationError, match="duplicate project configuration"):
+        RuntimeSettings(data_dir="/tmp/unused-fixture", app_id="cli_fixture", app_secret_ref="unused", projects=[project, project])
+
+
+@pytest.mark.parametrize("payload", ['broken', '[]', '{"projectId": true}', '{"projectId": "vox"}'])
+def test_invalid_project_snapshot_blocks_only_its_job(setup, payload):
+    client, store, headers, _, context = setup
+    assert client.post("/v1/input-backups", headers=headers, json=body()).status_code == 202
+    job = store.claim(now=10000000000)
+    with store.db:
+        store.db.execute("UPDATE backup_records SET raw_payload=? WHERE id=?", (payload, job["id"]))
+    assert not context.authorize_delivery(job)
+    assert context.enabled, "bad attribution must not disable entire service"

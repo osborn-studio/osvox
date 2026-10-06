@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .context_projects import ContextProject
 from .auth import AuthService, Edition, Principal, require_principal
 from .input_backup import (
     BackupConflict,
@@ -92,6 +93,8 @@ class BackupAppContext:
     conversations_enabled: bool = False
     conversation_policy: ConversationPolicy = field(default_factory=ConversationPolicy)
 
+    projects: tuple[ContextProject, ...] = ()
+
     conversation_discovery: object | None = None
     conversation_store: object | None = None
     conversation_reading: object | None = None
@@ -101,12 +104,24 @@ class BackupAppContext:
             raise ValueError("backup service requires enterprise authentication")
         if len({(t.org_id, t.id) for t in self.targets}) != len(self.targets):
             raise ValueError("duplicate target configuration")
+        if len({(p.org_id, p.id) for p in self.projects}) != len(self.projects):
+            raise ValueError("duplicate project configuration")
 
     def authorize_delivery(self, job: dict) -> bool:
         if not self.enabled:
             raise DeliveryPaused()
         user = self.auth_service.org_store.get_user(job["actor"])
         if not user or user["status"] != "active" or user["org_id"] != job["org"]:
+            return False
+        try:
+            project_id, repository_id = self.backup_store.project_attribution(job["id"])
+        except (LookupError, ValueError, TypeError):
+            return False
+        if project_id is not None and not any(
+            p.id == project_id and p.org_id == job["org"]
+            and job["actor"] in p.allowed_users and p.repository_id == repository_id
+            for p in self.projects
+        ):
             return False
         return any(
             t.org_id == job["org"]
@@ -213,6 +228,18 @@ def create_backup_app(
             )
         return {"status": "ok", "enabled": context.enabled}
 
+    @app.get("/v1/context-projects")
+    def projects(principal: Principal = Depends(require_principal),
+                 context: BackupAppContext = Depends(current_context)):
+        user = context.auth_service.org_store.get_user(principal.user_id)
+        if not user or user["status"] != "active" or user["org_id"] != principal.org_id:
+            raise HTTPException(403, "ACCOUNT_DISABLED")
+        return JSONResponse(content={"version": 1, "projects": [
+            {"id": p.id, "name": p.name, "repositoryId": p.repository_id}
+            for p in context.projects
+            if p.org_id == principal.org_id and principal.user_id in p.allowed_users
+        ]}, headers={"Cache-Control": "no-store"})
+
     @app.post("/v1/input-backups", status_code=202)
     def submit(
         value: BackupInput,
@@ -227,6 +254,27 @@ def create_backup_app(
         )
         if target is None or not context.allowed_user(target, principal.user_id):
             raise HTTPException(403, "TARGET_DENIED")
+        user = context.auth_service.org_store.get_user(principal.user_id)
+        if not user or user["org_id"] != principal.org_id or user["status"] != "active":
+            raise HTTPException(403, "ACCOUNT_DISABLED")
+        try:
+            existing = context.backup_store.replay(principal.org_id, principal.user_id, value)
+        except BackupConflict:
+            raise HTTPException(409, "EVENT_PAYLOAD_CONFLICT") from None
+        if existing is not None:
+            return existing
+        repository_snapshot = None
+        if value.projectId is not None:
+            project = next((p for p in context.projects if p.id == value.projectId
+                            and p.org_id == principal.org_id
+                            and principal.user_id in p.allowed_users), None)
+            if project is None:
+                raise HTTPException(403, "PROJECT_DENIED")
+            if value.repoSource != "manual" or value.repository not in {None, project.repository_id}:
+                raise HTTPException(422, "INVALID_PROJECT_ATTRIBUTION")
+            repository_snapshot = project.repository_id
+        elif value.repoSource is not None:
+            raise HTTPException(422, "INVALID_PROJECT_ATTRIBUTION")
         # Store keeps its own explicit principal/target guard.
         if principal.user_id not in target.allowed_users:
             from dataclasses import replace
@@ -238,7 +286,7 @@ def create_backup_app(
         try:
             return context.backup_store.accept(
                 principal.org_id, principal.user_id, value, target,
-                sender_name=user["display_name"],
+                sender_name=user["display_name"], repository_snapshot=repository_snapshot,
             )
         except BackupConflict:
             raise HTTPException(409, "EVENT_PAYLOAD_CONFLICT") from None

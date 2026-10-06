@@ -300,7 +300,7 @@
     {
       "id": "P00",
       "title": "项目catalog和明确的仓库归属",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "T00"
       ],
@@ -313,7 +313,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "evidence": "PR82 runtime optional member-scoped project catalog, authenticated GET and manual submission attribution wired into backup service. Original request fingerprint and separate frozen resolvedRepository snapshot preserve replay; worker rechecks project membership/snapshot before delivery. 140 local affected tests pass; osstack tasks task_033572e2/task_267fb82c; actual Sonnet5.5 review repairs. Client selector/input freeze/Git resolution/provisioning/live acceptance pending. See docs/verification/context-project-catalog.md."
     },
     {
       "id": "P01",
