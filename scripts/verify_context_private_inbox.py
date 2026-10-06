@@ -12,7 +12,8 @@ import CryptoKit
 import Darwin
 @main struct Check {
  @MainActor static func main() async throws {
-  func expect(_ value: Bool, line: Int = #line) { if !value { preconditionFailure("synthetic assertion at line \(line)") } }
+  var assertionCount = 0
+  func expect(_ value: Bool, line: Int = #line) { assertionCount += 1; if !value { preconditionFailure("synthetic assertion at line \(line)") } }
   let root = URL(fileURLWithPath: CommandLine.arguments[1])
   let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))) as! [String: Any]
   var source = fixture["source"] as! [String: Any]
@@ -283,10 +284,13 @@ import Darwin
   expect((try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as! NSNumber).intValue == 0o600)
   expect((try FileManager.default.attributesOfItem(atPath: vaultRoot.path)[.posixPermissions] as! NSNumber).intValue == 0o700)
   expect(try vault.load(scope: owner).text == saved.text)
-  try vault.save(saved); expect(try Data(contentsOf: file) != originalCipher) // Random nonce.
+  try vault.save(saved); expect(try Data(contentsOf: file) == originalCipher) // Idempotent retry reflushes without resealing.
+  let changedDraft = ContextPrivateSavedDraft(version: 1, scope: owner, text: "different draft", references: saved.references, savedAt: stamp)
+  try vault.save(changedDraft); expect(try Data(contentsOf: file) != originalCipher)
+  try vault.save(saved)
   let preserved = try Data(contentsOf: file)
   let failedVault = ContextPrivateDraftStore(directory: vaultRoot, readKey: { key }, saveKey: { _ in preconditionFailure("replaced key") }, replace: { _, _ in false })
-  do { try failedVault.save(saved); preconditionFailure("replace failure ignored") } catch {}
+  do { try failedVault.save(changedDraft); preconditionFailure("replace failure ignored") } catch {}
   expect(try Data(contentsOf: file) == preserved)
   expect(!(try FileManager.default.contentsOfDirectory(atPath: vaultRoot.path)).contains(where: { $0.hasPrefix(".draft-") }))
   let oldKey = key; key = nil
@@ -342,6 +346,92 @@ import Darwin
   expect(link(file.path, alias.path) == 0)
   do { _ = try vault.load(scope: owner); preconditionFailure("hard link accepted") } catch {}
   unlink(alias.path)
+
+  // First save may not report durability through an unflushed bootstrap ancestor, including retries.
+  var bootstrapDraftKeyWrites = 0
+  let draftBootstrapRoot = root.appendingPathComponent("draft-bootstrap/Drafts")
+  let failedBootstrapDraft = ContextPrivateDraftStore(directory: draftBootstrapRoot, readKey: { nil }, saveKey: { _ in bootstrapDraftKeyWrites += 1 }, syncParent: { fd in
+    var checkedPath = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(fd, F_GETPATH, &checkedPath) == 0 else { return false }
+    return !String(cString: checkedPath).hasSuffix("/queue") && fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0
+  })
+  for _ in 0..<2 { do { try failedBootstrapDraft.save(saved); fatalError("draft bootstrap durability bypassed") } catch {} }
+  expect(bootstrapDraftKeyWrites == 0 && !FileManager.default.fileExists(atPath: draftBootstrapRoot.appendingPathComponent(owner + ".v1.aes").path))
+  let intermediateDraftRoot = root.appendingPathComponent("draft-intermediate-link")
+  try FileManager.default.createSymbolicLink(at: intermediateDraftRoot, withDestinationURL: vaultRoot)
+  let unsafeDraft = ContextPrivateDraftStore(directory: intermediateDraftRoot.appendingPathComponent("Drafts"), readKey: { key }, saveKey: { _ in fatalError("unsafe draft key write") })
+  do { try unsafeDraft.save(saved); fatalError("draft intermediate symlink accepted") } catch {}
+  do { _ = try unsafeDraft.load(scope: owner); fatalError("draft intermediate symlink read") } catch {}
+  expect(!FileManager.default.fileExists(atPath: vaultRoot.appendingPathComponent("Drafts").path))
+  // Fail the parent flush after rename; retry cannot bypass the failure merely because bytes are visible.
+  let flushVault = ContextPrivateDraftStore(directory: vaultRoot, readKey: { key }, saveKey: { _ in fatalError("existing draft key replaced") }, syncParent: { fd in
+    var checkedPath = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(fd, F_GETPATH, &checkedPath) == 0 else { return false }
+    if String(cString: checkedPath).hasSuffix("/encrypted-vault") { return false }
+    return fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0
+  })
+  do { try flushVault.save(saved); fatalError("identical draft skipped chain reflush") } catch {}
+  expect(try Data(contentsOf: file) == preserved)
+  var installFlushCalls = 0
+  let installedVault = ContextPrivateDraftStore(directory: vaultRoot, readKey: { key }, saveKey: { _ in fatalError("installed draft changed key") }, syncParent: { fd in
+    var checkedPath = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(fd, F_GETPATH, &checkedPath) == 0 else { return false }
+    if String(cString: checkedPath).hasSuffix("/encrypted-vault") {
+      installFlushCalls += 1; if installFlushCalls >= 2 { return false }
+    }
+    return fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0
+  })
+  do { try installedVault.save(changedDraft); fatalError("installed draft parent failure ignored") }
+  catch ContextPrivateDraftStore.Failure.installed {} catch { fatalError("installed draft failure misclassified") }
+  expect(try vault.load(scope: owner).text == changedDraft.text)
+  do { try installedVault.save(changedDraft); fatalError("installed retry silently succeeded") } catch {}
+  try vault.save(saved)
+  // Scope cap permits replacement by strict basename, with no cleanup of older scope files.
+  var draftQuotaKey: String?
+  let draftQuotaRoot = root.appendingPathComponent("draft-quota")
+  let quotaDraft = ContextPrivateDraftStore(directory: draftQuotaRoot, readKey: { draftQuotaKey }, saveKey: { draftQuotaKey = $0 })
+  try quotaDraft.save(saved)
+  let quotaCipher = try Data(contentsOf: draftQuotaRoot.appendingPathComponent(owner + ".v1.aes"))
+  for i in 1...63 {
+    let other = draftQuotaRoot.appendingPathComponent(String(format: "%064x", i) + ".v1.aes")
+    try quotaCipher.write(to: other); try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: other.path)
+  }
+  let newScopeDraft = ContextPrivateSavedDraft(version: 1, scope: String(repeating: "f", count: 64), text: "new scope", references: saved.references, savedAt: stamp)
+  do { try quotaDraft.save(newScopeDraft); fatalError("draft scope quota ignored") } catch ContextPrivateDraftStore.Failure.capacity {} catch { fatalError("draft scope capacity misclassified") }
+  try quotaDraft.save(changedDraft)
+  expect(try quotaDraft.load(scope: owner).text == changedDraft.text)
+  var byteDraftKey: String?
+  let byteDraftRoot = root.appendingPathComponent("draft-byte-quota")
+  let byteDraft = ContextPrivateDraftStore(directory: byteDraftRoot, readKey: { byteDraftKey }, saveKey: { byteDraftKey = $0 })
+  try byteDraft.save(saved)
+  let byteDraftCipher = try Data(contentsOf: byteDraftRoot.appendingPathComponent(owner + ".v1.aes"))
+  for i in 1...32 {
+    let other = byteDraftRoot.appendingPathComponent(String(format: "%064x", i) + ".v1.aes")
+    expect(FileManager.default.createFile(atPath: other.path, contents: nil, attributes: [.posixPermissions: 0o600]))
+    let handle = try FileHandle(forWritingTo: other); try handle.truncate(atOffset: 2_000_000); try handle.close()
+  }
+  do { try byteDraft.save(changedDraft); fatalError("draft byte quota ignored") } catch ContextPrivateDraftStore.Failure.capacity {} catch { fatalError("draft byte capacity misclassified") }
+  expect(try Data(contentsOf: byteDraftRoot.appendingPathComponent(owner + ".v1.aes")) == byteDraftCipher)
+  let fullDraftModel = ContextPrivateInbox()
+  await fullDraftModel.load(request: { _, _, _ in try page([source]) }, scope: { owner })
+  await fullDraftModel.reviewDraft(create: true, request: { _, _, _ in validGate }, scope: { owner })
+  fullDraftModel.draft = "new draft blocked by quota"; var draftQuotaReads = 0
+  await fullDraftModel.saveDraft(store: byteDraft, request: { _, method, _ in draftQuotaReads += 1; expect(method == "POST"); return validGate }, scope: { owner })
+  expect(draftQuotaReads == 1 && fullDraftModel.hasDraft && fullDraftModel.draft == "new draft blocked by quota")
+  expect(fullDraftModel.savedStatus.contains("容量已满") || fullDraftModel.savedStatus.contains("capacity reached"))
+  expect(try Data(contentsOf: byteDraftRoot.appendingPathComponent(owner + ".v1.aes")) == byteDraftCipher)
+  var entriesDraftKey: String?
+  let entriesDraftRoot = root.appendingPathComponent("draft-entry-quota")
+  let entriesDraft = ContextPrivateDraftStore(directory: entriesDraftRoot, readKey: { entriesDraftKey }, saveKey: { entriesDraftKey = $0 })
+  try entriesDraft.save(saved)
+  let entryCipher = try Data(contentsOf: entriesDraftRoot.appendingPathComponent(owner + ".v1.aes"))
+  for i in 1...255 {
+    expect(FileManager.default.createFile(atPath: entriesDraftRoot.appendingPathComponent("foreign-\(i)").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+  }
+  do { try entriesDraft.save(changedDraft); fatalError("draft streamed entry cap ignored") } catch ContextPrivateDraftStore.Failure.capacity {} catch { fatalError("draft entry capacity misclassified") }
+  expect(try Data(contentsOf: entriesDraftRoot.appendingPathComponent(owner + ".v1.aes")) == entryCipher)
+  expect(try FileManager.default.contentsOfDirectory(atPath: entriesDraftRoot.path).count == 257)
+  print("private draft bootstrap retry, static ancestor checks, installed-flush classification and scope/byte quotas passed")
   inbox.reset()
   await inbox.load(request: { _, _, _ in try page([source]) }, scope: { owner })
   await inbox.reviewDraft(create: true, request: { _, _, _ in validGate }, scope: { owner })
@@ -885,6 +975,7 @@ import Darwin
 
   print("durable request write-before-HTTP/restart/same-event/finalize-failure/key isolation scenarios passed")
   }
+  print("PASS: \(assertionCount) expect assertions in isolated production private consumer/client harness; failure-path traps also exercised")
   print("private production consumer/client scenarios passed; no network, Keychain, history or backup writes")
  }
 }

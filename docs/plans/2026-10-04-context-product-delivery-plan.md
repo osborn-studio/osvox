@@ -714,3 +714,8 @@ osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生�
 ### 2026-10-06 P01：内存暂存恢复同样只读核验并保留原编辑编号
 
 旧恢复路径不再通过load/search清空当前编辑；使用新输入授权GET或原id/revision GET，前后核对generation/input-value epoch/原身份与空编辑框。修复等待期间新字/标签被旧暂存覆盖，保留tag-only选择，并让经过suspend的暂存恢复继续使用原editorId，使提交前关联已保存快照仍有效。UI禁用有新编辑时的恢复并说明保留/清空顺序。实际Sonnet5.5结果及逐项处置在volatile-input-disposition.md；Loop证据追加到context-private-inputs.md。任务catalog的P01/P02 evidence重写为当前状态，去掉已实现却仍写“未实现”的历史追加矛盾；历史过程仍在总计划/验证文档。任务不因此标为完成，生产、真实GUI/VoiceOver和存储运维等门槛保留。
+
+
+### 2026-10-06 P02：私人草稿刷盘可靠性与流式容量管理
+
+保持现有schema/key/AAD/路径不迁移，补齐中间目录安全核验、首建及重试完整目录链刷盘，已安装但未确认与容量满分开。相同快照不重seal但重新刷盘；64 scope/64MB/256直接条目限制，fd/readdir流式扫描到第257项即拒绝，原密文与外来/孤儿文件不自动清理。现有草稿正文在容量错误后保留并给准确内联提示。有效的缩小范围Sonnet5.5审计及处置已记录；整体90s审计timeout不算pass。P02仍IN_PROGRESS，错key/损坏/孤儿恢复工具、留存回收、真人Keychain/GUI/VoiceOver、周报完整性和发布未完成；新代码未安装/部署/启用。

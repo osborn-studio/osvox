@@ -94,3 +94,14 @@ acceptance and final release remain separate unfinished work.
 Apple reference: [Reducing disk writes](https://developer.apple.com/documentation/xcode/reducing-disk-writes).
 
 Final strict-key verification: osstack task_eae5bf52 / run_1b978ef7-c531-405a-92bf-f4ba74670eb1 reran all three native harnesses, full compile and Ruff/diff successfully. Native GUI tool reported Mac locked; GUI/VoiceOver remains unexecuted.
+
+
+## 2026-10-06 storage reliability increment
+
+Draft wire schema, existing key identifier, AAD and destination are unchanged; existing authenticated version1 records remain readable. Adds static intermediate ancestor owner/directory/no-group-other-write checks, durable first-create directory+parent chain, full chain reflush on interrupted creation retry and identical-snapshot reflush without resealing. New writes are bounded to64 recognized scope files,64MB encrypted snapshot bytes,2MB per snapshot,256 direct entries. Directory traversal now streams via checked directory fd/readdir and stops on the257th entry instead of allocating an unbounded array. It never traverses child directories or automatically removes user/foreign/orphan files. Exact-scope replacement at the scope cap is tested. Capacity has a distinct inline status retaining the visible draft and existing ciphertext. Rename-before-parent-flush failure is `.installed`; the existing UI honestly says encrypted content may already have been replaced. Only failed-operation staging is cleaned; after successful rename, its old temporary name is not unlinked.
+
+Scoped first-party Sonnet5.5 result/actual modelUsage and disposition are in `context-project-audits/draft-stream-sonnet.json` and `draft-durability-disposition.md`. General90s review timed out and was not passed. Scoped review is not full product acceptance. Final Loop evidence follows after actual log/state inspection.
+
+Remaining: unsupported filesystems failclosed, orphan/corrupt/key-loss operator recovery, retention/reclamation, signed real Keychain ACL, installed GUI/VoiceOver/second-device, private weekly completeness/publication and default-off activation. No automatic key reset/cleanup, tenant calls, installation or production enablement performed.
+
+Final isolated acceptance: osstack `task_c3dbe539`, `run_66b0039a-dfaa-4792-8d98-c366351ab215`, loop `loop_2e9cd0fa-2a95-4989-a84c-44093a19192d`. The complete final state and log were read: execute and diff verifier exit 0; 638 actual `expect` assertions (not 638 independent test cases), full macOS build and Ruff passed. Evidence: ignored local `build/context-projects/DRAFT-RELIABILITY-ACCEPTANCE-20261006.{json,log}`. Earlier case-only `PRIVATE-DRAFT-FINAL` naming collided with a historical state on this case-insensitive filesystem; that mixed state is not used as final acceptance. No backend, network, real Keychain, chat-history or backup writes were exercised. GUI/VoiceOver and real-device acceptance remain pending.

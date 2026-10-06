@@ -540,6 +540,8 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                   zip(refs, snapshot.references).allSatisfy({ $0.0.0 == $0.1.id && $0.0.1 == $0.1.revision }) else { throw Failure.invalid }
             try store.save(snapshot)
             savedStatus = L("本次草稿已加密保存到本机；未上传或发布。", "This draft saved encrypted locally; not uploaded or published.")
+        } catch ContextPrivateDraftStore.Failure.capacity {
+            if token == generation { savedStatus = L("本机私人草稿容量已满；已有加密文件保留，未自动清理。", "Local private draft capacity reached; existing encrypted files retained, no automatic cleanup.") }
         } catch { if token == generation { savedStatus = L("保存未确认，未写入明文；可能已替换加密文件，请重新载入核对。", "Save unconfirmed; no plaintext write. The encrypted file may already have been replaced; reload to check.") } }
     }
     func revealSavedDraft(request: Request, scope: () throws -> String) async {
