@@ -426,6 +426,39 @@ final class InputBackupClient {
         return reply.projects
     }
 
+    /// Explicit own-source read. Identity and origin remain pinned across renewal and I/O.
+    func fetchWeeklySources(week: String, cursor: String?) async throws -> Data {
+        if let cursor {
+            guard !cursor.isEmpty, cursor.utf8.count <= 256,
+                  cursor.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else {
+                throw InputBackupError.configuration
+            }
+        }
+        guard readable else { throw InputBackupError.storage }
+        guard let config = configuration else { throw InputBackupError.configuration }
+        let activeGeneration = generation
+        let originalScope = try scopeKey(config)
+        if let raw = credential(), Self.credentialToken(raw, for: config.endpoint)?.hasPrefix("vox_sso_") == true,
+           let ensureCredential, !(await ensureCredential()) { throw InputBackupError.credential }
+        guard generation == activeGeneration, let initial = credential(),
+              let token = Self.credentialToken(initial, for: config.endpoint) else { throw InputBackupError.credential }
+        let scope = try scopeKey(config, snapshot: initial)
+        guard scope == originalScope else { throw InputBackupError.credential }
+        var components = URLComponents(url: config.endpoint.appendingPathComponent("v1/context-weekly-draft"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "week", value: week)]
+        if let cursor { components.queryItems?.append(URLQueryItem(name: "cursor", value: cursor)) }
+        guard let url = components.url else { throw InputBackupError.configuration }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        let (data, code) = try await send(request)
+        try Task.checkCancellation()
+        guard generation == activeGeneration, configuration == config, let current = credential(),
+              try scopeKey(config, snapshot: current) == scope else { throw InputBackupError.credential }
+        guard code == 200, data.count <= 4_000_000 else { throw InputBackupError.configuration }
+        return data
+    }
+
     /// A bounded, read-only pass. Never reposts unknown or missing deliveries.
     func refreshReceipts(configuration: InputBackupConfiguration, eventID: String? = nil) async {
         guard readable, !refreshing, salt != nil, !receipts.isEmpty else { return }
@@ -623,7 +656,12 @@ final class InputBackupClient {
         config.timeoutIntervalForResource = 20
         let session = URLSession(configuration: config, delegate: BackupRedirectPolicy(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
-        let (data, response) = try await session.data(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < 4_000_000 else { throw InputBackupError.limit }
+            data.append(byte)
+        }
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 }

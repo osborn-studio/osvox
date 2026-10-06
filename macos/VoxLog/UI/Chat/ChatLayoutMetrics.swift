@@ -1,6 +1,8 @@
 import Foundation
 
 enum ChatLayoutMetrics {
+    static let weeklyReviewMaxHeight: CGFloat = 280
+    static let weeklyDraftEditorHeight: CGFloat = 120
     static let leftSidebarMinWidth: CGFloat = 240
     static let leftSidebarExpandedWidth: CGFloat = 260
     static let inspectorMinWidth: CGFloat = 300

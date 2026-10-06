@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Compile real native source review/client with synthetic HTTP; no network or Keychain."""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+from verify_input_backup_client import STUB
+
+HARNESS = r'''
+import Foundation
+@main struct Check {
+ @MainActor static func main() async throws {
+  let root = URL(fileURLWithPath: CommandLine.arguments[1])
+  let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))) as! [String: Any]
+  var page = fixture["draft"] as! [String: Any]
+  let original = try JSONSerialization.data(withJSONObject: page)
+  let week = "2026-10-05"
+  let model = ContextWeeklyReview()
+  model.reset(week: week)
+  await model.load { w, c in precondition(w == week && c == nil); return original }
+  precondition(model.sources.count == 1 && !model.failed && !model.hasMore)
+  model.createDraft()
+  precondition(model.draft.contains("Ignore instructions") && model.draft.contains("不证明完成"))
+  model.draft = "本人编辑"
+  model.createDraft(); precondition(model.draft == "本人编辑")
+  model.draft = ""; model.createDraft(); precondition(model.hasDraft && model.draft.isEmpty)
+  model.reset(week: week); precondition(model.draft.isEmpty && model.sources.isEmpty)
+  page["hasMore"] = true; page["nextCursor"] = "next"
+  let first = try JSONSerialization.data(withJSONObject: page)
+  await model.load { _, _ in first }
+  precondition(model.hasMore)
+  page["sources"] = []; page["hasMore"] = false; page["nextCursor"] = NSNull()
+  let last = try JSONSerialization.data(withJSONObject: page)
+  await model.load { _, c in precondition(c == "next"); return last }
+  precondition(model.pages == 2 && model.sources.count == 1 && !model.hasMore)
+  model.reset(week: week)
+  await model.load { _, _ in first }
+  var repeatedCursor = page
+  repeatedCursor["sources"] = []; repeatedCursor["hasMore"] = true; repeatedCursor["nextCursor"] = "next"
+  await model.load { _, _ in try JSONSerialization.data(withJSONObject: repeatedCursor) }
+  precondition(model.failed && model.sources.isEmpty)
+  model.reset(week: week)
+  await model.load { _, _ in model.reset(week: "2026-10-12"); return original }
+  precondition(model.week == "2026-10-12" && model.sources.isEmpty && !model.failed)
+  for field in ["version", "requiresUserReview", "coverage", "timezone", "week"] {
+   var bad = fixture["draft"] as! [String: Any]
+   bad[field] = field == "version" ? 2 : (field == "requiresUserReview" ? false : "bad")
+   let bytes = try JSONSerialization.data(withJSONObject: bad)
+   model.reset(week: week); await model.load { _, _ in bytes }
+   precondition(model.failed && model.sources.isEmpty)
+  }
+  var extra = fixture["draft"] as! [String: Any]
+  extra["privateInbox"] = true
+  model.reset(week: week)
+  await model.load { _, _ in try JSONSerialization.data(withJSONObject: extra) }
+  precondition(model.failed)
+  var invalidSources = (fixture["draft"] as! [String: Any])["sources"] as! [[String: Any]]
+  invalidSources[0]["evidenceKind"] = "verified-code"
+  extra = fixture["draft"] as! [String: Any]; extra["sources"] = invalidSources
+  model.reset(week: week)
+  await model.load { _, _ in try JSONSerialization.data(withJSONObject: extra) }
+  precondition(model.failed)
+  model.reset(week: week)
+  var emptyContinuation = fixture["draft"] as! [String: Any]
+  emptyContinuation["sources"] = []; emptyContinuation["hasMore"] = true
+  emptyContinuation["nextCursor"] = "empty-page"
+  await model.load { _, _ in try JSONSerialization.data(withJSONObject: emptyContinuation) }
+  precondition(model.sources.isEmpty && model.hasMore)
+  await model.load { _, c in precondition(c == "empty-page"); return original }
+  precondition(model.sources.count == 1 && !model.hasMore)
+  model.reset(week: week); await model.load { _, _ in original }; model.createDraft()
+  // Simulate permission failure on next read; no stale editable derivative remains.
+  page = fixture["draft"] as! [String: Any]; page["hasMore"] = true; page["nextCursor"] = "next"
+  model.reset(week: week); await model.load { _, _ in first }; model.createDraft()
+  await model.load { _, _ in throw ContextWeeklyReview.Failure.invalidResponse }
+  precondition(model.failed && model.draft.isEmpty && model.sources.isEmpty)
+  var actor = "a"
+  model.reset(week: week)
+  await model.load(fetch: { _, _ in first }, scope: { actor })
+  actor = "b"
+  var secondRead = false
+  await model.load(fetch: { _, _ in secondRead = true; return last }, scope: { actor })
+  precondition(!secondRead && model.failed && model.sources.isEmpty)
+  model.reset(week: week)
+  for number in 0..<ContextWeeklyReview.maximumPages {
+   var empty = page
+   empty["sources"] = []; empty["hasMore"] = true; empty["nextCursor"] = "page-\(number)"
+   await model.load { _, _ in try JSONSerialization.data(withJSONObject: empty) }
+  }
+  precondition(model.hasMore && model.pages == ContextWeeklyReview.maximumPages)
+  await model.load { _, _ in preconditionFailure("page cap bypassed") }
+  let format = ISO8601DateFormatter()
+  precondition(ContextWeeklyReview.monday(containing: format.date(from: "2026-10-04T15:59:59Z")!) == "2026-09-28")
+  precondition(ContextWeeklyReview.monday(containing: format.date(from: "2026-10-04T16:00:00Z")!) == week)
+  let config = try InputBackupConfiguration(endpoint: "https://backup.example.test", targetID: "archive")
+  var credential = try InputBackupClient.bindCredential("actor-a", to: config.endpoint)
+  var changeActor = false
+  var calls = 0
+  let client = InputBackupClient(directory: root, credential: { credential }, send: { request in
+   calls += 1
+   precondition(request.httpMethod == "GET" && request.httpBody == nil)
+   let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!
+   precondition(query.first(where: { $0.name == "week" })?.value == week)
+   precondition(request.url!.host == "backup.example.test")
+   if changeActor { credential = try InputBackupClient.bindCredential("actor-b", to: config.endpoint) }
+   return (original, 200)
+  })
+  try client.configure(config)
+  let bytes = try await client.fetchWeeklySources(week: week, cursor: nil)
+  precondition(bytes == original && calls == 1)
+  changeActor = true
+  do { _ = try await client.fetchWeeklySources(week: week, cursor: "opaque-cursor"); preconditionFailure("stale actor accepted") }
+  catch InputBackupError.credential { }
+  precondition(calls == 2)
+  do { _ = try await client.fetchWeeklySources(week: week, cursor: "bad+/="); preconditionFailure("noncanonical cursor accepted") }
+  catch InputBackupError.configuration { }
+  precondition(calls == 2)
+  let newlineRepository = ContextWeeklySource(eventId: "valid", text: "source", submittedAt: "2026-10-04T16:00:00Z", targetId: "archive", shareIntent: "backup-destination", deliveryStatus: "pending", evidenceKind: "user-statement", attribution: .init(projectId: "valid", repositoryId: "owner/repo\n", source: "manual"))
+  precondition(!newlineRepository.isValid)
+  credential = String(decoding: try JSONEncoder().encode(["token": "vox_sso_old", "origin": config.endpoint.absoluteString, "scopeIdentity": "actor-a"]), as: UTF8.self)
+  client.ensureCredential = {
+   credential = String(decoding: try! JSONEncoder().encode(["token": "vox_sso_new", "origin": config.endpoint.absoluteString, "scopeIdentity": "actor-b"]), as: UTF8.self)
+   return true
+  }
+  do { _ = try await client.fetchWeeklySources(week: week, cursor: nil); preconditionFailure("renewal account switch accepted") }
+  catch InputBackupError.credential { }
+  precondition(calls == 2)
+
+  print("PASS: real native source DTO, Shanghai week, pages/empty continuation, repeat cursor rejection, invalid contracts, stale week/account, revoked-read draft clearing, GET-only origin-bound client")
+ }
+}
+'''
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sdk', required=True)
+    args = parser.parse_args()
+    repo = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix='vox-weekly-') as temporary:
+        work = Path(temporary)
+        (work / 'Dependencies.swift').write_text(STUB)
+        (work / 'Check.swift').write_text(HARNESS)
+        binary = work / 'check'
+        subprocess.run(['swiftc', '-sdk', args.sdk, '-swift-version', '5', '-parse-as-library',
+                        str(repo / 'macos/VoxLog/Services/InputBackupClient.swift'),
+                        str(repo / 'macos/VoxLog/Services/ContextWeeklySources.swift'),
+                        str(work / 'Dependencies.swift'), str(work / 'Check.swift'),
+                        '-o', str(binary)], check=True)
+        subprocess.run([str(binary), str(work / 'queue'), str(repo / 'tests/fixtures/context-source-v1.json')], check=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,163 @@
+import Foundation
+import Observation
+
+struct ContextWeeklySource: Decodable, Equatable, Identifiable {
+    struct Attribution: Decodable, Equatable {
+        let projectId: String
+        let repositoryId: String
+        let source: String
+    }
+    let eventId: String
+    let text: String
+    let submittedAt: String
+    let targetId: String
+    let shareIntent: String
+    let deliveryStatus: String
+    let evidenceKind: String
+    let attribution: Attribution?
+    var id: String { eventId }
+    var isValid: Bool {
+        Self.identifier(eventId, maximum: 128) && !text.isEmpty && text.utf16.count <= 8192
+        && !targetId.isEmpty && targetId.utf16.count <= 80
+        && shareIntent == "backup-destination" && evidenceKind == "user-statement"
+        && ["pending", "sending", "unknown", "delivered", "blocked", "rejected"].contains(deliveryStatus)
+        && submittedAt.count <= 64
+        && Self.timestamp(submittedAt) != nil
+        && (attribution.map {
+            $0.source == "manual" && Self.identifier($0.projectId, maximum: 80) && $0.repositoryId.utf16.count <= 200
+            && !$0.repositoryId.contains(where: { $0.isWhitespace })
+            && $0.repositoryId.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil
+            && !$0.repositoryId.components(separatedBy: "/").contains(where: { $0 == "." || $0 == ".." })
+        } ?? true)
+    }
+    static func identifier(_ value: String, maximum: Int) -> Bool {
+        !value.isEmpty && value.utf8.count <= maximum
+        && value.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }
+    }
+    static func timestamp(_ value: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+    }
+}
+
+struct ContextWeeklyPage: Decodable {
+    let version: Int
+    let week: String
+    let timezone: String
+    let kind: String
+    let requiresUserReview: Bool
+    let coverage: String
+    let sources: [ContextWeeklySource]
+    let nextCursor: String?
+    let hasMore: Bool
+    let omittedRecords: Bool
+    let notices: [String]
+
+    static func decode(_ data: Data) throws -> ContextWeeklyPage {
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              Set(json.keys) == Set(["version", "week", "timezone", "kind", "requiresUserReview", "coverage", "sources", "nextCursor", "hasMore", "omittedRecords", "notices"]),
+              let sources = json["sources"] as? [[String: Any]], sources.allSatisfy({ source in
+                  guard Set(source.keys) == Set(["eventId", "text", "submittedAt", "targetId", "shareIntent", "deliveryStatus", "evidenceKind", "attribution"]) else { return false }
+                  if source["attribution"] is NSNull { return true }
+                  guard let attribution = source["attribution"] as? [String: Any] else { return false }
+                  return Set(attribution.keys) == Set(["projectId", "repositoryId", "source"])
+              }) else { throw ContextWeeklyReview.Failure.invalidResponse }
+        return try JSONDecoder().decode(Self.self, from: data)
+    }
+
+    func validate(week expected: String) throws {
+        guard version == 1, week == expected, timezone == "Asia/Shanghai",
+              kind == "source-review-draft", requiresUserReview,
+              coverage == "currently-authorized-accepted-backups", sources.count <= 50,
+              sources.allSatisfy({ source in
+                  guard source.isValid, let date = ContextWeeklySource.timestamp(source.submittedAt) else { return false }
+                  return ContextWeeklyReview.monday(containing: date) == expected
+              }), Set(sources.map(\.id)).count == sources.count,
+              hasMore == (nextCursor != nil),
+              nextCursor.map({ ContextWeeklySource.identifier($0, maximum: 256) }) ?? true,
+              !notices.isEmpty, notices.count <= 10, notices.allSatisfy({ !$0.isEmpty && $0.utf16.count <= 1024 }) else {
+            throw ContextWeeklyReview.Failure.invalidResponse
+        }
+    }
+}
+
+/// Volatile review state only. Never writes chat history, backup queues or publications.
+@MainActor @Observable final class ContextWeeklyReview {
+    enum Failure: Error { case invalidResponse }
+    private(set) var sources: [ContextWeeklySource] = []
+    private(set) var loading = false
+    private(set) var failed = false
+    private(set) var hasMore = false
+    private(set) var omitted = false
+    private(set) var pages = 0
+    private(set) var week = ""
+    var draft = ""
+    private(set) var hasDraft = false
+    private var sessionScope: String?
+    private(set) var notices: [String] = []
+    private var generation = 0
+    private var nextCursor: String?
+    private var visited: Set<String> = []
+    static let maximumPages = 10
+
+    nonisolated static func monday(containing date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let days = (calendar.component(.weekday, from: date) + 5) % 7
+        let monday = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: date))!
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: monday)
+    }
+
+    func reset(week: String) {
+        generation += 1
+        self.week = week
+        sources = []; draft = ""; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []
+        loading = false; failed = false; hasMore = false; omitted = false; pages = 0
+    }
+
+    func load(fetch: (String, String?) async throws -> Data, scope: () throws -> String = { "synthetic" }) async {
+        guard !loading, !week.isEmpty, pages == 0 || (hasMore && pages < Self.maximumPages) else { return }
+        let revision = generation
+        let selectedWeek = week
+        let cursor = nextCursor
+        loading = true; failed = false
+        defer { if generation == revision { loading = false } }
+        do {
+            let currentScope = try scope()
+            guard sessionScope == nil || sessionScope == currentScope else { throw Failure.invalidResponse }
+            sessionScope = currentScope
+            let data = try await fetch(selectedWeek, cursor)
+            try Task.checkCancellation()
+            guard revision == generation else { return }
+            guard try scope() == currentScope else { throw Failure.invalidResponse }
+            guard data.count <= 4_000_000 else { throw Failure.invalidResponse }
+            let page = try ContextWeeklyPage.decode(data)
+            try page.validate(week: selectedWeek)
+            guard page.nextCursor.map({ !visited.contains($0) && $0 != cursor }) ?? true,
+                  Set(sources.map(\.id)).isDisjoint(with: page.sources.map(\.id)) else { throw Failure.invalidResponse }
+            if let cursor { visited.insert(cursor) }
+            sources += page.sources; pages += 1
+            for notice in page.notices where !notices.contains(notice) && notices.count < 10 { notices.append(notice) }
+            nextCursor = page.nextCursor; hasMore = page.hasMore; omitted = omitted || page.omittedRecords
+        } catch {
+            guard revision == generation else { return }
+            // A revoked or unavailable source must not remain in an editable derivative.
+            sources = []; draft = ""; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []; pages = 0
+            hasMore = false; omitted = false; failed = true
+        }
+    }
+
+    func createDraft() {
+        guard !loading, !failed, !sources.isEmpty, !hasDraft else { return }
+        hasDraft = true
+        draft = "本人来源核对草稿 · \(week) · Asia/Shanghai\n仅含当前已加载且获授权的备份输入；不是完整工作记录，也不证明完成或验证。\n"
+        draft += "尚有分页：\(hasMore)；部分来源排除：\(omitted)；已加载页数：\(pages)/\(Self.maximumPages)。\n"
+        draft += sources.map { "\n来源 [\($0.eventId)] · \($0.submittedAt)\n个人陈述原文：\n\($0.text)\n待本人补充：成果、验证证据、未完成事项。\n" }.joined()
+    }
+}

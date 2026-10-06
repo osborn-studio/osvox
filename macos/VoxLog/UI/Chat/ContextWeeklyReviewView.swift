@@ -1,0 +1,78 @@
+import SwiftUI
+
+/// Explicit reads and an in-memory editor; no send, export or backup action.
+struct ContextWeeklyReviewView: View {
+    let scope: () throws -> String
+    let fetch: (String, String?) async throws -> Data
+    @State private var review = ContextWeeklyReview()
+    @State private var selectedDate = Date()
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(L("本人来源与周报草稿", "My sources and weekly draft"), isExpanded: $expanded) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: TF.spacingSM) {
+                    DatePicker(L("周内日期（上海时间）", "Date within week (Shanghai time)"), selection: $selectedDate, displayedComponents: .date)
+                        .disabled(review.hasDraft)
+                        .environment(\.timeZone, TimeZone(identifier: "Asia/Shanghai")!)
+                    Text(verbatim: review.week + " · Asia/Shanghai")
+                        .font(.caption).monospacedDigit()
+                    Text(L("仅查看本人已接收的备份输入，不含私人或离线未提交记录。个人陈述不等于工作已完成；没有来源不等于没有工作。", "Only your accepted backups are covered, excluding private or unsubmitted offline records. Statements do not prove completed work; no sources does not mean no work."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Button(L("重新加载并清空草稿", "Reload and clear draft")) {
+                            review.reset(week: ContextWeeklyReview.monday(containing: selectedDate))
+                            Task { await review.load(fetch: fetch, scope: scope) }
+                        }.disabled(review.loading)
+                        if review.hasMore && review.pages < ContextWeeklyReview.maximumPages {
+                            Button(L("加载更多来源", "Load more sources")) {
+                                Task { await review.load(fetch: fetch, scope: scope) }
+                            }.disabled(review.loading || review.hasDraft)
+                        }
+                    }
+                    if review.loading { Text(L("正在读取本人来源…", "Reading your sources…")) }
+                    if review.failed { Text(L("来源读取失败或权限已变更，来源与草稿已清空。请重新加载。", "Source read failed or permissions changed; sources and draft cleared. Reload to retry.")) }
+                    if review.pages > 0 && review.sources.isEmpty {
+                        Text(L("本页没有可见来源；有下一页时仍可继续加载。", "No visible sources on this page; continue when another page is available."))
+                    }
+                    Text(L("已加载来源", "Loaded sources") + ": \(review.sources.count) · " + L("页数", "Pages") + ": \(review.pages)/\(ContextWeeklyReview.maximumPages)")
+                        .font(.caption).monospacedDigit()
+                    if review.hasMore && review.pages == ContextWeeklyReview.maximumPages {
+                        Text(L("已到本机分页上限，不能视作完整周记录。", "Client page limit reached; this is not a complete weekly record."))
+                    }
+                    ForEach(review.notices, id: \.self) { Text(verbatim: $0).font(.caption).foregroundStyle(.secondary) }
+                    if review.hasMore || review.omitted {
+                        Text(L("来源不完整：尚有分页或部分记录被权限/有效性规则排除。", "Incomplete sources: more pages remain or records were excluded by permission/validity rules."))
+                    }
+                    ForEach(review.sources) { source in
+                        VStack(alignment: .leading, spacing: TF.spacingXS) {
+                            Text(verbatim: source.eventId + " · " + source.submittedAt).font(.caption)
+                            Text(verbatim: source.targetId + " · " + source.deliveryStatus + " · " + (source.attribution?.repositoryId ?? "unknown repository")).font(.caption)
+                            Text(verbatim: source.text)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Divider()
+                    }
+                    Button(L("用已加载来源创建核对草稿", "Create review draft from loaded sources")) { review.createDraft() }
+                        .disabled(review.loading || review.failed || review.sources.isEmpty || review.hasDraft)
+                    if review.hasDraft {
+                        Text(L("本机临时草稿：可编辑，不自动保存或发送。离开此页面、切换账号、服务、周次或读取失败会清空。编辑期间暂停分页，重新加载会清空草稿。", "Temporary local draft: editable, never saved or sent automatically. Leaving this page, account, service or week changes and read failures clear it. Paging pauses while editing; reload clears the draft."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        TextEditor(text: $review.draft)
+                            .frame(minHeight: ChatLayoutMetrics.weeklyDraftEditorHeight)
+                            .accessibilityLabel(L("本人周报核对草稿，未验证工作成果", "Personal weekly review draft, work outcomes unverified"))
+                    }
+                }.padding(TF.spacingSM)
+            }.frame(maxHeight: ChatLayoutMetrics.weeklyReviewMaxHeight)
+        }
+        .padding(.horizontal, TF.spacingMD)
+        .onAppear {
+            if review.week.isEmpty { review.reset(week: ContextWeeklyReview.monday(containing: selectedDate)) }
+        }
+        .onChange(of: selectedDate) { _, date in
+            let week = ContextWeeklyReview.monday(containing: date)
+            if review.week != week { review.reset(week: week) }
+        }
+        .onDisappear { review.reset(week: "") }
+    }
+}

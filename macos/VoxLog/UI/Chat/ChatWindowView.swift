@@ -519,6 +519,8 @@ struct ChatWindowView: View {
 
             if selection.isBackupGroup {
                 contextProjectPicker
+                ContextWeeklyReviewView(scope: appState.inputBackup.attributionScope, fetch: appState.inputBackup.fetchWeeklySources)
+                    .id(retainedScopeKey)
                 Button(L("核对保留原文", "Review retained originals")) {
                     retainedReview = appState.inputBackup.retainedInputs()
                     retainedReviewKey = retainedScopeKey
