@@ -87,9 +87,13 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             self.eventId = eventId; self.text = text; self.tags = tags; self.projectId = projectId; self.repositoryId = repositoryId; self.inputEditorId = inputEditorId
         }
     }
-    private struct UnsubmittedRecovery { let text: String; let tag: String; let scope: String?; let reference: WithdrawalReference? }
+    private struct UnsubmittedRecovery: Equatable { let text: String; let tag: String; let scope: String?; let reference: WithdrawalReference?; let editorId: String }
     private var unsubmittedRecovery: UnsubmittedRecovery?
     var hasUnsubmittedRecovery: Bool { unsubmittedRecovery != nil }
+    var canRecoverUnsubmitted: Bool {
+        hasUnsubmittedRecovery && !busy && !writeInFlight && !writeUncertain && !hasDraft
+            && input.isEmpty && inputTag.isEmpty && editing == nil && pendingWrite == nil && stagedRequest == nil
+    }
     private(set) var serverReplyStatus: Int?
     private(set) var serverReplyCode: String?
     private(set) var archiveReview: ContextPrivateRequestStore.ArchiveReview?
@@ -211,6 +215,13 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         } catch { if token == generation { stagedInput = nil; inputSavedStatus = "unavailable" } }
     }
     private struct InputAuthorization: Decodable { let version: Int; let allowed: Bool; let meaning: String }
+    private func validateInputAuthorization(_ data: Data) throws {
+        guard data.count <= 1024, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              Set(object.keys) == Set(["version", "allowed", "meaning"]),
+              let authorization = try? JSONDecoder().decode(InputAuthorization.self, from: data),
+              authorization.version == 1, authorization.allowed,
+              authorization.meaning == "current-private-intake-authorization" else { throw Failure.invalid }
+    }
     func restoreInput(request: Request, scope: () throws -> String) async {
         guard !busy, emptyInputFrame, let record = stagedInput, let inputStore, requestStore != nil else { return }
         let token = generation, epoch = inputValueEpoch
@@ -230,11 +241,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                 source = value
             } else {
                 let data = try await scoped("v1/context-private-authorization", "GET", nil, request: request, scope: scope)
-                guard data.count <= 1024, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      Set(object.keys) == Set(["version", "allowed", "meaning"]),
-                      let authorization = try? JSONDecoder().decode(InputAuthorization.self, from: data),
-                      authorization.version == 1, authorization.allowed,
-                      authorization.meaning == "current-private-intake-authorization" else { throw Failure.invalid }
+                try validateInputAuthorization(data)
             }
             guard token == generation, epoch == inputValueEpoch, emptyInputFrame, stagedInput == record,
                   try scope() == current, try requestStore?.hasUnconfirmed(scope: current) != true,
@@ -558,27 +565,33 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         }
     }
     func recoverUnsubmitted(request: Request, scope: () throws -> String) async {
-        guard !busy, !writeInFlight, !writeUncertain, let recovery = unsubmittedRecovery else { return }
-        let token = generation
+        guard canRecoverUnsubmitted, let recovery = unsubmittedRecovery else { return }
+        let token = generation, valueEpoch = inputValueEpoch
         guard let expectedScope = recovery.scope, (try? scope()) == expectedScope else { failed = true; return }
-        if recovery.reference == nil {
-            // A successful authenticated own-list read gates restoration of new local text.
-            await load(request: request, scope: scope)
-            guard token == generation, !failed else { return }
-        } else if let reference = recovery.reference {
-            busy = true
-            defer { if token == generation { busy = false } }
-            do {
+        busy = true
+        defer { if token == generation { busy = false } }
+        do {
+            var source: ContextPrivateSource?
+            if let reference = recovery.reference {
                 let data = try await scoped("v1/context-private/" + reference.id, "GET", nil, request: request, scope: scope)
-                guard token == generation else { return }
-                let source = try ContextPrivateSource.decode(data)
-                guard !source.withdrawn, source.id == reference.id, source.eventId == reference.eventId, source.revision == reference.revision,
-                      source.createdAt == reference.createdAt, source.revisionChangedAt == reference.changedAt else { throw Failure.invalid }
-                editing = source; withdrawalReference = reference
-            } catch { if token == generation { failed = true }; return }
-        }
-        inputEditorEpoch += 1; input = recovery.text; inputTag = recovery.tag; inputLimit = false
-        unsubmittedRecovery = nil; failed = false
+                let value = try ContextPrivateSource.decode(data)
+                guard !value.withdrawn, value.id == reference.id, value.eventId == reference.eventId, value.revision == reference.revision,
+                      value.createdAt == reference.createdAt, value.revisionChangedAt == reference.changedAt else { throw Failure.invalid }
+                source = value
+            } else {
+                let data = try await scoped("v1/context-private-authorization", "GET", nil, request: request, scope: scope)
+                try validateInputAuthorization(data)
+            }
+            guard token == generation, valueEpoch == inputValueEpoch, try scope() == expectedScope,
+                  unsubmittedRecovery == recovery, input.isEmpty, inputTag.isEmpty, editing == nil,
+                  !hasDraft, !writeInFlight, !writeUncertain, pendingWrite == nil, stagedRequest == nil,
+                  try requestStore?.hasUnconfirmed(scope: expectedScope) != true else { throw Failure.invalid }
+            editing = source; withdrawalReference = recovery.reference
+            stagedInput = nil // Supersede hidden in-memory staging only; encrypted files remain untouched.
+            inputLineage = recovery.editorId
+            inputEditorEpoch += 1; input = recovery.text; inputTag = recovery.tag; inputLimit = false
+            unsubmittedRecovery = nil; failed = false
+        } catch { if token == generation { failed = true } }
     }
     func reviewDraft(create: Bool, request: Request, scope: () throws -> String) async {
         guard !busy, create ? (!sources.isEmpty && sources.count <= 100 && !hasDraft && !writeUncertain) : hasDraft else { return }
@@ -606,9 +619,10 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
 
         } catch {
             guard token == generation, draftToken == draftEpoch else { return }
-            if !input.isEmpty {
+            if !input.isEmpty || !inputTag.isEmpty {
                 let reference = editing.map { WithdrawalReference(id: $0.id, eventId: $0.eventId, revision: $0.revision, createdAt: $0.createdAt, changedAt: $0.revisionChangedAt) }
-                unsubmittedRecovery = UnsubmittedRecovery(text: input, tag: inputTag, scope: identity, reference: reference)
+                unsubmittedRecovery = UnsubmittedRecovery(text: input, tag: inputTag, scope: identity, reference: reference, editorId: inputLineage)
+                inputLineage = UUID().uuidString.lowercased() // New visible edits must not reuse the hidden editor lineage.
             }
             invalidateDraft(); clearList(); inputEditorEpoch += 1; editing = nil; input = ""; inputTag = ""; failed = true
         }

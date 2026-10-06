@@ -100,7 +100,11 @@ struct ContextPrivateInboxView: View {
                         Text(L("未提交编辑暂存在此页面内存，保存已暂停；同身份重新核对原来源后可恢复。来源改版、撤回或撤权时不能恢复到旧修订。关闭此页仍会丢失暂存。", "Unsaved edits remain hidden in this page's memory; saving is paused. Restore only after same-identity source revalidation; revised, withdrawn or revoked sources cannot restore the old revision. Closing loses this recovery."))
                         Button(L("重新核对并恢复未提交编辑", "Revalidate and restore unsaved edits")) {
                             Task { await inbox.recoverUnsubmitted(request: request, scope: scope) }
-                        }.disabled(inbox.busy || inbox.writeInFlight || inbox.writeUncertain)
+                        }.disabled(!inbox.canRecoverUnsubmitted)
+                        if !inbox.input.isEmpty || !inbox.inputTag.isEmpty {
+                            Text(L("当前编辑已有新文字或标签；先另行保留或清空，再恢复暂存输入。", "The current editor has new text or a tag; preserve it separately or clear it before restoring hidden input."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     if inbox.writeInFlight { Text(L("写请求尚在处理，暂不能重试或新建。", "Write still in flight; retry and new writes are paused.")) }
                     if inbox.busy { Text(L("正在核对私人来源…", "Checking private sources…")) }

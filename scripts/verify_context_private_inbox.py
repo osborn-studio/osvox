@@ -55,8 +55,12 @@ import Darwin
   await inbox.recoverUnsubmitted(request: { _, _, _ in preconditionFailure("cross-actor recovery transport") }, scope: { identity })
   expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
   identity = "actor-a"
-  await inbox.recoverUnsubmitted(request: { _, _, _ in try page([source]) }, scope: { identity })
+  await inbox.recoverUnsubmitted(request: { path, method, body in
+    expect(path == "v1/context-private-authorization" && method == "GET" && body == nil)
+    return try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"])
+  }, scope: { identity })
   expect(inbox.input == "未提交私人输入" && !inbox.hasUnsubmittedRecovery)
+
   inbox.reset(); inbox.query = "parser"; inbox.filterTag = "question"
   await inbox.load(request: read, scope: { identity })
   inbox.select(inbox.sources[0]); inbox.input = "revised"
@@ -147,6 +151,34 @@ import Darwin
   inbox.select(inbox.sources[0]); inbox.input = "unsaved revision"
   await inbox.mutate(request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { identity })
   expect(inbox.sources.isEmpty && inbox.pages == 0 && !inbox.hasMore && inbox.writeUncertain)
+  inbox.reset()
+  await inbox.load(request: { _, _, _ in try page([source]) }, scope: { identity })
+  inbox.setInput("volatile new input")
+  await inbox.reviewDraft(create: true, request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { identity })
+  expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
+  await inbox.recoverUnsubmitted(request: { path, method, body in
+    expect(path == "v1/context-private-authorization" && method == "GET" && body == nil)
+    inbox.setInput("new typing during volatile recovery")
+    return try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"])
+  }, scope: { identity })
+  expect(inbox.input == "new typing during volatile recovery" && inbox.hasUnsubmittedRecovery)
+  await inbox.mutate(request: { _, _, _ in fatalError("hidden recovery lineage was submitted as new text") }, scope: { identity })
+  await inbox.recoverUnsubmitted(request: { _, _, _ in fatalError("nonempty editor was overwritten") }, scope: { identity })
+  inbox.setInput("")
+  await inbox.recoverUnsubmitted(request: { _, _, _ in inbox.inputTag = "decision"; return try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"]) }, scope: { identity })
+  expect(inbox.input.isEmpty && inbox.inputTag == "decision" && inbox.hasUnsubmittedRecovery)
+  inbox.inputTag = ""
+  await inbox.recoverUnsubmitted(request: { _, _, _ in inbox.suspend(); return try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"]) }, scope: { identity })
+  expect(inbox.input.isEmpty && inbox.hasUnsubmittedRecovery)
+  await inbox.recoverUnsubmitted(request: { _, method, body in expect(method == "GET" && body == nil); return try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"]) }, scope: { identity })
+  expect(inbox.input == "volatile new input" && !inbox.hasUnsubmittedRecovery)
+  inbox.reset()
+  await inbox.load(request: { _, _, _ in try page([source]) }, scope: { identity })
+  inbox.inputTag = "verification"
+  await inbox.reviewDraft(create: true, request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { identity })
+  expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty && inbox.inputTag.isEmpty)
+  await inbox.recoverUnsubmitted(request: { _, method, body in expect(method == "GET" && body == nil); return try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"]) }, scope: { identity })
+  expect(inbox.input.isEmpty && inbox.inputTag == "verification" && !inbox.hasUnsubmittedRecovery)
   inbox.reset()
   await inbox.load(request: { _, _, _ in try page([source]) }, scope: { identity })
   inbox.select(inbox.sources[0]); inbox.input = "unsaved old-revision edit"
@@ -772,10 +804,18 @@ import Darwin
     consumerHTTP += 1; expect(method == "GET" && body == nil); return authReply
   }, scope: { durableScope })
   expect(consumer.input == "synthetic unsubmitted input" && consumer.inputTag == "question" && consumer.inputSavedStatus == "restored")
+  let originalEditorId = try consumerVault.load(scope: durableScope).editorId
+  await consumer.load(request: { _, _, _ in try page([source]) }, scope: { durableScope })
+  consumer.setInput("synthetic unsubmitted input"); consumer.inputTag = "question"
+  await consumer.reviewDraft(create: true, request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { durableScope })
+  expect(consumer.hasUnsubmittedRecovery && consumer.input.isEmpty)
+  consumer.suspend()
+  await consumer.recoverUnsubmitted(request: { _, method, body in expect(method == "GET" && body == nil); return authReply }, scope: { durableScope })
+  expect(consumer.input == "synthetic unsubmitted input" && !consumer.hasUnsubmittedRecovery)
   await consumer.mutate(request: { _, method, body in
     consumerHTTP += 1; expect(method == "POST")
     let persisted = try consumerRequests.load(scope: durableScope)
-    expect(!persisted.confirmed && persisted.pending.data == body)
+    expect(!persisted.confirmed && persisted.pending.data == body && persisted.pending.inputEditorId == originalEditorId)
     expect(try consumerVault.load(scope: durableScope).boundRequestFingerprint != nil)
     throw ContextPrivateInbox.Failure.invalid
   }, scope: { durableScope })

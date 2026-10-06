@@ -709,3 +709,8 @@ osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生�
 ### 2026-10-06 P01：未提交输入加密保存与真实恢复消费者
 
 生产私人收件箱已挂载显式离线加密保存/隐藏读取/GET-only身份及原修订核验恢复；输入epoch防等待期间覆盖新文字，提交前请求落盘后绑定本地editor lineage，已关联快照不能重新创建事件。默认off后端新增只读metadata授权，未开启生产。详情context-private-inputs.md及实际Sonnet5.5审计。P01仍IN_PROGRESS：错key/坏密文非破坏性操作恢复、留存回收、私人项目选择/发布、真实签名Keychain与GUI/VoiceOver/第二Mac未闭环；不以synthetic/编译替代。
+
+
+### 2026-10-06 P01：内存暂存恢复同样只读核验并保留原编辑编号
+
+旧恢复路径不再通过load/search清空当前编辑；使用新输入授权GET或原id/revision GET，前后核对generation/input-value epoch/原身份与空编辑框。修复等待期间新字/标签被旧暂存覆盖，保留tag-only选择，并让经过suspend的暂存恢复继续使用原editorId，使提交前关联已保存快照仍有效。UI禁用有新编辑时的恢复并说明保留/清空顺序。实际Sonnet5.5结果及逐项处置在volatile-input-disposition.md；Loop证据追加到context-private-inputs.md。任务catalog的P01/P02 evidence重写为当前状态，去掉已实现却仍写“未实现”的历史追加矛盾；历史过程仍在总计划/验证文档。任务不因此标为完成，生产、真实GUI/VoiceOver和存储运维等门槛保留。
