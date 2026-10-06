@@ -94,6 +94,8 @@ class BackupAppContext:
     conversation_policy: ConversationPolicy = field(default_factory=ConversationPolicy)
 
     projects: tuple[ContextProject, ...] = ()
+    private_context_enabled: bool = False
+    private_context_store: object | None = field(default=None, init=False)
 
     conversation_discovery: object | None = None
     conversation_store: object | None = None
@@ -106,6 +108,11 @@ class BackupAppContext:
             raise ValueError("duplicate target configuration")
         if len({(p.org_id, p.id) for p in self.projects}) != len(self.projects):
             raise ValueError("duplicate project configuration")
+
+        if self.private_context_enabled:
+            from .context_private import PrivateContextJournal
+
+            self.private_context_store = PrivateContextJournal(self.backup_store.path)
 
     def authorize_delivery(self, job: dict) -> bool:
         if not self.enabled:
@@ -165,13 +172,17 @@ def require_feishu_principal(
 
 def create_backup_app(
     context: BackupAppContext | None = None, *, lifespan=None, enable_feishu_login=False,
-    enable_conversations=False
+    enable_conversations=False, enable_private_context=False
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.context = context
     from .context_inputs import register_context_input_routes
 
     register_context_input_routes(app)
+    if enable_private_context or (context is not None and context.private_context_enabled):
+        from .context_private import register_private_context_routes
+
+        register_private_context_routes(app)
     from .feishu_login import login_router
 
     from .feishu_conversations import conversation_router
@@ -198,7 +209,7 @@ def create_backup_app(
             ):
                 return JSONResponse(status_code=403, content={"detail": "NATIVE_CLIENT_REQUIRED"})
         response = await call_next(request)
-        if request.url.path.startswith(("/v1/conversations", "/v1/context-inputs", "/v1/context-weekly-draft")):
+        if request.url.path.startswith(("/v1/conversations", "/v1/context-inputs", "/v1/context-weekly-draft", "/v1/context-private")):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Content-Type-Options"] = "nosniff"
@@ -231,7 +242,10 @@ def create_backup_app(
             return JSONResponse(
                 status_code=503, content={"status": "worker_failed", "enabled": False}
             )
-        return {"status": "ok", "enabled": context.enabled}
+        value = {"status": "ok", "enabled": context.enabled}
+        if context.private_context_enabled:
+            value["private_context_enabled"] = context.private_context_store is not None
+        return value
 
     @app.get("/v1/context-projects")
     def projects(principal: Principal = Depends(require_principal),

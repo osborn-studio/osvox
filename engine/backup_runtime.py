@@ -40,6 +40,7 @@ class RuntimeSettings(BaseModel):
     bootstrap_secret_ref: str | None = None
     enabled: bool = False
     conversations_enabled: bool = False
+    private_context_enabled: bool = False
     conversation_policy: ConversationPolicy = Field(default_factory=ConversationPolicy)
     targets: list[TargetSettings] = Field(default_factory=list)
     projects: list[ContextProject] = Field(default_factory=list, max_length=1000)
@@ -179,6 +180,7 @@ def create_runtime_app(
                 targets,
                 enabled=settings.enabled,
                 conversations_enabled=settings.conversations_enabled,
+                private_context_enabled=settings.private_context_enabled,
                 conversation_policy=settings.conversation_policy,
                 projects=tuple(settings.projects),
             )
@@ -244,7 +246,8 @@ def create_runtime_app(
 
     app = create_backup_app(
         lifespan=lifespan, enable_feishu_login=settings.feishu_login is not None,
-        enable_conversations=settings.conversations_enabled
+        enable_conversations=settings.conversations_enabled,
+        enable_private_context=settings.private_context_enabled
     )
     app.state.runtime = runtime
     return app

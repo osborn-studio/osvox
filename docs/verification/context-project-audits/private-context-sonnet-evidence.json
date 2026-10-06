@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 11617,
+  "stop_reason": "end_turn",
+  "session_id": "a553e10c-e356-4903-8d80-a7caf19ad1b6",
+  "total_cost_usd": 0.0856778,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 17605,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 1482,
+    "output_tokens_details": {
+      "thinking_tokens": 853
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 17605,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1482,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 17605,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 17605
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 1482,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 17605,
+      "webSearchRequests": 0,
+      "costUSD": 0.0856778,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 853,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict: no confirmed code blockers in the supplied default-off private-context code. This is not production approval.** It is a static read; I ran no tests.\n\n**1. Identity lock: closed for the runtime.**\n- `RuntimeAuthService` defines `identity_lock` (an `RLock`) and wraps `authenticate` in it.\n- `create_runtime_app` builds `auth = RuntimeAuthService(...)` and passes it into `BackupAppContext`, so the startup type is confirmed from the supplied runtime.\n- `private_principal`'s `getattr` therefore resolves to that lock. The same lock guards the worker's `authorize_delivery`.\n- Isolated `AuthService` contexts fall back to `journal.auth_lock`. That only serializes private routes against each other, so I don't claim the shared store is globally thread-safe.\n\n**2. Native-client gate: closed.**\n- `private_principal` rejects any request where `\"origin\" in request.headers` with 403. That covers empty and `null` values.\n- The check runs before the disabled check and before authentication, and it doesn't depend on login or personal edition.\n- All seven routes (create, list, search, get, edit, withdraw, reference-check) use it as a dependency. `_context` calls it again after the body await.\n- You report the tests cover all seven methods with three origins. I haven't run them.\n- The app still has no CORS middleware.\n- This is a browser cross-origin guard, not authentication. A non-browser client can omit `Origin`, so the bearer or local principal and `authorize` still carry identity.\n\n**Residual limit (by design):**\n- `authorize` and the project-membership snapshot are read at request time from separate databases. There is still a window between those reads and the commit or publication, and it can't be removed across separate databases.\n\nEarlier non-blocking items are unchanged. `decode_cursor` and `parse_window` remain unreviewed.",
+  "ttft_ms": 7482,
+  "type": "result",
+  "duration_ms": 12016,
+  "uuid": "ae49be63-4e60-41d6-b032-d7949f3d4be7",
+  "ttft_stream_ms": 1342,
+  "time_to_request_ms": 219,
+  "first_content_frame_ms": 1342,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

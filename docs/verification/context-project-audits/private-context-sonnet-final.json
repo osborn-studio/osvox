@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 97274,
+  "stop_reason": "end_turn",
+  "session_id": "38f57b65-07ab-412b-a378-3e4cf804d1cd",
+  "total_cost_usd": 0.21877580000000002,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 24767,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 11927,
+    "output_tokens_details": {
+      "thinking_tokens": 10822
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 24767,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 11927,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 24767,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 24767
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 11927,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 24767,
+      "webSearchRequests": 0,
+      "costUSD": 0.21877580000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 10822,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict: no confirmed code blockers in the supplied authorization and input boundaries.** Two claims can't be confirmed from what was supplied, and both need evidence before this review can be called closed. This is a static read only. I ran nothing and make no test or GUI claims.\n\n**Holds up**\n- **Pre/post await:** `Depends(private_principal)` runs first, then `_context` before and after `_body`, then `store.*` runs a late `authorize`. No lock is held across an await. A context swap is caught by the identity comparison and the final `app.state.context` check. A credential revoked mid-body fails on the post-await re-authentication.\n- **Late identity read:** `authorize` uses its own read-only connection and checks active status, org match, the enabled flag and store identity. It fails closed with 503 on DB errors.\n- **CAS:** reads, the revision compare, the insert and the update share one `BEGIN IMMEDIATE`. Withdrawal retry is idempotent and never restores. Revisions are immutable by trigger.\n- **Project IDs:** `ProjectIdentifier` is capped at 80 characters, the pattern is `^[A-Za-z0-9_-]+$`, and membership is checked against org-scoped `allowed_users`. This relies on pydantic's default Rust regex, where `$` does not match before a trailing newline.\n- **Input validation:** NUL and lone surrogates are rejected in `text` and `q`, and identifiers and tags can't carry them. Strict mode rejects bools. Duplicate JSON keys and bodies over 128 KiB are rejected. The limit parse uses `fullmatch`.\n\n**Must verify (not confirmable from the supplied material)**\n1. **`identity_lock` is not defined.** The supplied `AuthService` has no `identity_lock` attribute, and the runtime diff doesn't add one, so `getattr` falls back to `journal.auth_lock`. That lock only serializes private routes against each other. `require_principal` still calls the shared OrgStore (`list_active_auth_candidates` and the credential touch) concurrently with every other route. If OrgStore isn't thread-safe, the prior finding survives in the authenticate step. Only the late `authorize` read is isolated.\n2. **Native-client gate scope.** The middleware condition that returns `NATIVE_CLIENT_REQUIRED` is truncated in the diff. Only the header-tuple change is visible. Personal edition returns the local principal with no credential, so confirm that gate covers `/v1/context-private*`.\n\n**Residual, by design**\n- There is a window between `authorize` and commit, and between the project-membership snapshot and commit. This is unavoidable across separate DBs.\n\n**Non-blocking**\n- `decode_cursor` and `parse_window` weren't supplied, so NUL and length handling for the GET cursor, `start` and `end` is unreviewed.\n- The path `identifier` isn't pattern-validated. It is only a bound parameter, so it's harmless.\n- Withdrawal blanks only the current revision. Earlier revision text stays and can't be purged, so the retention semantics should be documented.\n- Auth runs three times per request, each time with scrypt under the lock. This amplifies invalid-token cost.\n- A journal init failure raises `HTTPException` from the context constructor.",
+  "ttft_ms": 89914,
+  "type": "result",
+  "duration_ms": 97745,
+  "uuid": "df8d6b4c-4fe7-4830-97b3-512992845ecc",
+  "ttft_stream_ms": 1406,
+  "time_to_request_ms": 284,
+  "first_content_frame_ms": 1406,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

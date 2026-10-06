@@ -650,3 +650,10 @@ P01/P02改为IN_PROGRESS，仍非完成：新增仅本人/org/current-target/pro
 ### 2026-10-06 P01/P02：原生本人来源与临时可编辑周报草稿
 
 Open Context Flow 已接入真实 GET 周来源消费者、上海周次选择、手动分页、原文展示和仅本机内存的可编辑核对草稿。身份/服务/周次/过期请求隔离，读取失败清空衍生草稿；不调用模型，不写通用历史，不发布/备份报告。原文是个人陈述，不证明代码成果。生产/安装版GUI/VoiceOver未验收；实时撤权、revision/withdrawal、私人收件箱、持久草稿与发布仍需实现。P01/P02仍IN_PROGRESS。验证与边界见 docs/verification/context-native-weekly-review.md。
+
+
+### 2026-10-06 P01/P02：默认关闭的私人 Context 日志后端
+
+个人输入、标签/正文搜索、乐观修订、终止撤回和当前revision授权核对已实现，默认关闭，未修改生产。原文不进入飞书outbox、通用聊天历史或安全日志；withdrawal不是硬删除，历史与备份仍保留。按账号企业隔离，项目撤权后仍允许本人撤回；并发修订只能一条成功。正文搜索不放URL。独立只读身份核对覆盖HTTP前后await与worker，不依赖共享用户reader。共享协议和合成golden已补齐。详见docs/verification/context-private-journal.md。
+
+P01/P02保持IN_PROGRESS：私人原生收件箱/编辑器消费者和衍生草稿实际revision失效仍待接入；核对API本身不构成产品闭环。持久草稿、显式团队分享/发布、留存删除与配额回收、启用前容量写入压力和真人GUI/VoiceOver/第二Mac尚未完成。新功能未部署/默认启用，不要求现在合并失败CI的PR。
