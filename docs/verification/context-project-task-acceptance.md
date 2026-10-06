@@ -189,3 +189,5 @@ Execution host: OsborNs-Mac-mini.local, mounted /Volumes/AIMATE_WORK project wor
 - `docs/verification/context-project-audits/private-project-snapshot-reaudit-sonnet.json`: 4693 bytes, SHA256 `f457c643cc4642ee2de7475634187afb1e00be86eebfcc373b5372420bdd8f95`.
 - `docs/verification/context-project-audits/private-picker-context-sonnet.json`: 4774 bytes, SHA256 `db835ed42ad2c2c3f6061ee585a0c09bf0293aa8d2f261d575d774874ee690d4`.
 - `docs/verification/context-project-audits/private-readonly-final-sonnet.json`: 5047 bytes, SHA256 `14b7b3f0dd069cd96cbf30fd8501378b97038c956725a6317cbc04e9ca08e6a5`.
+
+Functional implementation and byte fingerprints above are bound to commit `3fca258d01e75150ac1f18bc4945012d1b210a52`; this subsequent documentation-only commit does not alter tested code.
