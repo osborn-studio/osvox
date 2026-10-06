@@ -214,6 +214,9 @@ import Darwin
    transportCalls += 1
    expect(req.url!.host == "private.example.test" && req.url!.query == nil)
    expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer actor-a")
+   if req.url?.path == "/v1/context-private-authorization" {
+    expect(req.httpMethod == "GET" && req.httpBody == nil)
+   }
    if switchActor { credential = try InputBackupClient.bindCredential("actor-b", to: config.endpoint) }
    return (try page([source]), 200)
   })
@@ -224,9 +227,16 @@ import Darwin
    do { _ = try await client.privateContextRequest(path: path, method: "POST", body: nil); preconditionFailure("invalid private path") } catch {}
   }
   expect(transportCalls == 1)
+  _ = try await client.privateContextRequest(path: "v1/context-private-authorization", method: "GET", body: nil)
+  expect(transportCalls == 2 && client.pendingCount == 0)
+  for method in ["POST", "PUT", "DELETE"] {
+   do { _ = try await client.privateContextRequest(path: "v1/context-private-authorization", method: method, body: nil); fatalError("authorization mutation transported") } catch {}
+  }
+  do { _ = try await client.privateContextRequest(path: "v1/context-private-authorization", method: "GET", body: Data("private input".utf8)); fatalError("authorization body transported") } catch {}
+  expect(transportCalls == 2)
   switchActor = true
   do { _ = try await client.privateContextRequest(path: "v1/context-private-search", method: "POST", body: nil); preconditionFailure("actor changed during I/O") } catch {}
-  expect(transportCalls == 2 && client.pendingCount == 0)
+  expect(transportCalls == 3 && client.pendingCount == 0)
 
   let vaultRoot = root.appendingPathComponent("encrypted-vault")
   var key: String?, keyReads = 0, keyWrites = 0
@@ -734,6 +744,17 @@ import Darwin
   expect(consumer.inputSavedStatus == "saved" && consumerHTTP == 0)
   consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
   expect(consumer.hasStagedInput && consumer.input.isEmpty && consumerHTTP == 0)
+  for malformed: [String: Any] in [
+    ["version": true, "allowed": true, "meaning": "current-private-intake-authorization"],
+    ["version": 1, "allowed": 1, "meaning": "current-private-intake-authorization"],
+    ["version": 1, "allowed": false, "meaning": "current-private-intake-authorization"],
+    ["version": 1, "allowed": true, "meaning": "current-private-intake-authorization", "text": "foreign"]
+  ] {
+    await consumer.restoreInput(request: { _, method, body in
+      expect(method == "GET" && body == nil); return try bytes(malformed)
+    }, scope: { durableScope })
+    expect(consumer.input.isEmpty && consumer.hasStagedInput && consumer.inputSavedStatus == "unavailable")
+  }
   await consumer.restoreInput(request: { path, method, body in
     consumerHTTP += 1; expect(path == "v1/context-private-authorization" && method == "GET" && body == nil)
     consumer.setInput("typed while awaiting verification")
