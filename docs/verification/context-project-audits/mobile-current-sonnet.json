@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 140934,
+  "stop_reason": "end_turn",
+  "session_id": "24dc7f29-0f5b-4510-a373-7c5ae78ded16",
+  "total_cost_usd": 0.24097980000000002,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 15148,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 17995,
+    "output_tokens_details": {
+      "thinking_tokens": 16576
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 15148,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 17995,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 15148,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 15148
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 17995,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 15148,
+      "webSearchRequests": 0,
+      "costUSD": 0.24097980000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 16576,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict (static read only; nothing was run or re-verified here)**\n\nThe pinning gate is sound. Version and whole-file SHA-256 pins, validate-before-write, unique-match edits, and fail-closed behavior on upgrade all hold. I found no way to make it apply a wrong edit silently. The weaknesses are scope and test coverage. `npm audit` must stay red (16 high / 7 moderate), and the status is \"mitigated in place,\" not \"fixed.\"\n\n**Concrete findings**\n\n1. **The stringify patch changes behavior.** `stringify(child)` becomes `stringify(child, node, depth + 1)`, which passes `node` as `parent`. As I recall, upstream passes none, so `parent` defaulted to `{}`. With `escapeInvalid`, invalid-brace children would now be escaped differently. The test only covers `src/{a,b}.ts`. Diff against the pinned file. If confirmed, pass `undefined` as the second argument and add an `escapeInvalid` plus invalid-brace case.\n2. **The duplicate-copy check reads only the lockfile.** It cannot see vendored or ncc-bundled copies in CLI packages, other workspaces' lockfiles, or disk drift. Add a disk scan for `braces` and `node-forge` `package.json` files plus a grep for bundled brace-expansion and forge code.\n3. **Enforcement depends on install scripts.** `--ignore-scripts`, restored `node_modules` caches, or an EAS build that excludes repo-root `scripts/` would skip the patch silently. Confirm the wiring, and make `--check` after `npm ci` a required CI gate.\n4. **The forge regression covers one malformation.** It tests an extra element inside AlgorithmIdentifier, with SHA-256, a 1024-bit key and e=65537 only. These are not covered:\n   - non-empty NULL\n   - indefinite or non-minimal lengths\n   - an extra top-level element\n   - trailing bytes\n   - the MD5/MD2 NULL requirement\n   - low-exponent keys\n\n   The test shows leniency, not forgeability.\n5. **The braces depth cap is not an expansion cap.** Repeated `{a,b}` within the 65,536-character default input limit should still expand exponentially, to my knowledge. This is outside the advisory, and reachability is low for developer-authored globs.\n6. **Installer tests miss write failures and mixed-state `--check`.** Writes are non-atomic. A crash leaves a truncated file that fails closed until reinstall, which is acceptable but should be documented.\n\n**Migration proposal**\n\n- **Reachability first.** Run `npm ls braces node-forge uuid --all` and again with `--omit=dev`. I expect all three to be CLI, Metro, or prebuild-time only, but record the actual result.\n- **node-forge** (via the Expo CLI code-signing path): file an upstream request to replace it with `node:crypto` (`X509Certificate`, `createVerify`). Keep the pin until then. If code signing is unused, document it as unreachable.\n- **braces** (metro-file-map → micromatch): file an issue or PR upstream, either in Metro to move to picomatch with bounded brace handling or in braces for the depth limit. Don't override to a version-bumped fork, because that would hide the advisory.\n- **uuid 7** (via xcode): use a scoped `overrides.xcode.uuid`, not a global one, gated on a prebuild fixture comparison. As I recall, xcode only calls `v4()` without a buffer, so the issue is likely unreachable. If the fixture differs, accept the risk with an expiry.\n- **Expo 44 / RN 0.72.17 downgrade:** reject it. It is an unsupported SDK with a larger exposure surface.\n- **Governance:** add `security/npm-audit-policy.json` mirroring the Rust policy, with pinned advisory IDs, an owner, an expiry, and failure on any new advisory. Recheck it on each Expo bump. The version-gated patch will fail closed on upgrade, which forces that review.\n- **Release language:** \"known advisories mitigated by pinned patch, tracked pending upstream fix.\" Make no hardware or device-pass claims.",
+  "ttft_ms": 133020,
+  "type": "result",
+  "duration_ms": 141335,
+  "uuid": "49bf55ad-aa57-4119-afb0-927c99c07f37",
+  "ttft_stream_ms": 1355,
+  "time_to_request_ms": 204,
+  "first_content_frame_ms": 1355,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

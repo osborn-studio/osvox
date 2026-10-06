@@ -682,3 +682,9 @@ osstack task_ca9f7d1a / run_25a06dd8-9519-4cf1-b42f-6e29555b6f27：三套生产S
 osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生产Swift合成harness、完整SDK26.5编译和Ruff/diff。合成5000条两页+选中复制核对约0.265秒，仅本机观测非GUI保证。详见docs/verification/retained-context-pages.md及静态审计处置。未安装/部署，T03仍IN_PROGRESS：容量归档/回收、5000回执上限、旧scope迁移/未核验身份、轮询年龄和GUI/VoiceOver/真人验收仍待；私人未提交输入和unknown请求的持久ledger仍未实现，不以分页或已加密草稿代替。
 
 最终防御性回执重复项核对由osstack task_9c867fba / run_e0fc1a5d-ea08-4b0f-8dbd-f7cc4019c10e通过；既有loader及新review/copy都拒绝歧义，合成原文件字节保留。三轮实际Sonnet5.5静态审计完成，逐项处置见retained-pages-disposition.md。fb688bc CI已完结：7通过、mobile安全检查失败；本增量提交将单独触发新CI，未自动合并。
+
+### 2026-10-06 移动安全门禁再核验与兼容修复
+
+移动端独立lockfile的source-map-js已从1.2.1兼容升级到1.2.2。osstack task_00fc4f1d / run_3a482a44-6e19-40e0-98ca-64c01e817e89真实执行干净安装、typecheck、152测试、4项隔离installer场景和fixture核对，通过；单独读回状态及日志，不把外层exit0当作全部证据。高危传播项17→16，剩余根为braces3.0.3和node-forge1.4.0，官方公告与当前registry仍无修复；门禁保持失败。
+
+已核对Expo57.0.26/58.0.0及Metro0.87.1实际依赖链，不能仅通过框架升版移除两根。uuid11.1.1确有CommonJS出口，隔离xcode3.0.1实际安装实验通过1000个ID及group/序列化/再解析，但不据此全局override或声称真实prebuild/设备通过。下一步是该scoped candidate的Expo prebuild回归，另两根需要上游补丁或评审父库依赖替代方案。具体可执行版本选项、退路、产品决策边界见docs/security/mobile-security-next-steps-2026-10-06.md。私人未知请求持久恢复、GUI及VoiceOver独立继续；本次未安装/部署/修改用户数据。

@@ -59,7 +59,7 @@
     {
       "path": "braces/lib/stringify.js",
       "before": "379f22d77bfa1478341ccd49c5e4267464aabcbba03558bab332aac23fc6f23a",
-      "after": "d6ef14000d4bf4b907c464af4c19010e628e685d8b13d906e2d472a97309f3d4",
+      "after": "5486945022537407fb4a6b89f33c190005a548fb8abaf44c0639c8f412f26b22",
       "edits": [
         {
           "old": "  const stringify = (node, parent = {}) => {",
@@ -67,7 +67,7 @@
         },
         {
           "old": "stringify(child)",
-          "new": "stringify(child, node, depth + 1)"
+          "new": "stringify(child, undefined, depth + 1)"
         }
       ]
     }
