@@ -64,9 +64,20 @@ struct ContextPrivateInboxView: View {
                         if inbox.archiveFilesStatus == "loaded", let owner = currentScope(), inbox.archiveFilesAreCurrent(scope: { owner }) {
                             if inbox.archiveFiles.isEmpty { Text(L("本次有限扫描未发现当前账号的匹配文件。", "No matching files for this account in this bounded scan.")).font(.caption).foregroundStyle(.secondary) }
                             ForEach(inbox.archiveFiles) { file in
-                                Text("\(file.id.prefix(16))… · \(file.bytes) " + L("字节", "bytes"))
-                                    .font(.caption.monospaced())
-                                    .accessibilityLabel("\(file.id) · \(file.bytes) " + L("字节", "bytes"))
+                                VStack(alignment: .leading) {
+                                    Text("\(file.id.prefix(16))… · \(file.bytes) " + L("字节", "bytes"))
+                                        .font(.caption.monospaced())
+                                        .accessibilityLabel("\(file.id) · \(file.bytes) " + L("字节", "bytes"))
+                                    Button(L("核对文件指纹（不解密）", "Check file fingerprint (no decryption)")) {
+                                        inbox.inspectArchiveFingerprint(label: file.id, scope: { guard let owner = currentScope() else { throw ContextPrivateInbox.Failure.invalid }; return owner })
+                                    }.disabled(inbox.busy || inbox.writeInFlight)
+                                        .accessibilityLabel(L("核对归档文件指纹：", "Check archive file fingerprint: ") + file.id)
+                                        .accessibilityIdentifier("privateContext.archiveFingerprint." + file.id)
+                                    if let status = inbox.archiveFingerprintStatus[file.id] {
+                                        Text(status == "matches" ? L("本次核对的文件指纹与标签一致；不证明加密认证、防篡改、内容有效或已投递。", "Checked file snapshot fingerprint matches its label; not encryption authentication, tamper evidence, valid contents or delivery.") : L("本次核对的文件指纹与标签不一致；原文件保留，请联系管理员。", "Checked file snapshot fingerprint differs from its label; original retained. Contact administrator."))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }.accessibilityElement(children: .contain)
                             }
                         } else if inbox.archiveFilesStatus == "loaded" {
                             Text(L("当前账号范围暂不可核验；归档文件保留，请稍后重新查看。", "Current account scope cannot be verified; archive files retained. Inspect again later."))

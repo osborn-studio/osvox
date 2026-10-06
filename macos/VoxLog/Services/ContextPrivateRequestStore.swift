@@ -443,6 +443,41 @@ final class ContextPrivateRequestStore {
             result.append(.init(id: label, bytes: Int(item.st_size)))
         }
     }
+    /// Explicit bounded ciphertext fingerprint check, not decryption, authenticity or delivery proof.
+    func archiveFingerprintMatches(scope: String, label: String) throws -> Bool {
+        guard label.range(of: "^[a-f0-9]{64}\\z", options: .regularExpression) != nil,
+              try listArchiveFiles(scope: scope).contains(where: { $0.id == label }) else { throw Failure.invalid }
+        lock.lock(); defer { lock.unlock() }
+        try validateDirectoryChain(allowMissing: false)
+        let root = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard root >= 0 else { throw Failure.unavailable }; defer { close(root) }
+        var info = stat()
+        guard fstat(root, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
+              info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        let archive = openat(root, "Archived", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard archive >= 0 else { throw Failure.unavailable }; defer { close(archive) }
+        guard fstat(archive, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
+              info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        let fd = openat(archive, scope + "." + label + ".v1.aes", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw Failure.unavailable }; defer { close(fd) }
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == geteuid(),
+              info.st_nlink == 1, info.st_mode & 0o077 == 0, info.st_size > 0, info.st_size <= 2_000_000 else { throw Failure.unavailable }
+        let initial = info
+        var bytes = Data(count: Int(info.st_size))
+        let size = bytes.count
+        try bytes.withUnsafeMutableBytes { buffer in
+            var offset = 0
+            while offset < size {
+                let count = Darwin.read(fd, buffer.baseAddress!.advanced(by: offset), size - offset)
+                if count < 0 && errno == EINTR { continue }
+                guard count > 0 else { throw Failure.unavailable }; offset += count
+            }
+        }
+        guard fstat(fd, &info) == 0, info.st_size == initial.st_size,
+              info.st_mtimespec.tv_sec == initial.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec == initial.st_mtimespec.tv_nsec,
+              info.st_ctimespec.tv_sec == initial.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec == initial.st_ctimespec.tv_nsec else { throw Failure.unavailable }
+        return digest(bytes) == label
+    }
     func load(scope: String) throws -> ContextPrivateSavedRequest {
         lock.lock(); defer { lock.unlock() }
         _ = try file(scope)

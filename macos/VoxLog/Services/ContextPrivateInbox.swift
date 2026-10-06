@@ -178,7 +178,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         return owner == current
     }
     func browseArchiveFiles(scope: () throws -> String) {
-        archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         guard !busy, !writeInFlight else { return }
         guard let requestStore else { archiveFilesStatus = "unavailable"; return }
         do {
@@ -189,6 +189,18 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             archiveFilesScope = owner; archiveFiles = files; archiveFilesStatus = "loaded"
         } catch ContextPrivateRequestStore.Failure.capacity { archiveFilesStatus = "capacity" }
         catch { archiveFilesStatus = "unavailable" }
+    }
+    private(set) var archiveFingerprintStatus: [String: String] = [:]
+    func inspectArchiveFingerprint(label: String, scope: () throws -> String) {
+        guard !busy, !writeInFlight, let requestStore else { return }
+        do {
+            let owner = try scope()
+            guard archiveFilesScope == owner, archiveFiles.contains(where: { $0.id == label }),
+                  identity == nil || identity == owner else { throw Failure.invalid }
+            let matches = try requestStore.archiveFingerprintMatches(scope: owner, label: label)
+            guard try scope() == owner else { throw Failure.invalid }
+            archiveFingerprintStatus[label] = matches ? "matches" : "mismatch"
+        } catch { archiveFingerprintStatus.removeAll(); archiveFiles = []; archiveFilesStatus = "unavailable"; archiveFilesScope = nil }
     }
     private var archivablePending: PendingWrite? { pendingWrite ?? stagedRequest?.pending }
     var uncertainProjectInput: Bool { archivablePending.map { $0.selected == nil && $0.projectId != nil } ?? false }
@@ -240,7 +252,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         return true
     }
     func reset() {
-        archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil
@@ -252,7 +264,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     var searchChanged: Bool { searchSnapshot.map { $0 != (query, filterTag) } ?? false }
     func suspend() {
-        archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil

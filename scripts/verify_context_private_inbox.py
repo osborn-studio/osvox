@@ -1448,10 +1448,24 @@ import Darwin
    expect(FileManager.default.createFile(atPath: otherFile.path, contents: Data("other scope bytes".utf8), attributes: [.posixPermissions: 0o600]))
    let list = try inventory.listArchiveFiles(scope: owner)
    expect(list == [.init(id: label, bytes: originalBytes.count)] && forbiddenKeyCalls == 0)
+   expect(try !inventory.archiveFingerprintMatches(scope: owner, label: label))
+   let matchingLabel = SHA256.hash(data: originalBytes).map { String(format: "%02x", $0) }.joined()
+   let matchingFile = archive.appendingPathComponent(owner + "." + matchingLabel + ".v1.aes")
+   expect(FileManager.default.createFile(atPath: matchingFile.path, contents: originalBytes, attributes: [.posixPermissions: 0o600]))
+   expect(try inventory.archiveFingerprintMatches(scope: owner, label: matchingLabel))
+   do { _ = try inventory.archiveFingerprintMatches(scope: other, label: matchingLabel); preconditionFailure("foreign archive fingerprint accepted") } catch {}
+   do { _ = try inventory.archiveFingerprintMatches(scope: owner, label: "../escape"); preconditionFailure("archive fingerprint path accepted") } catch {}
+   try FileManager.default.removeItem(at: matchingFile) // Disposable synthetic fixture only.
+   expect(forbiddenKeyCalls == 0)
    let browser = ContextPrivateInbox(requestStore: inventory)
    browser.browseArchiveFiles(scope: { owner })
    expect(browser.archiveFiles == list && browser.archiveFilesStatus == "loaded" && browser.archiveFilesAreCurrent(scope: { owner }))
    expect(!browser.archiveFilesAreCurrent(scope: { other }))
+   browser.inspectArchiveFingerprint(label: label, scope: { owner })
+   expect(browser.archiveFingerprintStatus[label] == "mismatch" && forbiddenKeyCalls == 0)
+   browser.inspectArchiveFingerprint(label: label, scope: { other })
+   expect(browser.archiveFingerprintStatus.isEmpty && browser.archiveFiles.isEmpty && browser.archiveFilesStatus == "unavailable")
+
    browser.browseArchiveFiles(scope: { other })
    expect(browser.archiveFiles.count == 1 && browser.archiveFiles[0].id == String(repeating: "b", count: 64) && browser.archiveFilesStatus == "loaded" && browser.archiveFilesAreCurrent(scope: { other }))
    browser.reset(); var scopeReads = 0
@@ -1517,7 +1531,7 @@ import Darwin
    expect(sorted.count == 64 && sorted.first?.id == String(repeating: "0", count: 64) && sorted.map(\.id) == sorted.map(\.id).sorted())
    expect(FileManager.default.createFile(atPath: missingPath.appendingPathComponent(other + "." + String(repeating: "f", count: 64) + ".v1.aes").path, contents: Data("opaque".utf8), attributes: [.posixPermissions: 0o600]))
    do { _ = try missingStore.listArchiveFiles(scope: owner); preconditionFailure("archive snapshot cap ignored") } catch ContextPrivateRequestStore.Failure.capacity {} catch { preconditionFailure("wrong snapshot capacity status") }
-   print("scope-only bounded archive metadata browser passed; no keys/content reads/writes or transport")
+   print("scope-only archive listing and explicit ciphertext fingerprint diagnostics passed; no keys/decryption/writes or transport")
   }
   print("PASS: \(assertionCount) expect assertions in isolated production private consumer/client harness; failure-path traps also exercised")
   print("private production consumer/client scenarios passed; no network, Keychain, history or backup writes")
