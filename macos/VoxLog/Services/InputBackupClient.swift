@@ -459,6 +459,44 @@ final class InputBackupClient {
         return data
     }
 
+    /// Explicit private journal action; never queues, retries, or shares its body.
+    func privateContextRequest(path: String, method: String, body: Data?) async throws -> Data {
+        let prefix = "v1/context-private"
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        let allowed = (path == prefix && method == "POST")
+            || (path == prefix + "-search" && method == "POST")
+            || (path == prefix + "-reference-check" && method == "POST")
+            || (components.count == 3 && components[0] == "v1" && components[1] == "context-private"
+                && Self.privateIdentifier(String(components[2])) && ["GET", "PUT"].contains(method))
+            || (components.count == 4 && components[0] == "v1" && components[1] == "context-private"
+                && Self.privateIdentifier(String(components[2])) && components[3] == "withdraw" && method == "POST")
+        guard allowed, (body?.count ?? 0) <= 131072 else { throw InputBackupError.configuration }
+        guard readable else { throw InputBackupError.storage }
+        guard let config = configuration else { throw InputBackupError.configuration }
+        let activeGeneration = generation
+        let originalScope = try scopeKey(config)
+        if let raw = credential(), Self.credentialToken(raw, for: config.endpoint)?.hasPrefix("vox_sso_") == true,
+           let ensureCredential, !(await ensureCredential()) { throw InputBackupError.credential }
+        guard generation == activeGeneration, configuration == config, let initial = credential(),
+              let token = Self.credentialToken(initial, for: config.endpoint),
+              try scopeKey(config, snapshot: initial) == originalScope else { throw InputBackupError.credential }
+        var request = URLRequest(url: config.endpoint.appendingPathComponent(path))
+        request.httpMethod = method; request.httpBody = body
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        let (data, code) = try await send(request)
+        try Task.checkCancellation()
+        guard generation == activeGeneration, configuration == config, let current = credential(),
+              try scopeKey(config, snapshot: current) == originalScope else { throw InputBackupError.credential }
+        guard code == 200, data.count <= 4_000_000 else { throw InputBackupError.configuration }
+        return data
+    }
+
+    private static func privateIdentifier(_ value: String) -> Bool {
+        !value.isEmpty && value.utf8.count <= 128
+        && value.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }
+    }
+
     /// A bounded, read-only pass. Never reposts unknown or missing deliveries.
     func refreshReceipts(configuration: InputBackupConfiguration, eventID: String? = nil) async {
         guard readable, !refreshing, salt != nil, !receipts.isEmpty else { return }

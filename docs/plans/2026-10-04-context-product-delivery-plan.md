@@ -657,3 +657,10 @@ Open Context Flow 已接入真实 GET 周来源消费者、上海周次选择、
 个人输入、标签/正文搜索、乐观修订、终止撤回和当前revision授权核对已实现，默认关闭，未修改生产。原文不进入飞书outbox、通用聊天历史或安全日志；withdrawal不是硬删除，历史与备份仍保留。按账号企业隔离，项目撤权后仍允许本人撤回；并发修订只能一条成功。正文搜索不放URL。独立只读身份核对覆盖HTTP前后await与worker，不依赖共享用户reader。共享协议和合成golden已补齐。详见docs/verification/context-private-journal.md。
 
 P01/P02保持IN_PROGRESS：私人原生收件箱/编辑器消费者和衍生草稿实际revision失效仍待接入；核对API本身不构成产品闭环。持久草稿、显式团队分享/发布、留存删除与配额回收、启用前容量写入压力和真人GUI/VoiceOver/第二Mac尚未完成。新功能未部署/默认启用，不要求现在合并失败CI的PR。
+
+
+### 2026-10-06 P01/P02：挂载原生私人收件箱与真实引用失效
+
+Open Context Flow已接入真实私人API消费者，显式加载/标签正文搜索/新增/乐观修订/内联核对撤回；不投递团队、不调用模型、不写通用历史。使用已配置团队服务/凭据，后台仍默认off。临时私人草稿先核对实际id/revision，后每30秒复核；false、权限/网络失败、修订撤回、加载或离开前台清空，draftEpoch防旧请求复活。未确认写入保留原event/body/scope，仅用户显式原请求重试，列表搜索不能清除unknown；警示后可丢弃本机请求。读权限变化清可见原文但保留最小本人撤回编号；未提交编辑隐藏暂存，仅同身份重新验证原id/revision后恢复，保存暂时禁止，关闭仍会失去内存暂存。详情docs/verification/context-private-native-inbox.md。
+
+这是实际消费者及临时衍生失效增量，不等于完整P01/P02：持久/离线私人草稿与unknownledger、私人新输入项目选择、代码成果证据、显式分享发布、删除/配额回收及生产启用仍未完成。GUI工具本轮再次报告Mac锁屏，未执行GUI/VoiceOver，没有以编译替代真机验收。

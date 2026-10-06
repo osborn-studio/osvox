@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 83776,
+  "stop_reason": "end_turn",
+  "session_id": "aef7f579-c85a-45d6-bf62-cdcb8f63de50",
+  "total_cost_usd": 0.1792258,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 20727,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 9588,
+    "output_tokens_details": {
+      "thinking_tokens": 7884
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 20727,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 9588,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 20727,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 20727
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 9588,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 20727,
+      "webSearchRequests": 0,
+      "costUSD": 0.1792258,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 7884,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict:** no confirmed cross-account, cross-scope or unauthorized-write defect in this static read. The scope pinning, `draftEpoch`, generation guards, cursor checks, strict DTOs and same-eventId retry are sound. There are four confirmed state/privacy defects and a few items to verify. I ran nothing: no tests, no GUI, no VoiceOver.\n\n## Confirmed defects\n\n1. **`suspend()` leaves search text visible.** It clears `input`, `sources` and `draft`, but not `query`, `filterTag` or `searchSnapshot`. `query` is user-typed private text and stays in the TextField, which contradicts the \"leaving foreground clears visible text\" copy. `omitted` also survives.\n   - **Repair:** in `suspend()`, set `query = \"\"`, `filterTag = \"\"`, `searchSnapshot = nil`, `omitted = false`, `window = nil`.\n\n2. **`mutate`'s catch sets `writeUncertain = true` unconditionally.** Throws before `pendingWrite` is pinned (invalid tag, `body()` serialization failure) leave `writeUncertain` true with `pendingWrite == nil`. `retryUncertain` then refuses to run and every control is disabled, so only collapsing the group recovers.\n   - **Repair:** `writeUncertain = pendingWrite != nil` in the catch, and keep `failed = true`.\n\n3. **No exit from a definitively rejected or already-committed uncertain write.** `privateContextRequest` collapses every non-200 into one error, so a 400/403/404 (which never committed) is treated like a timeout. A retry of a write that did commit gets a 409, so it also stays uncertain forever. The UI offers only retry.\n   - **Repair:** add an explicit \"discard unconfirmed request and reload\" button that calls `reset()`, with copy that discarding drops the original eventId and may duplicate a create. A typed status error from the client would be the better follow-up.\n\n4. **`withdrawalReference` is not reconciled after a successful load.** `load` sets `editing = nil` but keeps the reference, so the UI still offers \"Confirm withdrawal\" for an id/revision that may no longer be in the loaded list. `expectedRevision` makes this safe against a wrong withdrawal; the problem is stale display and state. Keeping the reference after a *failed* read is intentional and fine.\n   - **Repair:** on a successful load with no `writeUncertain`, keep the reference only if a loaded source matches both its id and its revision.\n\n## Wording inaccuracy\n\n`suspend()` claims to keep only \"minimal\" metadata, but `pendingWrite` retains the full request body, including the plaintext text. The view copy does disclose that unconfirmed requests stay in memory. Fix the comment, or clear `text` and `data` and rebuild them from the pinned fields on retry.\n\n## Verify or tighten\n\n- **Ack time bounds.** `acceptWrite` checks `createdAt` and `revisionChangedAt` against each other and the prior revision, but not against now. Apply the same ≤ now+5min bound used for loads.\n- **Status code.** `privateContextRequest` requires exactly 200. If the create route returns 201, every successful create is classified uncertain. Confirm the server contract.\n- **Force-unwraps.** `ContextWeeklySource.timestamp(window.0)!` and `timestamp(window.1)!` in `load` crash if the parser's accepted format differs from `ISO8601DateFormatter`'s default output. Replace with `guard let`, which fails closed.\n- **Text editor memory.**\n  - `input` is bounded only at save. `validText` is O(n) on every body evaluation, so a huge paste degrades the UI. Clamp or reject in an `onChange` over 8192 scalars.\n  - The draft can reach about 100 × 8192 scalars (roughly 3 MB UTF-8) in a TextEditor. This is bounded but heavy; consider a lower page cap or a draft size cap.\n  - The 4 MB response parse plus per-item reserialize is a transient triple copy, acceptable.\n- **Scene phase.** `phase != .active` includes `.inactive`, so transient focus loss clears state. This is fail-safe over-clearing, not a defect.\n\n## Confirmed sound\n\n- **Request scope:** `scoped` pins the identity before and after the await, and `reset()` clears it.\n- **Stale responses:** every post-await path checks `token` or `draftToken`.\n- **Contract:** search snapshot pinning, `searchChanged` disabling next-page, the duplicate/cursor/window checks, and the withdrawn-DTO key sets all hold.\n- **Retry:** it reuses the original eventId, path and body with no auto-retry.\n- **Persistence and sharing:** nothing persists or shares.\n- **Client:** the route allow-list, 128 KB request cap and credential/scope re-check around SSO renewal are correct.\n\nThe reference gate is a snapshot only, not publication proof. The \"no durable draft\" statement is accurate as written.",
+  "ttft_ms": 71332,
+  "type": "result",
+  "duration_ms": 84182,
+  "uuid": "6087fe77-dfcd-436b-bf44-a9429486192d",
+  "ttft_stream_ms": 2487,
+  "time_to_request_ms": 206,
+  "first_content_frame_ms": 2487,
+  "queued_turn_count": 0,
+  "result_index": 0
+}
