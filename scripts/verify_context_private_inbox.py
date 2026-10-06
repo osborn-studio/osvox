@@ -872,6 +872,157 @@ import Darwin
   expect(try Data(contentsOf: scanInputPath) == scanCipher)
   expect(try FileManager.default.contentsOfDirectory(atPath: scanInputRoot.path).count == 257)
 
+  // Active request-root allocation budgets: existing reads/idempotent unknowns survive; no new dispatch on refusal.
+  var rootQuotaKey: String?
+  let rootQuotaDir = root.appendingPathComponent("request-active-scope-quota")
+  let rootQuota = ContextPrivateRequestStore(directory: rootQuotaDir, readKey: { rootQuotaKey }, saveKey: { rootQuotaKey = $0 })
+  try rootQuota.save(original)
+  let rootQuotaFile = rootQuotaDir.appendingPathComponent(durableScope + ".v1.aes")
+  let rootQuotaCipher = try Data(contentsOf: rootQuotaFile)
+  for index in 1..<63 {
+    let path = rootQuotaDir.appendingPathComponent(String(format: "%064x", index) + ".v1.aes")
+    try rootQuotaCipher.write(to: path); try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path.path)
+  }
+  let extraScope = String(repeating: "b", count: 64)
+  let extraRequest = ContextPrivateSavedRequest(version: 1, scope: extraScope, pending: original.pending, confirmed: false)
+  try rootQuota.save(extraRequest) // New scope accepted at63 snapshots, now exactly64.
+  expect(try rootQuota.load(scope: extraScope).pending == original.pending)
+  let deniedScope = String(repeating: "c", count: 64)
+  let deniedScopeRequest = ContextPrivateSavedRequest(version: 1, scope: deniedScope, pending: original.pending, confirmed: false)
+  do { try rootQuota.save(deniedScopeRequest); fatalError("active request scope quota ignored") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong request scope failure") }
+  try rootQuota.save(original) // No new cipher/slot: same unknown pending is idempotent.
+  expect(try Data(contentsOf: rootQuotaFile) == rootQuotaCipher)
+  try rootQuota.save(.init(version: 1, scope: durableScope, pending: original.pending, confirmed: true))
+  expect(try rootQuota.load(scope: durableScope).confirmed) // Existing scope confirmation works at64 cap.
+  let rootQuotaConfirmed = try Data(contentsOf: rootQuotaFile)
+  let quotaRequestModel = ContextPrivateInbox(requestStore: rootQuota)
+  quotaRequestModel.setInput("retain editor at active request cap")
+  var rootQuotaHTTP = 0
+  await quotaRequestModel.mutate(request: { _, _, _ in rootQuotaHTTP += 1; return Data() }, scope: { deniedScope })
+  expect(rootQuotaHTTP == 0 && !quotaRequestModel.writeUncertain && quotaRequestModel.requestRecoveryStatus == "capacity")
+  expect(quotaRequestModel.input == "retain editor at active request cap")
+  expect(try Data(contentsOf: rootQuotaFile) == rootQuotaConfirmed)
+
+  var rootBytesKey: String?
+  let rootBytesDir = root.appendingPathComponent("request-active-byte-quota")
+  let rootBytes = ContextPrivateRequestStore(directory: rootBytesDir, readKey: { rootBytesKey }, saveKey: { rootBytesKey = $0 })
+  try rootBytes.save(original)
+  for index in 1...32 {
+    let suffix = index == 32 ? ".v1.decision" : ".v1.aes" // Decision bytes count in root budget too.
+    let path = rootBytesDir.appendingPathComponent(String(format: "%064x", index) + suffix)
+    expect(FileManager.default.createFile(atPath: path.path, contents: nil, attributes: [.posixPermissions: 0o600]))
+    let handle = try FileHandle(forWritingTo: path); try handle.truncate(atOffset: 2_000_000); try handle.close()
+  }
+  let rootBytesFile = rootBytesDir.appendingPathComponent(durableScope + ".v1.aes")
+  let rootBytesOriginal = try Data(contentsOf: rootBytesFile)
+  do { try rootBytes.save(.init(version: 1, scope: durableScope, pending: original.pending, confirmed: true)); fatalError("root active/decision byte quota ignored") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong request byte failure") }
+  expect(try Data(contentsOf: rootBytesFile) == rootBytesOriginal && !(try rootBytes.load(scope: durableScope)).confirmed)
+  try rootBytes.save(original) // Above-byte-cap exact unknown remains durable/readable, not auto acknowledged.
+  expect(try Data(contentsOf: rootBytesFile) == rootBytesOriginal)
+
+  var rootEntryKey: String?
+  let rootEntryDir = root.appendingPathComponent("request-active-entry-quota")
+  let rootEntries = ContextPrivateRequestStore(directory: rootEntryDir, readKey: { rootEntryKey }, saveKey: { rootEntryKey = $0 })
+  try rootEntries.save(original)
+  for index in 0..<253 {
+    expect(FileManager.default.createFile(atPath: rootEntryDir.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+  }
+  try rootEntries.save(extraRequest) // New scope at255 entries succeeds; next allocation would exceed256.
+  expect(try rootEntries.load(scope: extraScope).pending == original.pending)
+  do { try rootEntries.save(deniedScopeRequest); fatalError("root exact entry quota allocated new scope") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong exact request entry failure") }
+  try rootEntries.save(.init(version: 1, scope: durableScope, pending: original.pending, confirmed: true))
+  expect(try rootEntries.load(scope: durableScope).confirmed)
+  expect(FileManager.default.createFile(atPath: rootEntryDir.appendingPathComponent("overflow").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+  do { try rootEntries.save(.init(version: 1, scope: durableScope, pending: original.pending, confirmed: true)); fatalError("root streamed overflow ignored") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong root overflow failure") }
+  expect(try rootEntries.load(scope: durableScope).confirmed && (try FileManager.default.contentsOfDirectory(atPath: rootEntryDir.path)).count == 257)
+
+  // Archive copy can succeed while root decision allocation refuses; no release of the unknown original.
+  var markerQuotaKey: String?
+  let markerQuotaDir = root.appendingPathComponent("request-decision-entry-quota")
+  let markerQuota = ContextPrivateRequestStore(directory: markerQuotaDir, readKey: { markerQuotaKey }, saveKey: { markerQuotaKey = $0 })
+  try markerQuota.save(original)
+  let markerReview = try markerQuota.reviewArchive(scope: durableScope, pending: original.pending)
+  let markerArchiveDir = markerQuotaDir.appendingPathComponent("Archived")
+  try FileManager.default.createDirectory(at: markerArchiveDir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+  for index in 0..<253 {
+    expect(FileManager.default.createFile(atPath: markerQuotaDir.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+  }
+  do { try markerQuota.archive(markerReview, pending: original.pending); fatalError("decision allocation exceeded root entry cap") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong marker capacity failure") }
+  expect(try FileManager.default.contentsOfDirectory(atPath: markerArchiveDir.path).count == 1)
+  expect(!FileManager.default.fileExists(atPath: markerQuotaDir.appendingPathComponent(durableScope + ".v1.decision").path))
+  expect(try markerQuota.load(scope: durableScope).pending == original.pending)
+  let markerActiveBytes = try Data(contentsOf: markerQuotaDir.appendingPathComponent(durableScope + ".v1.aes"))
+  do { try markerQuota.save(replacement); fatalError("unconfirmed archive copy released original without decision") } catch ContextPrivateRequestStore.Failure.unavailable {} catch { fatalError("wrong unreleased request failure") }
+  expect(try Data(contentsOf: markerQuotaDir.appendingPathComponent(durableScope + ".v1.aes")) == markerActiveBytes)
+
+  var exactBytesKey: String?
+  let exactBytesDir = root.appendingPathComponent("request-exact-byte-boundary")
+  let exactBytes = ContextPrivateRequestStore(directory: exactBytesDir, readKey: { exactBytesKey }, saveKey: { exactBytesKey = $0 })
+  try exactBytes.save(original)
+  let exactOriginalSize = try Data(contentsOf: exactBytesDir.appendingPathComponent(durableScope + ".v1.aes")).count
+  let extraSealedSize = try JSONEncoder().encode(extraRequest).count + 28
+  for index in 1...32 {
+    let path = exactBytesDir.appendingPathComponent(String(format: "%064x", index) + ".v1.aes")
+    expect(FileManager.default.createFile(atPath: path.path, contents: nil, attributes: [.posixPermissions: 0o600]))
+    let size = index == 32 ? 64_000_000 - exactOriginalSize - extraSealedSize - 31 * 2_000_000 : 2_000_000
+    let handle = try FileHandle(forWritingTo: path); try handle.truncate(atOffset: UInt64(size)); try handle.close()
+  }
+  try exactBytes.save(extraRequest) // Exact64MB must succeed (<=, not <).
+  expect(try exactBytes.load(scope: extraScope).pending == original.pending)
+  do { try exactBytes.save(deniedScopeRequest); fatalError("extra allocation beyond exact64MB") } catch ContextPrivateRequestStore.Failure.capacity {} catch { fatalError("wrong exact byte capacity failure") }
+
+  // Descriptor-based quota metadata must reject unsafe recognized siblings before any model dispatch.
+  for kind in ["symlink", "hardlink", "public-mode", "oversize", "directory"] {
+    var unsafeKey: String?
+    let unsafeDir = root.appendingPathComponent("request-unsafe-sibling-" + kind)
+    let unsafeVault = ContextPrivateRequestStore(directory: unsafeDir, readKey: { unsafeKey }, saveKey: { unsafeKey = $0 })
+    try unsafeVault.save(original)
+    let originalPath = unsafeDir.appendingPathComponent(durableScope + ".v1.aes")
+    let originalBytes = try Data(contentsOf: originalPath)
+    let sibling = unsafeDir.appendingPathComponent(String(repeating: "f", count: 64) + ".v1.aes")
+    switch kind {
+    case "symlink": try FileManager.default.createSymbolicLink(at: sibling, withDestinationURL: originalPath)
+    case "hardlink": expect(link(originalPath.path, sibling.path) == 0)
+    case "directory": try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    default:
+      expect(FileManager.default.createFile(atPath: sibling.path, contents: Data([1]), attributes: [.posixPermissions: kind == "public-mode" ? 0o644 : 0o600]))
+      if kind == "oversize" { let handle = try FileHandle(forWritingTo: sibling); try handle.truncate(atOffset: 2_000_001); try handle.close() }
+    }
+    do { try unsafeVault.save(extraRequest); fatalError("unsafe recognized sibling allocated request") } catch ContextPrivateRequestStore.Failure.unavailable {} catch { fatalError("unsafe sibling incorrectly classified") }
+    let unsafeModel = ContextPrivateInbox(requestStore: unsafeVault); unsafeModel.setInput("unsafe sibling retains editor")
+    var unsafeHTTP = 0
+    await unsafeModel.mutate(request: { _, _, _ in unsafeHTTP += 1; return Data() }, scope: { extraScope })
+    expect(unsafeHTTP == 0 && unsafeModel.input == "unsafe sibling retains editor" && unsafeModel.failed && !unsafeModel.writeUncertain)
+    expect(try Data(contentsOf: originalPath) == originalBytes)
+  }
+
+  // A valid synthetic acknowledgment cannot become confirmed when local quota blocks its confirmation write.
+  var ackQuotaKey: String?
+  let ackQuotaDir = root.appendingPathComponent("request-ack-quota")
+  let ackQuota = ContextPrivateRequestStore(directory: ackQuotaDir, readKey: { ackQuotaKey }, saveKey: { ackQuotaKey = $0 })
+  let ackQuotaModel = ContextPrivateInbox(requestStore: ackQuota); ackQuotaModel.setInput("ack must remain unknown on capacity failure")
+  var quotaAck: Data?; var ackQuotaHTTP = 0; var ackQuotaCipher: Data?
+  await ackQuotaModel.mutate(request: { _, _, body in
+    ackQuotaHTTP += 1
+    let payload = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
+    ackQuotaCipher = try Data(contentsOf: ackQuotaDir.appendingPathComponent(durableScope + ".v1.aes"))
+    for index in 1...32 {
+      let path = ackQuotaDir.appendingPathComponent(String(format: "%064x", index) + ".v1.aes")
+      expect(FileManager.default.createFile(atPath: path.path, contents: nil, attributes: [.posixPermissions: 0o600]))
+      let handle = try FileHandle(forWritingTo: path); try handle.truncate(atOffset: 2_000_000); try handle.close()
+    }
+    var ack = source; ack["eventId"] = payload["eventId"]; ack["text"] = "ack must remain unknown on capacity failure"; ack["tags"] = []
+    ack["revision"] = 1; ack["projectId"] = NSNull(); ack["repositoryId"] = NSNull()
+    quotaAck = try bytes(ack); return quotaAck!
+  }, scope: { durableScope })
+  expect(ackQuotaHTTP == 1 && ackQuotaModel.writeUncertain && ackQuotaModel.input == "ack must remain unknown on capacity failure")
+  expect(try !ackQuota.load(scope: durableScope).confirmed && Data(contentsOf: ackQuotaDir.appendingPathComponent(durableScope + ".v1.aes")) == ackQuotaCipher!)
+  await ackQuotaModel.reconcileUncertain(request: { _, method, _ in
+    expect(method == "GET")
+    return try bytes(["version": 1, "meaning": "point-in-time-only-not-absence-proof", "status": "observed", "source": try JSONSerialization.jsonObject(with: quotaAck!), "mutationId": NSNull()])
+  }, scope: { durableScope })
+  expect(try ackQuotaHTTP == 1 && ackQuotaModel.writeUncertain && !ackQuota.load(scope: durableScope).confirmed)
+
   // A missing key plus an oversized populated request directory cannot generate a replacement key or dispatch HTTP.
   let scanRequestRoot = root.appendingPathComponent("request-stream-key")
   try FileManager.default.createDirectory(at: scanRequestRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

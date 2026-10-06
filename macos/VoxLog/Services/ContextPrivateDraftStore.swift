@@ -172,7 +172,7 @@ final class ContextPrivateDraftStore {
         let plain = try JSONEncoder().encode(draft)
         guard plain.count + 28 <= 2_000_000 else { throw Failure.invalid }
         let entries = try boundedEntries()
-        let snapshots = entries.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.v1\.aes$"#, options: .regularExpression) != nil }
+        let snapshots = entries.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.v1\.aes\z"#, options: .regularExpression) != nil }
         guard snapshots.contains(where: { $0.lastPathComponent == target.lastPathComponent }) || (snapshots.count < 64 && entries.count < 256) else { throw Failure.capacity }
         var retainedBytes = 0
         for item in snapshots where item.lastPathComponent != target.lastPathComponent { retainedBytes += try fileData(item).count }

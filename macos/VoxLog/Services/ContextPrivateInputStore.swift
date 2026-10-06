@@ -36,7 +36,7 @@ struct ContextPrivateSavedInput: Codable, Equatable {
         } else if projectId != nil { return false }
         if let project = projectId, let repo = repositoryId {
             guard ContextWeeklySource.identifier(project, maximum: 80), repo.utf8.count <= 200,
-                  repo.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil,
+                  repo.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\z"#, options: .regularExpression) != nil,
                   !repo.contains(where: { $0.isWhitespace }),
                   !repo.components(separatedBy: "/").contains(where: { $0 == "." || $0 == ".." }) else { return false }
         }
@@ -205,7 +205,7 @@ final class ContextPrivateInputStore {
         let plain = try JSONEncoder().encode(draft)
         guard plain.count + 28 <= 64_000 else { throw Failure.invalid }
         let entries = try boundedEntries()
-        let snapshots = entries.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.v1\.aes$"#, options: .regularExpression) != nil }
+        let snapshots = entries.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.v1\.aes\z"#, options: .regularExpression) != nil }
         let replacing = snapshots.contains { $0.lastPathComponent == target.lastPathComponent }
         guard replacing || (snapshots.count < 64 && entries.count < 256) else { throw Failure.capacity }
         var retainedBytes = 0

@@ -345,6 +345,10 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             let originalScope = try scope()
             // Durable write before HTTP; a failure never installs a different in-memory request.
             do { try requestStore?.save(.init(version: 1, scope: originalScope, pending: pending, confirmed: false)) }
+            catch ContextPrivateRequestStore.Failure.capacity {
+                requestRecoveryStatus = "capacity"
+                throw Failure.invalid // Refused before install; retain editor and do not dispatch HTTP.
+            }
             catch ContextPrivateRequestStore.Failure.installed {
                 pendingWrite = pending; pendingScope = originalScope; requestRecoveryStatus = "durability"
                 throw Failure.invalid // Ciphertext installed but durability unconfirmed; zero HTTP.

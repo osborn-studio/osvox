@@ -723,3 +723,11 @@ osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生�
 ### 2026-10-06 P01 input/request streamed storage increment
 
 Implemented bounded256-entry enumeration for input/request key-bootstrap and request archive paths; exact archive capacity refuses new allocation without cleanup, input/draft new scope requires a free entry. Existing input replacement/idempotent archive restoration preserved; renamed temp paths are no longer unlinked. Bilingual inline input capacity status retains editor. Final actual osstack task_7a68bdb1/run_9d2e00d4-176d-41ca-b1a8-75d8187b31ee readback:1680 assertions/full build/Ruff/diff passed, initial fixture failures excluded. Sonnet5.5 full scoped verdict/disposition retained. Active request root quotas, operator recovery/retention and live release gates remain; P01 still IN_PROGRESS.
+
+### 2026-10-06 用户优先级调整：VoiceOver 专项延期
+
+VoiceOver 专项实现/验收为 **DEFERRED（不是 PASS）**，不作为当前开发完成阻塞；保留现有无障碍标签、语义和键盘基础。继续优先活动请求容量治理与其他实际功能。真实安装 GUI、签名钥匙串、真实设备和移动端安全门禁保持原范围，不随此延期豁免。
+
+### 2026-10-06 P01 activity request quota closed increment
+
+Activity Request root now limits64scope snapshots/64MB recognized active+decision bytes/256entries before install; explicit root/archive flag avoids directory-URL equality bypass. Descriptor sizes avoid reading other scopes. Initial refused writes retain editor/no HTTP; post-ack capacity failure keeps outcome unknown. Copy without durable decision never releases original. Final actual task_666adcc1/run_094646e3-025f-475b-b730-aa348f525876:2316 assertions/full build/Ruff/diff passed; actual final Sonnet5.5 source audit retained, remaining low failclosed recovery/retention tradeoffs documented. P01 remains IN_PROGRESS for project picker/publication/operator/installed/team gates; no production activation.

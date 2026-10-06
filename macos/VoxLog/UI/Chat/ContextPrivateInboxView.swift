@@ -75,6 +75,10 @@ struct ContextPrivateInboxView: View {
                         Text(L("已撤销放行；请显式重新读取原请求。未发送或撤回任何服务端记录。", "Release undone; explicitly reload the original request. No server record was sent or withdrawn."))
                     } else if inbox.requestRecoveryStatus == "archive-failed" {
                         Text(L("归档或撤销未确认；原文件保留。请核对原身份、钥匙串、存储容量和持久写入。", "Archive or undo unconfirmed; original files retained. Check original identity, Keychain, capacity and durable storage."))
+                    } else if inbox.requestRecoveryStatus == "capacity" {
+                        Text(L("本机请求存储容量已满；当前编辑和原文件保留，发送暂停。不会自动清理或重放。", "Local request storage capacity reached; current editor and original files retained, sending paused. No automatic cleanup or replay."))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("privateContext.requestCapacityStatus")
                     } else if inbox.requestRecoveryStatus == "durability" {
                         Text(L("无法确认文件夹持久写入；加密请求保留，发送暂停。请核对存储卷后再恢复。", "Directory durability could not be confirmed; the encrypted request is retained and sending paused. Check the storage volume before recovery."))
                             .font(.caption).foregroundStyle(.secondary)

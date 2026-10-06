@@ -17,7 +17,7 @@ struct ContextPrivateSavedRequest: Codable {
         guard (pending.projectId == nil) == (pending.repositoryId == nil) else { return false }
         if let project = pending.projectId, let repository = pending.repositoryId {
             guard ContextWeeklySource.identifier(project, maximum: 80), repository.utf8.count <= 200,
-                  repository.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil,
+                  repository.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\z"#, options: .regularExpression) != nil,
                   !repository.contains(where: { $0.isWhitespace }),
                   !repository.components(separatedBy: "/").contains(where: { $0 == "." || $0 == ".." }) else { return false }
         }
@@ -210,13 +210,32 @@ final class ContextPrivateRequestStore {
         guard bytes.count <= 2_000_000 else { throw Failure.invalid }
         try install(bytes, target: target)
     }
-    private func install(_ bytes: Data, target: URL) throws {
+    private func checkRootAllocation(_ bytes: Data, target: URL) throws {
+        let entries = try boundedEntries(in: directory)
+        let replacing = entries.contains { $0.lastPathComponent == target.lastPathComponent }
+        guard replacing || entries.count < 256 else { throw Failure.capacity }
+        let snapshots = entries.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.v1\.aes\z"#, options: .regularExpression) != nil }
+        if target.lastPathComponent.hasSuffix(".v1.aes") {
+            guard replacing || snapshots.count < 64 else { throw Failure.capacity }
+        }
+        // Include recognized encrypted decision files in the root allocation budget; never decrypt another scope.
+        let ciphers = entries.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.v1\.(aes|decision)\z"#, options: .regularExpression) != nil }
+        var retainedBytes = 0
+        for file in ciphers where file.lastPathComponent != target.lastPathComponent {
+            retainedBytes += try fileSize(file)
+            guard retainedBytes + bytes.count <= 64_000_000 else { throw Failure.capacity }
+        }
+        guard retainedBytes + bytes.count <= 64_000_000 else { throw Failure.capacity }
+    }
+    private func install(_ bytes: Data, target: URL, archive: Bool = false) throws {
         var old = stat()
         if lstat(target.path, &old) == 0 {
             guard (old.st_mode & S_IFMT) == S_IFREG, old.st_uid == geteuid(), old.st_nlink == 1,
                   old.st_mode & 0o077 == 0 else { throw Failure.unavailable }
         } else if errno != ENOENT { throw Failure.unavailable }
-        let parentURL = target.deletingLastPathComponent()
+        let parentURL = archive ? archiveDirectory : directory
+        guard target.deletingLastPathComponent().standardizedFileURL.path == parentURL.standardizedFileURL.path else { throw Failure.invalid }
+        if !archive { try checkRootAllocation(bytes, target: target) }
         var template = Array(parentURL.appendingPathComponent(".request-XXXXXX").path.utf8CString)
         let descriptor = mkstemp(&template)
         guard descriptor >= 0 else { throw Failure.unavailable }
@@ -304,7 +323,7 @@ final class ContextPrivateRequestStore {
         return .init(scope: scope, cipherFingerprint: digest(try fileData(file(scope))),
                      eventFingerprint: digest(Data((pending.eventId + "|" + (pending.mutationId ?? "")).utf8)))
     }
-    /// Explicit decision only: preserve the exact ciphertext first, then atomically release its slot.
+    /// Explicit decision only: preserve exact ciphertext, then persist the decision permitting a later overwrite.
     func archive(_ review: ArchiveReview, pending: ContextPrivateInbox.PendingWrite) throws {
         lock.lock(); defer { lock.unlock() }
         try checkDirectory(create: false)
@@ -320,12 +339,12 @@ final class ContextPrivateRequestStore {
         } else {
             let files = try boundedEntries(in: archiveDirectory)
             guard files.count < 256 else { throw Failure.capacity }
-            let snapshots = files.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.[a-f0-9]{64}\.v1\.aes$"#, options: .regularExpression) != nil }
-            guard snapshots.count < 64 else { throw Failure.unavailable }
+            let snapshots = files.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.[a-f0-9]{64}\.v1\.aes\z"#, options: .regularExpression) != nil }
+            guard snapshots.count < 64 else { throw Failure.capacity }
             var size = 0
-            for file in snapshots { size += try fileData(file).count }
-            guard size + bytes.count <= 64_000_000 else { throw Failure.unavailable }
-            try install(bytes, target: copy)
+            for file in snapshots { size += try fileSize(file) }
+            guard size + bytes.count <= 64_000_000 else { throw Failure.capacity }
+            try install(bytes, target: copy, archive: true)
         }
         // Flush a preexisting exact copy too: it might originate from an earlier interrupted install.
         let parent = open(archiveDirectory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -381,6 +400,16 @@ final class ContextPrivateRequestStore {
         let draft = try JSONDecoder().decode(ContextPrivateSavedRequest.self, from: plain)
         guard draft.valid, draft.scope == scope else { throw Failure.invalid }
         return draft
+    }
+    private func fileSize(_ path: URL) throws -> Int {
+        let descriptor = open(path.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw Failure.unavailable }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_uid == geteuid(), info.st_nlink == 1, info.st_mode & 0o077 == 0,
+              info.st_size > 0, info.st_size <= 2_000_000 else { throw Failure.unavailable }
+        return Int(info.st_size)
     }
     private func fileData(_ path: URL) throws -> Data {
         let descriptor = open(path.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)

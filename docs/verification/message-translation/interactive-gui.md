@@ -155,3 +155,7 @@ were performed through native UI tools, not by the osstack command adapter.
 ## 2026-10-06 desktop / VoiceOver availability recheck
 
 Native CUA screenshot confirmed the existing isolated translation/model fixture windows are visible (no longer lock-screen blocked). Translation fixture remains the existing synthetic build; this is not current-head installed-App acceptance. Selected Success scenario; no translation or copy action was activated and synthetic call count remained6. System Settings VoiceOver switch initiallyoff; enabling displayedon, but reading VoiceOver app timed out and subsequent Settings showedoff. No spoken/caption or screen-reader focus navigation was obtained; VoiceOver remains NOT VERIFIED. Keyboard-navigation setting was observedoff and not changed. No Keychain, tenant/model requests or microphone capture; VoiceOver final switch visiblyoff. Do not infer a live accessibility pass from the AX tree or transient on-state.
+
+### Priority update
+
+2026-10-06: user explicitly defers specialist VoiceOver acceptance. Status **DEFERRED**, not PASS; it is no longer a current development blocker. Existing accessibility support remains. Installed GUI, genuine-device and security acceptance are independent and remain required for applicable release claims.
