@@ -201,7 +201,7 @@ final class InputBackupClient {
                 guard data.count <= 4_000_000 else { throw InputBackupError.limit }
                 receipts = try JSONDecoder().decode([InputBackupReceipt].self, from: data)
                 guard receipts.count <= 5000,
-                      receipts.allSatisfy({ $0.state != .local && $0.eventID.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil }),
+                      receipts.allSatisfy({ $0.state != .local && $0.eventID.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) == $0.eventID.startIndex..<$0.eventID.endIndex }),
                       Set(receipts.map { $0.scope + ":" + $0.eventID }).count == receipts.count else { throw InputBackupError.storage }
             }
             pendingCount = pending.count
@@ -223,7 +223,7 @@ final class InputBackupClient {
     func enqueue(eventID: String, text: String, configuration: InputBackupConfiguration, project: InputBackupProjectSnapshot? = nil, expectedScope: String? = nil) throws {
         guard project?.isValid ?? true else { throw InputBackupError.configuration }
         guard readable else { throw InputBackupError.storage }
-        guard !text.isEmpty, text.utf8.count <= 7000, eventID.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil else { throw InputBackupError.limit }
+        guard !text.isEmpty, text.utf8.count <= 7000, eventID.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) == eventID.startIndex..<eventID.endIndex else { throw InputBackupError.limit }
         guard let snapshot = credential() else { throw InputBackupError.credential }
         let scope = try scopeKey(configuration, snapshot: snapshot)
         let legacy = try scopeKey(configuration, legacy: true, snapshot: snapshot)
@@ -233,8 +233,8 @@ final class InputBackupClient {
             guard receipt.textDigest == digest(text, project: project) else { throw InputBackupError.conflict }
             return
         }
-        if let prior = pending.first(where: { $0.eventID == eventID && $0.scope == scope }) {
-            guard prior == item else { throw InputBackupError.conflict }
+        if let prior = pending.first(where: { $0.eventID == eventID && ($0.scope == scope || $0.scope == legacy) }) {
+            guard prior.text == item.text && prior.project == item.project else { throw InputBackupError.conflict }
             return
         }
         guard pending.count < 500, receipts.count + pending.count < 5000 else { throw InputBackupError.limit }
@@ -445,7 +445,7 @@ final class InputBackupClient {
         let messageID = reply["messageId"] as? String
         if let messageID, messageID.utf8.count > 132 { return nil }
         if state == .delivered {
-            guard let messageID, messageID.range(of: "^om_[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil else { return nil }
+            guard let messageID, messageID.range(of: "^om_[A-Za-z0-9_-]{1,128}$", options: .regularExpression) == messageID.startIndex..<messageID.endIndex else { return nil }
         }
         return (state, messageID)
     }
@@ -505,8 +505,20 @@ final class InputBackupClient {
                 }
                 request.httpBody = try JSONSerialization.data(withJSONObject: payload)
                 let (data, code) = try await send(request)
-                guard readable, let current = credential(),
-                      try scopeKey(configuration, snapshot: current) == scope else { return }
+                guard readable else { return }
+                let currentScope = credential().flatMap { try? scopeKey(configuration, snapshot: $0) }
+                if currentScope != scope {
+                    // Record an authentic in-flight acceptance only under its original
+                    // actor scope. It is invisible to the new actor and prevents repost.
+                    if code == 202 {
+                        let reply = Self.receiptReply(data, eventID: item.eventID) ?? (.unknown, nil)
+                        var updated = receipts
+                        updated.append(InputBackupReceipt(eventID: item.eventID, scope: item.scope,
+                            textDigest: digest(item.text, project: item.project), state: reply.0, messageID: reply.1))
+                        try persistReceipts(updated)
+                    }
+                    return
+                }
                 guard code == 202 else {
                     statusText = Self.failureMessage(data: data, statusCode: code)
                     let detail = data.count <= 4096 ? (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String : nil

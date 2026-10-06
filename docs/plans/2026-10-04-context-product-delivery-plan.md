@@ -622,4 +622,11 @@ T03 补充复审：Sonnet 5.5 有效复审发现队列饥饿、续期中暂停�
 
 ## 2026-10-06 P00 服务端增量
 
-已接入成员/企业隔离的项目catalog、手动归属和不可变仓库快照；重放按原请求幂等，catalog变更不改写已保存归属；worker再次核验成员权限与快照。140项本地相关测试通过，Sonnet有效审计发现项已修复。客户端项目选择、输入冻结和Git解析尚未接入，P00仍IN_PROGRESS，未部署/配置生产项目。详见 docs/verification/context-project-catalog.md。
+已接入成员/企业隔离的项目catalog、手动归属和不可变仓库快照；重放按原请求幂等，catalog变更不改写已保存归属；worker再次核验成员权限与快照。140项本地相关测试通过，Sonnet有效审计发现项已修复。客户端项目选择、最近选择和输入/录音开始时冻结已在21cda2f接入。后续只读Git/worktree核对、管理员catalog预检继续增量交付；P00仍IN_PROGRESS，未部署/配置生产项目。详见 docs/verification/context-project-catalog.md。
+
+
+### P00 客户端与只读归属增量（2026-10-06）
+
+Open Context Flow已接入项目选择、账号/服务隔离的最近选择、键入/录音开始时冻结和异步发送保护。只读Git/worktree/submodule核对已接入GUI，候选只供明确选择，路径、remote凭据和分支不外发，不启动仓库脚本。管理员项目目录预检完成，核验现有成员同企业且active，不写权限/生产配置。153项相关Python测试、两套生产Swift/Git隔离harness、完整macOS编译和Ruff/diff通过。有效拆分Sonnet5.5补修复审完成，原160秒超时仍保留为未通过记录；真实modelUsage及关闭清单见 docs/verification/context-project-audits/。
+
+P00仍IN_PROGRESS：IDE自动多root发现、管理员实际配置上线、回执归属echo/旧队列恢复及安装版GUI/VoiceOver/真人双设备验收未完成。代码知识闭环仍未等同于“提交→代码证据→团队周报”的完整交付；P01/P02保持既有状态。本轮不发布正式客户端、不修改生产、不调用真实飞书。21cda2f的CI为7通过、mobile安全检查失败，未绕过。

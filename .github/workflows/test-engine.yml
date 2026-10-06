@@ -198,3 +198,6 @@ jobs:
 
       - name: Verify input backup receipt recovery and identity isolation
         run: python3 scripts/verify_input_backup_client.py --sdk "$(xcrun --show-sdk-path)"
+
+      - name: Verify read-only context Git and worktree inspection
+        run: python3 scripts/verify_context_repository.py --sdk "$(xcrun --show-sdk-path)"

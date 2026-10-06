@@ -314,7 +314,7 @@
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
       ],
-      "evidence": "PR82 authenticated server catalog and manual immutable attribution; client accessible picker/recent choice, typing/voice-start draft freeze and credential/account isolation, v2 downgrade-safe queue, project403 isolation, async composer send guard implemented. Swift harness and macOS debug build plus140 affected server tests verified; static actual Sonnet5.5 review. Git/worktree/IDE parsing, operator provisioning, receipt attribution echo and installed GUI/team acceptance remain. See docs/verification/context-project-catalog.md."
+      "evidence": "PR82 server catalog/manual immutable attribution, client picker/recent/frozen account+credential draft, v2 downgrade-safe queue and async composer guards. Read-only local Git/worktree/submodule hints wired to group picker, never auto-select/upload. Operator member/catalog preflight added, no permission/config writes.153 affected Python tests plus real synthetic Git/Swift queue harness and full macOS compile pass. Actual Sonnet5.5 split post-fix audits completed; final targeted review evidence in context-project-audits. IDE automatic roots, operator apply/live provisioning, receipt echo and installed GUI/team acceptance remain. See docs/verification/context-project-catalog.md and context-project-operator-guide.md."
     },
     {
       "id": "P01",

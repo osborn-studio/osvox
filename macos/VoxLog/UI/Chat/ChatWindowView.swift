@@ -54,6 +54,9 @@ struct ChatWindowView: View {
     @State private var projectCatalogMessage: String?
     @State private var projectCatalogLoading = false
     @State private var projectFetchID = UUID()
+    @State private var repositoryInspectionID = UUID()
+    @State private var repositoryInspectionMessage: String?
+    @State private var repositoryInspecting = false
     @State private var showAddAgent = false
     @State private var newAgentName = ""
     @State private var newAgentEmoji = "🤖"
@@ -141,6 +144,9 @@ struct ChatWindowView: View {
             draftProjects.removeAll()
             contextDraft.reset()
             contextProjects = []
+            repositoryInspectionMessage = nil
+            repositoryInspectionID = UUID()
+            repositoryInspecting = false
             selectedProjectID = ""
             localDrafts.removeAll()
             textInput = ""
@@ -978,7 +984,8 @@ struct ChatWindowView: View {
     private func beginContextDraft() {
         guard selection.isBackupGroup else { return }
 let scope = try? appState.inputBackup.attributionScope()
-        contextDraft.begin(project: scope == contextProjectsCredentialScope ? authorizedContextProjects.first(where: { $0.id == selectedProjectID })?.snapshot : nil, accountScope: localDraftAccountKey, credentialScope: scope)
+        contextDraft.begin(project: scope != nil && scope == contextProjectsCredentialScope ? authorizedContextProjects.first(where: { $0.id == selectedProjectID })?.snapshot : nil, accountScope: localDraftAccountKey, credentialScope: scope)
+        selectedProjectID = contextDraft.project?.id ?? ""
     }
 
     private var authorizedContextProjects: [InputBackupProject] {
@@ -990,7 +997,7 @@ let scope = try? appState.inputBackup.attributionScope()
             HStack(spacing: TF.spacingSM) {
                 Picker(L("项目", "Project"), selection: Binding(get: { selectedProjectID }, set: selectContextProject)) {
                     Text(L("未指定项目", "No project selected")).tag("")
-                    ForEach(authorizedContextProjects) { project in Text(project.name + " · " + project.repositoryId).tag(project.id) }
+                    ForEach(authorizedContextProjects) { project in Text(project.name + " · " + project.repositoryId + " · " + project.id).tag(project.id) }
                     if let frozen = contextDraft.project, contextDraft.accountScope == localDraftAccountKey, !authorizedContextProjects.contains(where: { $0.id == frozen.id }) {
                         Text(frozen.repositoryID + L("（原项目）", " (original project)")).tag(frozen.id)
                     }
@@ -999,7 +1006,10 @@ let scope = try? appState.inputBackup.attributionScope()
                 .accessibilityLabel(L("输入归属项目", "Project for this input"))
                 Button(L("刷新目录", "Refresh projects")) { Task { await refreshProjectCatalog() } }
                     .disabled(projectCatalogLoading || contextCaptureActive)
-                if projectCatalogLoading { ProgressView().controlSize(.small) }
+                Button(L("核对本机仓库", "Inspect local repository")) { inspectContextRepository() }
+                    .disabled(contextDraft.frozen || contextCaptureActive || repositoryInspecting)
+                    .accessibilityLabel(L("只读核对本机代码仓库，不更改输入归属", "Inspect local repository read-only; attribution stays unchanged"))
+                if projectCatalogLoading || repositoryInspecting { ProgressView().controlSize(.small) }
             }
             if contextDraft.frozen && contextDraft.accountScope == localDraftAccountKey {
                 Text(L("本次输入归属已固定：", "Attribution fixed for this input: ") + (contextDraft.project?.repositoryID ?? L("未指定", "Unspecified")))
@@ -1008,12 +1018,41 @@ let scope = try? appState.inputBackup.attributionScope()
             Text(L("先选择项目再输入；清空草稿后可切换。目录加载前输入会固定为未指定项目。", "Select a project before typing; clear the draft to switch. Input started before loading stays unattributed."))
                 .font(.caption).foregroundStyle(.secondary)
             if let projectCatalogMessage { Text(projectCatalogMessage).font(.caption).foregroundStyle(.secondary) }
+            if let repositoryInspectionMessage { Text(repositoryInspectionMessage).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, TF.spacingMD).padding(.vertical, TF.spacingXS)
     }
 
+    private func inspectContextRepository() {
+        guard selection.isBackupGroup, !contextDraft.frozen, !contextCaptureActive, !repositoryInspecting else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = L("只读核对", "Inspect read-only")
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        let requestID = UUID()
+        let scope = projectCatalogScope
+        repositoryInspectionID = requestID
+        repositoryInspecting = true
+        Task { @MainActor in
+            defer { if repositoryInspectionID == requestID { repositoryInspecting = false } }
+            do {
+                let inspection = try await ContextRepositoryResolver.inspect(directory: directory)
+                guard repositoryInspectionID == requestID, projectCatalogScope == scope, selection.isBackupGroup else { return }
+                let matches = authorizedContextProjects.filter { inspection.repositories.contains($0.repositoryId) }
+                repositoryInspectionMessage = matches.isEmpty
+                    ? L("未找到可核对的授权项目；归属保持不变。", "No matching authorized project; attribution unchanged.")
+                    : L("可核对项目：", "Matching projects: ") + matches.map { $0.name + " · " + $0.repositoryId }.joined(separator: "; ") + L("。请在项目菜单中明确选择；归属未自动修改。", ". Choose explicitly in the project menu; attribution was not changed automatically.")
+            } catch {
+                guard repositoryInspectionID == requestID, projectCatalogScope == scope, selection.isBackupGroup else { return }
+                repositoryInspectionMessage = L("无法只读解析此目录；请手动选择项目。", "Cannot inspect this directory read-only; select a project manually.")
+            }
+        }
+    }
+
     private func selectContextProject(_ value: String) {
-        guard !contextDraft.frozen, textInput.isEmpty, !contextCaptureActive, !projectCatalogLoading,
+        guard value != selectedProjectID, !contextDraft.frozen, textInput.isEmpty, !contextCaptureActive, !projectCatalogLoading,
               authorizedContextProjects.contains(where: { $0.id == value }) || value.isEmpty else { return }
         selectedProjectID = value
         UserDefaults.standard.set(value, forKey: projectPreferenceKey)
@@ -1025,16 +1064,20 @@ let scope = try? appState.inputBackup.attributionScope()
         projectFetchID = fetchID
         guard selection.isBackupGroup, appState.feishuAccount.profile != nil, !appState.feishuAccount.loginBlocked,
               appState.inputBackup.configuration != nil else {
-            contextProjects = []; selectedProjectID = ""; projectCatalogMessage = nil; projectCatalogLoading = false
+            contextProjects = []
+            if !contextDraft.frozen { selectedProjectID = "" }
+            projectCatalogMessage = nil; projectCatalogLoading = false
             return
         }
         projectCatalogLoading = true
         defer { if projectFetchID == fetchID { projectCatalogLoading = false } }
         do {
+            let credentialScope = try appState.inputBackup.attributionScope()
             let projects = try await appState.inputBackup.fetchProjects()
-            guard projectFetchID == fetchID, projectCatalogScope == scope else { return }
+            guard projectFetchID == fetchID, projectCatalogScope == scope,
+                  try appState.inputBackup.attributionScope() == credentialScope else { return }
             contextProjects = projects
-            contextProjectsCredentialScope = try appState.inputBackup.attributionScope()
+            contextProjectsCredentialScope = credentialScope
             contextProjectsScope = scope
             if !contextDraft.frozen {
                 let recent = UserDefaults.standard.string(forKey: projectPreferenceKey) ?? ""
@@ -1044,7 +1087,7 @@ let scope = try? appState.inputBackup.attributionScope()
         } catch is CancellationError {
             return
         } catch {
-            guard projectFetchID == fetchID, projectCatalogScope == scope else { return }
+            guard !Task.isCancelled, projectFetchID == fetchID, projectCatalogScope == scope else { return }
             contextProjects = []
             if !contextDraft.frozen { selectedProjectID = "" }
             projectCatalogMessage = L("项目目录暂不可用；原输入保留，未选项目仍可记录。", "Project catalog unavailable; draft retained. Unattributed input can still be recorded.")

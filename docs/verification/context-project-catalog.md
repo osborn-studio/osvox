@@ -107,3 +107,38 @@ modifier chain; splitting lifecycleView/body resolved it without changing events
 The pause-during-POST regression caught an overstrict generation guard: a confirmed
 response for the same actor can still be stored after pausing, while the next
 POST is prevented. Actor changes are still checked after the response.
+
+
+## Post-fix review closure and local Git/operator continuation
+
+The previous timeout was replaced by completed, separately scoped queue/composer
+and final targeted Sonnet5.5 reviews. Exact canonical modelUsage and per-finding
+closure are committed in context-project-audits/. They validate repaired code;
+the original static audit is not substituted for a post-fix result. Remaining
+conditional source checks are resolved in disposition.md with concrete harness
+coverage and runtime guard locations, or explicitly remain release gates.
+
+Additional repairs: legacy pending re-enqueue deduplicates across verified token
+renewal; event/message newline validation matches the entire identifier; accepted
+POST during actor change persists only under its original scope and prevents
+repost when that actor returns. Account/catalog credentials are captured before
+and checked after directory fetch. Frozen project labels remain consistent when
+config/catalog becomes unavailable; all displayed choices include unique ID.
+
+Read-only local Git/worktree inspection is connected to the group project UI.
+It suggests matching authorized catalog projects but never automatically assigns
+one, sends a local path/branch/remote URL, fetches, or executes repository hooks.
+Real temporary Git fixtures cover nested directories, renamed/multiple remotes,
+linked and detached worktrees, submodules, non-Git/missing directories and unsafe
+URL forms. Operator Context catalog preflight validates declared active members
+against an explicitly supplied read-only database; no permission/config writes.
+See context-project-operator-guide.md for the exact offline command and gates.
+
+Final executable evidence:153 affected Python tests (13 preflight plus140 server)
+pass; production Swift queue and Git inspection harnesses pass; full macOS CLT
+SDK26.5 debug build, targeted Ruff and diff checks pass. osstack task_089a3e06
+records final repaired-source acceptance; precommit baseline21cda2f is not a
+claim that the new changes were already committed. Git fixture CI is now included
+in the Swift job. Installed-app GUI, audible VoiceOver, real mic, remote IDE
+integration, production project provisioning, receipt echo and retained-queue
+recovery remain open. No formal release or production/Feishu call was made.

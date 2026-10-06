@@ -122,6 +122,23 @@ import Foundation
         precondition(InputBackupClient.credentialToken(bound, for: config.endpoint) == "vox_sso_secret")
         precondition(InputBackupClient.credentialToken(bound, for: URL(string: "https://attacker.test")!) == nil)
         precondition(InputBackupClient.credentialToken("vox_sso_unbound", for: config.endpoint) == nil)
+        var switchingActor = try InputBackupClient.bindCredential("actor-before", to: config.endpoint)
+        let initialActor = switchingActor
+        var switchedPosts = 0
+        let switched = InputBackupClient(directory: root.appendingPathComponent("post-actor-switch"), credential: { switchingActor }, send: { _ in
+            switchedPosts += 1
+            switchingActor = try InputBackupClient.bindCredential("actor-after", to: config.endpoint)
+            return (Data(#"{"eventId":"actor-switch","status":"pending"}"#.utf8), 202)
+        })
+        try switched.configure(config)
+        try switched.enqueue(eventID: "actor-switch", text: "synthetic", configuration: config)
+        await switched.flush(configuration: config)
+        precondition(switched.deliveryState(eventID: "actor-switch") == nil)
+        switchingActor = initialActor
+        precondition(switched.deliveryState(eventID: "actor-switch") == .pending)
+        await switched.flush(configuration: config)
+        precondition(switchedPosts == 1 && switched.pendingCount == 0)
+        do { try switched.enqueue(eventID: "newline\n", text: "fixture", configuration: config); fatalError("newline event accepted") } catch InputBackupError.limit {}
         let empty = InputBackupClient(directory: root.appendingPathComponent("empty"), credential: { fatalError("empty queue accessed Keychain") })
         await empty.flush(configuration: config)
         let renewRoot = root.appendingPathComponent("renewal")
@@ -137,6 +154,9 @@ import Foundation
         try renewableQueue.enqueue(eventID: "old-pending", text: "retained", configuration: config)
         activeRaw = String(decoding: try JSONEncoder().encode(["token":"vox_sso_new", "origin":config.endpoint.absoluteString,
             "scopeIdentity":"verified-alice", "legacyToken":"vox_sso_old"]), as: UTF8.self)
+        try renewableQueue.enqueue(eventID: "old-pending", text: "retained", configuration: config)
+        precondition(renewableQueue.pendingCount == 1, "legacy pending must deduplicate after renewal")
+        do { try renewableQueue.enqueue(eventID: "old-pending", text: "changed", configuration: config); fatalError("legacy pending conflict missed") } catch InputBackupError.conflict {}
         try renewableQueue.enqueue(eventID: "new-pending", text: "new", configuration: config)
         // Another identity has neither the stable scope nor a verified legacy alias.
         let alice = activeRaw
@@ -154,6 +174,7 @@ import Foundation
         var gets = 0
         var queryStatus = "delivered"
         var queryEvent = "receipt-event"
+        var queryMessage = "om_synthetic"
         var changeActorInFlight = false
         let tracking = InputBackupClient(directory: receiptDir, credential: { actor }, send: { request in
             if request.httpMethod == "POST" {
@@ -163,7 +184,7 @@ import Foundation
             gets += 1
             precondition(request.httpMethod == "GET" && request.httpBody == nil)
             if changeActorInFlight { actor = try InputBackupClient.bindCredential("bob", to: config.endpoint) }
-            return (try JSONSerialization.data(withJSONObject: ["eventId": queryEvent, "status": queryStatus, "messageId":"om_synthetic"]), 200)
+            return (try JSONSerialization.data(withJSONObject: ["eventId": queryEvent, "status": queryStatus, "messageId":queryMessage]), 200)
         })
         try tracking.configure(config)
         try tracking.enqueue(eventID: "receipt-event", text: "synthetic context", configuration: config)
@@ -181,6 +202,10 @@ import Foundation
         await tracking.refreshReceipts(configuration: config)
         precondition(tracking.deliveryState(eventID: "receipt-event") == .pending)
         queryEvent = "receipt-event"
+        queryMessage = "om_synthetic\n"
+        await tracking.refreshReceipts(configuration: config)
+        precondition(tracking.deliveryState(eventID: "receipt-event") == .pending, "newline message ID accepted")
+        queryMessage = "om_synthetic"
         changeActorInFlight = true
         await tracking.refreshReceipts(configuration: config)
         precondition(tracking.deliveryState(eventID: "receipt-event") == nil)
@@ -198,7 +223,7 @@ import Foundation
             fatalError("receipt payload conflict accepted")
         } catch InputBackupError.conflict {}
         await tracking.refreshReceipts(configuration: config)
-        precondition(gets == 3, "unknown should require explicit status check")
+        precondition(gets == 4, "unknown should require explicit status check")
         queryStatus = "delivered"
         await tracking.refreshReceipts(configuration: config, eventID: "receipt-event")
         precondition(tracking.deliveryState(eventID: "receipt-event") == .delivered)
@@ -214,7 +239,7 @@ import Foundation
         precondition(!String(decoding: receiptBytes, as: UTF8.self).contains("alice"))
         let receiptMode = try FileManager.default.attributesOfItem(atPath: receiptDir.appendingPathComponent("receipts-v1.json").path)
         precondition((receiptMode[.posixPermissions] as? NSNumber)?.intValue == 0o600)
-        precondition(gets == 4)
+        precondition(gets == 5)
         actor = String(decoding: try JSONEncoder().encode(["token":"vox_sso_new", "origin":config.endpoint.absoluteString,
             "scopeIdentity":"verified-alice", "legacyToken":"alice"]), as: UTF8.self)
         try restoredReceipts.enqueue(eventID: "receipt-event", text: "synthetic context", configuration: config)
