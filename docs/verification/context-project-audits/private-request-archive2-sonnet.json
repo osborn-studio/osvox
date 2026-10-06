@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 52224,
+  "stop_reason": "end_turn",
+  "session_id": "3e0e8f49-a053-420b-9b98-9f87a19b17a8",
+  "total_cost_usd": 0.1785218,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 28601,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 6368,
+    "output_tokens_details": {
+      "thinking_tokens": 5577
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 28601,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 6368,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 28601,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 28601
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 6368,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 28601,
+      "webSearchRequests": 0,
+      "costUSD": 0.1785218,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 5577,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static review only. I ran nothing and make no test or build claims.** I reviewed only the pasted excerpts of `ContextPrivateRequestStore`, the view, and the inbox archive methods. `stageSavedRequest`, `mutate` and `retryUncertain` were not visible.\n\n**No concrete invariant failure found in the repaired store paths:**\n- **Decision binding:** `save` allows replacing an unconfirmed, differing request only when `archived()` is true. That requires a decision bound to the exact ciphertext digest and a byte-identical archive copy. A `held-unknown` state or a digest mismatch fails closed.\n- **Idempotent no-op:** an unconfirmed save of the same pending request leaves the ciphertext untouched and flushes the parent. A confirmed transition still rewrites.\n- **Archive copy:** the scan caps at 256 entries but counts only strict snapshot names. Bad permissions on a matching foreign file throw `unavailable`, which is conservative. Foreign and temp files are never touched.\n- **Hold:** it rewrites only the decision. It never overwrites the active ciphertext, and a digest mismatch rejects it.\n- **Bootstrap flush:** it reflushes up to the boundary on every create. If the boundary is not an ancestor, it throws after at most 32 steps, so it fails closed.\n\n**Items to verify or accept:**\n1. **Possible compile risk:** in `save`, `let prior = try read(...)` shadows the outer `var prior = stat()` in the same block, after earlier uses. Confirm it builds; renaming it is cheap.\n2. **Default boundary:** it assumes the injected directory is two levels below the provisioned root. Other layouts throw `unavailable` instead of flushing, which is safe but may confuse tests.\n3. **Undo gating:** `undoArchive` does not check `hasStagedRequest`. Because archiving leaves the active ciphertext in place, a re-staged original plus a flipped decision could produce a confusing state. It is not unsafe, but consider gating it.\n4. **TOCTOU:** `read` followed by `fileData` in `archive` is two reads, covered by the declared hostile same-user limit.\n\nI did not review zero-HTTP retry injection, the post-scope-change UI reset, or the rollback-to-old-cipher path end to end. This is not a release pass.",
+  "ttft_ms": 46609,
+  "type": "result",
+  "duration_ms": 52670,
+  "uuid": "dea9a1c4-a96e-4f6c-9f49-2ffeedcacc78",
+  "ttft_stream_ms": 2787,
+  "time_to_request_ms": 204,
+  "first_content_frame_ms": 2787,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

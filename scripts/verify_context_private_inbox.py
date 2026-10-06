@@ -489,11 +489,188 @@ import Darwin
 
   var postRenameKey: String?
   let postRenameVault = ContextPrivateRequestStore(directory: root.appendingPathComponent("request-postrename"),
-    readKey: { postRenameKey }, saveKey: { postRenameKey = $0 }, syncParent: { _ in false })
+    readKey: { postRenameKey }, saveKey: { postRenameKey = $0 }, syncParent: { fd in
+      if FileManager.default.fileExists(atPath: root.appendingPathComponent("request-postrename/" + durableScope + ".v1.aes").path) { return false }
+      return fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0
+    })
   let postRename = ContextPrivateInbox(requestStore: postRenameVault); postRename.setInput("installed but unsent")
   await postRename.mutate(request: { _, _, _ in writes += 1; return Data() }, scope: { durableScope })
   expect(writes == 4 && postRename.writeUncertain && postRename.input == "installed but unsent" && postRename.requestRecoveryStatus == "durability")
   expect(!(try postRenameVault.load(scope: durableScope)).confirmed)
+
+  // Non-destructive archive/release and exact-snapshot rollback: isolated temporary keys/files only.
+  var archiveKey: String?; let flushOK = true; var failArchiveFlush = false; var failMarkerFlush = false
+  let archiveRoot = root.appendingPathComponent("request-archive")
+  let archiveVault = ContextPrivateRequestStore(directory: archiveRoot, readKey: { archiveKey }, saveKey: { archiveKey = $0 },
+    syncParent: { fd in
+      var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+      guard fcntl(fd, F_GETPATH, &path) == 0 else { return false }
+      let name = String(cString: path)
+      if !flushOK || (failArchiveFlush && name.hasSuffix("/Archived")) ||
+         (failMarkerFlush && name.hasSuffix("/request-archive") && FileManager.default.fileExists(atPath: archiveRoot.appendingPathComponent(durableScope + ".v1.decision").path)) { return false }
+      return fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0
+    })
+  try archiveVault.save(original)
+  let archiveActive = archiveRoot.appendingPathComponent(durableScope + ".v1.aes")
+  let preserved = try Data(contentsOf: archiveActive)
+  let review = try archiveVault.reviewArchive(scope: durableScope, pending: original.pending)
+  let archiveCopy = archiveRoot.appendingPathComponent("Archived/" + durableScope + "." + review.cipherFingerprint + ".v1.aes")
+  let decisionPath = archiveRoot.appendingPathComponent(durableScope + ".v1.decision")
+  failArchiveFlush = true
+  do { try archiveVault.archive(review, pending: original.pending); fatalError("archive directory flush ignored") } catch {}
+  expect(try Data(contentsOf: archiveActive) == preserved)
+  expect(!FileManager.default.fileExists(atPath: decisionPath.path))
+  failArchiveFlush = false; failMarkerFlush = true
+  do { try archiveVault.archive(review, pending: original.pending); fatalError("decision flush ignored") } catch {}
+  expect(try Data(contentsOf: archiveCopy) == preserved)
+  let replacement = ContextPrivateSavedRequest(version: 1, scope: durableScope, pending: editPending, confirmed: false)
+  do { try archiveVault.save(replacement); fatalError("unflushed decision released request") } catch {}
+  expect(try Data(contentsOf: archiveActive) == preserved)
+  failMarkerFlush = false
+  try archiveVault.archive(review, pending: original.pending)
+  try archiveVault.archive(review, pending: original.pending)
+  expect(try FileManager.default.contentsOfDirectory(atPath: archiveRoot.appendingPathComponent("Archived").path).count == 1)
+  let releasedBytes = try Data(contentsOf: archiveActive)
+  try archiveVault.save(original)
+  expect(try Data(contentsOf: archiveActive) == releasedBytes)
+  var corruptedArchive = preserved; corruptedArchive[corruptedArchive.count - 1] ^= 1
+  try corruptedArchive.write(to: archiveCopy)
+  do { try archiveVault.save(replacement); fatalError("corrupt copy released original") } catch {}
+  expect(try Data(contentsOf: archiveActive) == preserved)
+  try preserved.write(to: archiveCopy)
+  let malformedReview = ContextPrivateRequestStore.ArchiveReview(scope: durableScope, cipherFingerprint: review.cipherFingerprint, eventFingerprint: "malformed")
+  do { try archiveVault.holdArchived(malformedReview); fatalError("malformed review wrote decision") } catch {}
+  try archiveVault.holdArchived(review)
+  do { try archiveVault.save(replacement); fatalError("held request replaced") } catch {}
+  try archiveVault.archive(review, pending: original.pending)
+  try archiveVault.save(replacement)
+  expect(try Data(contentsOf: archiveCopy) == preserved)
+  do { try archiveVault.holdArchived(review); fatalError("rollback overwrote newer request") } catch {}
+  do { try archiveVault.archive(review, pending: editPending); fatalError("stale cipher release") } catch {}
+  do { try archiveVault.save(original); fatalError("old marker released new unknown") } catch {}
+  let wrongArchiveKey = ContextPrivateRequestStore(directory: archiveRoot, readKey: { Data(repeating: 3, count: 32).base64EncodedString() }, saveKey: { _ in fatalError("archive regenerated key") })
+  do { _ = try wrongArchiveKey.reviewArchive(scope: durableScope, pending: editPending); fatalError("wrong key archive") } catch {}
+  let liveArchive = try archiveVault.load(scope: durableScope)
+  let currentReview = try archiveVault.reviewArchive(scope: durableScope, pending: liveArchive.pending)
+  // Capacity is a refusal, never a cleanup of older archives.
+  let archiveDir = archiveRoot.appendingPathComponent("Archived")
+  for i in 1..<64 { try preserved.write(to: archiveDir.appendingPathComponent(durableScope + "." + String(format: "%064x", i) + ".v1.aes")); try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: archiveDir.appendingPathComponent(durableScope + "." + String(format: "%064x", i) + ".v1.aes").path) }
+  do { try archiveVault.archive(currentReview, pending: liveArchive.pending); fatalError("archive count bound ignored") } catch {}
+  expect(try archiveVault.load(scope: durableScope).pending == liveArchive.pending)
+  let archiveModel = ContextPrivateInbox(requestStore: archiveVault)
+  archiveModel.stageSavedRequest(scope: { durableScope })
+  archiveModel.reviewArchive(scope: { durableScope })
+  expect(archiveModel.archiveReview != nil)
+  archiveModel.confirmArchive(scope: { String(repeating: "e", count: 64) })
+  expect(archiveModel.requestRecoveryStatus == "archive-failed" && archiveModel.input.isEmpty)
+  let response = ContextPrivateHTTPFailure(status: 413, data: try bytes(["detail": "PRIVATE_CONTEXT_CAPACITY"]))
+  expect(response.status == 413 && response.code == "PRIVATE_CONTEXT_CAPACITY")
+  expect(ContextPrivateHTTPFailure(status: 502, data: try bytes(["detail": "secret unexpected text"])).code == nil)
+  expect(ContextPrivateHTTPFailure(status: 422, data: try bytes(["detail": ["text": "not retained"]])).code == nil)
+
+  var modelArchiveKey: String?
+  let modelArchiveVault = ContextPrivateRequestStore(directory: root.appendingPathComponent("request-model-archive"), readKey: { modelArchiveKey }, saveKey: { modelArchiveKey = $0 })
+  try modelArchiveVault.save(original)
+  let archiveSuccess = ContextPrivateInbox(requestStore: modelArchiveVault)
+  archiveSuccess.stageSavedRequest(scope: { durableScope })
+  archiveSuccess.reviewArchive(scope: { durableScope })
+  expect(archiveSuccess.archiveReview != nil)
+  archiveSuccess.confirmArchive(scope: { durableScope })
+  expect(archiveSuccess.requestRecoveryStatus == "archived" && archiveSuccess.archiveUndo != nil && archiveSuccess.input.isEmpty && !archiveSuccess.writeUncertain)
+  archiveSuccess.undoArchive(scope: { durableScope })
+  expect(archiveSuccess.requestRecoveryStatus == "archive-held" && archiveSuccess.archiveUndo == nil)
+  do { try modelArchiveVault.save(replacement); fatalError("model rollback failed to hold") } catch {}
+  archiveSuccess.stageSavedRequest(scope: { durableScope })
+  archiveSuccess.reviewArchive(scope: { durableScope }); archiveSuccess.suspend()
+  archiveSuccess.confirmArchive(scope: { durableScope })
+  expect(archiveSuccess.archiveReview == nil && archiveSuccess.archiveUndo == nil)
+
+
+  let junkDir = root.appendingPathComponent("request-model-archive/Archived")
+  try Data().write(to: junkDir.appendingPathComponent(".request-crash-leftover"))
+  try Data("foreign".utf8).write(to: junkDir.appendingPathComponent(".DS_Store"))
+  try modelArchiveVault.save(original) // Held same unknown must preserve the active bytes.
+  let junkReview = try modelArchiveVault.reviewArchive(scope: durableScope, pending: original.pending)
+  try modelArchiveVault.archive(junkReview, pending: original.pending)
+  expect(FileManager.default.fileExists(atPath: junkDir.appendingPathComponent(".DS_Store").path))
+  try modelArchiveVault.holdArchived(junkReview)
+  let switchingArchive = ContextPrivateInbox(requestStore: modelArchiveVault)
+  var scopeReads = 0
+  func changingArchiveScope() throws -> String { scopeReads += 1; return scopeReads < 4 ? durableScope : String(repeating: "d", count: 64) }
+  switchingArchive.stageSavedRequest(scope: changingArchiveScope) // read1
+  switchingArchive.reviewArchive(scope: changingArchiveScope) // read2
+  switchingArchive.confirmArchive(scope: changingArchiveScope) // read3 before release, read4 after release
+  expect(switchingArchive.archiveReview == nil && switchingArchive.archiveUndo == nil && switchingArchive.requestRecoveryStatus.isEmpty)
+  try modelArchiveVault.save(replacement) // Original-scope durable release did succeed, despite hidden new-scope UI.
+  var errorStatus = 413, errorData = try bytes(["detail": "PRIVATE_CONTEXT_CAPACITY"]), errorCalls = 0, flipErrorActor = false
+  var errorCredential = try InputBackupClient.bindCredential("actor-a", to: config.endpoint)
+  let errors = InputBackupClient(directory: root.appendingPathComponent("private-http-errors"), credential: { errorCredential }, send: { req in
+    errorCalls += 1
+    expect(req.url?.path == "/v1/context-private" && req.httpMethod == "POST")
+    if flipErrorActor { errorCredential = try InputBackupClient.bindCredential("actor-b", to: config.endpoint) }
+    return (errorData, errorStatus)
+  })
+  try errors.configure(config)
+  for code in [400, 413, 409, 502, 422] {
+    errorStatus = code; errorData = code == 422 ? Data("malformed raw body not retained".utf8) : try bytes(["detail": "PRIVATE_CONTEXT_CAPACITY"])
+    do { _ = try await errors.privateContextRequest(path: "v1/context-private", method: "POST", body: original.pending.data); fatalError("non-200 private reply accepted") }
+    catch let reply as ContextPrivateHTTPFailure { expect(reply.status == code && (code != 422 || reply.code == nil)) }
+  }
+  errorStatus = 413; errorData = try bytes(["detail": "PRIVATE_CONTEXT_CAPACITY"])
+  var replyKey: String?
+  let replyVault = ContextPrivateRequestStore(directory: root.appendingPathComponent("private-rejected-original"), readKey: { replyKey }, saveKey: { replyKey = $0 })
+  let repliedModel = ContextPrivateInbox(requestStore: replyVault); repliedModel.setInput("retained original after server rejection")
+  await repliedModel.mutate(request: { path, method, body in try await errors.privateContextRequest(path: path, method: method, body: body) }, scope: { durableScope })
+  expect(repliedModel.writeUncertain && repliedModel.serverReplyStatus == 413 && repliedModel.serverReplyCode == "PRIVATE_CONTEXT_CAPACITY")
+  expect(!(try replyVault.load(scope: durableScope)).confirmed && errors.pendingCount == 0)
+  flipErrorActor = true
+  do { _ = try await errors.privateContextRequest(path: "v1/context-private", method: "POST", body: original.pending.data); fatalError("stale actor response exposed") }
+  catch { expect(!(error is ContextPrivateHTTPFailure)) }
+  expect(errorCalls == 7 && errors.pendingCount == 0)
+
+
+  var bootstrapKeyWrites = 0, bootstrapHTTP = 0
+  let bootstrapRoot = root.appendingPathComponent("request-bootstrap/Requests")
+  let bootstrap = ContextPrivateRequestStore(directory: bootstrapRoot, readKey: { nil }, saveKey: { _ in bootstrapKeyWrites += 1 }, syncParent: { fd in
+    var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(fd, F_GETPATH, &path) == 0 else { return false }
+    if String(cString: path).hasSuffix("/queue") { return false } // Newly created first child parent entry flush.
+    return fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0
+  })
+  let bootstrapModel = ContextPrivateInbox(requestStore: bootstrap); bootstrapModel.setInput("bootstrap unsent")
+  await bootstrapModel.mutate(request: { _, _, _ in bootstrapHTTP += 1; return Data() }, scope: { durableScope })
+  expect(bootstrapHTTP == 0 && bootstrapKeyWrites == 0 && bootstrapModel.input == "bootstrap unsent")
+  expect(!FileManager.default.fileExists(atPath: bootstrapRoot.appendingPathComponent(durableScope + ".v1.aes").path))
+  await bootstrapModel.mutate(request: { _, _, _ in bootstrapHTTP += 1; return Data() }, scope: { durableScope })
+  expect(bootstrapHTTP == 0 && bootstrapKeyWrites == 0)
+  let coldBootstrap = ContextPrivateRequestStore(directory: bootstrapRoot, readKey: { nil }, saveKey: { _ in bootstrapKeyWrites += 1 }, syncParent: { fd in
+    var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(fd, F_GETPATH, &path) == 0 else { return false }
+    return !String(cString: path).hasSuffix("/queue") && fsync(fd) == 0 && fcntl(fd, F_FULLFSYNC) == 0
+  })
+  do { try coldBootstrap.save(original); fatalError("visible creation chain bypassed durability") } catch {}
+  expect(bootstrapHTTP == 0 && bootstrapKeyWrites == 0)
+
+
+
+  var byteQuotaKey: String?
+  let byteQuotaRoot = root.appendingPathComponent("request-byte-quota")
+  let byteQuotaVault = ContextPrivateRequestStore(directory: byteQuotaRoot, readKey: { byteQuotaKey }, saveKey: { byteQuotaKey = $0 })
+  try byteQuotaVault.save(original)
+  let byteReview = try byteQuotaVault.reviewArchive(scope: durableScope, pending: original.pending)
+  let quotaDir = byteQuotaRoot.appendingPathComponent("Archived")
+  try FileManager.default.createDirectory(at: quotaDir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+  for i in 1...32 {
+    let path = quotaDir.appendingPathComponent(durableScope + "." + String(format: "%064x", i) + ".v1.aes")
+    expect(FileManager.default.createFile(atPath: path.path, contents: nil, attributes: [.posixPermissions: 0o600]))
+    let file = try FileHandle(forWritingTo: path); try file.truncate(atOffset: 2_000_000); try file.close()
+  }
+  do { try byteQuotaVault.archive(byteReview, pending: original.pending); fatalError("archive byte bound ignored") } catch {}
+  expect(try byteQuotaVault.load(scope: durableScope).pending == original.pending)
+  expect(!FileManager.default.fileExists(atPath: byteQuotaRoot.appendingPathComponent(durableScope + ".v1.decision").path))
+
+  print("non-destructive archive, interrupted flush, rollback, stale snapshot, wrong key, capacity and typed response checks passed")
+
   print("durable request write-before-HTTP/restart/same-event/finalize-failure/key isolation scenarios passed")
   }
   print("private production consumer/client scenarios passed; no network, Keychain, history or backup writes")

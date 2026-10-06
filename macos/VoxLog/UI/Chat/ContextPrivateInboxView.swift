@@ -30,7 +30,27 @@ struct ContextPrivateInboxView: View {
                             .disabled(inbox.busy || inbox.writeInFlight || !inbox.input.isEmpty || inbox.hasDraft)
                         if !inbox.input.isEmpty || inbox.hasDraft { Text(L("先保留或清空当前编辑，再恢复旧请求。", "Preserve or clear the current editor before restoring an earlier request.")) }
                     }
-                    if inbox.requestRecoveryStatus == "durability" {
+                    if inbox.canReviewArchive {
+                        Button(L("核对归档原请求并放行新输入", "Review archiving original request to release new input")) { inbox.reviewArchive(scope: scope) }
+                    }
+                    if let review = inbox.archiveReview {
+                        Text(L("服务端可能已收到此请求。归档只保留本机密文并放行新输入；不代表失败、撤回或已确认。重新创建同一内容可能重复。", "The server may already have received this request. Archiving preserves local ciphertext and releases new input; it does not mean failure, withdrawal or confirmation. Recreating the same content may duplicate it."))
+                        Text(L("原身份范围 / 请求指纹", "Original identity scope / request fingerprint") + ": \(review.scope.prefix(12)) / \(review.eventFingerprint.prefix(12))")
+                            .font(.caption).monospacedDigit()
+                        Button(L("保留密文并确认放行", "Preserve ciphertext and confirm release")) { inbox.confirmArchive(scope: scope) }.disabled(!inbox.canReviewArchive)
+                        Button(L("取消归档核对", "Cancel archive review")) { inbox.cancelArchiveReview() }
+                    }
+                    if inbox.archiveUndo != nil {
+                        Button(L("原请求未被替换时撤销放行", "Undo release while original request is still active")) { inbox.undoArchive(scope: scope) }
+                            .disabled(inbox.busy || inbox.writeInFlight || !inbox.input.isEmpty || inbox.hasDraft || inbox.hasUnsubmittedRecovery)
+                    }
+                    if inbox.requestRecoveryStatus == "archived" {
+                        Text(L("原请求密文已归档；结果仍未知。允许新输入，但不要无意重复创建。", "Original ciphertext archived; outcome remains unknown. New input is allowed; avoid unintentionally recreating it."))
+                    } else if inbox.requestRecoveryStatus == "archive-held" {
+                        Text(L("已撤销放行；请显式重新读取原请求。未发送或撤回任何服务端记录。", "Release undone; explicitly reload the original request. No server record was sent or withdrawn."))
+                    } else if inbox.requestRecoveryStatus == "archive-failed" {
+                        Text(L("归档或撤销未确认；原文件保留。请核对原身份、钥匙串、存储容量和持久写入。", "Archive or undo unconfirmed; original files retained. Check original identity, Keychain, capacity and durable storage."))
+                    } else if inbox.requestRecoveryStatus == "durability" {
                         Text(L("无法确认文件夹持久写入；加密请求保留，发送暂停。请核对存储卷后再恢复。", "Directory durability could not be confirmed; the encrypted request is retained and sending paused. Check the storage volume before recovery."))
                             .font(.caption).foregroundStyle(.secondary)
                     } else if !inbox.requestRecoveryStatus.isEmpty {
@@ -61,6 +81,11 @@ struct ContextPrivateInboxView: View {
                     }
                     if inbox.writeInFlight { Text(L("写请求尚在处理，暂不能重试或新建。", "Write still in flight; retry and new writes are paused.")) }
                     if inbox.busy { Text(L("正在核对私人来源…", "Checking private sources…")) }
+                    if let status = inbox.serverReplyStatus {
+                        Text(L("本次HTTP回复", "Observed HTTP response") + ": \(status)" + (inbox.serverReplyCode.map { " · " + $0 } ?? ""))
+                            .font(.caption).monospacedDigit()
+                        Text(L("回复不证明此前未知请求未提交；原请求仍保留，请核对或显式归档。", "This response does not prove an earlier unknown request did not commit. The original remains; verify or explicitly archive it."))
+                    }
                     if inbox.failed {
                         Text(L("请求失败或服务未启用；来源核对失败会使来源与草稿失效。未提交编辑恢复及未确认写入请按页面提示处理。", "Request failed or service disabled; failed source checks invalidate sources and drafts. Follow the recovery and unconfirmed-write notices for your local edits."))
                     }
@@ -75,7 +100,7 @@ struct ContextPrivateInboxView: View {
                     if inbox.writeUncertain {
                         Button(L("核对隐藏未确认请求", "Review hiding unconfirmed request")) { discardReview = true }.disabled(inbox.busy)
                         if discardReview {
-                            Text(L("只隐藏页面内存，磁盘原请求仍保留；未核对确认前新请求会被阻止。不会撤回服务器记录。", "Only hides page memory. The encrypted original remains and blocks new requests until verified. Server records are not withdrawn."))
+                            Text(L("只隐藏页面内存，磁盘原请求仍保留；未核对确认或显式归档前，新请求会被阻止。不会撤回服务器记录。", "Only hides page memory. The encrypted original remains and blocks new requests until verified or explicitly archived. Server records are not withdrawn."))
                             Button(L("隐藏页面中的未确认请求", "Hide unconfirmed request in this page")) { inbox.discardUncertain(); discardReview = false }
                                 .disabled(inbox.busy)
                         }

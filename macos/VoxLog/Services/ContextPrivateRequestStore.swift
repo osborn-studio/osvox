@@ -50,31 +50,70 @@ struct ContextPrivateSavedRequest: Codable {
 /// One encrypted immutable unresolved request per opaque identity/origin scope, outside exported chat directories.
 /// Explicit operations only; no initialization I/O or automatic upload.
 final class ContextPrivateRequestStore {
+    struct ArchiveReview: Equatable { let scope: String; let cipherFingerprint: String; let eventFingerprint: String }
+    private struct Decision: Codable {
+        let version: Int; let scope: String; let cipherFingerprint: String; let eventFingerprint: String; let state: String
+    }
     enum Failure: Error { case unavailable, invalid, installed }
     private let directory: URL
+    private let durabilityBoundary: URL
     private let readKey: () throws -> String?
     private let saveKey: (String) throws -> Void
     private let syncParent: (Int32) -> Bool
     private let replace: (String, String) -> Bool
     private let lock = NSLock()
     static let keyName = "vox_private_context_requests_aes_v1"
-    init(directory: URL? = nil,
+    init(directory: URL? = nil, durabilityBoundary: URL? = nil,
          readKey: @escaping () throws -> String? = { try KeychainService.loadSecureScalarStrict(key: keyName) },
          saveKey: @escaping (String) throws -> Void = { try KeychainService.addSecureScalarIfAbsent(key: keyName, value: $0) },
          replace: @escaping (String, String) -> Bool = { rename($0, $1) == 0 },
          syncParent: @escaping (Int32) -> Bool = { fsync($0) == 0 && fcntl($0, F_FULLFSYNC) == 0 }) {
         self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("VoxAgentPrivateContext/Requests", isDirectory: true)
+        // Production boundary is the existing Library container. Injected roots may name their provisioned boundary.
+        self.durabilityBoundary = durabilityBoundary ?? (directory?.deletingLastPathComponent().deletingLastPathComponent()
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].deletingLastPathComponent())
         self.readKey = readKey; self.saveKey = saveKey; self.replace = replace; self.syncParent = syncParent
     }
     private func checkDirectory(create: Bool) throws {
+        if create {
+            var boundary = stat()
+            let base = durabilityBoundary.standardizedFileURL.path, path = directory.standardizedFileURL.path
+            guard path.hasPrefix(base + "/"), lstat(base, &boundary) == 0,
+                  (boundary.st_mode & S_IFMT) == S_IFDIR, boundary.st_uid == geteuid() else { throw Failure.unavailable }
+        }
         if !FileManager.default.fileExists(atPath: directory.path) {
             guard create else { throw Failure.unavailable }
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            var missing: [URL] = [], item = directory
+            while !FileManager.default.fileExists(atPath: item.path) {
+                missing.append(item); item = item.deletingLastPathComponent()
+                guard missing.count <= 32 else { throw Failure.unavailable }
+            }
+            for entry in missing.reversed() {
+                try FileManager.default.createDirectory(at: entry, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+                try flushDirectory(entry)
+                try flushDirectory(entry.deletingLastPathComponent())
+            }
+        }
+        if create {
+            // Reflush the configured bootstrap chain even if an earlier interrupted attempt left directories visible.
+            var entry = directory, steps = 0
+            while true {
+                try flushDirectory(entry)
+                if entry.standardizedFileURL.path == durabilityBoundary.standardizedFileURL.path { break }
+                entry = entry.deletingLastPathComponent(); steps += 1
+                guard steps <= 32, entry.path != "/" else { throw Failure.unavailable }
+            }
         }
         var info = stat()
         guard lstat(directory.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
               info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+    }
+    private func flushDirectory(_ directory: URL) throws {
+        let parent = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard parent >= 0 else { throw Failure.unavailable }
+        defer { close(parent) }
+        guard syncParent(parent) else { throw Failure.unavailable }
     }
     private func processLock() throws -> Int32 {
         let descriptor = open(directory.appendingPathComponent(".vault.lock").path, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
@@ -115,11 +154,26 @@ final class ContextPrivateRequestStore {
                   prior.st_mode & 0o077 == 0 else { throw Failure.unavailable }
             // A restored or replaced Keychain key must not destroy the only older ciphertext.
             let prior = try read(scope: draft.scope)
-            guard prior.confirmed || prior.pending == draft.pending else { throw Failure.unavailable }
+            if !prior.confirmed && !draft.confirmed && prior.pending == draft.pending {
+                do { try flushDirectory(directory) } catch { throw Failure.installed }
+                return // Idempotent unknown save preserves ciphertext and archive decision binding.
+            }
+            if !prior.confirmed && prior.pending != draft.pending {
+                guard try archived(scope: draft.scope, bytes: fileData(target)) else { throw Failure.unavailable }
+            }
         } else if errno != ENOENT { throw Failure.unavailable }
         let bytes = try AES.GCM.seal(JSONEncoder().encode(draft), using: key(create: true), authenticating: aad(draft.scope)).combined!
         guard bytes.count <= 2_000_000 else { throw Failure.invalid }
-        var template = Array(directory.appendingPathComponent(".request-XXXXXX").path.utf8CString)
+        try install(bytes, target: target)
+    }
+    private func install(_ bytes: Data, target: URL) throws {
+        var old = stat()
+        if lstat(target.path, &old) == 0 {
+            guard (old.st_mode & S_IFMT) == S_IFREG, old.st_uid == geteuid(), old.st_nlink == 1,
+                  old.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        } else if errno != ENOENT { throw Failure.unavailable }
+        let parentURL = target.deletingLastPathComponent()
+        var template = Array(parentURL.appendingPathComponent(".request-XXXXXX").path.utf8CString)
         let descriptor = mkstemp(&template)
         guard descriptor >= 0 else { throw Failure.unavailable }
         let temporary = String(cString: template)
@@ -135,10 +189,115 @@ final class ContextPrivateRequestStore {
             }
         }
         guard fsync(descriptor) == 0, fcntl(descriptor, F_FULLFSYNC) == 0, replace(temporary, target.path) else { throw Failure.unavailable }
-        let parent = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        let parent = open(parentURL.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard parent >= 0 else { throw Failure.installed }
         defer { close(parent) }
         guard syncParent(parent) else { throw Failure.installed }
+    }
+    private func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    private func decisionFile(_ scope: String) throws -> URL {
+        _ = try file(scope)
+        return directory.appendingPathComponent(scope + ".v1.decision")
+    }
+    private var archiveDirectory: URL { directory.appendingPathComponent("Archived", isDirectory: true) }
+    private func archiveFile(_ review: ArchiveReview) -> URL {
+        archiveDirectory.appendingPathComponent(review.scope + "." + review.cipherFingerprint + ".v1.aes")
+    }
+    private func prepareArchive(create: Bool = true) throws {
+        if !FileManager.default.fileExists(atPath: archiveDirectory.path) {
+            guard create else { throw Failure.unavailable }
+            try FileManager.default.createDirectory(at: archiveDirectory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let parent = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard parent >= 0 else { throw Failure.unavailable }
+            defer { close(parent) }
+            guard syncParent(parent) else { throw Failure.unavailable }
+        }
+        var info = stat()
+        guard lstat(archiveDirectory.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
+              info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+    }
+    private func decisionAAD(_ scope: String) -> Data { Data(("vox-private-request-decision/v1|" + scope).utf8) }
+    private func writeDecision(_ review: ArchiveReview, state: String) throws {
+        _ = try file(review.scope)
+        guard [review.cipherFingerprint, review.eventFingerprint].allSatisfy({ $0.count == 64 && $0.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) }),
+              ["archived-unknown", "held-unknown"].contains(state) else { throw Failure.invalid }
+        let value = Decision(version: 1, scope: review.scope, cipherFingerprint: review.cipherFingerprint,
+                             eventFingerprint: review.eventFingerprint, state: state)
+        let sealed = try AES.GCM.seal(JSONEncoder().encode(value), using: key(create: false), authenticating: decisionAAD(review.scope)).combined!
+        try install(sealed, target: decisionFile(review.scope))
+    }
+    private func archived(scope: String, bytes: Data) throws -> Bool {
+        let path = try decisionFile(scope)
+        var info = stat()
+        if lstat(path.path, &info) != 0 {
+            guard errno == ENOENT else { throw Failure.unavailable }
+            return false
+        }
+        let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: fileData(path)), using: key(create: false), authenticating: decisionAAD(scope))
+        guard let object = try JSONSerialization.jsonObject(with: plain) as? [String: Any],
+              Set(object.keys) == Set(["version", "scope", "cipherFingerprint", "eventFingerprint", "state"]) else { throw Failure.invalid }
+        let value = try JSONDecoder().decode(Decision.self, from: plain)
+        guard value.version == 1, value.scope == scope, ["archived-unknown", "held-unknown"].contains(value.state),
+              [value.cipherFingerprint, value.eventFingerprint].allSatisfy({ $0.count == 64 && $0.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) }) else { throw Failure.invalid }
+        guard value.state == "archived-unknown", value.cipherFingerprint == digest(bytes) else { return false }
+        try prepareArchive(create: false)
+        let copy = try fileData(archiveFile(.init(scope: scope, cipherFingerprint: value.cipherFingerprint, eventFingerprint: value.eventFingerprint)))
+        guard copy == bytes else { throw Failure.invalid }
+        let parent = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard parent >= 0 else { throw Failure.unavailable }
+        defer { close(parent) }
+        guard syncParent(parent) else { throw Failure.unavailable }
+        return true
+    }
+    func reviewArchive(scope: String, pending: ContextPrivateInbox.PendingWrite) throws -> ArchiveReview {
+        lock.lock(); defer { lock.unlock() }
+        try checkDirectory(create: false)
+        let lease = try processLock(); defer { close(lease) }
+        let record = try read(scope: scope)
+        guard !record.confirmed, record.pending == pending else { throw Failure.invalid }
+        return .init(scope: scope, cipherFingerprint: digest(try fileData(file(scope))),
+                     eventFingerprint: digest(Data((pending.eventId + "|" + (pending.mutationId ?? "")).utf8)))
+    }
+    /// Explicit decision only: preserve the exact ciphertext first, then atomically release its slot.
+    func archive(_ review: ArchiveReview, pending: ContextPrivateInbox.PendingWrite) throws {
+        lock.lock(); defer { lock.unlock() }
+        try checkDirectory(create: false)
+        let lease = try processLock(); defer { close(lease) }
+        let record = try read(scope: review.scope), bytes = try fileData(file(review.scope))
+        guard !record.confirmed, record.pending == pending, digest(bytes) == review.cipherFingerprint,
+              review.eventFingerprint == digest(Data((pending.eventId + "|" + (pending.mutationId ?? "")).utf8)) else { throw Failure.invalid }
+        if try archived(scope: review.scope, bytes: bytes) { return }
+        try prepareArchive()
+        let copy = archiveFile(review)
+        if FileManager.default.fileExists(atPath: copy.path) {
+            guard try fileData(copy) == bytes else { throw Failure.invalid }
+        } else {
+            let files = try FileManager.default.contentsOfDirectory(at: archiveDirectory, includingPropertiesForKeys: nil)
+            guard files.count <= 256 else { throw Failure.unavailable }
+            let snapshots = files.filter { $0.lastPathComponent.range(of: #"^[a-f0-9]{64}\.[a-f0-9]{64}\.v1\.aes$"#, options: .regularExpression) != nil }
+            guard snapshots.count < 64 else { throw Failure.unavailable }
+            var size = 0
+            for file in snapshots { size += try fileData(file).count }
+            guard size + bytes.count <= 64_000_000 else { throw Failure.unavailable }
+            try install(bytes, target: copy)
+        }
+        // Flush a preexisting exact copy too: it might originate from an earlier interrupted install.
+        let parent = open(archiveDirectory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard parent >= 0 else { throw Failure.unavailable }
+        defer { close(parent) }
+        guard syncParent(parent) else { throw Failure.unavailable }
+        try writeDecision(review, state: "archived-unknown")
+    }
+    /// Undo release only while the original active ciphertext is still present; never overwrite a newer request.
+    func holdArchived(_ review: ArchiveReview) throws {
+        lock.lock(); defer { lock.unlock() }
+        try checkDirectory(create: false)
+        let lease = try processLock(); defer { close(lease) }
+        let record = try read(scope: review.scope), bytes = try fileData(file(review.scope))
+        guard !record.confirmed, digest(bytes) == review.cipherFingerprint,
+              review.eventFingerprint == digest(Data((record.pending.eventId + "|" + (record.pending.mutationId ?? "")).utf8)),
+              try archived(scope: review.scope, bytes: bytes) else { throw Failure.invalid }
+        try writeDecision(review, state: "held-unknown")
     }
     func load(scope: String) throws -> ContextPrivateSavedRequest {
         lock.lock(); defer { lock.unlock() }
@@ -148,7 +307,19 @@ final class ContextPrivateRequestStore {
         return try read(scope: scope)
     }
     private func read(scope: String) throws -> ContextPrivateSavedRequest {
-        let path = try file(scope)
+        let data = try fileData(file(scope))
+        let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key(create: false), authenticating: aad(scope))
+        guard plain.count <= 2_000_000,
+              let object = try JSONSerialization.jsonObject(with: plain) as? [String: Any],
+              Set(object.keys) == Set(["version", "scope", "pending", "confirmed"]),
+              let pending = object["pending"] as? [String: Any],
+              Set(pending.keys).isSubset(of: Set(["path", "method", "data", "mutationId", "selected", "withdrawn", "eventId", "text", "tags", "projectId", "repositoryId"])),
+              pending["selected"].map({ ($0 as? [String: Any]).map { Set($0.keys) == Set(["id", "eventId", "revision", "createdAt", "changedAt"]) } ?? false }) ?? true else { throw Failure.invalid }
+        let draft = try JSONDecoder().decode(ContextPrivateSavedRequest.self, from: plain)
+        guard draft.valid, draft.scope == scope else { throw Failure.invalid }
+        return draft
+    }
+    private func fileData(_ path: URL) throws -> Data {
         let descriptor = open(path.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else { throw Failure.unavailable }
         defer { close(descriptor) }
@@ -167,15 +338,6 @@ final class ContextPrivateRequestStore {
                 position += count
             }
         }
-        let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key(create: false), authenticating: aad(scope))
-        guard plain.count <= 2_000_000,
-              let object = try JSONSerialization.jsonObject(with: plain) as? [String: Any],
-              Set(object.keys) == Set(["version", "scope", "pending", "confirmed"]),
-              let pending = object["pending"] as? [String: Any],
-              Set(pending.keys).isSubset(of: Set(["path", "method", "data", "mutationId", "selected", "withdrawn", "eventId", "text", "tags", "projectId", "repositoryId"])),
-              pending["selected"].map({ ($0 as? [String: Any]).map { Set($0.keys) == Set(["id", "eventId", "revision", "createdAt", "changedAt"]) } ?? false }) ?? true else { throw Failure.invalid }
-        let draft = try JSONDecoder().decode(ContextPrivateSavedRequest.self, from: plain)
-        guard draft.valid, draft.scope == scope else { throw Failure.invalid }
-        return draft
+        return data
     }
 }

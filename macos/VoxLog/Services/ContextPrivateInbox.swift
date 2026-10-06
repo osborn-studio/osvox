@@ -84,6 +84,16 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     private struct UnsubmittedRecovery { let text: String; let tag: String; let scope: String?; let reference: WithdrawalReference? }
     private var unsubmittedRecovery: UnsubmittedRecovery?
     var hasUnsubmittedRecovery: Bool { unsubmittedRecovery != nil }
+    private(set) var serverReplyStatus: Int?
+    private(set) var serverReplyCode: String?
+    private(set) var archiveReview: ContextPrivateRequestStore.ArchiveReview?
+    private var archiveReviewGeneration: Int?
+    private(set) var archiveUndo: ContextPrivateRequestStore.ArchiveReview?
+    private var archivablePending: PendingWrite? { pendingWrite ?? stagedRequest?.pending }
+    var canReviewArchive: Bool {
+        !busy && !writeInFlight && !hasUnsubmittedRecovery && !hasDraft && requestStore != nil
+            && archivablePending.map { input.isEmpty || input == $0.text } == true
+    }
     private var pendingWrite: PendingWrite?
     private var pendingScope: String?
     private let requestStore: ContextPrivateRequestStore?
@@ -112,6 +122,8 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     func invalidateDraft() { draftEpoch += 1; draftLimit = false; draftTooLarge = false; draft = ""; refs = []; draftValid = false; hasDraft = false }
     func reset() {
+        serverReplyStatus = nil; serverReplyCode = nil
+        archiveReview = nil; archiveReviewGeneration = nil; archiveUndo = nil
         generation += 1; inputEditorEpoch += 1; sources = []; input = ""; editing = nil; query = ""; inputTag = ""; filterTag = ""
         identity = nil; pendingScope = nil; stagedRequest = nil; requestRecoveryStatus = ""; stagedDraft = nil; savedStatus = ""; unsubmittedRecovery = nil; queryLimit = false; inputLimit = false; draftLimit = false; withdrawalReference = nil; pendingWrite = nil; busy = false; failed = false; writeUncertain = false
         cursor = nil; visited = []; pages = 0; hasMore = false; omitted = false; window = nil; searchSnapshot = nil
@@ -119,6 +131,8 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     var searchChanged: Bool { searchSnapshot.map { $0 != (query, filterTag) } ?? false }
     func suspend() {
+        serverReplyStatus = nil; serverReplyCode = nil
+        archiveReview = nil; archiveReviewGeneration = nil; archiveUndo = nil
         stagedRequest = nil; requestRecoveryStatus = ""; stagedDraft = nil; savedStatus = ""
         generation += 1; inputEditorEpoch += 1; inputLimit = false; draftLimit = false; queryLimit = false; failed = false; busy = false; sources = []; editing = nil; input = ""; inputTag = ""
         pages = 0; hasMore = false; query = ""; filterTag = ""; searchSnapshot = nil; omitted = false; window = nil; invalidateDraft()
@@ -206,6 +220,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     func newInput() { guard !busy, !writeUncertain else { return }; inputEditorEpoch += 1; inputLimit = false; unsubmittedRecovery = nil; editing = nil; withdrawalReference = nil; input = ""; inputTag = "" }
     func mutate(withdraw: Bool = false, request: Request, scope: () throws -> String) async {
         guard !busy, !writeInFlight, !writeUncertain, (withdraw || !hasUnsubmittedRecovery), (!withdraw || withdrawalReference != nil), withdraw || ContextPrivateSource.validText(input) else { return }
+        serverReplyStatus = nil; serverReplyCode = nil
         let token = generation; busy = true; writeInFlight = true; failed = false; invalidateDraft()
         defer { writeInFlight = false; if token == generation { busy = false } }
         do {
@@ -243,6 +258,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             try acceptWrite(data, pending: pending)
         } catch {
             guard token == generation else { return }
+            if let reply = error as? ContextPrivateHTTPFailure { serverReplyStatus = reply.status; serverReplyCode = reply.code }
             writeUncertain = pendingWrite != nil; failed = true; clearList(); editing = nil // Never silently replay an ambiguous write.
         }
     }
@@ -329,18 +345,55 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
               pending.withdrawn || (source.projectId == pending.projectId && source.repositoryId == pending.repositoryId) else { throw Failure.invalid }
         return false
     }
+    func reviewArchive(scope: () throws -> String) {
+        archiveReview = nil; archiveReviewGeneration = nil
+        guard canReviewArchive, let pending = archivablePending, let requestStore else { return }
+        do {
+            let current = try scope()
+            guard current == (pendingScope ?? stagedRequest?.scope) else { throw Failure.invalid }
+            archiveReview = try requestStore.reviewArchive(scope: current, pending: pending)
+            archiveReviewGeneration = generation
+        } catch { requestRecoveryStatus = "unavailable" }
+    }
+    func cancelArchiveReview() { archiveReview = nil; archiveReviewGeneration = nil }
+    func confirmArchive(scope: () throws -> String) {
+        guard canReviewArchive, let review = archiveReview, archiveReviewGeneration == generation,
+              let pending = archivablePending, let requestStore else { return }
+        do {
+            guard review.scope == (try scope()), review.scope == (pendingScope ?? stagedRequest?.scope) else { throw Failure.invalid }
+            try requestStore.archive(review, pending: pending)
+            let stillCurrent = (try? scope()) == review.scope
+            reset()
+            if stillCurrent { archiveUndo = review; requestRecoveryStatus = "archived" }
+            // Release succeeded; identity change hides all old-scope UI instead of falsely reporting failure.
+        } catch { archiveReview = nil; archiveReviewGeneration = nil; requestRecoveryStatus = "archive-failed" }
+    }
+    func undoArchive(scope: () throws -> String) {
+        guard !busy, !writeInFlight, input.isEmpty, !hasDraft, !hasUnsubmittedRecovery,
+              pendingWrite == nil, let review = archiveUndo, let requestStore else { return }
+        do {
+            guard review.scope == (try scope()) else { throw Failure.invalid }
+            try requestStore.holdArchived(review)
+            archiveUndo = nil; requestRecoveryStatus = "archive-held"
+        } catch { requestRecoveryStatus = "archive-failed" }
+    }
     func reconcileUncertain(request: Request, scope: () throws -> String) async {
         guard !busy, !writeInFlight, writeUncertain, let pending = pendingWrite else { return }
+        serverReplyStatus = nil; serverReplyCode = nil
         let token = generation; busy = true; failed = false
         defer { if token == generation { busy = false } }
         do {
             let confirmed = try await readBack(pending, token: token, request: request, scope: scope)
             guard token == generation else { return }
             requestRecoveryStatus = confirmed ? "confirmed" : "unknown"
-        } catch { if token == generation { failed = true; requestRecoveryStatus = "unknown" } }
+        } catch { if token == generation {
+            if let reply = error as? ContextPrivateHTTPFailure { serverReplyStatus = reply.status; serverReplyCode = reply.code }
+            failed = true; requestRecoveryStatus = "unknown"
+        } }
     }
     func retryUncertain(request: Request, scope: () throws -> String) async {
         guard !busy, !writeInFlight, writeUncertain, let pending = pendingWrite else { return }
+        serverReplyStatus = nil; serverReplyCode = nil
         let token = generation; busy = true; failed = false; writeInFlight = true; invalidateDraft()
         defer { writeInFlight = false; if token == generation { busy = false } }
         do {
@@ -350,7 +403,10 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             let data = try await scoped(pending.path, pending.method, pending.data, request: request, scope: scope)
             guard token == generation else { return }
             try acceptWrite(data, pending: pending)
-        } catch { if token == generation { failed = true } }
+        } catch { if token == generation {
+            if let reply = error as? ContextPrivateHTTPFailure { serverReplyStatus = reply.status; serverReplyCode = reply.code }
+            failed = true
+        } }
     }
     func stageSavedDraft(store: ContextPrivateDraftStore, scope: () throws -> String) {
         guard !busy, !writeInFlight, !hasDraft else { return }

@@ -81,7 +81,7 @@ The private harness is also added to native CI.
 No live service flag, production configuration, installed app, real tenant or
 user data changed. GUI is locked/not executed; compilation and accessible labels
 are **not GUI/VoiceOver acceptance**. P01/P02 remain IN_PROGRESS: unsubmitted
-input durability, retention/abandon/key recovery, project choice for new private
+input durability, retention/archive browsing/key recovery, project choice for new private
 input, complete retention
 and quota recovery, code evidence, explicit sharing/publication, enabled-cloud
 multi-member/two-Mac, actual GUI/VoiceOver and release remain separate tasks.
@@ -96,8 +96,9 @@ reference with a warning; discarding it because a grant hides a record would
 remove the owner's revocation-safe withdrawal path. Original revision CAS
 prevents withdrawing a subsequently revised record. Explicit warned discard
 clears only local memory, never the server record or saved request ciphertext.
-The encrypted unknown request still prevents replacement by a different request;
-it must be reconciled. A non-destructive abandon workflow remains unfinished.
+The encrypted unknown request still prevents replacement by a different request
+until reconciled or explicitly archived through the later reviewed archive/undo
+workflow (context-private-archive.md). Key loss/corruption recovery stays open.
 
 The actual server emits200 and preserves eventId verbatim. Lowercase UUIDs are
 a defensive normalization, not evidence of a server canonicalization bug.
@@ -144,3 +145,10 @@ limitation above: osstack task_f493beae/run_382c6ecb-e639-4cff-aeec-3132de86ea19
 passed 52 Python cases, production private/store and backup-client synthetic
 harnesses, full build and Ruff/diff. See context-private-requests.md for exact
 scope, static audit disposition and residual gates. No GUI/Keychain pass added.
+
+
+Later explicit authenticated-original archive/undo and typed HTTP diagnostics are
+implemented in context-private-archive.md. This supersedes the absence of an
+abandon escape path for valid decryptable pending records. Corrupt/missing-key
+operator recovery, full historic browsing and retention remain unfinished; there
+is no automatic archive, purge or non-commit classification.

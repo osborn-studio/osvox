@@ -47,6 +47,18 @@ struct InputBackupConfiguration: Codable, Equatable {
     }
 }
 
+/// An observed HTTP response, never proof about a previously ambiguous submission.
+struct ContextPrivateHTTPFailure: Error {
+    let status: Int
+    let code: String?
+    init(status: Int, data: Data) {
+        self.status = status
+        let known: Set<String> = ["PRIVATE_CONTEXT_CAPACITY", "PRIVATE_CONTEXT_REVISION_LIMIT", "PRIVATE_CONTEXT_REVISION_CONFLICT", "PRIVATE_CONTEXT_REQUEST_CONFLICT", "PRIVATE_CONTEXT_CONFLICT", "PRIVATE_CONTEXT_NOT_FOUND", "PRIVATE_CONTEXT_DISABLED", "PRIVATE_CONTEXT_UNAVAILABLE", "PRIVATE_CONTEXT_PROJECT_DENIED", "ACCOUNT_DISABLED"]
+        let object = (data.count <= 4096 ? try? JSONSerialization.jsonObject(with: data) : nil) as? [String: Any]
+        let detail = object?["detail"] as? String
+        code = detail.flatMap { known.contains($0) ? $0 : nil }
+    }
+}
 enum InputBackupError: Error, LocalizedError {
     case configuration, credential, storage, limit, conflict
     var errorDescription: String? {
@@ -538,7 +550,8 @@ final class InputBackupClient {
         try Task.checkCancellation()
         guard generation == activeGeneration, configuration == config, let current = credential(),
               try scopeKey(config, snapshot: current) == originalScope else { throw InputBackupError.credential }
-        guard code == 200, data.count <= 4_000_000 else { throw InputBackupError.configuration }
+        guard data.count <= 4_000_000 else { throw InputBackupError.configuration }
+        guard code == 200 else { throw ContextPrivateHTTPFailure(status: code, data: data) }
         return data
     }
 

@@ -63,9 +63,9 @@ mobile high-severity roots; no waiver, forced upgrade or disabled audit.
 
 This increment is not complete private capture or release. Typed-but-unsubmitted
 input remains volatile. Confirmed ciphertext retains its encrypted original body
-until the next request replaces it; retention policy, explicit non-destructive
-abandon/recovery UX, quota reclamation and missing-key/operator recovery are not
-implemented. A newer conflict or corrupt record can block that scope intentionally.
+until the next request replaces it. The later authenticated archive/undo escape
+path is implemented (context-private-archive.md); retention/reclamation, archived
+history browsing and missing-key/corruption operator recovery remain unfinished. A newer conflict or corrupt record can block that scope intentionally.
 Hidden memory clearing is not disk deletion or server withdrawal. One saved
 request per scope is not a queue. Keychain/disk work remains synchronous on the
 UI actor and requires timing/permission acceptance. The same-user/root adversary
@@ -93,3 +93,10 @@ app real-Keychain acceptance is claimed; shared legacy queries were not changed.
 Filesystem flush failure is explicit and fail-closed; no durability downgrade.
 
 Final native guard/timestamp/durability-copy verification: task_512888c0 / run_1cd137e3-031f-4de4-b9bd-909bb0a7aca2 passed the production private request/store harness, full build and Ruff/diff. STATE/log read after completion.
+
+
+Later explicit authenticated-original archive/undo and typed HTTP diagnostics are
+implemented in context-private-archive.md. This supersedes the absence of an
+abandon escape path for valid decryptable pending records. Corrupt/missing-key
+operator recovery, full historic browsing and retention remain unfinished; there
+is no automatic archive, purge or non-commit classification.

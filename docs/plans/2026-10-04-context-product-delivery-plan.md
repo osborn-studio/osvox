@@ -699,3 +699,8 @@ osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生�
 已将请求独立加密保存挂载到生产私人收件箱，先落盘再HTTP；离线隐藏载入、在线只读核验、显式同原始编号/正文重试，编辑/撤回新增独立nonce绑定不可变历史回执，不通过当前相同文字推定本次提交成功。osstack task_f493beae/run_382c6ecb-e639-4cff-aeec-3132de86ea19的STATE和日志已实读：52项Python测试、两套真实生产Swift合成harness、完整SDK26.5编译和Ruff/diff通过。详见docs/verification/context-private-requests.md。P01仍IN_PROGRESS：未提交输入、已确认密文留存策略、冲突/损坏的非破坏性放弃及恢复入口、真实Keychain/GUI/VoiceOver仍待；未上线/安装/开启后端。旧925d49b CI已完结7成功1移动安全失败，不能作为本增量CI通过证据。
 
 审计后末端：原create使用revision1历史核对，终态不通过旧edit回执泄露原文；阻止未提交恢复记录与pending覆盖并消除回执日期强制unwrap，目录刷盘异常内联说明。53项API测试、两套harness/编译通过task_8aca2eff/run_11fab765-bdec-4875-b1cb-5dde0805cfdc，最后native状态改动单独通过task_512888c0。保留实际三轮Sonnet5.5及NOT READY整功能判定：业务拒绝分类、非破坏性archive/abandon、留存、真实Keychain/GUI仍未闭环；macOS旧file-based Keychain不能仅以属性声明data-protection语义。未开启生产或删除任何真实数据。
+
+
+### 2026-10-06 未知请求显式归档与撤销放行
+
+已保留原密文并挂载内容不外露的scope/cipher/event指纹决定：只有对应当前请求才可放行新请求，不自动重试/删除/确认；原请求未被替换时可撤销放行。目录刷盘失败、旧决定放行新cipher、同请求重seal、孤儿temp/foreign容量、scope变化等实际审计问题已修复并合成验证。HTTP仅显示状态及固定业务码，400/413/409/502/422/无效body及actorflip使用真实transport代码测试；未知原请求一律保留。详见context-private-archive.md和审计处置。P01仍IN_PROGRESS：未提交输入持久化、错key/损坏恢复、归档浏览/留存/回收、真人GUI/Keychain仍待；未操作真实用户归档或上线。
