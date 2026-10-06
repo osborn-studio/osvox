@@ -8,12 +8,24 @@ struct ContextPrivateInboxView: View {
     @State private var inbox: ContextPrivateInbox
     init(store: ContextPrivateDraftStore, scope: @escaping () throws -> String, request: @escaping ContextPrivateInbox.Request) {
         self.store = store; self.scope = scope; self.request = request
-        _inbox = State(initialValue: ContextPrivateInbox(requestStore: ContextPrivateRequestStore()))
+        _inbox = State(initialValue: ContextPrivateInbox(requestStore: ContextPrivateRequestStore(), inputStore: ContextPrivateInputStore()))
     }
     @State private var expanded = false
     @State private var withdrawalReview = false
     @State private var discardReview = false
 
+    private var inputSnapshotStatus: String {
+        switch inbox.inputSavedStatus {
+        case "saved": return L("输入已加密保存；未发送。", "Input saved encrypted; nothing sent.")
+        case "hidden": return L("快照正文仍隐藏，恢复需联网只读核验。", "Snapshot remains hidden; restoration requires online read-only verification.")
+        case "restored": return L("已恢复未提交输入；不会自动发送。", "Unsubmitted input restored; never sent automatically.")
+        case "not-found": return L("当前身份没有输入快照。", "No input snapshot for this identity.")
+        case "pending": return L("当前身份有未确认或已归档未知请求；请先核对原请求，恢复暂停。", "This identity has an unconfirmed or archived unknown request; verify it first. Snapshot restoration is paused.")
+        case "durability": return L("新密文可能已安装，但持久写入未确认；未发送，请核对存储后重新保存。", "New ciphertext may be installed, but durability is unconfirmed. Nothing sent; check storage before saving again.")
+        case "submitted": return L("此快照已关联提交请求；请核对原请求，不能作为新记录恢复。", "Snapshot is linked to a submission; verify the original request rather than restoring as a new record.")
+        default: return L("保存或恢复未确认，现有密文未自动删除；请核对身份、钥匙串、原修订和存储。", "Save or restore unconfirmed; existing ciphertext never deleted automatically. Check identity, Keychain, original revision and storage.")
+        }
+    }
     var body: some View {
         DisclosureGroup(L("私人 Context 收件箱", "Private Context inbox"), isExpanded: $expanded) {
             ScrollView {
@@ -22,6 +34,17 @@ struct ContextPrivateInboxView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     Text(L("未保存输入仍只保留在内存；提交前请求加密保留，未知结果不自动重放。离开前台清空可见文字；恢复需同身份联网核对。", "Unsaved input remains in memory. Requests persist encrypted before submission; unknown outcomes never replay automatically. Leaving foreground clears visible text; recovery requires same-identity online verification."))
                         .font(.caption).foregroundStyle(.secondary)
+                    Button(L("离线加密保存当前输入（替换本身份上次输入快照）", "Save current input encrypted offline (replace this identity's previous snapshot)")) { inbox.saveInputOffline(scope: scope) }
+                        .disabled(!inbox.canSaveInput)
+                    Button(L("离线读取隐藏的输入快照", "Read hidden input snapshot offline")) { inbox.stageInputOffline(scope: scope) }
+                        .disabled(!inbox.canStageInput)
+                    if inbox.hasStagedInput {
+                        Button(L("只读核验身份与原修订后恢复输入", "Verify identity and original revision read-only, then restore input")) { Task { await inbox.restoreInput(request: request, scope: scope) } }
+                            .disabled(inbox.busy || !inbox.input.isEmpty || inbox.hasDraft)
+                    }
+                    if !inbox.inputSavedStatus.isEmpty {
+                        Text(inputSnapshotStatus).font(.caption).foregroundStyle(.secondary)
+                    }
                     Button(L("离线读取隐藏的未确认请求", "Read encrypted pending request offline")) { inbox.stageSavedRequest(scope: scope) }
                         .disabled(!inbox.canStageSavedRequest)
                     if inbox.hasStagedRequest {

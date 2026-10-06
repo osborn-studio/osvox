@@ -659,3 +659,46 @@ def test_event_creation_history_and_terminal_body_denial(private):
                    client.put(path, headers=headers, json=edit)):
         assert result.status_code == 200 and result.json().get('source', result.json())['withdrawn']
         assert 'text' not in result.json().get('source', result.json())
+
+
+def test_private_input_readonly_authorization(private, setup):
+    client, store, headers, _, context = private
+    response = client.get('/v1/context-private-authorization', headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {'version': 1, 'allowed': True, 'meaning': 'current-private-intake-authorization'}
+    assert response.headers['cache-control'] == 'no-store'
+    assert client.get('/v1/context-private-authorization', headers={}).status_code == 401
+    assert client.get('/v1/context-private-authorization?text=never', headers=headers).status_code == 422
+    assert client.get('/v1/context-private-authorization', headers={**headers, 'Origin': 'https://example.test'}).status_code == 403
+    assert store.count() == 0
+    assert context.private_context_store.connection is not None
+    assert setup[0].get('/v1/context-private-authorization', headers=headers).status_code == 404
+
+
+@pytest.mark.parametrize('change', ['feature', 'suspend', 'credential'])
+def test_input_authorization_rechecks_current_identity(private, monkeypatch, change):
+    client, store, headers, target, context = private
+    original = context.private_context_store.authorize
+    changed = False
+
+    def narrow(*args):
+        nonlocal changed
+        original(*args)
+        if changed:
+            return
+        changed = True
+        actor = next(iter(target.allowed_users))
+        if change == 'feature':
+            context.private_context_enabled = False
+        elif change == 'suspend':
+            context.auth_service.org_store.update_user(actor, status='suspended')
+        else:
+            credential = context.auth_service.org_store._db.execute(
+                'SELECT id FROM api_credential WHERE user_id=?', (actor,)).fetchone()[0]
+            assert context.auth_service.revoke_credential(credential)
+
+    monkeypatch.setattr(context.private_context_store, 'authorize', narrow)
+    response = client.get('/v1/context-private-authorization', headers=headers)
+    assert response.status_code in (401, 403, 503)
+    assert 'allowed' not in response.json()
+    assert store.count() == 0

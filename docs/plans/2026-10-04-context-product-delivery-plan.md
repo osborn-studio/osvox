@@ -704,3 +704,8 @@ osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生�
 ### 2026-10-06 未知请求显式归档与撤销放行
 
 已保留原密文并挂载内容不外露的scope/cipher/event指纹决定：只有对应当前请求才可放行新请求，不自动重试/删除/确认；原请求未被替换时可撤销放行。目录刷盘失败、旧决定放行新cipher、同请求重seal、孤儿temp/foreign容量、scope变化等实际审计问题已修复并合成验证。HTTP仅显示状态及固定业务码，400/413/409/502/422/无效body及actorflip使用真实transport代码测试；未知原请求一律保留。详见context-private-archive.md和审计处置。P01仍IN_PROGRESS：未提交输入持久化、错key/损坏恢复、归档浏览/留存/回收、真人GUI/Keychain仍待；未操作真实用户归档或上线。
+
+
+### 2026-10-06 P01：未提交输入加密保存与真实恢复消费者
+
+生产私人收件箱已挂载显式离线加密保存/隐藏读取/GET-only身份及原修订核验恢复；输入epoch防等待期间覆盖新文字，提交前请求落盘后绑定本地editor lineage，已关联快照不能重新创建事件。默认off后端新增只读metadata授权，未开启生产。详情context-private-inputs.md及实际Sonnet5.5审计。P01仍IN_PROGRESS：错key/坏密文非破坏性操作恢复、留存回收、私人项目选择/发布、真实签名Keychain与GUI/VoiceOver/第二Mac未闭环；不以synthetic/编译替代。

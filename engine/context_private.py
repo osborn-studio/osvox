@@ -428,6 +428,18 @@ async def _body(request, model):
 
 
 def register_private_context_routes(app):
+    @app.get("/v1/context-private-authorization")
+    def input_authorization(request: Request, principal: Principal = Depends(private_principal)):
+        if request.query_params:
+            raise HTTPException(422, "INVALID_PRIVATE_CONTEXT_QUERY")
+        context = _context(request, principal)
+        journal = context.private_context_store
+        with getattr(context.auth_service, "identity_lock", journal.auth_lock), journal.auth_lock:
+            context = _context(request, principal)
+            journal.authorize(context, principal)
+            # Point-in-time permission only; no private source/body and no write lease.
+            return {"version": 1, "allowed": True, "meaning": "current-private-intake-authorization"}
+
     @app.post("/v1/context-private")
     async def create(request: Request, principal: Principal = Depends(private_principal)):
         context = await run_in_threadpool(_context, request, principal)

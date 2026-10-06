@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Observation
 
 struct ContextPrivateSource: Decodable, Equatable, Identifiable {
@@ -65,10 +66,10 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     private(set) var draftValid = false
     private(set) var hasDraft = false
     var draft = ""
-    var input = ""
+    var input = "" { didSet { if oldValue != input { inputValueEpoch += 1 } } }
     private(set) var inputLimit = false
     private(set) var draftLimit = false
-    var inputTag = ""
+    var inputTag = "" { didSet { if oldValue != inputTag { inputValueEpoch += 1 } } }
     var query = ""
     var filterTag = ""
     struct WithdrawalReference: Codable, Equatable { let id: String; let eventId: String; let revision: Int; let createdAt: String; let changedAt: String }
@@ -79,7 +80,12 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         let mutationId: String?
         let selected: WithdrawalReference?; let withdrawn: Bool
         let eventId: String; let text: String?; let tags: [String]?
-        let projectId: String?; let repositoryId: String?
+        let projectId: String?; let repositoryId: String?; let inputEditorId: String?
+        init(path: String, method: String, data: Data, mutationId: String?, selected: WithdrawalReference?, withdrawn: Bool,
+             eventId: String, text: String?, tags: [String]?, projectId: String?, repositoryId: String?, inputEditorId: String? = nil) {
+            self.path = path; self.method = method; self.data = data; self.mutationId = mutationId; self.selected = selected; self.withdrawn = withdrawn
+            self.eventId = eventId; self.text = text; self.tags = tags; self.projectId = projectId; self.repositoryId = repositoryId; self.inputEditorId = inputEditorId
+        }
     }
     private struct UnsubmittedRecovery { let text: String; let tag: String; let scope: String?; let reference: WithdrawalReference? }
     private var unsubmittedRecovery: UnsubmittedRecovery?
@@ -97,7 +103,13 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     private var pendingWrite: PendingWrite?
     private var pendingScope: String?
     private let requestStore: ContextPrivateRequestStore?
-    init(requestStore: ContextPrivateRequestStore? = nil) { self.requestStore = requestStore }
+    private let inputStore: ContextPrivateInputStore?
+    private var stagedInput: ContextPrivateSavedInput?
+    var hasStagedInput: Bool { stagedInput != nil }
+    private(set) var inputSavedStatus = ""
+    private var inputValueEpoch = 0
+    private var inputLineage = UUID().uuidString.lowercased()
+    init(requestStore: ContextPrivateRequestStore? = nil, inputStore: ContextPrivateInputStore? = nil) { self.requestStore = requestStore; self.inputStore = inputStore }
     private var stagedRequest: ContextPrivateSavedRequest?
     var hasStagedRequest: Bool { stagedRequest != nil }
     var canStageSavedRequest: Bool { !busy && !writeInFlight && input.isEmpty && !hasDraft && !hasUnsubmittedRecovery && pendingWrite == nil }
@@ -122,6 +134,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     func invalidateDraft() { draftEpoch += 1; draftLimit = false; draftTooLarge = false; draft = ""; refs = []; draftValid = false; hasDraft = false }
     func reset() {
+        stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil
         archiveReview = nil; archiveReviewGeneration = nil; archiveUndo = nil
         generation += 1; inputEditorEpoch += 1; sources = []; input = ""; editing = nil; query = ""; inputTag = ""; filterTag = ""
@@ -131,6 +144,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     var searchChanged: Bool { searchSnapshot.map { $0 != (query, filterTag) } ?? false }
     func suspend() {
+        stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil
         archiveReview = nil; archiveReviewGeneration = nil; archiveUndo = nil
         stagedRequest = nil; requestRecoveryStatus = ""; stagedDraft = nil; savedStatus = ""
@@ -156,6 +170,79 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         if !draftLimit { draft = value }
     }
     func discardUncertain() { guard !busy, !writeInFlight else { return }; reset() }
+    var canSaveInput: Bool {
+        inputStore != nil && requestStore != nil && !busy && !writeInFlight && !writeUncertain && !hasDraft && !hasUnsubmittedRecovery
+            && pendingWrite == nil && stagedRequest == nil && ContextPrivateSource.validText(input)
+    }
+    private var emptyInputFrame: Bool {
+        !writeInFlight && !writeUncertain && !hasDraft && !hasUnsubmittedRecovery && pendingWrite == nil
+            && stagedRequest == nil && input.isEmpty && inputTag.isEmpty && editing == nil && withdrawalReference == nil
+    }
+    var canStageInput: Bool { inputStore != nil && requestStore != nil && !busy && emptyInputFrame }
+    func saveInputOffline(scope: () throws -> String) {
+        guard canSaveInput, let inputStore else { return }
+        let token = generation, epoch = inputValueEpoch
+        do {
+            let current = try scope()
+            guard identity == nil || identity == current else { throw Failure.invalid }
+            let ref = editing.map { WithdrawalReference(id: $0.id, eventId: $0.eventId, revision: $0.revision, createdAt: $0.createdAt, changedAt: $0.revisionChangedAt) }
+            let record = ContextPrivateSavedInput(version: 1, scope: current, text: input, tag: inputTag,
+                reference: ref, projectId: editing?.projectId, repositoryId: editing?.repositoryId,
+                savedAt: ISO8601DateFormatter().string(from: max(Date(), ref.flatMap { ContextWeeklySource.timestamp($0.changedAt) } ?? Date())), editorId: inputLineage)
+            try inputStore.save(record)
+            guard token == generation, epoch == inputValueEpoch, try scope() == current else { return }
+            inputSavedStatus = "saved"; stagedInput = nil
+        } catch ContextPrivateInputStore.Failure.installed {
+            if token == generation { inputSavedStatus = "durability" }
+        } catch { if token == generation { inputSavedStatus = "unavailable" } }
+    }
+    func stageInputOffline(scope: () throws -> String) {
+        guard canStageInput, let inputStore else { return }
+        let token = generation
+        do {
+            let current = try scope()
+            guard identity == nil || identity == current else { throw Failure.invalid }
+            guard try requestStore?.hasUnconfirmed(scope: current) != true else { inputSavedStatus = "pending"; return }
+            let record = try inputStore.loadIfPresent(scope: current)
+            guard token == generation, try scope() == current, emptyInputFrame else { return }
+            guard let record else { inputSavedStatus = "not-found"; return }
+            guard record.boundRequestFingerprint == nil else { inputSavedStatus = "submitted"; return }
+            stagedInput = record; inputSavedStatus = "hidden"
+        } catch { if token == generation { stagedInput = nil; inputSavedStatus = "unavailable" } }
+    }
+    private struct InputAuthorization: Decodable { let version: Int; let allowed: Bool; let meaning: String }
+    func restoreInput(request: Request, scope: () throws -> String) async {
+        guard !busy, emptyInputFrame, let record = stagedInput, let inputStore, requestStore != nil else { return }
+        let token = generation, epoch = inputValueEpoch
+        busy = true
+        defer { if token == generation { busy = false } }
+        do {
+            let current = try scope()
+            guard current == record.scope, record.boundRequestFingerprint == nil,
+                  try requestStore?.hasUnconfirmed(scope: current) != true else { throw Failure.invalid }
+            var source: ContextPrivateSource?
+            if let ref = record.reference {
+                let data = try await scoped("v1/context-private/" + ref.id, "GET", nil, request: request, scope: scope)
+                let value = try ContextPrivateSource.decode(data)
+                guard !value.withdrawn, value.id == ref.id, value.eventId == ref.eventId, value.revision == ref.revision,
+                      value.createdAt == ref.createdAt, value.revisionChangedAt == ref.changedAt,
+                      value.projectId == record.projectId, value.repositoryId == record.repositoryId else { throw Failure.invalid }
+                source = value
+            } else {
+                let data = try await scoped("v1/context-private-authorization", "GET", nil, request: request, scope: scope)
+                guard data.count <= 1024, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      Set(object.keys) == Set(["version", "allowed", "meaning"]),
+                      let authorization = try? JSONDecoder().decode(InputAuthorization.self, from: data),
+                      authorization.version == 1, authorization.allowed,
+                      authorization.meaning == "current-private-intake-authorization" else { throw Failure.invalid }
+            }
+            guard token == generation, epoch == inputValueEpoch, emptyInputFrame, stagedInput == record,
+                  try scope() == current, try requestStore?.hasUnconfirmed(scope: current) != true,
+                  try inputStore.loadIfPresent(scope: current) == record else { throw Failure.invalid }
+            inputEditorEpoch += 1; editing = source; withdrawalReference = record.reference; inputLineage = record.editorId
+            input = record.text; inputTag = record.tag; stagedInput = nil; inputSavedStatus = "restored"
+        } catch { if token == generation { inputSavedStatus = "unavailable" } }
+    }
     private func body(_ value: [String: Any]) throws -> Data { try JSONSerialization.data(withJSONObject: value) }
     private func scoped(_ path: String, _ method: String, _ body: Data?, request: Request, scope: () throws -> String) async throws -> Data {
         let current = try scope()
@@ -215,10 +302,12 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     func select(_ source: ContextPrivateSource) {
         guard !busy, !writeUncertain, sources.contains(source), !source.withdrawn else { return }
+        inputLineage = UUID().uuidString.lowercased()
         inputEditorEpoch += 1; inputLimit = false; editing = source; withdrawalReference = WithdrawalReference(id: source.id, eventId: source.eventId, revision: source.revision, createdAt: source.createdAt, changedAt: source.revisionChangedAt); input = source.text ?? ""; inputTag = source.tags?.first ?? ""
     }
-    func newInput() { guard !busy, !writeUncertain else { return }; inputEditorEpoch += 1; inputLimit = false; unsubmittedRecovery = nil; editing = nil; withdrawalReference = nil; input = ""; inputTag = "" }
+    func newInput() { guard !busy, !writeUncertain else { return }; inputLineage = UUID().uuidString.lowercased(); stagedInput = nil; inputEditorEpoch += 1; inputLimit = false; unsubmittedRecovery = nil; editing = nil; withdrawalReference = nil; input = ""; inputTag = "" }
     func mutate(withdraw: Bool = false, request: Request, scope: () throws -> String) async {
+        guard inputStore == nil || requestStore != nil else { failed = true; return }
         guard !busy, !writeInFlight, !writeUncertain, (withdraw || !hasUnsubmittedRecovery), (!withdraw || withdrawalReference != nil), withdraw || ContextPrivateSource.validText(input) else { return }
         serverReplyStatus = nil; serverReplyCode = nil
         let token = generation; busy = true; writeInFlight = true; failed = false; invalidateDraft()
@@ -243,7 +332,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             let pending = PendingWrite(path: path, method: method, data: try body(payload), mutationId: payload["requestId"] as? String, selected: reference, withdrawn: withdraw,
                                        eventId: reference?.eventId ?? (payload["eventId"] as! String),
                                        text: payload["text"] as? String, tags: payload["tags"] as? [String],
-                                       projectId: selected?.projectId, repositoryId: selected?.repositoryId)
+                                       projectId: selected?.projectId, repositoryId: selected?.repositoryId, inputEditorId: inputStore == nil ? nil : inputLineage)
             let originalScope = try scope()
             // Durable write before HTTP; a failure never installs a different in-memory request.
             do { try requestStore?.save(.init(version: 1, scope: originalScope, pending: pending, confirmed: false)) }
@@ -253,6 +342,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             }
             pendingWrite = pending; pendingScope = originalScope
             guard try scope() == originalScope else { throw Failure.invalid }
+            try bindInput(pending)
             let data = try await scoped(path, method, pending.data, request: request, scope: scope)
             guard token == generation else { return }
             try acceptWrite(data, pending: pending)
@@ -273,9 +363,17 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                  && value.projectId == pending.projectId && value.repositoryId == pending.repositoryId) else { return false }
         return true
     }
+    private func bindInput(_ pending: PendingWrite) throws {
+        if let inputStore, let editor = pending.inputEditorId {
+            guard let pendingScope else { throw Failure.invalid }
+            let hash = SHA256.hash(data: Data((pending.eventId + "|" + (pending.mutationId ?? "")).utf8)).map { String(format: "%02x", $0) }.joined()
+            try inputStore.bindSubmission(scope: pendingScope, editorId: editor, fingerprint: hash)
+        }
+    }
     private func acceptWrite(_ data: Data, pending: PendingWrite) throws {
         let value = try ContextPrivateSource.decode(data)
         guard matchesAcknowledgment(value, pending: pending) else { throw Failure.invalid }
+        try bindInput(pending)
         if let requestStore {
             guard let pendingScope else { throw Failure.invalid }
             do { try requestStore.save(.init(version: 1, scope: pendingScope, pending: pending, confirmed: true)) }
@@ -284,7 +382,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
                 throw Failure.invalid
             }
         }
-        unsubmittedRecovery = nil
+        unsubmittedRecovery = nil; stagedInput = nil; inputLineage = UUID().uuidString.lowercased()
         sources = []; pages = 0; hasMore = false; inputEditorEpoch += 1; inputLimit = false; editing = nil; input = ""; inputTag = ""
         withdrawalReference = nil; pendingScope = nil; pendingWrite = nil; writeUncertain = false; failed = false; requestRecoveryStatus = "confirmed"
     }
@@ -400,6 +498,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             guard pendingScope == (try scope()) else { throw Failure.invalid }
             if requestStore != nil, try await readBack(pending, token: token, request: request, scope: scope) { return }
             guard token == generation, pendingScope == (try scope()) else { throw Failure.invalid }
+            try bindInput(pending)
             let data = try await scoped(pending.path, pending.method, pending.data, request: request, scope: scope)
             guard token == generation else { return }
             try acceptWrite(data, pending: pending)

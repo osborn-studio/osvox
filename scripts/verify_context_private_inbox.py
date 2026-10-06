@@ -669,6 +669,157 @@ import Darwin
   expect(try byteQuotaVault.load(scope: durableScope).pending == original.pending)
   expect(!FileManager.default.fileExists(atPath: byteQuotaRoot.appendingPathComponent(durableScope + ".v1.decision").path))
 
+
+  var inputKey: String?; var inputKeyReads = 0
+  let inputRoot = root.appendingPathComponent("private-unsubmitted-input")
+  let inputVault = ContextPrivateInputStore(directory: inputRoot, readKey: { inputKeyReads += 1; return inputKey }, saveKey: { inputKey = $0 })
+  expect(inputKeyReads == 0 && !FileManager.default.fileExists(atPath: inputRoot.path))
+  let savedInput = ContextPrivateSavedInput(version: 1, scope: durableScope, text: "offline unsent editor", tag: "question", reference: nil, projectId: nil, repositoryId: nil, savedAt: stamp)
+  try inputVault.save(savedInput)
+  let inputPath = inputRoot.appendingPathComponent(durableScope + ".v1.aes")
+  let inputCipher = try Data(contentsOf: inputPath)
+  expect(!String(decoding: inputCipher, as: UTF8.self).contains("offline unsent editor"))
+  let coldInput = ContextPrivateInputStore(directory: inputRoot, readKey: { inputKey }, saveKey: { _ in fatalError("cold input key overwrite") })
+  expect(try coldInput.load(scope: durableScope).text == savedInput.text)
+  let editedInput = ContextPrivateSavedInput(version: 1, scope: durableScope, text: "offline edited source", tag: "progress", reference: editPending.selected!, projectId: nil, repositoryId: nil, savedAt: stamp)
+  try inputVault.save(editedInput)
+  expect(try inputVault.load(scope: durableScope).reference == editPending.selected!)
+  let changedInputCipher = try Data(contentsOf: inputPath)
+  let wrongInputKey = ContextPrivateInputStore(directory: inputRoot, readKey: { Data(repeating: 6, count: 32).base64EncodedString() }, saveKey: { _ in fatalError("wrong input key regenerated") })
+  do { try wrongInputKey.save(savedInput); fatalError("wrong input key overwrote original") } catch {}
+  expect(try Data(contentsOf: inputPath) == changedInputCipher)
+  let missingInputKey = ContextPrivateInputStore(directory: inputRoot, readKey: { nil }, saveKey: { _ in fatalError("missing input key regenerated") })
+  do { _ = try missingInputKey.load(scope: durableScope); fatalError("missing input key") } catch {}
+  do { try missingInputKey.save(savedInput); fatalError("missing input key replaced original") } catch {}
+  let foreignInputPath = inputRoot.appendingPathComponent(String(repeating: "e", count: 64) + ".v1.aes")
+  try changedInputCipher.write(to: foreignInputPath); try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: foreignInputPath.path)
+  do { _ = try inputVault.load(scope: String(repeating: "e", count: 64)); fatalError("foreign input scope revealed") } catch {}
+  var corruptInputCipher = changedInputCipher; corruptInputCipher[corruptInputCipher.count - 1] ^= 1
+  try corruptInputCipher.write(to: inputPath)
+  do { try inputVault.save(savedInput); fatalError("corrupt input replaced") } catch {}
+  expect(try Data(contentsOf: inputPath) == corruptInputCipher)
+  try changedInputCipher.write(to: inputPath)
+  expect(!ContextPrivateSavedInput(version: 2, scope: durableScope, text: "invalid", tag: "", reference: nil, projectId: nil, repositoryId: nil, savedAt: stamp).valid)
+  expect(!ContextPrivateSavedInput(version: 1, scope: durableScope, text: String(repeating: "x", count: 8193), tag: "", reference: nil, projectId: nil, repositoryId: nil, savedAt: stamp).valid)
+  expect(!ContextPrivateSavedInput(version: 1, scope: durableScope, text: "invalid", tag: "unexpected", reference: nil, projectId: nil, repositoryId: nil, savedAt: stamp).valid)
+
+  for i in 1...62 {
+    let path = inputRoot.appendingPathComponent(String(format: "%064x", i) + ".v1.aes")
+    expect(FileManager.default.createFile(atPath: path.path, contents: nil, attributes: [.posixPermissions: 0o600]))
+    let file = try FileHandle(forWritingTo: path); try file.truncate(atOffset: 64_000); try file.close()
+  }
+  let extraInput = ContextPrivateSavedInput(version: 1, scope: String(repeating: "f", count: 64), text: "new scope refused", tag: "", reference: nil, projectId: nil, repositoryId: nil, savedAt: stamp)
+  do { try inputVault.save(extraInput); fatalError("input scope-file quota ignored") } catch {}
+  let largeInput = ContextPrivateSavedInput(version: 1, scope: durableScope, text: String(repeating: "\u{0001}", count: 8192), tag: "", reference: nil, projectId: nil, repositoryId: nil, savedAt: stamp)
+  expect(largeInput.valid)
+  do { try inputVault.save(largeInput); fatalError("input byte quota ignored") } catch {}
+  expect(try Data(contentsOf: inputPath) == changedInputCipher)
+
+
+  // Existing snapshots remain readable after a system clock rollback; future skew only rejects writes.
+  let rollbackInput = ContextPrivateInputStore(directory: inputRoot, readKey: { inputKey }, saveKey: { _ in fatalError("rollback regenerated") }, now: { Date(timeIntervalSince1970: 1) })
+  expect(try rollbackInput.load(scope: durableScope) == editedInput)
+  do { try rollbackInput.save(savedInput); fatalError("future write accepted") } catch {}
+  // Exactly 64 scopes: replacing a small existing snapshot remains allowed.
+  try inputVault.save(savedInput)
+  expect(try inputVault.load(scope: durableScope) == savedInput)
+  var consumerKey: String?; var consumerRequestKey: String?
+  let consumerVault = ContextPrivateInputStore(directory: root.appendingPathComponent("consumer-input"), readKey: { consumerKey }, saveKey: { consumerKey = $0 })
+  let consumerRequests = ContextPrivateRequestStore(directory: root.appendingPathComponent("consumer-requests"), readKey: { consumerRequestKey }, saveKey: { consumerRequestKey = $0 })
+  let consumer = ContextPrivateInbox(requestStore: consumerRequests, inputStore: consumerVault)
+  var consumerHTTP = 0
+  let authReply = try bytes(["version": 1, "allowed": true, "meaning": "current-private-intake-authorization"])
+  consumer.setInput("synthetic unsubmitted input"); consumer.inputTag = "question"
+  consumer.saveInputOffline(scope: { durableScope })
+  expect(consumer.inputSavedStatus == "saved" && consumerHTTP == 0)
+  consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
+  expect(consumer.hasStagedInput && consumer.input.isEmpty && consumerHTTP == 0)
+  await consumer.restoreInput(request: { path, method, body in
+    consumerHTTP += 1; expect(path == "v1/context-private-authorization" && method == "GET" && body == nil)
+    consumer.setInput("typed while awaiting verification")
+    return authReply
+  }, scope: { durableScope })
+  expect(consumer.input == "typed while awaiting verification" && consumer.inputSavedStatus == "unavailable")
+  consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
+  var consumerScope = durableScope
+  await consumer.restoreInput(request: { _, _, _ in consumerScope = String(repeating: "e", count: 64); return authReply }, scope: { consumerScope })
+  expect(consumer.input.isEmpty && consumer.inputSavedStatus == "unavailable")
+  consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
+  await consumer.restoreInput(request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { durableScope })
+  expect(consumer.input.isEmpty && consumer.hasStagedInput)
+  await consumer.restoreInput(request: { path, method, body in
+    consumerHTTP += 1; expect(method == "GET" && body == nil); return authReply
+  }, scope: { durableScope })
+  expect(consumer.input == "synthetic unsubmitted input" && consumer.inputTag == "question" && consumer.inputSavedStatus == "restored")
+  await consumer.mutate(request: { _, method, body in
+    consumerHTTP += 1; expect(method == "POST")
+    let persisted = try consumerRequests.load(scope: durableScope)
+    expect(!persisted.confirmed && persisted.pending.data == body)
+    expect(try consumerVault.load(scope: durableScope).boundRequestFingerprint != nil)
+    throw ContextPrivateInbox.Failure.invalid
+  }, scope: { durableScope })
+  expect(consumer.writeUncertain)
+  consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
+  expect(!consumer.hasStagedInput && consumer.input.isEmpty && consumer.inputSavedStatus == "pending")
+  let pendingConsumer = try consumerRequests.load(scope: durableScope)
+  try consumerRequests.save(.init(version: 1, scope: durableScope, pending: pendingConsumer.pending, confirmed: true))
+  consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
+  expect(consumer.inputSavedStatus == "submitted" && !consumer.hasStagedInput)
+  // Frozen source verification, no read of newer content into the saved editor.
+  try consumerVault.save(editedInput)
+  consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
+  var changedSource = source; changedSource["revision"] = editedInput.reference!.revision + 1
+  await consumer.restoreInput(request: { _, method, body in expect(method == "GET" && body == nil); return try bytes(changedSource) }, scope: { durableScope })
+  expect(consumer.input.isEmpty && consumer.inputSavedStatus == "unavailable")
+
+  consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
+  var originalSource = source
+  originalSource["id"] = editedInput.reference!.id; originalSource["eventId"] = editedInput.reference!.eventId
+  originalSource["revision"] = editedInput.reference!.revision
+  originalSource["createdAt"] = editedInput.reference!.createdAt; originalSource["revisionChangedAt"] = editedInput.reference!.changedAt
+  originalSource["projectId"] = NSNull(); originalSource["repositoryId"] = NSNull()
+  await consumer.restoreInput(request: { path, method, body in
+    expect(path == "v1/context-private/" + editedInput.reference!.id && method == "GET" && body == nil)
+    return try bytes(originalSource)
+  }, scope: { durableScope })
+  expect(consumer.input == editedInput.text && consumer.editing?.revision == editedInput.reference!.revision)
+  consumer.reset(); consumer.stageInputOffline(scope: { durableScope })
+  await consumer.restoreInput(request: { _, _, _ in consumer.suspend(); return try bytes(originalSource) }, scope: { durableScope })
+  expect(consumer.input.isEmpty && !consumer.hasStagedInput)
+  // A binder failure leaves the original request durable and issues zero HTTP.
+  let brokenInput = ContextPrivateInputStore(directory: root.appendingPathComponent("consumer-input"), readKey: { nil }, saveKey: { _ in fatalError("binder key regenerated") })
+  var brokenRequestKey: String?
+  let brokenRequests = ContextPrivateRequestStore(directory: root.appendingPathComponent("consumer-bind-fail"), readKey: { brokenRequestKey }, saveKey: { brokenRequestKey = $0 })
+  let bindFail = ContextPrivateInbox(requestStore: brokenRequests, inputStore: brokenInput)
+  bindFail.setInput("binder unsent"); var bindHTTP = 0
+  await bindFail.mutate(request: { _, _, _ in bindHTTP += 1; return Data() }, scope: { durableScope })
+  let bindRetained = try brokenRequests.load(scope: durableScope)
+  expect(bindHTTP == 0 && bindFail.writeUncertain && !bindRetained.confirmed)
+  // Missing snapshot is the sole not-found condition; corruption must not become absence.
+  consumer.reset(); consumer.stageInputOffline(scope: { String(repeating: "c", count: 64) })
+  expect(consumer.inputSavedStatus == "not-found")
+  let consumerFile = root.appendingPathComponent("consumer-input/" + durableScope + ".v1.aes")
+  try Data("corrupt".utf8).write(to: consumerFile)
+  consumer.stageInputOffline(scope: { durableScope }); expect(consumer.inputSavedStatus == "unavailable")
+
+  let unpaired = ContextPrivateInbox(inputStore: consumerVault)
+  unpaired.setInput("unpaired input")
+  expect(!unpaired.canSaveInput && !unpaired.canStageInput)
+  var unpairedHTTP = 0
+  await unpaired.mutate(request: { _, _, _ in unpairedHTTP += 1; return Data() }, scope: { durableScope })
+  expect(unpairedHTTP == 0)
+  // Static intermediate symlink is rejected before create/read; no outside path touched.
+  let unsafeParent = root.appendingPathComponent("unsafe-input-parent")
+  try FileManager.default.createSymbolicLink(at: unsafeParent, withDestinationURL: root.appendingPathComponent("consumer-input"))
+  let unsafeInput = ContextPrivateInputStore(directory: unsafeParent.appendingPathComponent("Inputs"), readKey: { consumerKey }, saveKey: { _ in fatalError("unsafe key write") })
+  do { try unsafeInput.save(savedInput); fatalError("intermediate symlink accepted") } catch {}
+  expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("consumer-input/Inputs").path))
+  do { _ = try unsafeInput.loadIfPresent(scope: durableScope); fatalError("unsafe ancestor interpreted as missing") } catch {}
+  let unsafeRequests = ContextPrivateRequestStore(directory: unsafeParent.appendingPathComponent("Requests"), readKey: { consumerRequestKey }, saveKey: { _ in fatalError("unsafe request key write") })
+  do { _ = try unsafeRequests.hasUnconfirmed(scope: durableScope); fatalError("unsafe request ancestor interpreted as absent") } catch {}
+  print("unsubmitted input consumer offline save, read-only restore, epoch/scope guards and durable submission lineage passed")
+
+
   print("non-destructive archive, interrupted flush, rollback, stale snapshot, wrong key, capacity and typed response checks passed")
 
   print("durable request write-before-HTTP/restart/same-event/finalize-failure/key isolation scenarios passed")
@@ -695,6 +846,7 @@ def main():
                         str(repo / 'macos/VoxLog/Services/ContextPrivateInbox.swift'),
                         str(repo / 'macos/VoxLog/Services/ContextPrivateDraftStore.swift'),
                         str(repo / 'macos/VoxLog/Services/ContextPrivateRequestStore.swift'),
+                        str(repo / 'macos/VoxLog/Services/ContextPrivateInputStore.swift'),
                         str(work / 'Dependencies.swift'), str(work / 'Check.swift'), '-o', str(binary)], check=True)
         subprocess.run([str(binary), str(work / 'queue'), str(repo / 'tests/fixtures/context-private-v1.json')], check=True)
 

@@ -11,6 +11,7 @@ struct ContextPrivateSavedRequest: Codable {
         guard version == 1, scope.utf8.count == 64,
               scope.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               pending.data.count <= 128_000,
+              pending.inputEditorId.map({ ContextWeeklySource.identifier($0, maximum: 128) }) ?? true,
               ContextWeeklySource.identifier(pending.eventId, maximum: 128),
               let body = try? JSONSerialization.jsonObject(with: pending.data) as? [String: Any] else { return false }
         guard (pending.projectId == nil) == (pending.repositoryId == nil) else { return false }
@@ -75,7 +76,26 @@ final class ContextPrivateRequestStore {
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].deletingLastPathComponent())
         self.readKey = readKey; self.saveKey = saveKey; self.replace = replace; self.syncParent = syncParent
     }
+    private func validateDirectoryChain(allowMissing: Bool) throws {
+        let basePath = durabilityBoundary.standardizedFileURL.path
+        let targetPath = directory.standardizedFileURL.path
+        guard targetPath.hasPrefix(basePath + "/") else { throw Failure.unavailable }
+        var ancestor = directory.standardizedFileURL, depth = 0
+        while true {
+            var checked = stat()
+            if lstat(ancestor.path, &checked) == 0 {
+                guard (checked.st_mode & S_IFMT) == S_IFDIR, checked.st_uid == geteuid(),
+                      ancestor.path == basePath || checked.st_mode & 0o022 == 0 else { throw Failure.unavailable }
+            } else {
+                guard errno == ENOENT, allowMissing, ancestor.path != basePath else { throw Failure.unavailable }
+            }
+            if ancestor.path == basePath { break }
+            ancestor = ancestor.deletingLastPathComponent(); depth += 1
+            guard depth <= 32 else { throw Failure.unavailable }
+        }
+    }
     private func checkDirectory(create: Bool) throws {
+        try validateDirectoryChain(allowMissing: create)
         if create {
             var boundary = stat()
             let base = durabilityBoundary.standardizedFileURL.path, path = directory.standardizedFileURL.path
@@ -299,6 +319,23 @@ final class ContextPrivateRequestStore {
               try archived(scope: review.scope, bytes: bytes) else { throw Failure.invalid }
         try writeDecision(review, state: "held-unknown")
     }
+    func hasUnconfirmed(scope: String) throws -> Bool {
+        _ = try file(scope)
+        lock.lock(); defer { lock.unlock() }
+        try validateDirectoryChain(allowMissing: true)
+        var info = stat()
+        if lstat(directory.path, &info) != 0 {
+            guard errno == ENOENT else { throw Failure.unavailable }
+            return false
+        }
+        try checkDirectory(create: false)
+        let lease = try processLock(); defer { close(lease) }
+        if lstat(try file(scope).path, &info) != 0 {
+            guard errno == ENOENT else { throw Failure.unavailable }
+            return false
+        }
+        return !(try read(scope: scope)).confirmed
+    }
     func load(scope: String) throws -> ContextPrivateSavedRequest {
         lock.lock(); defer { lock.unlock() }
         _ = try file(scope)
@@ -313,7 +350,7 @@ final class ContextPrivateRequestStore {
               let object = try JSONSerialization.jsonObject(with: plain) as? [String: Any],
               Set(object.keys) == Set(["version", "scope", "pending", "confirmed"]),
               let pending = object["pending"] as? [String: Any],
-              Set(pending.keys).isSubset(of: Set(["path", "method", "data", "mutationId", "selected", "withdrawn", "eventId", "text", "tags", "projectId", "repositoryId"])),
+              Set(pending.keys).isSubset(of: Set(["path", "method", "data", "mutationId", "selected", "withdrawn", "eventId", "text", "tags", "projectId", "repositoryId", "inputEditorId"])),
               pending["selected"].map({ ($0 as? [String: Any]).map { Set($0.keys) == Set(["id", "eventId", "revision", "createdAt", "changedAt"]) } ?? false }) ?? true else { throw Failure.invalid }
         let draft = try JSONDecoder().decode(ContextPrivateSavedRequest.self, from: plain)
         guard draft.valid, draft.scope == scope else { throw Failure.invalid }

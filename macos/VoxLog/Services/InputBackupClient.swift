@@ -520,7 +520,8 @@ final class InputBackupClient {
     func privateContextRequest(path: String, method: String, body: Data?) async throws -> Data {
         let prefix = "v1/context-private"
         let components = path.split(separator: "/", omittingEmptySubsequences: false)
-        let allowed = (path == prefix && method == "POST")
+        let allowed = (path == prefix + "-authorization" && method == "GET" && body == nil)
+            || (path == prefix && method == "POST")
             || (path == prefix + "-search" && method == "POST")
             || (path == prefix + "-reference-check" && method == "POST")
             || (components.count == 5 && components[0] == "v1" && components[1] == "context-private-events"
