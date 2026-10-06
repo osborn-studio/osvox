@@ -664,3 +664,12 @@ P01/P02保持IN_PROGRESS：私人原生收件箱/编辑器消费者和衍生草�
 Open Context Flow已接入真实私人API消费者，显式加载/标签正文搜索/新增/乐观修订/内联核对撤回；不投递团队、不调用模型、不写通用历史。使用已配置团队服务/凭据，后台仍默认off。临时私人草稿先核对实际id/revision，后每30秒复核；false、权限/网络失败、修订撤回、加载或离开前台清空，draftEpoch防旧请求复活。未确认写入保留原event/body/scope，仅用户显式原请求重试，列表搜索不能清除unknown；警示后可丢弃本机请求。读权限变化清可见原文但保留最小本人撤回编号；未提交编辑隐藏暂存，仅同身份重新验证原id/revision后恢复，保存暂时禁止，关闭仍会失去内存暂存。详情docs/verification/context-private-native-inbox.md。
 
 这是实际消费者及临时衍生失效增量，不等于完整P01/P02：持久/离线私人草稿与unknownledger、私人新输入项目选择、代码成果证据、显式分享发布、删除/配额回收及生产启用仍未完成。GUI工具本轮再次报告Mac锁屏，未执行GUI/VoiceOver，没有以编译替代真机验收。
+
+
+### 2026-10-06 P02：显式加密草稿与离线隐藏恢复
+
+已实现个人草稿先核验来源后显式加密保存，离线载入保持正文隐藏，联网逐条核验原ID/revision后才恢复。文本与引用同一快照，scope绑定账号/企业/服务/目标；错密钥、缺密钥、过期来源和跨账号均拒绝，既有密文不静默覆盖。后台清理可见/暂存正文，不自动上传、发布或备份团队。文件0700/0600，AES-GCM随机nonce、严格schema、跨进程非阻塞flock与原子密文替换；fsync/F_FULLFSYNC为尽力持久化，rename后目录flush失败仍可能已替换，提示未确认并要求载入核对。
+
+osstack task_ca9f7d1a / run_25a06dd8-9519-4cf1-b42f-6e29555b6f27：三套生产Swift隔离harness、完整SDK26.5编译、Ruff/diff通过；实际静态Sonnet5.5审计及处置见docs/verification/context-project-audits/private-drafts-disposition.md。实现/测试边界详见docs/verification/context-private-drafts.md。P01/P02仍IN_PROGRESS：未提交输入/未知写入持久ledger、私人项目选择、代码证据、显式分享发布、留存删除/配额、真实Keychain/GUI/VoiceOver/第二Mac和生产启用仍待完成。
+
+补充：严格Keychain读取只在errSecItemNotFound时创建，权限/锁定/其他错误不当作不存在；新key仅SecItemAdd不覆盖，注入读错误验证零key写入。最终osstack task_eae5bf52 / run_1b978ef7-c531-405a-92bf-f4ba74670eb1与实际Sonnet5.5第三次静态复审完成；无该范围发布阻断问题，留存/恢复入口和主线程存储耗时仍是明确残余。GUI工具仍返回锁屏，未声称实际GUI通过。

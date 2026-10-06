@@ -101,6 +101,28 @@ enum KeychainService {
         loadSecureString(service: keychainScalarService, account: key)
     }
 
+    /// New encrypted draft keys must distinguish missing from denied/locked/error.
+    /// No legacy credentials.json fallback and no overwrite when creating a key.
+    static func loadSecureScalarStrict(key: String) throws -> String? {
+        var query = keychainQuery(service: keychainScalarService, account: key)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw KeychainError.readFailed(status) }
+        guard let bytes = item as? Data, let value = String(data: bytes, encoding: .utf8) else { throw KeychainError.invalidEncoding }
+        return value
+    }
+    static func addSecureScalarIfAbsent(key: String, value: String) throws {
+        guard let bytes = value.data(using: .utf8) else { throw KeychainError.invalidEncoding }
+        var query = keychainQuery(service: keychainScalarService, account: key)
+        query[kSecValueData as String] = bytes
+        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(query as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeychainError.saveFailed(status) }
+    }
+
     @discardableResult
     static func delete(key: String) -> Bool {
         deleteSecureValue(service: keychainScalarService, account: key)
@@ -648,4 +670,5 @@ enum KeychainService {
 enum KeychainError: Error {
     case invalidEncoding
     case saveFailed(OSStatus)
+    case readFailed(OSStatus)
 }

@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 72456,
+  "stop_reason": "end_turn",
+  "session_id": "5e758bbb-abb3-4865-ab67-088a8168400c",
+  "total_cost_usd": 0.18215979999999998,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 23233,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 8879,
+    "output_tokens_details": {
+      "thinking_tokens": 7706
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 23233,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 8879,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 23233,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 23233
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 8879,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 23233,
+      "webSearchRequests": 0,
+      "costUSD": 0.18215979999999998,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 7706,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static verdict:** I found no confirmed confidentiality or key-loss defect in the store or its model layer. I'd call it acceptable once the two model-layer items below are closed. This is a read of the two files you pasted only. I ran nothing and make no GUI claims.\n\n**Confirmed from the code**\n- **Key-loss preservation:** a missing, malformed or wrong-length key never creates a replacement while any non-lock file exists. `save` decrypts the existing ciphertext with the current key before overwriting, so a replaced Keychain key aborts the save and leaves the file in place.\n- **Locking and no-follow:**\n  - The non-blocking `flock` is taken before key creation or replacement.\n  - The lock file is `O_NOFOLLOW`, with `nlink==1`, owner and mode checks.\n  - Reads are `O_NOFOLLOW|O_NONBLOCK` with fstat type, owner, mode and size checks, so a FIFO fails closed.\n- **Durability order:** temp file `fsync` and `F_FULLFSYNC` happen before rename, then the directory is synced. A failure before rename leaves the old file. A failure after rename throws, and the UI text says unconfirmed. That is honest and matches best-effort durability.\n- **Binding and validation:** the scope is bound twice, through the AAD and a post-decrypt `draft.scope == scope` check. Keys, schema, refs and sizes are strict, and the worst-case JSON escape expansion (about 1.8 MB) still fits under 2 MB.\n- **Reveal gate:** reveal is guarded by `!hasDraft`, checks scope before and after the await, and re-checks generation, epoch and identity. Text stays hidden on any failure, and `suspend` and `reset` clear the staged plaintext.\n\n**Repairs to make**\n1. **`saveDraft` snapshot (low-medium):** `setDraft` doesn't check `busy` and doesn't bump `draftEpoch`. Only the UI disables the editor. After the await, also require `draft == snapshot.text` and `refs` equal to the snapshot's refs, or make `setDraft` reject edits while busy. Otherwise the \"saved\" status can describe text other than what was saved.\n2. **`stageSavedDraft` (check the UI):** it calls `invalidateDraft()` unconditionally, so staging while an edited draft is visible silently destroys the edits. Guard on `!hasDraft`, or confirm first.\n\n**Residual, non-blocking**\n- `readKey: () -> String?` can't tell \"not found\" from a transient Keychain error. With an empty directory, a transient nil could make `save` overwrite an existing key. A tri-state result would close this.\n- `mkstemp` and the directory descriptor lack `O_CLOEXEC`. Set `FD_CLOEXEC` on them.\n- `store.save` runs on the main actor, and `F_FULLFSYNC` can stall the UI.\n- A wrong-key, bad-mode or corrupt file blocks every later save for that scope, with no explicit user-confirmed discard path. That is safe but a dead end.\n- Path-based operations rather than a directory descriptor, and rollback to an older valid ciphertext, only matter against a same-user attacker. The online revision gate covers the rollback case.\n\n**Not verified:** the HMAC scope derivation, the `KeychainService` accessibility and sync attributes, and the UI wiring (button enablement, `TextEditor` disabling). I only had your description of those.",
+  "ttft_ms": 63836,
+  "type": "result",
+  "duration_ms": 72868,
+  "uuid": "15680117-7e47-4839-984c-a0ebf3f006eb",
+  "ttft_stream_ms": 1832,
+  "time_to_request_ms": 216,
+  "first_content_frame_ms": 1832,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

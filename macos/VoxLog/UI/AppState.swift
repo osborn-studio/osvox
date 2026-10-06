@@ -288,6 +288,7 @@ final class AppState {
     // Retained until the chat window is ready to navigate to the inline approval.
     var pendingApprovalFocusID: String?
 
+    let privateDraftStore = ContextPrivateDraftStore()
     let inputBackup = InputBackupClient(defaults: .standard)
     let feishuConversations: FeishuConversationStore
     let feishuAccount: FeishuAccountClient

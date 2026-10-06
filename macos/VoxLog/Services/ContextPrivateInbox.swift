@@ -93,6 +93,9 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     private var identity: String?
     private var generation = 0
     private var draftEpoch = 0
+    private var stagedDraft: ContextPrivateSavedDraft?
+    var hasStagedDraft: Bool { stagedDraft != nil }
+    private(set) var savedStatus = ""
     private var refs: [(String, Int)] = []
     private var window: (String, String)?
     private var searchSnapshot: (String, String)?
@@ -102,12 +105,13 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     func invalidateDraft() { draftEpoch += 1; draftLimit = false; draftTooLarge = false; draft = ""; refs = []; draftValid = false; hasDraft = false }
     func reset() {
         generation += 1; inputEditorEpoch += 1; sources = []; input = ""; editing = nil; query = ""; inputTag = ""; filterTag = ""
-        identity = nil; unsubmittedRecovery = nil; queryLimit = false; inputLimit = false; draftLimit = false; withdrawalReference = nil; pendingWrite = nil; busy = false; failed = false; writeUncertain = false
+        identity = nil; stagedDraft = nil; savedStatus = ""; unsubmittedRecovery = nil; queryLimit = false; inputLimit = false; draftLimit = false; withdrawalReference = nil; pendingWrite = nil; busy = false; failed = false; writeUncertain = false
         cursor = nil; visited = []; pages = 0; hasMore = false; omitted = false; window = nil; searchSnapshot = nil
         invalidateDraft()
     }
     var searchChanged: Bool { searchSnapshot.map { $0 != (query, filterTag) } ?? false }
     func suspend() {
+        stagedDraft = nil; savedStatus = ""
         generation += 1; inputEditorEpoch += 1; inputLimit = false; draftLimit = false; queryLimit = false; failed = false; busy = false; sources = []; editing = nil; input = ""; inputTag = ""
         pages = 0; hasMore = false; query = ""; filterTag = ""; searchSnapshot = nil; omitted = false; window = nil; invalidateDraft()
         // Keep the full immutable pending request (including private body) and minimal withdrawal metadata in memory for explicit same-scope recovery.
@@ -122,6 +126,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         if !inputLimit { input = value }
     }
     func setDraft(_ value: String) {
+        guard !busy else { return }
         draftLimit = value.unicodeScalars.count > 300000
         if !draftLimit { draft = value }
     }
@@ -242,6 +247,56 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             guard token == generation else { return }
             try acceptWrite(data, pending: pending)
         } catch { if token == generation { failed = true } }
+    }
+    func stageSavedDraft(store: ContextPrivateDraftStore, scope: () throws -> String) {
+        guard !busy, !writeInFlight, !hasDraft else { return }
+        invalidateDraft(); stagedDraft = nil
+        do {
+            let owner = try scope()
+            guard identity == nil || identity == owner else { throw Failure.invalid }
+            let candidate = try store.load(scope: owner)
+            guard try scope() == owner else { throw Failure.invalid }
+            identity = owner; stagedDraft = candidate
+            savedStatus = L("已载入本机草稿，正文隐藏；须联网核验来源。", "Local draft staged, text hidden; validate sources online.")
+        } catch { savedStatus = L("草稿不可读取、密钥不可用或身份不匹配；原文件保留。", "Draft unreadable, key unavailable or identity mismatch; original file retained.") }
+    }
+    func saveDraft(store: ContextPrivateDraftStore, request: Request, scope: () throws -> String) async {
+        guard !busy, !writeInFlight, hasDraft, draftValid else { return }
+        let token = generation, epoch = draftEpoch
+        do {
+            let owner = try scope()
+            guard owner == identity else { throw Failure.invalid }
+            let snapshot = ContextPrivateSavedDraft(version: 1, scope: owner, text: draft,
+                references: refs.map { .init(id: $0.0, revision: $0.1) }, savedAt: ISO8601DateFormatter().string(from: Date()))
+            await reviewDraft(create: false, request: request, scope: scope)
+            guard token == generation, epoch == draftEpoch, hasDraft, draftValid, try scope() == owner,
+                  draft == snapshot.text, refs.count == snapshot.references.count,
+                  zip(refs, snapshot.references).allSatisfy({ $0.0.0 == $0.1.id && $0.0.1 == $0.1.revision }) else { throw Failure.invalid }
+            try store.save(snapshot)
+            savedStatus = L("本次草稿已加密保存到本机；未上传或发布。", "This draft saved encrypted locally; not uploaded or published.")
+        } catch { if token == generation { savedStatus = L("保存未确认，未写入明文；可能已替换加密文件，请重新载入核对。", "Save unconfirmed; no plaintext write. The encrypted file may already have been replaced; reload to check.") } }
+    }
+    func revealSavedDraft(request: Request, scope: () throws -> String) async {
+        guard !busy, !writeInFlight, !hasDraft, let candidate = stagedDraft else { return }
+        let token = generation, epoch = draftEpoch; busy = true
+        defer { if token == generation { busy = false } }
+        do {
+            guard try scope() == candidate.scope else { throw Failure.invalid }
+            let payload = ["sources": candidate.references.map { ["id": $0.id, "revision": $0.revision] as [String: Any] }]
+            let data = try await scoped("v1/context-private-reference-check", "POST", body(payload), request: request, scope: scope)
+            guard token == generation, epoch == draftEpoch, identity == candidate.scope, try scope() == candidate.scope else { return }
+            struct Gate: Decodable { let version: Int; let valid: Bool; let requiresUserReview: Bool; let meaning: String; let evidenceKind: String }
+            let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard let object, Set(object.keys) == Set(["version", "valid", "requiresUserReview", "meaning", "evidenceKind"]) else { throw Failure.invalid }
+            let gate = try JSONDecoder().decode(Gate.self, from: data)
+            guard gate.version == 1, gate.valid, gate.requiresUserReview, gate.meaning == "current-authorized-private-revisions-only", gate.evidenceKind == "user-statement" else { throw Failure.invalid }
+            refs = candidate.references.map { ($0.id, $0.revision) }; draft = candidate.text; hasDraft = true; draftValid = true
+            stagedDraft = nil; savedStatus = L("已联网核验并恢复，仍是本人陈述草稿；未发布。", "Validated online and restored as a personal statement draft; not published.")
+        } catch {
+            guard token == generation, epoch == draftEpoch else { return }
+            invalidateDraft(); clearList()
+            savedStatus = L("来源已变更、不可访问或离线，正文继续隐藏；加密文件保留。", "Sources changed, inaccessible or offline; text remains hidden, encrypted file retained.")
+        }
     }
     func recoverUnsubmitted(request: Request, scope: () throws -> String) async {
         guard !busy, !writeInFlight, !writeUncertain, let recovery = unsubmittedRecovery else { return }

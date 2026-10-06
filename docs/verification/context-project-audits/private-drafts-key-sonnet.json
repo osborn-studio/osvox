@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 66451,
+  "stop_reason": "end_turn",
+  "session_id": "f535ab82-a635-4a86-aa08-cabf28520b78",
+  "total_cost_usd": 0.1811798,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 24283,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 8361,
+    "output_tokens_details": {
+      "thinking_tokens": 7226
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 24283,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 8361,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 24283,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 24283
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 8361,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 24283,
+      "webSearchRequests": 0,
+      "costUSD": 0.1811798,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 7226,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict (static read only; nothing run, no GUI claims):** I found no release-blocking defect in the encrypted draft persistence path. The residual items below are limitations, not contradictions of your stated properties.\n\n**Repairs confirmed in the code**\n- **Reveal:** guarded by `!hasDraft` and a staged candidate. It rechecks token, epoch, identity and scope after the await. `suspend` and `reset` clear `stagedDraft`, and the text stays hidden until the reference gate passes.\n- **Lock:** a nonblocking `flock` on a validated `.vault.lock` (nofollow, nonblock, uid, nlink, mode) is taken before key read/creation and before replace.\n- **Key loss:** read errors throw before any write. Creation happens only when the key is absent and the directory is empty. `SecItemAdd` never overwrites. Save decodes the existing destination with the current key first.\n- **Reads:** `lstat`, then `O_NOFOLLOW|O_NONBLOCK`, then `fstat` checks, a size cap, GCM with scope AAD, an exact key set, `valid`, and scope equality.\n- **Durability order:** temp file fsync and `F_FULLFSYNC`, then rename, then directory fsync and `F_FULLFSYNC`. A failure after rename is reported as unconfirmed.\n- **Save snapshot:** text and refs are captured before the await and compared with epoch, generation and scope afterward. Edits are blocked while busy.\n\n**Residual findings**\n1. **Withdrawn-source retention:** the encrypted draft keeps copied source text after the source is withdrawn. The gate only hides it, and there is no discard path. An explicit, confirmed discard is needed (your retention rules require dry-run and an audit record).\n2. **Recovery wedge:** an undecodable existing file, for example after a `ThisDeviceOnly` key is lost on a restore, blocks every save for that scope. A missing key plus any file blocks key creation for all scopes. It fails safe but cannot be recovered without manual deletion.\n3. **Message mismatch:** the English save-failure text says the previous file is \"retained where possible\", while the Chinese says it may have been replaced. Align English to the Chinese.\n4. **Main-actor blocking:** Keychain access, `flock` and `F_FULLFSYNC` run synchronously on `MainActor` in stage and save. The Keychain query also omits `kSecUseDataProtectionKeychain`. I can't confirm how the legacy keychain behaves with re-signed builds (prompts or read failures), though it fails closed.\n5. **Path-based checks:** `checkDirectory` then `open` is not anchored to a directory fd, and parent directories aren't validated. That is a TOCTOU window only against a same-user attacker.\n6. **Orphan temp files:** a crash leaves `.draft-*` ciphertext files that are never swept. They also block key creation when the key is missing.\n7. **Status ambiguity:** `load` conflates \"no draft\" with \"unreadable\" in the status text.\n8. **Side effect on the editor:** a failed `reviewDraft` inside `saveDraft` moves any non-empty `input` into `unsubmittedRecovery` and clears the editor.\n\nWorst-case JSON escaping (300k control characters) is about 1.8 MB, so it stays under the 2 MB cap.",
+  "ttft_ms": 59894,
+  "type": "result",
+  "duration_ms": 66837,
+  "uuid": "2609a9d6-2705-46c0-a792-556db0fd6231",
+  "ttft_stream_ms": 2667,
+  "time_to_request_ms": 207,
+  "first_content_frame_ms": 2667,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

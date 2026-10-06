@@ -519,7 +519,7 @@ struct ChatWindowView: View {
 
             if selection.isBackupGroup {
                 contextProjectPicker
-                ContextPrivateInboxView(scope: appState.inputBackup.attributionScope, request: appState.inputBackup.privateContextRequest)
+                ContextPrivateInboxView(store: appState.privateDraftStore, scope: appState.inputBackup.attributionScope, request: appState.inputBackup.privateContextRequest)
                     .id("private|" + retainedScopeKey)
                 ContextWeeklyReviewView(scope: appState.inputBackup.attributionScope, fetch: appState.inputBackup.fetchWeeklySources)
                     .id(retainedScopeKey)

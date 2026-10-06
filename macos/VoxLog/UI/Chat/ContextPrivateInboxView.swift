@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContextPrivateInboxView: View {
+    let store: ContextPrivateDraftStore
     let scope: () throws -> String
     let request: ContextPrivateInbox.Request
     @Environment(\.scenePhase) private var scenePhase
@@ -15,7 +16,7 @@ struct ContextPrivateInboxView: View {
                 VStack(alignment: .leading, spacing: TF.spacingSM) {
                     Text(L("仅本人可见，不投递飞书。来源核对失败会隐藏未提交编辑，可同身份复核后恢复。服务端需管理员单独启用；当前复用已配置的团队服务与登录凭据。显示最近七天的创建记录，个人陈述不证明代码成果。", "Visible only to you, never delivered to Feishu. Failed source checks hide unsaved edits; same-identity revalidation can restore them. Requires separate server activation; uses your configured team service and credential. Shows records created in the last seven days; statements do not prove code outcomes."))
                         .font(.caption).foregroundStyle(.secondary)
-                    Text(L("输入、未确认请求和草稿仅在此页面内存中，关闭、离开或切换账号/服务会清空，离开前台清空可见文字；请勿把此处当离线持久保存。重新读取会替换当前编辑。", "Input, unconfirmed requests and drafts stay only in this page's memory; closing, leaving or changing account/service clears them; leaving foreground clears visible text. This is not durable offline storage. Reload replaces the current editor."))
+                    Text(L("未保存输入、未确认请求和草稿仅保留在页面内存，离开前台清空可见文字。只有显式保存的草稿加密保留；重新读取会替换当前编辑。", "Unsaved input, unconfirmed requests and drafts remain in page memory; leaving foreground clears visible text. Only explicitly saved drafts persist encrypted. Reload replaces the current editor."))
                         .font(.caption).foregroundStyle(.secondary)
                     TextField(L("正文搜索（不放入网址）", "Text search (never in URL)"), text: Binding(get: { inbox.query }, set: { inbox.setQuery($0) })).id(inbox.inputEditorEpoch).disabled(inbox.busy || inbox.hasDraft)
                     if inbox.queryLimit { Text(L("搜索超过128字元，此次修改未应用。", "Search exceeds128 scalar values; edit rejected.")) }
@@ -106,15 +107,29 @@ struct ContextPrivateInboxView: View {
                         }
                     }
                     Divider()
+                    Text(L("加密本机草稿：每个账号/企业/服务范围保留最近一份，仅手动保存。离线载入不显示正文、不上传；须联网核验引用后恢复。", "Encrypted local draft: latest one per account/org/service scope, explicit saves only. Offline staging hides text and never uploads; online reference validation is required to restore."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button(L("离线载入已存草稿（无当前草稿时，正文隐藏）", "Stage saved draft offline (when no live draft, text hidden)")) {
+                        inbox.stageSavedDraft(store: store, scope: scope)
+                    }.disabled(inbox.busy || inbox.writeInFlight || inbox.hasDraft)
+                    if inbox.hasStagedDraft {
+                        Button(L("联网核验并恢复已存草稿", "Validate online and restore saved draft")) {
+                            Task { await inbox.revealSavedDraft(request: request, scope: scope) }
+                        }.disabled(inbox.busy || inbox.writeInFlight || inbox.hasDraft)
+                    }
+                    if !inbox.savedStatus.isEmpty { Text(verbatim: inbox.savedStatus).font(.caption) }
                     Button(L("核验来源版本并生成临时草稿", "Check source revisions and create temporary draft")) {
                         Task { await inbox.reviewDraft(create: true, request: request, scope: scope) }
                     }.disabled(inbox.busy || inbox.sources.isEmpty || inbox.hasDraft || inbox.writeUncertain)
                     if inbox.draftTooLarge { Text(L("草稿超过300000字元，请缩小筛选或减少加载页数；来源仍保留。", "Draft exceeds300000 scalar values. Narrow filters or load fewer pages; sources retained.")) }
                     if inbox.hasDraft && inbox.draftValid {
-                        Text(L("临时私人草稿：不保存、不发布，每30秒核对来源；变化、撤权或核对失败会清空，离开前台立即清空。系统复制仍可用，已复制文字无法收回。", "Temporary private draft: not saved or published. Rechecks sources every30 seconds; changes, revocation or failed checks clear it. Leaving foreground clears it immediately. System copy remains available; copied text cannot be revoked."))
+                        Text(L("私人草稿：不自动保存或发布，每30秒核对来源；变化、撤权或核对失败会清空可见正文，离开前台立即清空；已保存的加密副本保留。系统复制仍可用，已复制文字无法收回。", "Private draft: not automatically saved or published. Rechecks sources every30 seconds; changes, revocation or failed checks clear visible text. Leaving foreground clears it immediately; saved encrypted copies persist. System copy remains available; copied text cannot be revoked."))
                             .font(.caption).foregroundStyle(.secondary)
-                        TextEditor(text: Binding(get: { inbox.draft }, set: { inbox.setDraft($0) })).id(inbox.draftEditorEpoch).frame(height: ChatLayoutMetrics.weeklyDraftEditorHeight)
+                        TextEditor(text: Binding(get: { inbox.draft }, set: { inbox.setDraft($0) })).id(inbox.draftEditorEpoch).disabled(inbox.busy).frame(height: ChatLayoutMetrics.weeklyDraftEditorHeight)
                             .accessibilityLabel(L("私人来源临时核对草稿", "Temporary private source review draft"))
+                        Button(L("核验并加密保存/覆盖本机最近草稿", "Validate and save/replace latest encrypted local draft")) {
+                            Task { await inbox.saveDraft(store: store, request: request, scope: scope) }
+                        }.disabled(inbox.busy || inbox.writeInFlight)
                         if inbox.draftLimit { Text(L("草稿超过300000字元，此次编辑未应用。", "Draft exceeds300000 scalar values; edit rejected.")) }
                         Button(L("立即重新核对来源", "Recheck sources now")) { Task { await inbox.reviewDraft(create: false, request: request, scope: scope) } }
                             .disabled(inbox.busy)

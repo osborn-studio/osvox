@@ -8,8 +8,11 @@ from verify_input_backup_client import STUB
 
 HARNESS = r'''
 import Foundation
+import CryptoKit
+import Darwin
 @main struct Check {
  @MainActor static func main() async throws {
+  func expect(_ value: Bool) { precondition(value) }
   let root = URL(fileURLWithPath: CommandLine.arguments[1])
   let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))) as! [String: Any]
   var source = fixture["source"] as! [String: Any]
@@ -25,155 +28,155 @@ import Foundation
   let inbox = ContextPrivateInbox()
   var identity = "actor-a", calls = 0
   let read: ContextPrivateInbox.Request = { path, method, body in
-   calls += 1; precondition(path == "v1/context-private-search" && method == "POST")
+   calls += 1; expect(path == "v1/context-private-search" && method == "POST")
    let request = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
-   precondition(request["q"] as? String == "parser" && request["tag"] as? String == "question")
+   expect(request["q"] as? String == "parser" && request["tag"] as? String == "question")
    return try page([source])
   }
   inbox.query = "parser"; inbox.filterTag = "question"
   await inbox.load(request: read, scope: { identity })
-  precondition(!inbox.failed && inbox.sources.count == 1 && calls == 1)
+  expect(!inbox.failed && inbox.sources.count == 1 && calls == 1)
   await inbox.reviewDraft(create: true, request: { path, method, body in
-   precondition(path == "v1/context-private-reference-check" && method == "POST")
+   expect(path == "v1/context-private-reference-check" && method == "POST")
    let request = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
    let refs = request["sources"] as! [[String: Any]]
-   precondition(refs.count == 1 && refs[0]["revision"] as? Int == 1)
+   expect(refs.count == 1 && refs[0]["revision"] as? Int == 1)
    return validGate
   }, scope: { identity })
-  precondition(inbox.hasDraft && inbox.draftValid && inbox.draft.contains("不证明工作完成"))
+  expect(inbox.hasDraft && inbox.draftValid && inbox.draft.contains("不证明工作完成"))
   inbox.input = "未提交私人输入"
   inbox.draft = "本人编辑"
   await inbox.reviewDraft(create: false, request: { _, _, _ in validGate }, scope: { identity })
-  precondition(inbox.draft == "本人编辑")
+  expect(inbox.draft == "本人编辑")
   await inbox.reviewDraft(create: false, request: { _, _, _ in try bytes(fixture["references"]!) }, scope: { identity })
-  precondition(inbox.failed && !inbox.hasDraft && inbox.draft.isEmpty && inbox.sources.isEmpty && !inbox.hasMore && inbox.pages == 0)
-  precondition(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
+  expect(inbox.failed && !inbox.hasDraft && inbox.draft.isEmpty && inbox.sources.isEmpty && !inbox.hasMore && inbox.pages == 0)
+  expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
   identity = "other-recovery-actor"
   await inbox.recoverUnsubmitted(request: { _, _, _ in preconditionFailure("cross-actor recovery transport") }, scope: { identity })
-  precondition(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
+  expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
   identity = "actor-a"
   await inbox.recoverUnsubmitted(request: { _, _, _ in try page([source]) }, scope: { identity })
-  precondition(inbox.input == "未提交私人输入" && !inbox.hasUnsubmittedRecovery)
+  expect(inbox.input == "未提交私人输入" && !inbox.hasUnsubmittedRecovery)
   inbox.reset(); inbox.query = "parser"; inbox.filterTag = "question"
   await inbox.load(request: read, scope: { identity })
   inbox.select(inbox.sources[0]); inbox.input = "revised"
   await inbox.mutate(request: { path, method, body in
-   precondition(path.hasSuffix(source["id"] as! String) && method == "PUT")
+   expect(path.hasSuffix(source["id"] as! String) && method == "PUT")
    let request = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
-   precondition(request["expectedRevision"] as? Int == 1 && request["text"] as? String == "revised")
-   precondition(!inbox.hasDraft)
+   expect(request["expectedRevision"] as? Int == 1 && request["text"] as? String == "revised")
+   expect(!inbox.hasDraft)
    var result = source; result["revision"] = 2; result["text"] = "revised"
    return try bytes(result)
   }, scope: { identity })
-  precondition(!inbox.writeUncertain && inbox.input.isEmpty && inbox.sources.isEmpty)
+  expect(!inbox.writeUncertain && inbox.input.isEmpty && inbox.sources.isEmpty)
   inbox.newInput(); inbox.input = "private original"; calls = 0
   var uncertainBody: Data?
   await inbox.mutate(request: { path, method, body in
-   calls += 1; uncertainBody = body; precondition(path == "v1/context-private" && method == "POST")
+   calls += 1; uncertainBody = body; expect(path == "v1/context-private" && method == "POST")
    let payload = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
-   precondition(payload["visibility"] as? String == "private" && payload["projectId"] == nil)
+   expect(payload["visibility"] as? String == "private" && payload["projectId"] == nil)
    throw ContextPrivateInbox.Failure.invalid
   }, scope: { identity })
-  precondition(calls == 1 && inbox.writeUncertain && inbox.input == "private original")
+  expect(calls == 1 && inbox.writeUncertain && inbox.input == "private original")
   await inbox.mutate(request: { _, _, _ in preconditionFailure("ambiguous write retried") }, scope: { identity })
-  precondition(calls == 1)
+  expect(calls == 1)
   identity = "different-actor"
   await inbox.retryUncertain(request: { _, _, _ in preconditionFailure("cross-actor retry sent") }, scope: { identity })
-  precondition(inbox.writeUncertain)
+  expect(inbox.writeUncertain)
   identity = "actor-a"
   await inbox.load(request: { _, _, _ in try page([]) }, scope: { identity })
-  precondition(inbox.writeUncertain) // Filtered/empty reload does not resolve write ambiguity.
+  expect(inbox.writeUncertain) // Filtered/empty reload does not resolve write ambiguity.
   await inbox.retryUncertain(request: { path, method, body in
-   precondition(body == uncertainBody && path == "v1/context-private" && method == "POST")
+   expect(body == uncertainBody && path == "v1/context-private" && method == "POST")
    let payload = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
    var result = source; result["eventId"] = payload["eventId"]; result["text"] = payload["text"]; result["tags"] = payload["tags"]
    return try bytes(result)
   }, scope: { identity })
-  precondition(!inbox.writeUncertain && inbox.input.isEmpty)
+  expect(!inbox.writeUncertain && inbox.input.isEmpty)
   inbox.reset(); inbox.query = "parser"; inbox.filterTag = "question"
   await inbox.load(request: read, scope: { identity })
   inbox.select(inbox.sources[0]); inbox.input = "" // Withdrawal works without usable text/capacity.
   await inbox.mutate(withdraw: true, request: { path, method, body in
-   precondition(path.hasSuffix("/withdraw") && method == "POST")
+   expect(path.hasSuffix("/withdraw") && method == "POST")
    let request = try JSONSerialization.jsonObject(with: body!) as! [String: Any]
-   precondition(Set(request.keys) == ["expectedRevision"])
+   expect(Set(request.keys) == ["expectedRevision"])
    var terminal = fixture["withdrawn"] as! [String: Any]
    terminal["createdAt"] = stamp; terminal["revisionChangedAt"] = stamp
    return try bytes(terminal)
   }, scope: { identity })
-  precondition(!inbox.writeUncertain && inbox.sources.isEmpty)
+  expect(!inbox.writeUncertain && inbox.sources.isEmpty)
   inbox.reset(); inbox.query = "parser"; inbox.filterTag = "question"
   await inbox.load(request: read, scope: { identity })
   inbox.select(inbox.sources[0])
   await inbox.load(request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { identity })
-  precondition(inbox.editing == nil && inbox.input.isEmpty && inbox.withdrawalReference != nil)
+  expect(inbox.editing == nil && inbox.input.isEmpty && inbox.withdrawalReference != nil)
   await inbox.mutate(withdraw: true, request: { path, _, _ in
-   precondition(path.hasSuffix("/withdraw")); var terminal = fixture["withdrawn"] as! [String: Any]
+   expect(path.hasSuffix("/withdraw")); var terminal = fixture["withdrawn"] as! [String: Any]
    terminal["createdAt"] = stamp; terminal["revisionChangedAt"] = stamp; return try bytes(terminal)
   }, scope: { identity })
-  precondition(!inbox.writeUncertain && inbox.withdrawalReference == nil)
+  expect(!inbox.writeUncertain && inbox.withdrawalReference == nil)
   inbox.reset()
   await inbox.load(request: { _, _, _ in try page([source]) }, scope: { identity })
   await inbox.reviewDraft(create: true, request: { _, _, _ in inbox.invalidateDraft(); return validGate }, scope: { identity })
-  precondition(!inbox.hasDraft && !inbox.draftValid && inbox.draft.isEmpty)
+  expect(!inbox.hasDraft && !inbox.draftValid && inbox.draft.isEmpty)
   await inbox.reviewDraft(create: true, request: { _, _, _ in inbox.suspend(); return validGate }, scope: { identity })
-  precondition(!inbox.hasDraft && inbox.sources.isEmpty && inbox.input.isEmpty)
+  expect(!inbox.hasDraft && inbox.sources.isEmpty && inbox.input.isEmpty)
   inbox.query = "private search"; inbox.filterTag = "question"; inbox.suspend()
-  precondition(inbox.query.isEmpty && inbox.filterTag.isEmpty)
+  expect(inbox.query.isEmpty && inbox.filterTag.isEmpty)
   inbox.reset(); inbox.input = "valid"; inbox.inputTag = "invalid-tag"
   await inbox.mutate(request: { _, _, _ in preconditionFailure("invalid local body sent") }, scope: { identity })
-  precondition(inbox.failed && !inbox.writeUncertain)
+  expect(inbox.failed && !inbox.writeUncertain)
   let editorBefore = inbox.inputEditorEpoch
-  inbox.suspend(); precondition(inbox.inputEditorEpoch > editorBefore)
+  inbox.suspend(); expect(inbox.inputEditorEpoch > editorBefore)
   inbox.setQuery("previous query"); inbox.setQuery(String(repeating: "q", count: 129))
-  precondition(inbox.query == "previous query" && inbox.queryLimit)
+  expect(inbox.query == "previous query" && inbox.queryLimit)
   inbox.setInput("previous"); inbox.setInput(String(repeating: "😀", count: 8193))
-  precondition(inbox.input == "previous" && inbox.inputLimit)
+  expect(inbox.input == "previous" && inbox.inputLimit)
   inbox.setDraft("previous draft"); inbox.setDraft(String(repeating: "x", count: 300001))
-  precondition(inbox.draft == "previous draft" && inbox.draftLimit)
-  inbox.discardUncertain(); precondition(inbox.input.isEmpty && inbox.draft.isEmpty && !inbox.writeUncertain)
+  expect(inbox.draft == "previous draft" && inbox.draftLimit)
+  inbox.discardUncertain(); expect(inbox.input.isEmpty && inbox.draft.isEmpty && !inbox.writeUncertain)
   inbox.reset()
   await inbox.load(request: { _, _, _ in inbox.reset(); return try page([source]) }, scope: { identity })
-  precondition(inbox.sources.isEmpty && !inbox.failed)
+  expect(inbox.sources.isEmpty && !inbox.failed)
   inbox.reset()
   await inbox.load(request: { _, _, _ in identity = "actor-b"; return try page([source]) }, scope: { identity })
-  precondition(inbox.failed && inbox.sources.isEmpty)
+  expect(inbox.failed && inbox.sources.isEmpty)
   inbox.reset()
   await inbox.load(request: { _, _, _ in try page([source], more: true, cursor: "next") }, scope: { identity })
   inbox.select(inbox.sources[0]); inbox.input = "unsaved revision"
   await inbox.mutate(request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { identity })
-  precondition(inbox.sources.isEmpty && inbox.pages == 0 && !inbox.hasMore && inbox.writeUncertain)
+  expect(inbox.sources.isEmpty && inbox.pages == 0 && !inbox.hasMore && inbox.writeUncertain)
   inbox.reset()
   await inbox.load(request: { _, _, _ in try page([source]) }, scope: { identity })
   inbox.select(inbox.sources[0]); inbox.input = "unsaved old-revision edit"
   await inbox.reviewDraft(create: true, request: { _, _, _ in throw ContextPrivateInbox.Failure.invalid }, scope: { identity })
-  precondition(inbox.hasUnsubmittedRecovery && inbox.editing == nil && inbox.input.isEmpty)
+  expect(inbox.hasUnsubmittedRecovery && inbox.editing == nil && inbox.input.isEmpty)
   await inbox.mutate(request: { _, _, _ in preconditionFailure("unvalidated recovery saved") }, scope: { identity })
   await inbox.recoverUnsubmitted(request: { _, _, _ in var changed = source; changed["revision"] = 2; return try bytes(changed) }, scope: { identity })
-  precondition(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
-  await inbox.recoverUnsubmitted(request: { path, method, _ in precondition(method == "GET" && path.hasSuffix(source["id"] as! String)); return try bytes(source) }, scope: { identity })
-  precondition(!inbox.hasUnsubmittedRecovery && inbox.input == "unsaved old-revision edit" && inbox.editing?.revision == 1)
+  expect(inbox.hasUnsubmittedRecovery && inbox.input.isEmpty)
+  await inbox.recoverUnsubmitted(request: { path, method, _ in expect(method == "GET" && path.hasSuffix(source["id"] as! String)); return try bytes(source) }, scope: { identity })
+  expect(!inbox.hasUnsubmittedRecovery && inbox.input == "unsaved old-revision edit" && inbox.editing?.revision == 1)
   inbox.reset()
   var bad = source; bad["evidenceKind"] = "verified-code"
   await inbox.load(request: { _, _, _ in try page([bad]) }, scope: { identity })
-  precondition(inbox.failed)
+  expect(inbox.failed)
   inbox.reset()
   await inbox.load(request: { _, _, _ in try page([], more: true, cursor: "next") }, scope: { identity })
-  precondition(inbox.hasMore && inbox.sources.isEmpty)
+  expect(inbox.hasMore && inbox.sources.isEmpty)
   await inbox.load(more: true, request: { _, _, _ in try page([source]) }, scope: { identity })
-  precondition(inbox.sources.count == 1 && inbox.pages == 2)
+  expect(inbox.sources.count == 1 && inbox.pages == 2)
   inbox.reset()
   await inbox.load(request: { _, _, _ in try page([], more: true, cursor: "next") }, scope: { identity })
   await inbox.load(more: true, request: { _, _, _ in try page([], more: true, cursor: "next") }, scope: { identity })
-  precondition(inbox.failed && inbox.sources.isEmpty)
+  expect(inbox.failed && inbox.sources.isEmpty)
   for badKey in ["actorId", "textIsVerified"] {
    var bad = source; bad[badKey] = "injected"
-   precondition((try? ContextPrivateSource.decode(bytes(bad))) == nil)
+   expect((try? ContextPrivateSource.decode(bytes(bad))) == nil)
   }
   var terminal = fixture["withdrawn"] as! [String: Any]; terminal["text"] = "leaked"
-  precondition((try? ContextPrivateSource.decode(bytes(terminal))) == nil)
-  precondition(ContextPrivateSource.validText(String(repeating: "😀", count: 8192)))
-  precondition(!ContextPrivateSource.validText("bad\0text"))
+  expect((try? ContextPrivateSource.decode(bytes(terminal))) == nil)
+  expect(ContextPrivateSource.validText(String(repeating: "😀", count: 8192)))
+  expect(!ContextPrivateSource.validText("bad\0text"))
   inbox.reset()
   func largePage(_ start: Int, more: Bool) throws -> Data {
    let rows = (start..<(start+20)).map { number -> [String: Any] in
@@ -184,7 +187,7 @@ import Foundation
   await inbox.load(request: { _, _, _ in try largePage(0, more: true) }, scope: { identity })
   await inbox.load(more: true, request: { _, _, _ in try largePage(20, more: false) }, scope: { identity })
   await inbox.reviewDraft(create: true, request: { _, _, _ in preconditionFailure("oversize draft called gate") }, scope: { identity })
-  precondition(inbox.draftTooLarge && inbox.sources.count == 40 && !inbox.failed)
+  expect(inbox.draftTooLarge && inbox.sources.count == 40 && !inbox.failed)
   inbox.reset(); inbox.input = "in-flight original"
   var releaseWrite: CheckedContinuation<Data, Never>?
   var pinned: [String: Any]?
@@ -195,34 +198,140 @@ import Foundation
    }, scope: { identity })
   }
   while releaseWrite == nil { await Task.yield() }
-  precondition(inbox.writeInFlight)
+  expect(inbox.writeInFlight)
   inbox.suspend()
   await inbox.retryUncertain(request: { _, _, _ in preconditionFailure("original raced retry") }, scope: { identity })
   var ack = source; ack["eventId"] = pinned!["eventId"]; ack["text"] = pinned!["text"]; ack["tags"] = pinned!["tags"]
   releaseWrite!.resume(returning: try bytes(ack)); await inFlight.value
-  precondition(!inbox.writeInFlight && inbox.writeUncertain)
+  expect(!inbox.writeInFlight && inbox.writeUncertain)
   await inbox.retryUncertain(request: { _, _, _ in try bytes(ack) }, scope: { identity })
-  precondition(!inbox.writeUncertain)
+  expect(!inbox.writeUncertain)
   let config = try InputBackupConfiguration(endpoint: "https://private.example.test", targetID: "archive")
   var credential = try InputBackupClient.bindCredential("actor-a", to: config.endpoint)
   var switchActor = false, transportCalls = 0
   let client = InputBackupClient(directory: root, credential: { credential }, send: { req in
    transportCalls += 1
-   precondition(req.url!.host == "private.example.test" && req.url!.query == nil)
-   precondition(req.value(forHTTPHeaderField: "Authorization") == "Bearer actor-a")
+   expect(req.url!.host == "private.example.test" && req.url!.query == nil)
+   expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer actor-a")
    if switchActor { credential = try InputBackupClient.bindCredential("actor-b", to: config.endpoint) }
    return (try page([source]), 200)
   })
   try client.configure(config)
   _ = try await client.privateContextRequest(path: "v1/context-private-search", method: "POST", body: bytes(["q":"private words"]))
-  precondition(client.pendingCount == 0)
+  expect(client.pendingCount == 0)
   for path in ["v1/input-backups", "v1/context-private/../../auth", "https://evil.test", "v1/context-private-search?q=leak"] {
    do { _ = try await client.privateContextRequest(path: path, method: "POST", body: nil); preconditionFailure("invalid private path") } catch {}
   }
-  precondition(transportCalls == 1)
+  expect(transportCalls == 1)
   switchActor = true
   do { _ = try await client.privateContextRequest(path: "v1/context-private-search", method: "POST", body: nil); preconditionFailure("actor changed during I/O") } catch {}
-  precondition(transportCalls == 2 && client.pendingCount == 0)
+  expect(transportCalls == 2 && client.pendingCount == 0)
+
+  let vaultRoot = root.appendingPathComponent("encrypted-vault")
+  var key: String?, keyReads = 0, keyWrites = 0
+  let vault = ContextPrivateDraftStore(directory: vaultRoot, readKey: { keyReads += 1; return key }, saveKey: { keyWrites += 1; key = $0 })
+  expect(keyReads == 0 && keyWrites == 0 && !FileManager.default.fileExists(atPath: vaultRoot.path))
+  let owner = String(repeating: "a", count: 64), otherOwner = String(repeating: "b", count: 64)
+  let saved = ContextPrivateSavedDraft(version: 1, scope: owner, text: "private durable text", references: [.init(id: source["id"] as! String, revision: 1)], savedAt: stamp)
+  try vault.save(saved)
+  let file = vaultRoot.appendingPathComponent(owner + ".v1.aes")
+  let originalCipher = try Data(contentsOf: file)
+  expect(keyWrites == 1 && !(String(data: originalCipher, encoding: .utf8)?.contains(saved.text) ?? false))
+  expect((try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as! NSNumber).intValue == 0o600)
+  expect((try FileManager.default.attributesOfItem(atPath: vaultRoot.path)[.posixPermissions] as! NSNumber).intValue == 0o700)
+  expect(try vault.load(scope: owner).text == saved.text)
+  try vault.save(saved); expect(try Data(contentsOf: file) != originalCipher) // Random nonce.
+  let preserved = try Data(contentsOf: file)
+  let failedVault = ContextPrivateDraftStore(directory: vaultRoot, readKey: { key }, saveKey: { _ in preconditionFailure("replaced key") }, replace: { _, _ in false })
+  do { try failedVault.save(saved); preconditionFailure("replace failure ignored") } catch {}
+  expect(try Data(contentsOf: file) == preserved)
+  expect(!(try FileManager.default.contentsOfDirectory(atPath: vaultRoot.path)).contains(where: { $0.hasPrefix(".draft-") }))
+  let oldKey = key; key = nil
+  do { _ = try vault.load(scope: owner); preconditionFailure("missing key restore") } catch {}
+  do { try vault.save(saved); preconditionFailure("missing key replaced ciphertext") } catch {}
+  expect((try Data(contentsOf: file)) == preserved && keyWrites == 1)
+  key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0).base64EncodedString() }
+  do { _ = try vault.load(scope: owner); preconditionFailure("wrong key decrypted") } catch {}
+  do { try vault.save(saved); preconditionFailure("wrong key overwrote older cipher") } catch {}
+  expect(try Data(contentsOf: file) == preserved)
+  key = oldKey
+  // A held OS-level lease blocks another store before key/file mutation.
+  let lease = open(vaultRoot.appendingPathComponent(".vault.lock").path, O_RDWR)
+  expect(lease >= 0 && flock(lease, LOCK_EX | LOCK_NB) == 0)
+  do { try vault.save(saved); preconditionFailure("concurrent process lease ignored") } catch {}
+  expect(try Data(contentsOf: file) == preserved)
+  close(lease)
+  var malformed = try JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as! [String: Any]
+  for change in ["version", "extra"] {
+   if change == "version" { malformed["version"] = 2 } else { malformed["version"] = 1; malformed["extra"] = "unexpected" }
+   let encrypted = try AES.GCM.seal(bytes(malformed), using: SymmetricKey(data: Data(base64Encoded: key!)!), authenticating: Data(("vox-private-draft/v1|" + owner).utf8)).combined!
+   try encrypted.write(to: file)
+   do { _ = try vault.load(scope: owner); preconditionFailure("invalid encrypted schema accepted") } catch {}
+  }
+  try preserved.write(to: file)
+  var unexpectedWrites = 0
+  let lockedRoot = root.appendingPathComponent("locked-key")
+  let lockedVault = ContextPrivateDraftStore(directory: lockedRoot, readKey: { throw ContextPrivateDraftStore.Failure.unavailable }, saveKey: { _ in unexpectedWrites += 1 })
+  do { try lockedVault.save(saved); preconditionFailure("locked read created key") } catch {}
+  expect(unexpectedWrites == 0)
+  let deniedRoot = root.appendingPathComponent("denied-key")
+  let deniedVault = ContextPrivateDraftStore(directory: deniedRoot, readKey: { nil }, saveKey: { _ in throw ContextPrivateDraftStore.Failure.unavailable })
+  do { try deniedVault.save(saved); preconditionFailure("denied key persisted text") } catch {}
+  expect(!(try FileManager.default.contentsOfDirectory(atPath: deniedRoot.path)).contains(where: { $0.hasSuffix(".aes") || $0.hasPrefix(".draft-") }))
+  let copied = vaultRoot.appendingPathComponent(otherOwner + ".v1.aes")
+  try preserved.write(to: copied); try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copied.path)
+  do { _ = try vault.load(scope: otherOwner); preconditionFailure("scope substitution decrypted") } catch {}
+  var tampered = preserved; tampered[tampered.count-1] ^= 1; try tampered.write(to: file)
+  do { _ = try vault.load(scope: owner); preconditionFailure("tampered cipher decrypted") } catch {}
+  try preserved.write(to: file)
+  let invalid = ContextPrivateSavedDraft(version: 2, scope: owner, text: "invalid version", references: saved.references, savedAt: stamp)
+  do { try vault.save(invalid); preconditionFailure("unknown schema saved") } catch {}
+  expect(try Data(contentsOf: file) == preserved)
+  try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+  do { _ = try vault.load(scope: owner); preconditionFailure("public-readable cipher accepted") } catch {}
+  do { try vault.save(saved); preconditionFailure("unsafe destination overwritten") } catch {}
+  try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+  let symlinkRoot = root.appendingPathComponent("symlink-vault")
+  try FileManager.default.createSymbolicLink(atPath: symlinkRoot.path, withDestinationPath: vaultRoot.path)
+  let linked = ContextPrivateDraftStore(directory: symlinkRoot, readKey: { key }, saveKey: { _ in preconditionFailure("symlink generated key") })
+  do { _ = try linked.load(scope: owner); preconditionFailure("symlink directory read") } catch {}
+  let alias = vaultRoot.appendingPathComponent("alias")
+  expect(link(file.path, alias.path) == 0)
+  do { _ = try vault.load(scope: owner); preconditionFailure("hard link accepted") } catch {}
+  unlink(alias.path)
+  inbox.reset()
+  await inbox.load(request: { _, _, _ in try page([source]) }, scope: { owner })
+  await inbox.reviewDraft(create: true, request: { _, _, _ in validGate }, scope: { owner })
+  inbox.draft = "edited saved draft"
+  await inbox.saveDraft(store: vault, request: { _, _, _ in validGate }, scope: { owner })
+  expect(try vault.load(scope: owner).text == "edited saved draft")
+  let savedSnapshot = try Data(contentsOf: file)
+  await inbox.saveDraft(store: vault, request: { _, _, _ in inbox.draft = "changed during verification"; return validGate }, scope: { owner })
+  expect(try Data(contentsOf: file) == savedSnapshot)
+
+  await inbox.saveDraft(store: vault, request: { _, _, _ in inbox.suspend(); return validGate }, scope: { owner })
+  expect(try Data(contentsOf: file) == savedSnapshot)
+  inbox.reset(); inbox.stageSavedDraft(store: vault, scope: { owner })
+  inbox.suspend(); expect(!inbox.hasStagedDraft && inbox.draft.isEmpty)
+  inbox.stageSavedDraft(store: vault, scope: { owner })
+  expect(inbox.hasStagedDraft && !inbox.hasDraft && inbox.draft.isEmpty) // Offline stage shows no text.
+  await inbox.revealSavedDraft(request: { _, _, _ in try bytes(fixture["references"]!) }, scope: { owner })
+  expect(!inbox.hasDraft && inbox.draft.isEmpty && inbox.hasStagedDraft)
+  await inbox.revealSavedDraft(request: { _, _, _ in validGate }, scope: { otherOwner })
+  expect(!inbox.hasDraft && inbox.draft.isEmpty)
+  await inbox.revealSavedDraft(request: { _, _, _ in validGate }, scope: { owner })
+  expect(inbox.draft == "edited saved draft" && inbox.draftValid)
+  inbox.reset(); inbox.stageSavedDraft(store: vault, scope: { owner })
+  await inbox.revealSavedDraft(request: { _, _, _ in inbox.invalidateDraft(); return validGate }, scope: { owner })
+  expect(!inbox.hasDraft && inbox.draft.isEmpty)
+  inbox.reset(); inbox.stageSavedDraft(store: vault, scope: { owner })
+  await inbox.load(request: { _, _, _ in try page([source]) }, scope: { owner })
+  await inbox.reviewDraft(create: true, request: { _, _, _ in validGate }, scope: { owner })
+  inbox.draft = "new live draft"
+  inbox.stageSavedDraft(store: vault, scope: { owner })
+  expect(inbox.draft == "new live draft")
+  await inbox.revealSavedDraft(request: { _, _, _ in preconditionFailure("overwriting existing live draft") }, scope: { owner })
+  expect(inbox.draft == "new live draft")
   print("private production consumer/client scenarios passed; no network, Keychain, history or backup writes")
  }
 }
@@ -236,13 +345,14 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix='vox-private-inbox-') as temporary:
         work = Path(temporary)
-        (work / 'Dependencies.swift').write_text(STUB)
+        (work / 'Dependencies.swift').write_text(STUB.replace("static func load(key:", "static func addSecureScalarIfAbsent(key: String, value: String) throws {}\n static func loadSecureScalarStrict(key: String) throws -> String? { nil }\n static func load(key:"))
         (work / 'Check.swift').write_text(HARNESS)
         binary = work / 'check'
         subprocess.run(['swiftc', '-sdk', args.sdk, '-swift-version', '5', '-parse-as-library',
                         str(repo / 'macos/VoxLog/Services/InputBackupClient.swift'),
                         str(repo / 'macos/VoxLog/Services/ContextWeeklySources.swift'),
                         str(repo / 'macos/VoxLog/Services/ContextPrivateInbox.swift'),
+                        str(repo / 'macos/VoxLog/Services/ContextPrivateDraftStore.swift'),
                         str(work / 'Dependencies.swift'), str(work / 'Check.swift'), '-o', str(binary)], check=True)
         subprocess.run([str(binary), str(work / 'queue'), str(repo / 'tests/fixtures/context-private-v1.json')], check=True)
 
