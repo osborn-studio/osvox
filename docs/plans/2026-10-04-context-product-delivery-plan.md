@@ -688,3 +688,7 @@ osstack task_99e6a764 / run_d2005213-1489-427b-9e30-78aadf3fe94b通过三套生�
 移动端独立lockfile的source-map-js已从1.2.1兼容升级到1.2.2。osstack task_00fc4f1d / run_3a482a44-6e19-40e0-98ca-64c01e817e89真实执行干净安装、typecheck、152测试、4项隔离installer场景和fixture核对，通过；单独读回状态及日志，不把外层exit0当作全部证据。高危传播项17→16，剩余根为braces3.0.3和node-forge1.4.0，官方公告与当前registry仍无修复；门禁保持失败。
 
 已核对Expo57.0.26/58.0.0及Metro0.87.1实际依赖链，不能仅通过框架升版移除两根。uuid11.1.1确有CommonJS出口，隔离xcode3.0.1实际安装实验通过1000个ID及group/序列化/再解析，但不据此全局override或声称真实prebuild/设备通过。下一步是该scoped candidate的Expo prebuild回归，另两根需要上游补丁或评审父库依赖替代方案。具体可执行版本选项、退路、产品决策边界见docs/security/mobile-security-next-steps-2026-10-06.md。私人未知请求持久恢复、GUI及VoiceOver独立继续；本次未安装/部署/修改用户数据。
+
+### 2026-10-06 uuid父依赖定向升级
+
+完成xcode3.0.1 → uuid11.1.1 scoped override：两个真实安装的合成Expo副本分别解析到uuid7.0.3与11.1.1，iOS prebuild均完成，17个文件除严格双射项目ID/引用外完全一致。152测试/类型检查/干净安装及配置解析通过，新增父版本/range/其他consumer/嵌套副本守卫和四项对比拒绝测试。实际Sonnet5.5 scoped审计有效，已处置hoisting/漂移/弱ID归一化疑问。S00仍BLOCKED；moderate7→0不等同于修复七个独立可利用漏洞，两个官方无补丁高危根仍传播为16项。详见docs/security/mobile-uuid-scoped-2026-10-06.md。未编译原生iOS/上真机/上线或合并。私人请求崩溃恢复与GUI仍未完成，继续独立推进。

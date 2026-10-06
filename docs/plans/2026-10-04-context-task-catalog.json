@@ -667,7 +667,7 @@
         "affected_tests",
         "compatibility_review"
       ],
-      "evidence": "PR #82 104379d root busboy fixed, TypeScript CI green; mobile braces/node-forge official patches unavailable as of 2026-10-04"
+      "evidence": "PR #82: compatible mobile source-map-js1.2.2 and scoped xcode/uuid11.1.1; actual synthetic iOS prebuild parity and mobile152tests passed,0moderate;16high propagated from two official unpatched roots braces3.0.3/node-forge1.4.0 as of2026-10-06. Remains BLOCKED; docs/security/mobile-uuid-scoped-2026-10-06.md and mobile-security-next-steps-2026-10-06.md"
     }
   ]
 }
