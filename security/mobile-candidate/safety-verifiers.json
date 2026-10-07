@@ -1,0 +1,11 @@
+{
+  "scripts/verify_mobile_candidate_provenance.cjs": "2b247757b7abb6249364e488296b37f6336d1d127f760d32639e905bef5d10d9",
+  "scripts/verify_mobile_candidate_builder.py": "c4cb1375ab2636d97d5a362534d86bb84fad1d7d6e88d535021629b1fad85f6f",
+  "scripts/verify_mobile_candidate_cli.cjs": "fbebaf0abab55d8ed059cd7be53c682f7dbfb68bab8511cf4d88f8a31c6c3a36",
+  "scripts/verify_mobile_candidate_provenance_tests.cjs": "907bb3c49d282c8f99eb65ffffcd8b7d3c5fe14adf686002717a613c7a2effd3",
+  "scripts/verify_mobile_candidate_cache_file.cjs": "1b035f3be40cc71c9f5de26e466b633bcf37da463ccb8bfff42cc3b6fed17ec4",
+  "scripts/verify_mobile_candidate_gate_mutations.cjs": "a71d3ad731ff9c8f90297a55d8d087d75f4414fd63bc9ae9bef8901458b0f85a",
+  "scripts/verify_mobile_candidate_attacks.cjs": "cdb61787a62dac0f72ae88efbf8142e0b286c0f2afd203ff3a54fd23b446af22",
+  "scripts/verify_mobile_candidate_online_csr.cjs": "7a9c67e8ffa4b005fce1a91a6581db00a8a0e970cf12066823af9e8d87cecd4b",
+  "scripts/build_mobile_security_candidates.py": "8514c30d085291243dc5b54fba624505ed27ce8adfbf46875939e2f287a4a908"
+}
