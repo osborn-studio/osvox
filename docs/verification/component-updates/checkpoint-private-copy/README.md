@@ -1,0 +1,5 @@
+# Private checkpoint copy permissions
+
+2026-10-07 Asia/Shanghai. A copied read-only source previously retained its readable permissions, making a complete checkpoint fail the next private-cache admission. Production retain now opens only the new temporary output with NOFOLLOW/NONBLOCK, requires an owned regular single-link inode, and sets it to 0600 before hash validation and publication. The original source is never chmodded.
+
+The independent-process fixture now starts with a 0444 source, asserts its mode is unchanged after retain, kills only the owned synthetic holder, and verifies the checkpoint reopens and rehashes successfully. Full synthetic downloader/cache/progress harness, Ruff and diff checks passed via task_6caa89fb/run_0d987538-23ed-4a51-9ccd-a9248f7cacb8. This is not background URLSession reconnection or real App acceptance. No new Claude audit was run for this bounded change; prior lifecycle audit timeout remains NOT_PASS. No push, CI, production, App installation or real downloads.

@@ -123,6 +123,17 @@ final class VerifiedModelDownloadCache {
         guard fstatat(rootFD, name, &existing, AT_SYMLINK_NOFOLLOW) != 0, errno == ENOENT else { throw Failure.unavailable }
         ownsTemporary = true // Includes a partially created output when copy reports failure.
         try copyFile(source.appendingPathComponent(entry.path), temporary)
+        // Copies can preserve readable source modes. Only the owned output is made private;
+        // never chmod the caller's source or a linked/non-regular destination.
+        let privateFD = openat(rootFD, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard privateFD >= 0 else { throw Failure.unavailable }
+        var privateInfo = stat()
+        let privatized = fstat(privateFD, &privateInfo) == 0
+            && privateInfo.st_mode & S_IFMT == S_IFREG
+            && privateInfo.st_uid == geteuid() && privateInfo.st_nlink == 1
+            && fchmod(privateFD, 0o600) == 0
+        close(privateFD)
+        guard privatized else { throw Failure.unavailable }
         try ModelTreeVerifier.verify(entry: flat(entry, name: name), root: root)
         let fd = openat(rootFD, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw Failure.unavailable }

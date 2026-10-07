@@ -59,8 +59,10 @@ final class ProgressCapture: @unchecked Sendable {
     let source = parent.appendingPathComponent("synthetic-source")
     try fm.createDirectory(at: source, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     try data.write(to: source.appendingPathComponent("config.json"))
-    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: source.appendingPathComponent("config.json").path)
+    try fm.setAttributes([.posixPermissions: 0o444], ofItemAtPath: source.appendingPathComponent("config.json").path)
     try cache.retain(manifest.files[0], from: source)
+    var sourceInfo = stat()
+    precondition(lstat(source.appendingPathComponent("config.json").path, &sourceInfo) == 0 && sourceInfo.st_mode & 0o777 == 0o444)
     print("READY"); fflush(stdout)
     _ = readLine()
     withExtendedLifetime(cache) {}
