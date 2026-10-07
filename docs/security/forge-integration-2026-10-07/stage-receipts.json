@@ -1,0 +1,96 @@
+{
+  "sourceHashes": {
+    "package.json": "f6df6efa9e3fc6289efef35b8f119a17e6ee604df8c3a4af9aaa90c12d20d234",
+    "package-lock.json": "8d379b4de54905abdab36b4a55b2a27f2167a4e9b8933087c012c5ca9bb2f7c5",
+    "App.tsx": "601a8d4c5e20ad14744203848028fcef7020a78ec2b37b69cb7077cfd8c43a94",
+    "tsconfig.json": "32b519517a21597053d227f727d061ca2d256e8adec65298b346c1ea93b26d5a"
+  },
+  "results": [
+    {
+      "stage": "typecheck",
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "argv": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "exitCode": 0,
+      "log": "stage-typecheck.log",
+      "logSHA256": "35a774fefe37c2bd5bfff99cc959ccd52df6c43a148d8f5b6305ec7b864058bf"
+    },
+    {
+      "stage": "security-regression",
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "argv": [
+        "npm",
+        "run",
+        "security:regression"
+      ],
+      "exitCode": 1,
+      "log": "stage-security-regression.log",
+      "logSHA256": "d8775e81dce88942f866afd88c3a59c663ec84ea14b6e7e6de0f390fa9ba7c7e"
+    },
+    {
+      "stage": "vitest",
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "argv": [
+        "./node_modules/.bin/vitest",
+        "run"
+      ],
+      "exitCode": 0,
+      "log": "stage-vitest.log",
+      "logSHA256": "0d6d229671f9570f8d6091752251b0f6802694642c3b46fd63dd157f7f74e769"
+    },
+    {
+      "stage": "asset",
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "argv": [
+        "node",
+        "../../scripts/verify_mobile_asset_parser.cjs"
+      ],
+      "exitCode": 0,
+      "log": "stage-asset.log",
+      "logSHA256": "1e0de4e25c4c48b3585445e4f6e0ad4821a6a51909ab89b8a87eac90a840c177"
+    },
+    {
+      "stage": "audit",
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "argv": [
+        "npm",
+        "audit",
+        "--json"
+      ],
+      "exitCode": 0,
+      "log": "stage-audit.log",
+      "logSHA256": "a56f12808c4b49ed6c46f4b02977736d082b7a5be74e512f179bfef02f18da9a"
+    },
+    {
+      "stage": "prebuild",
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "argv": [
+        "./node_modules/.bin/expo",
+        "prebuild",
+        "--no-install",
+        "--platform",
+        "ios"
+      ],
+      "env": {
+        "CI": "1",
+        "EXPO_OFFLINE": "1"
+      },
+      "exitCode": 0,
+      "log": "stage-prebuild.log",
+      "logSHA256": "1121688e7d57726b756153c0a4ad3c2a712a9935287ae80acd3cfc125f45ddd8"
+    }
+  ],
+  "firstPathFailure": {
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "errors": [
+      "cp: security: No such file or directory",
+      "app-rebuild.log: no such file or directory",
+      "app-test-retry.log: no such file or directory"
+    ],
+    "claim": "These stages did not run in that attempt; corrected root attempt retained in app-rebuild/app-test-retry logs."
+  },
+  "prebuild": "Repeated once to capture an independent exit receipt; no install/native build/device run."
+}
