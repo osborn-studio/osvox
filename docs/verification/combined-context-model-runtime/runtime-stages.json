@@ -1,0 +1,80 @@
+[
+  {
+    "stage": "private-backup",
+    "log": "build/combined-pr-candidate/private-backup-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "private-inbox",
+    "log": "build/combined-pr-candidate/private-inbox-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "private-repository",
+    "log": "build/combined-pr-candidate/private-repository-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "model-manifest",
+    "log": "build/combined-pr-candidate/model-manifest-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "asr-port",
+    "log": "build/combined-pr-candidate/asr-port-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "asr-policy",
+    "log": "build/combined-pr-candidate/asr-policy-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "asr-generation",
+    "log": "build/combined-pr-candidate/asr-generation-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "model-cli-build",
+    "log": "build/combined-pr-candidate/model-cli-build-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "model-cli",
+    "log": "build/combined-pr-candidate/model-cli-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "model-offline",
+    "log": "build/combined-pr-candidate/model-offline-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "model-download",
+    "log": "build/combined-pr-candidate/model-download-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "model-python",
+    "log": "build/combined-pr-candidate/model-python-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  },
+  {
+    "stage": "swift-build",
+    "log": "build/combined-pr-candidate/swift-build-runtime.log",
+    "observedCommandExit": 0,
+    "scope": "synthetic local runtime; no device/release acceptance"
+  }
+]
