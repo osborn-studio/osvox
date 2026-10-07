@@ -1,0 +1,7 @@
+{
+  "micromatch/index.js": "6a56366fcf3ae8e678e574900a0acb2ea6f118ea030d09bcc1b1053ccab916bb",
+  "metro-file-map/src/watchers/common.js": "fd54d0713d2066eb474652dcdf3f88ff67f66d84600d1d8013ecbf6c7fdc3c47",
+  "@expo/metro-file-map/build/watchers/common.js": "d84d9441db0dceb5207d320ba2a2265bed436a91ae14b9d45eb135cf0f6faba2",
+  "@expo/metro/node_modules/metro-file-map/src/watchers/common.js": "fd54d0713d2066eb474652dcdf3f88ff67f66d84600d1d8013ecbf6c7fdc3c47",
+  "@expo/code-signing-certificates/build/main.js": "3670cfbd69934b475257649886517d0314890ca4139708d2c812efaab04bc6d1"
+}
