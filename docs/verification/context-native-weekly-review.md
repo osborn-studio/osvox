@@ -15,8 +15,7 @@ always describes incomplete coverage, omitted records, unsubmitted/private
 inputs and user statements versus verified outcomes. Original text uses
 `Text(verbatim:)`. A separate editable, volatile review draft quotes loaded
 sources with event IDs and prompts the author for outcomes and evidence. Paging
-pauses during editing. Reload explicitly clears the draft. The date picker pauses while editing; same-week date changes preserve loaded state. Deleting all editor text leaves the editor present. No model request,
-chat-history write, backup submission, export, send or clipboard button exists.
+pauses during editing. Reload explicitly clears the draft. The date picker pauses while editing; same-week date changes preserve loaded state. Deleting all editor text leaves the editor present. No model request, chat-history write, backup submission, automatic export or send exists. An explicit owner-checked draft-copy button is described below.
 
 Version 1 native decoding rejects unexpected fields, invalid attribution,
 unsupported evidence/visibility, duplicate events and repeated cursors. Source timestamps must fall inside the requested Shanghai week.
@@ -88,6 +87,6 @@ Nonblocking findings prompted draftEpoch binding hardening and separating source
 Currently cached prior sources are not continuously revalidated against server policy while editing; later-page filtering does not retroactively erase earlier loaded statements. Explicit reload or account/service/target/view lifecycle invalidation clears them. Arbitrary app-window close/minimize remains conservative. TextEditor system copy can place text on the clipboard; clearing releases references, not cryptographic memory erasure. No publication pipeline or authorized report sharing is implemented by this feature.
 
 
-### Next implementation contract: explicit reviewed draft copy
+### Implemented contract: explicit reviewed draft copy (local verification only)
 
 Local-only user action, not publication or automatic backup. Copy requires a nonempty generated draft, no active read/failure and the same pinned credential scope as the source session. Validate actor scope and current draft epoch at action time before handing text to the synchronous clipboard writer; reject identity drift or errors, clear transient content, never overwrite clipboard on rejection. Return visible copied/write-failed/identity-denied status; reset it when editor changes, discard/reload or lifecycle clears. Clipboard persistence and system interoperability are explicit consequences; no secure clipboard erasure claim and no server policy revalidation inferred. Synthetic writer fixtures must cover exact edited text, no-write on mismatch/throw/epoch drift, writer failure retains text and subsequent success. Installed clipboard/GUI remain separate acceptance.
