@@ -1469,6 +1469,49 @@ import Darwin
    expect(try inventory.archiveFingerprintMatches(scope: owner, label: matchingLabel))
    do { _ = try inventory.archiveFingerprintMatches(scope: other, label: matchingLabel); preconditionFailure("foreign archive fingerprint accepted") } catch {}
    do { _ = try inventory.archiveFingerprintMatches(scope: owner, label: "../escape"); preconditionFailure("archive fingerprint path accepted") } catch {}
+   do { _ = try availableKeyStore.inspectAuthenticatedArchive(scope: owner, label: matchingLabel); preconditionFailure("opaque bytes authenticated") } catch {}
+   let syntheticKey = SymmetricKey(data: Data(repeating: 1, count: 32))
+   let event = "archive-auth-event"
+   let pending = ContextPrivateInbox.PendingWrite(path: "v1/context-private", method: "POST", data: try bytes(["eventId": event, "visibility": "private", "text": "synthetic private", "tags": []]), mutationId: nil, selected: nil, withdrawn: false, eventId: event, text: "synthetic private", tags: [], projectId: nil, repositoryId: nil)
+   let saved = ContextPrivateSavedRequest(version: 1, scope: owner, pending: pending, confirmed: false)
+   let aad = Data(("vox-private-request/v1|" + owner).utf8)
+   let cipher = try AES.GCM.seal(JSONEncoder().encode(saved), using: syntheticKey, authenticating: aad).combined!
+   let cipherLabel = SHA256.hash(data: cipher).map { String(format: "%02x", $0) }.joined()
+   let cipherPath = archive.appendingPathComponent(owner + "." + cipherLabel + ".v1.aes")
+   expect(FileManager.default.createFile(atPath: cipherPath.path, contents: cipher, attributes: [.posixPermissions: 0o600]))
+   let checked = try availableKeyStore.inspectAuthenticatedArchive(scope: owner, label: cipherLabel)
+   expect(checked.cipherFingerprint == cipherLabel && !checked.confirmed)
+   expect(checked.eventFingerprint == SHA256.hash(data: Data((event + "|").utf8)).map { String(format: "%02x", $0) }.joined())
+   func rejectCipher(_ data: Data, under scope: String, authentication: Bool = false) throws {
+    let label = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    let path = archive.appendingPathComponent(scope + "." + label + ".v1.aes")
+    expect(FileManager.default.createFile(atPath: path.path, contents: data, attributes: [.posixPermissions: 0o600]))
+    do { _ = try availableKeyStore.inspectAuthenticatedArchive(scope: scope, label: label); preconditionFailure("invalid archive authenticated") } catch CryptoKitError.authenticationFailure { expect(authentication) } catch ContextPrivateRequestStore.Failure.invalid { expect(!authentication) } catch { preconditionFailure("unexpected archive rejection") }
+    expect(try Data(contentsOf: path) == data)
+    try FileManager.default.removeItem(at: path)
+   }
+   try rejectCipher(cipher, under: other, authentication: true) // Correct filename, wrong AAD: reaches authentication.
+   let invalidObject = try JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as! [String: Any]
+   for kind in 0..<4 {
+    var object = invalidObject
+    if kind == 0 { object["scope"] = other }
+    if kind == 1 { object["extra"] = true }
+    if kind == 2 { object["version"] = 2 }
+    if kind == 3 { var body = object["pending"] as! [String: Any]; body["method"] = "DELETE"; object["pending"] = body }
+    let sealed = try AES.GCM.seal(bytes(object), using: syntheticKey, authenticating: aad).combined!
+    try rejectCipher(sealed, under: owner)
+   }
+   let wrongKey = ContextPrivateRequestStore(directory: inventoryRoot, readKey: { Data(repeating: 2, count: 32).base64EncodedString() }, saveKey: { _ in preconditionFailure("wrong key replaced") })
+   do { _ = try wrongKey.inspectAuthenticatedArchive(scope: owner, label: cipherLabel); preconditionFailure("wrong valid key accepted") } catch {}
+   var tampered = cipher; tampered[tampered.count - 1] ^= 1
+   try rejectCipher(tampered, under: owner, authentication: true) // Recomputed filename hash cannot bypass GCM.
+
+   expect(try Data(contentsOf: cipherPath) == cipher && !FileManager.default.fileExists(atPath: inventoryRoot.appendingPathComponent(".vault.lock").path))
+   for store in [missingKeyStore, invalidKeyStore, deniedKeyStore] {
+    do { _ = try store.inspectAuthenticatedArchive(scope: owner, label: cipherLabel); preconditionFailure("unavailable key accepted") } catch {}
+   }
+   do { _ = try availableKeyStore.inspectAuthenticatedArchive(scope: other, label: cipherLabel); preconditionFailure("foreign archive authenticated") } catch {}
+   try FileManager.default.removeItem(at: cipherPath) // Synthetic fixture only.
    try FileManager.default.removeItem(at: matchingFile) // Disposable synthetic fixture only.
    expect(forbiddenKeyCalls == 0)
    let browser = ContextPrivateInbox(requestStore: inventory)

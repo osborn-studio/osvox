@@ -325,7 +325,7 @@ final class ContextPrivateRequestStore {
         let record = try read(scope: scope)
         guard !record.confirmed, record.pending == pending else { throw Failure.invalid }
         return .init(scope: scope, cipherFingerprint: digest(try fileData(file(scope))),
-                     eventFingerprint: digest(Data((pending.eventId + "|" + (pending.mutationId ?? "")).utf8)))
+                     eventFingerprint: eventFingerprint(pending))
     }
     /// Explicit decision only: preserve exact ciphertext, then persist the decision permitting a later overwrite.
     func archive(_ review: ArchiveReview, pending: ContextPrivateInbox.PendingWrite) throws {
@@ -334,7 +334,7 @@ final class ContextPrivateRequestStore {
         let lease = try processLock(); defer { close(lease) }
         let record = try read(scope: review.scope), bytes = try fileData(file(review.scope))
         guard !record.confirmed, record.pending == pending, digest(bytes) == review.cipherFingerprint,
-              review.eventFingerprint == digest(Data((pending.eventId + "|" + (pending.mutationId ?? "")).utf8)) else { throw Failure.invalid }
+              review.eventFingerprint == eventFingerprint(pending) else { throw Failure.invalid }
         if try archived(scope: review.scope, bytes: bytes) { return }
         try prepareArchive()
         let copy = archiveFile(review)
@@ -364,7 +364,7 @@ final class ContextPrivateRequestStore {
         let lease = try processLock(); defer { close(lease) }
         let record = try read(scope: review.scope), bytes = try fileData(file(review.scope))
         guard !record.confirmed, digest(bytes) == review.cipherFingerprint,
-              review.eventFingerprint == digest(Data((record.pending.eventId + "|" + (record.pending.mutationId ?? "")).utf8)),
+              review.eventFingerprint == eventFingerprint(record.pending),
               try archived(scope: review.scope, bytes: bytes) else { throw Failure.invalid }
         try writeDecision(review, state: "held-unknown")
     }
@@ -457,6 +457,24 @@ final class ContextPrivateRequestStore {
     }
     /// Explicit bounded ciphertext fingerprint check, not decryption, authenticity or delivery proof.
     func archiveFingerprintMatches(scope: String, label: String) throws -> Bool {
+        digest(try archiveBytes(scope: scope, label: label)) == label
+    }
+    private func eventFingerprint(_ pending: ContextPrivateInbox.PendingWrite) -> String {
+        digest(Data((pending.eventId + "|" + (pending.mutationId ?? "")).utf8))
+    }
+    struct AuthenticatedArchive: Equatable {
+        let cipherFingerprint: String
+        let eventFingerprint: String
+        let confirmed: Bool // Saved local state, never a fresh server delivery receipt.
+    }
+    /// Explicit read-only authentication and schema check. Never restores, sends, creates a key or exposes plaintext.
+    func inspectAuthenticatedArchive(scope: String, label: String) throws -> AuthenticatedArchive {
+        let bytes = try archiveBytes(scope: scope, label: label)
+        guard digest(bytes) == label else { throw Failure.invalid }
+        let saved = try decode(bytes, scope: scope)
+        return .init(cipherFingerprint: label, eventFingerprint: eventFingerprint(saved.pending), confirmed: saved.confirmed)
+    }
+    private func archiveBytes(scope: String, label: String) throws -> Data {
         guard label.range(of: "^[a-f0-9]{64}\\z", options: .regularExpression) != nil,
               try listArchiveFiles(scope: scope).contains(where: { $0.id == label }) else { throw Failure.invalid }
         lock.lock(); defer { lock.unlock() }
@@ -488,7 +506,7 @@ final class ContextPrivateRequestStore {
         guard fstat(fd, &info) == 0, info.st_size == initial.st_size,
               info.st_mtimespec.tv_sec == initial.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec == initial.st_mtimespec.tv_nsec,
               info.st_ctimespec.tv_sec == initial.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec == initial.st_ctimespec.tv_nsec else { throw Failure.unavailable }
-        return digest(bytes) == label
+        return bytes
     }
     func load(scope: String) throws -> ContextPrivateSavedRequest {
         lock.lock(); defer { lock.unlock() }
@@ -498,7 +516,9 @@ final class ContextPrivateRequestStore {
         return try read(scope: scope)
     }
     private func read(scope: String) throws -> ContextPrivateSavedRequest {
-        let data = try fileData(file(scope))
+        try decode(fileData(file(scope)), scope: scope)
+    }
+    private func decode(_ data: Data, scope: String) throws -> ContextPrivateSavedRequest {
         let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key(create: false), authenticating: aad(scope))
         guard plain.count <= 2_000_000,
               let object = try JSONSerialization.jsonObject(with: plain) as? [String: Any],
