@@ -251,10 +251,38 @@ final class ProgressCapture: @unchecked Sendable {
    try Data("xyz".utf8).write(to: preserved)
    do { _ = try cache!.contains(first); preconditionFailure("corrupt checkpoint accepted") } catch ModelTreeVerifier.Failure.hashMismatch {}
    precondition(try! Data(contentsOf: preserved) == Data("xyz".utf8))
-   try data.write(to: preserved)
+   precondition(!(try! cache!.reusableOrQuarantine(first)))
+   let container = cache!.root.deletingLastPathComponent()
+   let quarantined = try fm.contentsOfDirectory(atPath: container.path).filter { $0.hasPrefix(".quarantine-") }
+   precondition(quarantined.count == 1)
+   precondition(try! Data(contentsOf: container.appendingPathComponent(quarantined[0])) == Data("xyz".utf8))
+   let recovered = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache) { url, _, emit in
+    precondition(url.lastPathComponent == "a.json")
+    try emit(data)
+   }
+   try ModelTreeVerifier.verify(root: recovered, manifest: resumeManifest)
+   try fm.removeItem(at: recovered)
+   try Data("invalid length".utf8).write(to: preserved)
+   precondition(!(try! cache!.reusableOrQuarantine(first)))
+   let sizeRecovery = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache) { url, _, emit in
+    precondition(url.lastPathComponent == "a.json")
+    try emit(data)
+   }
+   try ModelTreeVerifier.verify(root: sizeRecovery, manifest: resumeManifest)
+   try fm.removeItem(at: sizeRecovery)
    precondition(chmod(preserved.path, 0o640) == 0)
    do { _ = try cache!.contains(first); preconditionFailure("group-readable cache accepted") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   do { _ = try cache!.reusableOrQuarantine(first); preconditionFailure("unsafe cache quarantined") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   precondition(fm.fileExists(atPath: preserved.path))
    precondition(chmod(preserved.path, 0o600) == 0)
+   for index in 1...2 {
+    let name = container.appendingPathComponent(".quarantine-fixture-\(index)")
+    precondition(fm.createFile(atPath: name.path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+   }
+   try Data("too long".utf8).write(to: preserved)
+   do { _ = try cache!.reusableOrQuarantine(first); preconditionFailure("quarantine cap ignored") } catch VerifiedModelDownloadCache.Failure.capacity {}
+   precondition(try! Data(contentsOf: preserved) == Data("too long".utf8))
+   try data.write(to: preserved)
    try cache!.discardVerified(manifest: resumeManifest)
    precondition(!fm.fileExists(atPath: cache!.root.path))
    cache = nil

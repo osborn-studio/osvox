@@ -86,7 +86,7 @@ enum PinnedModelDownload {
             guard output >= 0 else { throw ModelTreeVerifier.Failure.writeFailed }
             do {
                 var count: Int64 = 0
-                let reusing = try checkpoint?.contains(entry) ?? false
+                let reusing = try checkpoint?.reusableOrQuarantine(entry) ?? false
                 let receive: (Data) throws -> Void = { data in
                     // Delegate emits outside a Swift task; Transfer cancellation serializes with writes.
                     try Task.checkCancellation()

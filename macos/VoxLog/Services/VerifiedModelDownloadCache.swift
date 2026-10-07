@@ -60,7 +60,8 @@ final class VerifiedModelDownloadCache {
     }
     deinit { close(rootFD); close(lease); close(containerFD) }
     private static func boundedNames(_ fd: Int32) throws -> [String] {
-        let scan = fcntl(fd, F_DUPFD_CLOEXEC, 0)
+        // A fresh directory description avoids sharing the previous readdir offset.
+        let scan = openat(fd, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard scan >= 0 else { throw Failure.unavailable }
         guard let stream = fdopendir(scan) else { close(scan); throw Failure.unavailable }
         defer { closedir(stream) }
@@ -90,6 +91,31 @@ final class VerifiedModelDownloadCache {
               info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
         try ModelTreeVerifier.verify(entry: flat(entry), root: root)
         return true
+    }
+    /// Recover only verified metadata with invalid catalog bytes. Preserve the original bytes
+    /// under a create-only quarantine name; unsafe metadata and read failures still refuse.
+    func reusableOrQuarantine(_ entry: ModelManifest.Entry) throws -> Bool {
+        do { return try contains(entry) }
+        catch ModelTreeVerifier.Failure.hashMismatch { }
+        catch ModelTreeVerifier.Failure.sizeMismatch { }
+        let admission = openat(containerFD, ".admission.lock", O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard admission >= 0 else { throw Failure.unavailable }
+        defer { close(admission) }
+        var lockInfo = stat()
+        guard fstat(admission, &lockInfo) == 0, lockInfo.st_mode & S_IFMT == S_IFREG,
+              lockInfo.st_uid == geteuid(), lockInfo.st_nlink == 1,
+              lockInfo.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        guard flock(admission, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
+        let names = try Self.boundedNames(containerFD)
+        guard names.count < 128, names.filter({ $0.hasPrefix(".quarantine-") }).count < 4 else { throw Failure.capacity }
+        var info = stat()
+        guard fstatat(rootFD, entry.sha256, &info, AT_SYMLINK_NOFOLLOW) == 0,
+              info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
+              info.st_nlink == 1, info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        let quarantine = ".quarantine-" + UUID().uuidString
+        guard renameatx_np(rootFD, entry.sha256, containerFD, quarantine, UInt32(RENAME_EXCL)) == 0,
+              fsync(rootFD) == 0, fsync(containerFD) == 0 else { throw Failure.unavailable }
+        return false
     }
     func emit(_ entry: ModelManifest.Entry, to writer: (Data) throws -> Void) throws {
         guard try contains(entry) else { throw Failure.unavailable }

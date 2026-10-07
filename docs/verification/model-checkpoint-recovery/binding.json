@@ -1,0 +1,13 @@
+{
+  "base": "195c35cc6e8179bb84be05d42cc09309ab3d3c9c",
+  "inputSHA256": "5b87fcf9f1b77b896ca215470eae3d94989600df3d90fbcd8e4dff12fcefc955",
+  "sources": {
+    "macos/VoxLog/Services/VerifiedModelDownloadCache.swift": "252c0c135f2f596352ab3ae596d7f9668afeaa24c0877c4bc6749d05a9bc92ea",
+    "macos/VoxLog/Services/PinnedModelDownload.swift": "a70999bb50d066dc00e88d5131cfd576b345de2b0d3a74af3d66e22048d7d4aa",
+    "macos/VoxLog/Services/ModelStore.swift": "0772c6d8e521cac527d838f97f07f8b4809605f92f3e5cef729c155c95aec854",
+    "macos/VoxLog/Services/ASRComponentResolver.swift": "dc4d1b88cda8e7566e018117602ec9d92ec61079d532112d461804040124864c",
+    "macos/VoxLog/Services/ModelTreeVerifier.swift": "39ea456c0dd2e98cf6156c1945a466174db6a155aa935fc5675c7556a22e4586",
+    "macos/VoxLog/Services/ModelManifest.swift": "ca21327a4f310ea7c9577295e964843ee8775794880437ab108ef1c5ca10e4a5"
+  },
+  "scope": "design only"
+}
