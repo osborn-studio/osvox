@@ -1,0 +1,10 @@
+{
+  "status": "TIMEOUT_NOT_PASS",
+  "requestedModel": "claude-sonnet-5-5",
+  "boundedSeconds": 120,
+  "exitCode": 143,
+  "modelUsage": null,
+  "actualModelUnverified": true,
+  "paidCostUnknown": true,
+  "stdoutBytes": 0
+}

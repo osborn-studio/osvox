@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // MARK: - ASR Settings Card
@@ -18,9 +19,19 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
     @State private var volcResourceHint: String?
 
     // Local model states
-    @State private var localModelAvailable: Bool = ModelManager.isQwen3ASRBundled
+    @State private var localModelAvailable = false
+    @State private var modelChecking = true
+    @ObservedObject private var componentJob = ModelComponentJob.shared
+    @State private var modelMirror = ""
+    private var modelImporting: Bool { componentJob.busy }
+    private var modelDownloading: Bool { componentJob.downloading }
+    private var modelImportStatus: String { get { componentJob.status } nonmutating set { componentJob.status = newValue } }
+    @State private var modelCheckFailed = false
+    @State private var legacyModelUnverified = false
+    @State private var modelStatusTask: Task<Void, Never>?
     @State private var qwen3Running = false
     @State private var qwen3Toggling = false
+    @State private var qwen3StartFailed = false
     @AppStorage("tf_qwen3FinalEnabled") private var qwen3FinalEnabled = true
 
     // Model refresh
@@ -116,6 +127,15 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
 
     var body: some View {
         settingsGroupCard(L("语音识别引擎", "ASR Provider"), icon: "mic.fill") {
+            if modelImporting {
+                HStack {
+                    Text(componentJob.cancelling ? L("正在取消…", "Cancelling…") : (modelDownloading ? L("正在下载并校验模型…", "Downloading and verifying model…") : L("正在复制并校验模型…", "Copying and verifying model…")))
+                    Spacer()
+                    Button(L("取消", "Cancel")) {
+                        componentJob.cancel(status: L("正在取消；已发布缓存保留。", "Cancelling; published cache remains."))
+                    }.disabled(componentJob.cancelling).accessibilityIdentifier("localASR.cancelImport")
+                }
+            }
             HStack {
                 asrProviderPicker
                 Spacer()
@@ -247,6 +267,8 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
 
             }
         }
+        .onChange(of: componentJob.completionRevision) { _, _ in refreshModelStatus() }
+        .onDisappear { modelStatusTask?.cancel() }
         .task {
             loadASRCredentials()
             refreshModelStatus()
@@ -445,111 +467,129 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
 
     // MARK: - Local Model Section
 
-    /// Whether Qwen3-ASR server is available (dev or bundled).
-    private var hasQwen3ASR: Bool {
-        ModelManager.isQwen3ASRServerAvailable
-    }
-
     private var localModelSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if localModelAvailable {
-                // Qwen3-ASR row (Apple Silicon only)
-                #if arch(arm64)
-                if hasQwen3ASR {
-                    HStack(spacing: 6) {
-                        HStack(spacing: 4) {
-                            Text("Qwen3-ASR")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(TF.settingsText)
-                            Text("|")
-                                .font(.system(size: 10))
-                                .foregroundStyle(TF.settingsTextTertiary.opacity(0.5))
-                            Text(L("本地识别模型，使用已安装的 Qwen3-ASR-0.6B", "Local ASR model, using installed Qwen3-ASR-0.6B"))
-                                .font(.system(size: 10))
-                                .foregroundStyle(TF.settingsTextTertiary)
-                        }
-                        Spacer()
-                        if qwen3Toggling {
-                            HStack(spacing: 4) {
-                                ProgressView().controlSize(.small)
-                                Text(L("启动中", "Starting"))
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(TF.settingsTextSecondary)
-                            }
-                        } else if qwen3Running {
-                            HStack(spacing: 4) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(TF.settingsAccentGreen)
-                                Text(L("运行中", "Running"))
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(TF.settingsAccentGreen)
-                            }
-                            Button(L("停止", "Stop")) { toggleQwen3(false) }
-                                .font(.system(size: 11, weight: .medium))
-                                .buttonStyle(.borderedProminent)
-                                .tint(TF.settingsAccentRed)
-                                .controlSize(.small)
-                        } else {
-                            Button(L("启动", "Start")) { toggleQwen3(true) }
-                                .font(.system(size: 11, weight: .medium))
-                                .buttonStyle(.borderedProminent)
-                                .tint(TF.settingsAccentAmber)
-                                .controlSize(.small)
-                        }
-                    }
-                }
-                #endif
-
-                // Test button at bottom
+        VStack(alignment: .leading, spacing: TF.spacingSM) {
+            LocalASRStatusView(checking: modelChecking, available: localModelAvailable,
+                legacy: legacyModelUnverified, failed: modelCheckFailed,
+                running: qwen3Running, busy: qwen3Toggling, startFailed: qwen3StartFailed,
+                recheck: refreshModelStatus, start: { toggleQwen3(true) }, stop: { toggleQwen3(false) })
+            Button(L("从本地目录导入 Qwen 模型", "Import Qwen model from local folder")) { chooseModelImport() }
+                .disabled(modelImporting || modelChecking || qwen3Toggling)
+                .accessibilityIdentifier("localASR.import")
+            if !modelImportStatus.isEmpty { Text(modelImportStatus).font(.caption).foregroundStyle(TF.settingsTextSecondary) }
+            Text(L("选择包含 model.safetensors 的模型目录；源文件保留，不下载、不自动启动或切换识别。完整校验可能耗时。", "Choose the model folder containing model.safetensors. Source files remain; no download, automatic start or ASR switch. Full verification can take time."))
+                .font(.caption).foregroundStyle(TF.settingsTextSecondary)
+            TextField(L("模型镜像 HTTPS 目录（可选）", "Model mirror HTTPS directory (optional)"), text: $modelMirror)
+                .disabled(modelImporting)
+                .accessibilityIdentifier("localASR.modelMirror")
+            Button(L("从镜像下载并安装 Qwen", "Download and install Qwen from mirror")) { downloadModel() }
+                .disabled(modelImporting || modelChecking || localModelAvailable || qwen3Toggling || modelMirror.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("localASR.downloadModel")
+            if componentJob.busy, componentJob.downloading, let progress = componentJob.downloadProgress {
+                Text(L("本次接收：", "Received this attempt: ") + "\(progress.receivedBytes) " + L("字节；复用：", "bytes; reused: ") + "\(progress.reusedBytes) " + L("字节；校验通过：", "bytes; verified: ") + "\(progress.verifiedBytes)/\(progress.totalBytes) " + L("字节。接收或文件校验通过均不代表安装完成。", "bytes. Received or file-verified bytes do not mean installation is complete."))
+                    .font(.caption).monospacedDigit().foregroundStyle(TF.settingsTextSecondary)
+                    .accessibilityIdentifier("localASR.downloadProgress")
+            }
+            Text(L("约 1.9 GB，镜像目录须直接提供固定版本文件，运营者可见下载请求。完整校验后安装；关闭设置不会取消，可重新打开取消。", "About 1.9 GB; mirror directory must directly serve pinned files and its operator sees requests. Installation follows full verification. Closing settings does not cancel; reopen to cancel."))
+                .font(.caption).foregroundStyle(TF.settingsTextSecondary)
+            if localModelAvailable && !modelChecking {
                 SettingsDivider()
-                HStack {
-                    Spacer()
-                    testButton(L("测试连接", "Test"), status: asrTestStatus) { testLocalModel() }
-                }
-            } else {
-                // Lite version: no model bundled
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(TF.settingsAccentAmber)
-                        Text(L("本地识别需要下载完整版", "Local ASR requires the full version"))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(TF.settingsText)
-                    }
-                    Text(L("当前为云端识别版本，本地识别需要下载内嵌模型的完整版 DMG。",
-                           "This is the cloud-only version. Download the full DMG with embedded model for local ASR."))
-                        .font(.system(size: 10))
-                        .foregroundStyle(TF.settingsTextSecondary)
-                    Button {
-                        NSWorkspace.shared.open(URL(string: "https://github.com/gilosbornhello/voxlog/releases")!)
-                    } label: {
-                        HStack(spacing: 2) {
-                            Text(L("前往下载完整版", "Download Full Version"))
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 8))
-                        }
-                        .foregroundStyle(TF.settingsAccentBlue)
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                }
+                testButton(L("测试连接", "Test"), status: asrTestStatus) { testLocalModel() }
             }
         }
-        .padding(.vertical, 8)
+    }
+
+    private func chooseModelImport() {
+        guard !modelImporting else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.treatsFilePackagesAsDirectories = true
+        panel.prompt = L("导入模型", "Import model")
+        guard panel.runModal() == .OK, let source = panel.url, !modelImporting else { return }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        componentJob.start(downloading: false,
+            success: L("模型已导入或复用，完整性校验通过；原文件保留。", "Model imported or reused and integrity verified; source files retained."),
+            failure: componentFailureMessage) {
+                try OfflineModelImporter.importQwen(source: source, applicationSupport: support)
+            }
+    }
+
+    private func downloadModel() {
+        guard !modelImporting else { return }
+        guard let mirror = URL(string: modelMirror.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            modelImportStatus = L("请输入有效的 HTTPS 镜像目录。", "Enter a valid HTTPS mirror directory.")
+            return
+        }
+        do { try PinnedModelDownload.validateMirror(mirror) } catch {
+            modelImportStatus = L("请输入不含账号、查询参数或片段的 HTTPS 镜像目录。", "Enter an HTTPS mirror directory without credentials, query or fragment.")
+            return
+        }
+        let parent = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        componentJob.startDownload(
+            success: L("下载与安装校验通过；未自动启动识别。", "Download and installation verified; ASR was not started."),
+            failure: componentFailureMessage) { report in
+                return try await PinnedModelDownload.qwenAndImport(mirror: mirror, parent: parent, progress: report)
+            }
+    }
+
+    private func componentFailureMessage(_ error: Error) -> String {
+        switch error {
+        case is CancellationError:
+            return L("已取消；已发布模型及完整下载检查点保留。同一地址重试会重新校验并复用完整文件；未完成文件重下。", "Cancelled; published models and complete download checkpoints remain. Retry the same mirror to reverify/reuse complete files; incomplete files restart.")
+        case PinnedModelDownload.Failure.alreadyInstalled:
+            return L("已存在校验通过的缓存，未下载；请重新检查。", "Verified cache already exists; no download. Recheck status.")
+        case PinnedModelDownload.Failure.installedCheckpointCleanupUnconfirmed:
+            return L("模型导入已完成，但下载检查点清理未确认；检查模型状态，勿删除其他目录。", "Model import completed, but checkpoint cleanup is unconfirmed. Recheck model status; do not remove other directories.")
+        case VerifiedModelDownloadCache.Failure.capacity:
+            return L("保留的下载任务已达上限；原文件保留，请联系管理员核对检查点。", "Retained download jobs reached the limit; original files remain. Ask an administrator to review checkpoints.")
+        case OfflineModelImporter.Failure.installed:
+            return L("模型可能已安装，但持久化未确认；请重新检查。", "Model may be installed but durability is unconfirmed; recheck.")
+        case ModelStore.Failure.busy, OfflineModelImporter.Failure.busy, VerifiedModelDownloadCache.Failure.busy:
+            return L("缓存正在被使用；稍后重试。", "Cache is busy; retry later.")
+        default:
+            return L("模型操作未确认；检查版本、网络、权限和磁盘空间。源文件及已发布缓存保留。", "Model operation unconfirmed; check revision, network, permissions and disk space. Original files and published cache remain.")
+        }
     }
 
     private func refreshModelStatus() {
-        localModelAvailable = ModelManager.isQwen3ASRBundled
-        Task {
-            let mgr = SenseVoiceServerManager.shared
-            qwen3Running = await mgr.qwen3Port != nil
+        modelStatusTask?.cancel()
+        modelChecking = true
+        modelCheckFailed = false
+        modelStatusTask = Task {
+            let runningPort = await SenseVoiceServerManager.shared.qwen3Port
+            guard !Task.isCancelled else { return }
+            qwen3Running = runningPort != nil
+            do {
+                let available = try await ModelManager.verifiedQwenAvailability()
+                guard !Task.isCancelled else { return }
+                switch available {
+                case .managedVerified:
+                    localModelAvailable = true
+                    legacyModelUnverified = false
+                case .legacyUnverified:
+                    localModelAvailable = true
+                    legacyModelUnverified = true
+                case .unavailable:
+                    localModelAvailable = false
+                    legacyModelUnverified = false
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                localModelAvailable = false
+                modelCheckFailed = true
+            }
+            let port = await SenseVoiceServerManager.shared.qwen3Port
+            guard !Task.isCancelled else { return }
+            qwen3Running = port != nil
+            modelChecking = false
         }
     }
 
     private func toggleQwen3(_ enabled: Bool) {
         qwen3FinalEnabled = enabled
         qwen3Toggling = true
+        qwen3StartFailed = false
         Task {
             let mgr = SenseVoiceServerManager.shared
             if enabled {
@@ -559,6 +599,7 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
                 } catch {
                     NSLog("[ASRSettings] Qwen3 start failed: %@", String(describing: error))
                     qwen3FinalEnabled = false
+                    qwen3StartFailed = true
                 }
             } else {
                 await mgr.stopQwen3()

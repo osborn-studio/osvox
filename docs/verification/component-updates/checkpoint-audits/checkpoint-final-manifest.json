@@ -1,0 +1,9 @@
+{
+  "macos/VoxLog/Services/VerifiedModelDownloadCache.swift": "c6522b9696cf3032ea48ea45193db48d77c60d42da425385bad8b528831133e7",
+  "macos/VoxLog/Services/PinnedModelDownload.swift": "6c65d794b705b5f8faebc33fc5805efebd6d8b6478b54d32f79387b08808eb56",
+  "macos/VoxLog/Services/ModelTreeVerifier.swift": "39ea456c0dd2e98cf6156c1945a466174db6a155aa935fc5675c7556a22e4586",
+  "macos/VoxLog/Services/OfflineModelImporter.swift": "7c768c58c2b462404c6e46a81803767d43ea03d1dda15ac20fa6e10804e5f336",
+  "macos/VoxLog/Services/ModelManifest.swift": "ca21327a4f310ea7c9577295e964843ee8775794880437ab108ef1c5ca10e4a5",
+  "macos/VoxLog/UI/Settings/ASRSettingsCard.swift": "f65b1eb677b74b44225a857cfc059401080789ee13ee0f478180d25c84eb8b0a",
+  "scripts/verify_pinned_model_download.py": "6a302abcc108d387e0604fff2417f73890118f23fff512222149618fa200734f"
+}

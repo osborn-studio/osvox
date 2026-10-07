@@ -1,0 +1,9 @@
+# Standard App model separation preflight — 2026-10-07
+
+Standard DMG creation now checks the App before signing. Known loose safetensors/GGUF payloads and the legacy Contents/Resources/Models directory (including dangling links) reject the build instead of silently stripping contents. No cache or installed App is modified. The separate offline-DMG builder is unchanged; it must not be selected for GitHub standard releases.
+
+This is a packaging guard, not a complete payload scanner: opaque archives/executables, other model formats and arbitrary external symlinks are not classified. The current ordinary release script explicitly copies the engine, icon, sounds and license; it does not copy model directories. External model installation uses the verified managed cache and the explicit offline import UI. Model/runtime media separation, signed component distribution and upgrade/rollback qualification remain incomplete.
+
+osstack task_39d5db68/run_50108d6d-f369-4ddb-8a46-382f24ce0a9d: two synthetic tests, shell syntax, Ruff and diff check passed. Fixtures prove clean acceptance, uppercase weight rejection with content preservation, dangling Models rejection and missing executable rejection. No actual DMG produced, signed, uploaded or installed. Test fixture deletion affects only a TemporaryDirectory file created by that test.
+
+Bounded Sonnet5.5 static review completed: sole canonical/modelUsage claude-sonnet-5-5, firstParty, is_error false, no blockers in attached code. List estimate USD0.1592798 is not a subscription charge. Source hashes unchanged. Audit covers bundle guard and final importer/UI error mapping; ModelStore/verifier/resolver were not included in this follow-up, so their earlier complete audit and compile evidence remain distinct. Narrow symlink/extension coverage, no archive scanning and no post-staging DMG inspection are limitations. No new CI run triggered.

@@ -1,0 +1,13 @@
+{
+  "scripts/build_split_model_media.py": "f92f85207dec1ad377945609ee541eb4ee59083de010a4727d2acefcfdf99f76",
+  "scripts/test_split_model_media.py": "0d7d26ce4f00d5fbd2b5b9eec96cc712a03447353be5e7d89c185446dc98dbec",
+  "scripts/verify_app_equivalence.py": "929f5cf6619883bc68d07a8721ffe666e54049acc2d3085d87670cb37901663f",
+  "scripts/verify_small_app_bundle.py": "7ea769d7588d8519b77ad0614da7d67c637c4a698eefa240cc282576c7dd4abf",
+  "scripts/ModelImportCLI.swift": "d41e13ebb5b36a6da56dc2979fbc7a6561bb13db1f5b91686698a92ac4607e63",
+  "scripts/verify_model_import_cli.py": "b4dbf7cca06e5343fdec63d17970c5a69537602902a8e153d4ec8b3a4e3f53f0",
+  "macos/VoxLog/Services/ModelManifest.swift": "ca21327a4f310ea7c9577295e964843ee8775794880437ab108ef1c5ca10e4a5",
+  "macos/VoxLog/Services/ModelTreeVerifier.swift": "5763be90dbc6538a18bf96240917696f209e3818796103d4f813ffa4b41e9037",
+  "macos/VoxLog/Services/ModelStore.swift": "0772c6d8e521cac527d838f97f07f8b4809605f92f3e5cef729c155c95aec854",
+  "macos/VoxLog/Services/QwenModelCatalog.swift": "b1025bf451eed89715c37ba86f0e4d4d81e2b03d11cff189de67ca80c2e33c02",
+  "macos/VoxLog/Services/ASRComponentResolver.swift": "dc4d1b88cda8e7566e018117602ec9d92ec61079d532112d461804040124864c"
+}

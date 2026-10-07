@@ -1,0 +1,7 @@
+# Pinned downloader audit evidence — 2026-10-07
+
+Original JSON responses, complete verdicts and frozen SHA-256 manifests are preserved without replacing earlier blockers or failures. Each response confirms sole canonical/modelUsage `claude-sonnet-5-5`, firstParty provider and `is_error=false`. These are static reviews; runtime verification was executed separately through osstack. Cost values have `costBasis=list`, are estimates, and are not paid receipts or remaining budget.
+
+The disposition is a conditional scoped pass, explicitly not release approval. Its frozen source predates the utility-queue cancellation change and the strengthened error assertions. `audit-index.json` lists exact differences against the recorded local commit. `current-source-manifest.json` identifies that commit; neither file pretends the newer sources received the frozen audit. The latest test-only commit adds pre-header cancellation, chunk boundaries and writer-error propagation without changing production sources.
+
+Historical redirect timeout and typed-continuation compile failure remain documented in ../../pinned-model-download.md (the narrative is located two directories above this folder). Successful run IDs and limitations are recorded there. Real mirror/TLS, model-scale performance, GUI and hardware are NOT_RUN; specialist VoiceOver is DEFERRED. No new CI, push, installation or production deployment.

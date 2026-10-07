@@ -1,0 +1,27 @@
+{
+  "scripts/prepare_common_asr_app.py": {
+    "reviewed_sha256": "5ceb7d67cbbbb65c7f13967d4a3e72058b1609a67d37fc2c1b6f26620f8009cf",
+    "final_sha256": "82711f41a62221ab99bd8570bb5df37d080242bc870ffb8db2651cc470f0360b",
+    "reviewed": false
+  },
+  "scripts/test_prepare_common_asr_app.py": {
+    "reviewed_sha256": "4dcd849072aa168b5c4f1370435afafa5ec33356885e9dd1e585435917106183",
+    "final_sha256": "6de5c3e368e7d445dcfcca38c974d6b30ed7e18a67e7e1704c721f3f51d60700",
+    "reviewed": false
+  },
+  "scripts/build_split_model_media.py": {
+    "reviewed_sha256": "569b42a4c6485d811c437fd973e4eea34964bf495c61e4e9ece05b5b51683249",
+    "final_sha256": "226122ea69972e5d6e6288cc35205d26dab217478ce002914102d44083db8735",
+    "reviewed": false
+  },
+  "scripts/test_split_model_media.py": {
+    "reviewed_sha256": "3cd31b81e29df00d03569fddd1caef5e8dc88834014a94c462c3cd12c2c5d64f",
+    "final_sha256": "ede5e1a6d80e78719edbf0f00ff873456cf5941de3e171958aa191b84b8a1c3b",
+    "reviewed": false
+  },
+  "scripts/verify_common_app_signing_fixture.py": {
+    "reviewed_sha256": null,
+    "final_sha256": "8206ccb6297a079965dc474b8dcf08e448c787ed0f76ed42454b9821bbc4628b",
+    "reviewed": false
+  }
+}

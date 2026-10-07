@@ -5,6 +5,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MACOS_DIR="$ROOT_DIR/macos"
 DIST_DIR="$ROOT_DIR/dist"
+if [[ -e "$DIST_DIR/voxagent-updates.json" || -L "$DIST_DIR/voxagent-updates.json" ]]; then
+  echo "Legacy updater manifest must not be published; archive it before building" >&2
+  exit 1
+fi
 BUILD_FLAVOR="${BUILD_FLAVOR:-voxagent-release}"
 if [[ ! "$BUILD_FLAVOR" =~ ^[a-zA-Z0-9_-]+$ ]]; then
   echo "BUILD_FLAVOR must be a simple directory name" >&2
@@ -120,6 +124,10 @@ if [ -f "$MACOS_DIR/VoxLog/Resources/THIRD_PARTY_LICENSES.txt" ]; then
   cp "$MACOS_DIR/VoxLog/Resources/THIRD_PARTY_LICENSES.txt" "$APP_BUNDLE/Contents/Resources/"
 fi
 
+# Standard updates retain external model caches; fail rather than silently strip weights.
+"$PYTHON_BIN" "$ROOT_DIR/scripts/write_app_model_catalog.py" --catalog-source "$MACOS_DIR/VoxLog/Services/QwenModelCatalog.swift" --app "$APP_BUNDLE"
+"$PYTHON_BIN" "$ROOT_DIR/scripts/verify_small_app_bundle.py" --app "$APP_BUNDLE"
+
 codesign --force --deep --sign "${CODESIGN_IDENTITY:--}" "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
 
@@ -135,24 +143,10 @@ hdiutil create \
   -format UDZO \
   "$DMG_PATH" >/dev/null
 
-SHA256="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
-SIZE="$(stat -f%z "$DMG_PATH")"
-
-cat > "$DIST_DIR/voxagent-updates.json" <<JSON
-{
-  "latest": "$VERSION",
-  "releases": [
-    {
-      "version": "$VERSION",
-      "date": "$(date -u +%Y-%m-%d)",
-      "notes": "Vox Agent $VERSION",
-      "cloud_dmg_url": "https://github.com/gilosbornhello/vox-agents/releases/download/v$VERSION/$DMG_NAME",
-      "cloud_dmg_size": $SIZE,
-      "cloud_dmg_sha256": "$SHA256"
-    }
-  ]
-}
-JSON
+# A legacy manifest can route old in-place installers to a small App and
+# discard bundled model data. Never generate it for new releases.
+"$PYTHON_BIN" "$ROOT_DIR/scripts/verify_update_assets.py" \
+  --dist "$DIST_DIR" --version "$VERSION" --write-checksum
 
 echo "dmg=$DMG_PATH"
-echo "manifest=$DIST_DIR/voxagent-updates.json"
+echo "checksums=$DIST_DIR/SHA256SUMS.txt"
