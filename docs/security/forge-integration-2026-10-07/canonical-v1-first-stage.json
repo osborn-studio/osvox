@@ -1,0 +1,37 @@
+{
+  "status": "migration implementation in progress, not full gate acceptance",
+  "contract": "vox-canonical-signature-v1",
+  "ownerAuthorization": "canonical-contract.json direct user-message evidence",
+  "newContractExit": 0,
+  "historicalContractExit": 2,
+  "typecheckExit": 0,
+  "vitest": {
+    "files": 22,
+    "passed": 152
+  },
+  "audit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "independentBuilder": "all 5 current pinned archives reproduced",
+  "npmTest": "failed due missing adjacent fixture scripts; not counted passing",
+  "pending": [
+    "distinct derivative identity/API qualification",
+    "new frozen installed graph and safety pins",
+    "complete clean-clone/13-stage contract-aware gate and prebuild",
+    "actual Sonnet review of changed bytes",
+    "budget-qualified four-branch synchronization and CI"
+  ],
+  "files": {
+    "canonical-v1-contract.log": "cf7069206c4ab4e3fb7bb8fcc1187cb14aa4251b42d9bcab38b3fc4a59bb81ff",
+    "canonical-v1-history.log": "af76f0b666d7509910c5e49cdc0ab886718cfc0c3130848ae6c1336f27c17254",
+    "canonical-v1-types.log": "35a774fefe37c2bd5bfff99cc959ccd52df6c43a148d8f5b6305ec7b864058bf",
+    "canonical-v1-vitest.log": "ec24e264b970707e51d4b2eb6dca88026dcc174165348b01374c8a2c1a81873e",
+    "canonical-v1-audit.json": "a56f12808c4b49ed6c46f4b02977736d082b7a5be74e512f179bfef02f18da9a",
+    "canonical-v1-tests.log": "66a485076e4bd8231bc961850924e622e334c5471430c7c956e8a6d49f7c251b"
+  }
+}

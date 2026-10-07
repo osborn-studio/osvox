@@ -1,0 +1,1 @@
+{"contract":"vox-canonical-signature-v1","matcherChecks":21,"malformedCertificateSignaturesRejected":7,"canonicalNullPositive":true,"legacyOmittedNullRejected":true,"historicalBaseline":"verify_mobile_candidate_attacks.cjs remains unchanged"}

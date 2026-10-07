@@ -16,8 +16,8 @@
   },
   "cert": {
     "filename": "expo-code-signing-certificates-0.0.6.tgz",
-    "integrity": "sha512-gPsAf0Q5rtJYLwvndNKtmYW9lBVwo9nkdYDiGSEMVaLyWDTGVvCQxpVyOLj+cCoc3l5SUiSFdBUJIqq1wG/CEg==",
-    "sha256": "0c89dbc451edf9eed0f2eb71ff0a22eb396db99f3ff23802144958187c70ab52"
+    "integrity": "sha512-xog+loaBRi0u0/3oQkpt0SCqy+sTPm5FnC7PKgZpYr+OiHdwQYcV46/dmIe3EYElRfI7kK2+Fsp1G6anRzAW4Q==",
+    "sha256": "de0012f26780b966c8b73006cc4ed3487cd10093229896c92010d2cfd0101941"
   },
   "cli": {
     "filename": "expo-cli-57.0.27.tgz",

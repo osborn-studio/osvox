@@ -1,8 +1,11 @@
 # Canonical signature migration: implementation and acceptance proposal
 
-Status: proposed, awaiting direct owner confirmation in this chat. A coordinator
-reported acceptance elsewhere; that report is not recorded as implementation
-authorization here. Production and the historical compatibility gate are intact.
+Status: owner-authorized implementation route. Direct read of thread
+01a10c38-df1e-7211-9e07-13b23510503b verified user message
+01a115ad-df5e-713d-8735-f7ee93dba67a (delivery Sentinel_998f6412517c81918362a621b0a8d99d):
+“接受可能需要重新签名的迁移路线”. Authorization covers the compatibility
+choice and implementation/testing, not real credentials, signing, publication
+or merge. Production and the historical compatibility gate are intact.
 
 ## Contract
 
