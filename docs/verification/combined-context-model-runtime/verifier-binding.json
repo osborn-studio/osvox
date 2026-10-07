@@ -1,8 +1,8 @@
 {
-  "sha256": "628094270dedf9e86d346c6775f1ada67de357246f1f7d8c705170938c71e9a3",
-  "scope": "formatted archived verifier only; original raw model review does not qualify these bytes",
-  "executionContext": "Explicit --repo and --runtime-tree required; temporary isolated index only; no source modification",
-  "qualification": "Fresh audit pending",
+  "sha256": "adecd76ad25c3aa6a03ba3c9a7e024743da7e7f536ee3a2495e6672774d2307f",
+  "scope": "Explicit-source archived verifier; nonauthenticated checksum receipt, not release acceptance",
+  "executionContext": "Explicit repo/tree; isolated index for all extra-file listing; raw Git blob hashing; fsmonitor/autocrlf disabled; replacement refs ignored; no clean filters",
+  "qualification": "Local osstack verification passed; final-v4 Sonnet 5.5 firstParty audit found no blocker for archived-source scope; see ../runtime-proof-isolation",
   "evidenceSHA256": {
     "runtime-updated-binding.json": "1009b7fbedc2533c79bfebd55fbb576ee1f40a44942be21048ffb4ca6bb65224",
     "full-python-runtime-corrected.log": "4655f72d03fd45eb43a1a41690022d70d43082addcc28bd9a7dc8558e3b4fae5",
@@ -11,5 +11,5 @@
     "runtime-stages.json": "138729aed16254d88b956594f374bcfa409aa6af9b01170d4c5455cfd35e29dc",
     "revocation-audit.json": "593040346f8efd5ecdb6f702e3d7fcdf4a90fb9085f1e00fe735781fcc5c1baf"
   },
-  "limitations": "Local unauthenticated checksum receipt; ignored build outputs excluded; stage log metadata is historical not new command execution"
+  "limitations": "Unauthenticated checksum receipt; explicit build/, macos/.build/, .pytest_cache/, .ruff_cache/ and __pycache__/*.pyc outputs excluded; other extra source refused regardless of Git ignore rules"
 }

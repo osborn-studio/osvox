@@ -1,0 +1,66 @@
+{
+  "loopId": "loop_fa9fea92-e613-4998-b323-6ae86d31a2a1",
+  "tasks": [
+    {
+      "outcome": "success",
+      "verifyCommands": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -O docs/verification/combined-context-model-runtime/verify-runtime.py --repo /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations --runtime-tree /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/combined-pr-candidate/runtime-tree",
+          "exit_code": 0,
+          "duration_ms": 373,
+          "summary": "PASS pinned archived evidence and tracked raw synthetic source; explicit generated build/cache paths excluded; not authenticated or release/device/remote CI acceptance"
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check docs/verification/combined-context-model-runtime/verify-runtime.py",
+          "exit_code": 0,
+          "duration_ms": 40,
+          "summary": "All checks passed!"
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifyCommands": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -O docs/verification/combined-context-model-runtime/verify-runtime.py --repo /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations --runtime-tree /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/combined-pr-candidate/runtime-tree",
+          "exit_code": 0,
+          "duration_ms": 194,
+          "summary": "PASS pinned archived evidence and tracked raw synthetic source; explicit generated build/cache paths excluded; not authenticated or release/device/remote CI acceptance"
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check docs/verification/combined-context-model-runtime/verify-runtime.py",
+          "exit_code": 0,
+          "duration_ms": 11,
+          "summary": "All checks passed!"
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifyCommands": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -O docs/verification/combined-context-model-runtime/verify-runtime.py --repo /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations --runtime-tree /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/combined-pr-candidate/runtime-tree",
+          "exit_code": 0,
+          "duration_ms": 196,
+          "summary": "PASS pinned archived evidence and tracked raw synthetic source; explicit generated build/cache paths excluded; not authenticated or release/device/remote CI acceptance"
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check docs/verification/combined-context-model-runtime/verify-runtime.py",
+          "exit_code": 0,
+          "duration_ms": 12,
+          "summary": "All checks passed!"
+        }
+      ]
+    }
+  ],
+  "negativeChecks": [
+    "fsmonitor callback not executed",
+    "clean filter callback not executed",
+    "CRLF byte mutation refused",
+    "Git replace refs ignored",
+    "ignored untracked source refused",
+    "synthetic unreadable directory refused"
+  ],
+  "scope": "archived synthetic source only; no release/device/production acceptance",
+  "toolLimitation": "osstack loop run --help unexpectedly executed default loop and updated local LOOP-STATE.json/STATE.md. No code executor supplied; no user files staged. Subsequent run used explicit isolated state paths."
+}

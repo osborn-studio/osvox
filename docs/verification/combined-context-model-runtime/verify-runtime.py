@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 import re
+import stat
+import unicodedata
 from pathlib import Path
 import subprocess
 import tempfile
@@ -53,7 +55,18 @@ with tempfile.TemporaryDirectory(prefix="vox-evidence-index-") as temp:
 
     def git(*command):
         return subprocess.run(
-            ["git", "-C", str(repo), "--work-tree=" + str(tree), *command],
+            [
+                "git",
+                "--no-replace-objects",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.autocrlf=false",
+                "-C",
+                str(repo),
+                "--work-tree=" + str(tree),
+                *command,
+            ],
             env=env,
             check=True,
             capture_output=True,
@@ -65,10 +78,68 @@ with tempfile.TemporaryDirectory(prefix="vox-evidence-index-") as temp:
         git("rev-parse", binding["syntheticCommit"] + "^{tree}").strip() == binding["tree"],
         "tree mismatch",
     )
-    git("diff", "--exit-code", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none")
-    require(
-        not git("ls-files", "--others", "--exclude-standard").strip(), "untracked nonignored source"
-    )
+    listing = git("ls-tree", "-r", "-z", "--full-tree", binding["syntheticCommit"])
+    folded_paths = set()
+    directory_spellings = {}
+    for record in listing.rstrip("\0").split("\0"):
+        metadata, name = record.split("\t", 1)
+        mode, kind, oid = metadata.split()
+        require(name.casefold() not in folded_paths, "case-colliding source paths")
+        folded_paths.add(name.casefold())
+        relative = Path(name)
+        for depth in range(1, len(relative.parts) + 1):
+            original = relative.parts[:depth]
+            normalized = tuple(unicodedata.normalize("NFD", part).casefold() for part in original)
+            require(
+                normalized not in directory_spellings
+                or directory_spellings[normalized] == original,
+                "filesystem-colliding source prefixes",
+            )
+            directory_spellings[normalized] = original
+        require(not relative.is_absolute() and ".." not in relative.parts, "unsafe source path")
+        target = tree / relative
+        for ancestor in relative.parents:
+            require(not (tree / ancestor).is_symlink(), "symlink source ancestor")
+        info = target.lstat()
+        if mode == "120000":
+            require(stat.S_ISLNK(info.st_mode), "missing source symlink")
+            data = os.fsencode(os.readlink(target))
+        else:
+            require(
+                kind == "blob" and mode in ("100644", "100755") and stat.S_ISREG(info.st_mode),
+                "unexpected source mode",
+            )
+            require(
+                bool(info.st_mode & 0o111) == (mode == "100755"), "source executable mode changed"
+            )
+            data = target.read_bytes()
+        actual = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+        require(actual == oid, "raw source bytes changed: " + name)
+    # Generated paths are explicitly outside source validation; do not traverse them.
+    def fail_walk(error):
+        raise RuntimeError("source directory could not be inspected") from error
+
+    for directory, subdirs, files in os.walk(tree, followlinks=False, onerror=fail_walk):
+        require(
+            not any(
+                unicodedata.normalize("NFD", name).casefold() == ".git" for name in subdirs + files
+            ),
+            "unexpected Git metadata in source",
+        )
+        relative_directory = Path(directory).relative_to(tree)
+        subdirs[:] = [
+            name
+            for name in subdirs
+            if str(relative_directory / name)
+            not in ("build", "macos/.build", ".pytest_cache", ".ruff_cache")
+        ]
+    extras = git("ls-files", "--others", "-z").rstrip("\0").split("\0")
+    for name in filter(None, extras):
+        generated = name.startswith(
+            ("build/", "macos/.build/", ".pytest_cache/", ".ruff_cache/")
+        ) or ("__pycache__/" in name and name.endswith(".pyc"))
+        require(generated, "untracked source: " + name)
+
 summary = evidence["full-python-runtime-corrected.log"].strip().splitlines()[-1]
 require(
     re.fullmatch(r"2012 passed, 4 skipped, 1 warning in [0-9.]+s \(.*\)", summary) is not None,
@@ -84,5 +155,5 @@ require(
 )
 require(a["modelUsage"]["claude-sonnet-5-5"]["provider"] == "firstParty", "wrong provider")
 print(
-    "PASS pinned archived evidence and tracked/nonignored synthetic source; ignored build outputs excluded; not authenticated or release/device/remote CI acceptance"
+    "PASS pinned archived evidence and tracked raw synthetic source; explicit generated build/cache paths excluded; not authenticated or release/device/remote CI acceptance"
 )
