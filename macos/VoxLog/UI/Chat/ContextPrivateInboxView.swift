@@ -58,23 +58,28 @@ struct ContextPrivateInboxView: View {
                     }
                     Button(L("离线读取隐藏的未确认请求", "Read encrypted pending request offline")) { inbox.stageSavedRequest(scope: scope) }
                         .disabled(!inbox.canStageSavedRequest)
-                    DisclosureGroup(L("归档文件信息（内容未核验）", "Archive file metadata (contents unverified)")) {
-                        Text(L("只列当前账号的文件标签和大小，不解密、不恢复发送。文件存在不证明飞书已收到；标签不是已验证的内容校验和。", "Lists only this account's file labels and sizes; no decryption or sending. A file is not proof of delivery, and its label is not a verified content checksum."))
+                    DisclosureGroup(L("归档信息与显式只读核验", "Archive metadata and explicit read-only checks")) {
+                        Text(L("默认只列当前账号的文件标签和大小；内容认证需单独点击，不恢复或发送。文件存在不证明飞书已收到；标签不是已验证的内容校验和。", "Lists only this account's file labels and sizes by default; content authentication requires a separate click, never restore or send. A file is not proof of delivery, and its label is not a verified content checksum."))
                             .font(.caption).foregroundStyle(.secondary)
+                        if inbox.archiveInspectionInFlight {
+                            Text(L("后台只读检查尚未结束；若出现钥匙串解锁提示，请完成或拒绝。检查结束前暂停新的检查，未恢复或发送。", "A background read-only check is still running. Complete or deny any Keychain unlock prompt; new checks pause until it finishes. No restore or send."))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("privateContext.archiveInspectionInFlight")
+                        }
                         Button(L("只读查看归档文件", "Inspect archive files read-only")) {
                             inbox.browseArchiveFiles(scope: {
                                 guard let owner = currentScope() else { throw ContextPrivateInbox.Failure.invalid }
                                 return owner
                             })
                         }
-                            .disabled(inbox.busy || inbox.writeInFlight)
+                            .disabled(inbox.busy || inbox.writeInFlight || inbox.archiveInspectionInFlight)
                             .accessibilityIdentifier("privateContext.browseArchiveFiles")
                         if inbox.archiveFilesStatus == "loaded", let owner = currentScope(), inbox.archiveFilesAreCurrent(scope: { owner }) {
                             if inbox.archiveFiles.isEmpty { Text(L("本次有限扫描未发现当前账号的匹配文件。", "No matching files for this account in this bounded scan.")).font(.caption).foregroundStyle(.secondary) }
                             if !inbox.archiveFiles.isEmpty {
                                 Button(L("检查归档钥匙（可能需解锁，不解密）", "Check archive key (may require unlock; no decryption)")) {
-                                    inbox.inspectArchiveKey(scope: { guard let owner = currentScope() else { throw ContextPrivateInbox.Failure.invalid }; return owner })
-                                }.disabled(inbox.busy || inbox.writeInFlight)
+                                    Task { await inbox.inspectArchiveKey(scope: { guard let owner = currentScope() else { throw ContextPrivateInbox.Failure.invalid }; return owner }) }
+                                }.disabled(inbox.busy || inbox.writeInFlight || inbox.archiveInspectionInFlight)
                                     .accessibilityIdentifier("privateContext.inspectArchiveKey")
                                 if let keyState = inbox.archiveKeyStatus {
                                     Text(archiveKeyMessage(keyState)).font(.caption).foregroundStyle(.secondary)
@@ -86,10 +91,20 @@ struct ContextPrivateInboxView: View {
                                         .font(.caption.monospaced())
                                         .accessibilityLabel("\(file.id) · \(file.bytes) " + L("字节", "bytes"))
                                     Button(L("核对文件指纹（不解密）", "Check file fingerprint (no decryption)")) {
-                                        inbox.inspectArchiveFingerprint(label: file.id, scope: { guard let owner = currentScope() else { throw ContextPrivateInbox.Failure.invalid }; return owner })
-                                    }.disabled(inbox.busy || inbox.writeInFlight)
+                                        Task { await inbox.inspectArchiveFingerprint(label: file.id, scope: { guard let owner = currentScope() else { throw ContextPrivateInbox.Failure.invalid }; return owner }) }
+                                    }.disabled(inbox.busy || inbox.writeInFlight || inbox.archiveInspectionInFlight)
                                         .accessibilityLabel(L("核对归档文件指纹：", "Check archive file fingerprint: ") + file.id)
                                         .accessibilityIdentifier("privateContext.archiveFingerprint." + file.id)
+                                    Button(L("认证归档内容（可能需解锁，不恢复）", "Authenticate archive contents (may require unlock; no restore)")) {
+                                        Task { await inbox.authenticateArchive(label: file.id, scope: { guard let owner = currentScope() else { throw ContextPrivateInbox.Failure.invalid }; return owner }) }
+                                    }.disabled(inbox.busy || inbox.writeInFlight || inbox.archiveInspectionInFlight || inbox.archiveAuthenticationStatus[file.id] == "checking")
+                                        .accessibilityLabel(L("只读认证归档内容：", "Authenticate archive contents read-only: ") + file.id)
+                                        .accessibilityIdentifier("privateContext.archiveAuthentication." + file.id)
+                                    if let status = inbox.archiveAuthenticationStatus[file.id] {
+                                        Text(status == "checking" ? L("正在后台核验；未恢复或发送。", "Checking in background; no restore or send.") : status == "authenticated" ? L("本次文件快照的加密认证和请求结构通过；不证明已投递，未恢复或发送。", "This file snapshot passed encryption authentication and request validation; not proof of delivery. No restore or send.") : L("无法认证：密钥、文件或内容不可安全核验；原归档保留。", "Cannot authenticate key, file or contents safely; original archive retained."))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                            .accessibilityIdentifier("privateContext.archiveAuthenticationStatus." + file.id)
+                                    }
                                     if let status = inbox.archiveFingerprintStatus[file.id] {
                                         Text(status == "matches" ? L("本次核对的文件指纹与标签一致；不证明加密认证、防篡改、内容有效或已投递。", "Checked file snapshot fingerprint matches its label; not encryption authentication, tamper evidence, valid contents or delivery.") : L("本次核对的文件指纹与标签不一致；原文件保留，请联系管理员。", "Checked file snapshot fingerprint differs from its label; original retained. Contact administrator."))
                                             .font(.caption).foregroundStyle(.secondary)
@@ -192,7 +207,7 @@ struct ContextPrivateInboxView: View {
                     if inbox.writeUncertain {
                         Button(L("只读核对未确认请求", "Verify unconfirmed request read-only")) {
                             Task { await inbox.retryUncertain(request: request, scope: scope) }
-                        }.disabled(inbox.busy || inbox.writeInFlight)
+                        }.disabled(inbox.busy || inbox.writeInFlight || inbox.archiveInspectionInFlight)
                     }
                     if inbox.writeUncertain {
                         Button(L("核对隐藏未确认请求", "Review hiding unconfirmed request")) { discardReview = true }.disabled(inbox.busy)
@@ -280,7 +295,7 @@ struct ContextPrivateInboxView: View {
                             .accessibilityLabel(L("私人来源临时核对草稿", "Temporary private source review draft"))
                         Button(L("核验并加密保存/覆盖本机最近草稿", "Validate and save/replace latest encrypted local draft")) {
                             Task { await inbox.saveDraft(store: store, request: request, scope: scope) }
-                        }.disabled(inbox.busy || inbox.writeInFlight)
+                        }.disabled(inbox.busy || inbox.writeInFlight || inbox.archiveInspectionInFlight)
                         if inbox.draftLimit { Text(L("草稿超过300000字元，此次编辑未应用。", "Draft exceeds300000 scalar values; edit rejected.")) }
                         Button(L("立即重新核对来源", "Recheck sources now")) { Task { await inbox.reviewDraft(create: false, request: request, scope: scope) } }
                             .disabled(inbox.busy)

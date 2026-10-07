@@ -1458,9 +1458,9 @@ import Darwin
    expect(availableKeyStore.inspectArchiveKey(scope: owner) == .present)
    expect(availableKeyStore.inspectArchiveKey(scope: "../escape") == .unavailable)
    let noKeyBrowser = ContextPrivateInbox(requestStore: missingKeyStore)
-   noKeyBrowser.browseArchiveFiles(scope: { owner }); noKeyBrowser.inspectArchiveKey(scope: { owner })
+   noKeyBrowser.browseArchiveFiles(scope: { owner }); await noKeyBrowser.inspectArchiveKey(scope: { owner })
    expect(noKeyBrowser.archiveKeyStatus == .missing)
-   noKeyBrowser.inspectArchiveKey(scope: { other })
+   await noKeyBrowser.inspectArchiveKey(scope: { other })
    expect(noKeyBrowser.archiveKeyStatus == nil && noKeyBrowser.archiveFiles.isEmpty)
    expect(try !inventory.archiveFingerprintMatches(scope: owner, label: label))
    let matchingLabel = SHA256.hash(data: originalBytes).map { String(format: "%02x", $0) }.joined()
@@ -1501,6 +1501,17 @@ import Darwin
     let sealed = try AES.GCM.seal(bytes(object), using: syntheticKey, authenticating: aad).combined!
     try rejectCipher(sealed, under: owner)
    }
+   let authenticatedBrowser = ContextPrivateInbox(requestStore: availableKeyStore)
+   authenticatedBrowser.browseArchiveFiles(scope: { owner })
+   await authenticatedBrowser.authenticateArchive(label: cipherLabel, scope: { owner })
+   expect(authenticatedBrowser.archiveAuthenticationStatus[cipherLabel] == "authenticated")
+   authenticatedBrowser.browseArchiveFiles(scope: { owner })
+   expect(authenticatedBrowser.archiveAuthenticationStatus.isEmpty)
+   var authScopeReads = 0
+   await authenticatedBrowser.authenticateArchive(label: cipherLabel, scope: { authScopeReads += 1; return authScopeReads == 1 ? owner : other })
+   expect(authenticatedBrowser.archiveAuthenticationStatus.isEmpty && authenticatedBrowser.archiveFiles.isEmpty)
+   authenticatedBrowser.browseArchiveFiles(scope: { owner }); authenticatedBrowser.reset()
+   expect(authenticatedBrowser.archiveAuthenticationStatus.isEmpty)
    let wrongKey = ContextPrivateRequestStore(directory: inventoryRoot, readKey: { Data(repeating: 2, count: 32).base64EncodedString() }, saveKey: { _ in preconditionFailure("wrong key replaced") })
    do { _ = try wrongKey.inspectAuthenticatedArchive(scope: owner, label: cipherLabel); preconditionFailure("wrong valid key accepted") } catch {}
    var tampered = cipher; tampered[tampered.count - 1] ^= 1
@@ -1518,9 +1529,9 @@ import Darwin
    browser.browseArchiveFiles(scope: { owner })
    expect(browser.archiveFiles == list && browser.archiveFilesStatus == "loaded" && browser.archiveFilesAreCurrent(scope: { owner }))
    expect(!browser.archiveFilesAreCurrent(scope: { other }))
-   browser.inspectArchiveFingerprint(label: label, scope: { owner })
+   await browser.inspectArchiveFingerprint(label: label, scope: { owner })
    expect(browser.archiveFingerprintStatus[label] == "mismatch" && forbiddenKeyCalls == 0)
-   browser.inspectArchiveFingerprint(label: label, scope: { other })
+   await browser.inspectArchiveFingerprint(label: label, scope: { other })
    expect(browser.archiveFingerprintStatus.isEmpty && browser.archiveFiles.isEmpty && browser.archiveFilesStatus == "unavailable")
 
    browser.browseArchiveFiles(scope: { other })

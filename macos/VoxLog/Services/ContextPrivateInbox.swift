@@ -178,7 +178,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         return owner == current
     }
     func browseArchiveFiles(scope: () throws -> String) {
-        archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        archiveAuthenticationToken = UUID(); archiveAuthenticationStatus = [:]; archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         guard !busy, !writeInFlight else { return }
         guard let requestStore else { archiveFilesStatus = "unavailable"; return }
         do {
@@ -191,29 +191,59 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         catch { archiveFilesStatus = "unavailable" }
     }
     private(set) var archiveKeyStatus: ContextPrivateRequestStore.ArchiveKeyState?
-    func inspectArchiveKey(scope: () throws -> String) {
+    func inspectArchiveKey(scope: () throws -> String) async {
         archiveKeyStatus = nil
         let token = generation
-        guard !busy, !writeInFlight, let requestStore else { return }
+        guard !busy, !writeInFlight, !archiveInspectionInFlight, let requestStore else { return }
+        archiveInspectionInFlight = true; defer { archiveInspectionInFlight = false }
+        let inspectionToken = archiveAuthenticationToken
         do {
             let owner = try scope()
             guard archiveFilesScope == owner, !archiveFiles.isEmpty, identity == nil || identity == owner else { throw Failure.invalid }
-            let result = requestStore.inspectArchiveKey(scope: owner)
+            let result = await Task.detached(priority: .utility) { requestStore.inspectArchiveKey(scope: owner) }.value
+            guard archiveAuthenticationToken == inspectionToken else { return }
             guard generation == token, archiveFilesScope == owner, try scope() == owner else { throw Failure.invalid }
             archiveKeyStatus = result
-        } catch { archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = "unavailable"; archiveFilesScope = nil }
+        } catch { archiveAuthenticationToken = UUID(); archiveAuthenticationStatus = [:]; archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = "unavailable"; archiveFilesScope = nil }
     }
     private(set) var archiveFingerprintStatus: [String: String] = [:]
-    func inspectArchiveFingerprint(label: String, scope: () throws -> String) {
-        guard !busy, !writeInFlight, let requestStore else { return }
+    func inspectArchiveFingerprint(label: String, scope: () throws -> String) async {
+        guard !busy, !writeInFlight, !archiveInspectionInFlight, let requestStore else { return }
+        archiveInspectionInFlight = true; defer { archiveInspectionInFlight = false }
+        let inspectionToken = archiveAuthenticationToken
         do {
             let owner = try scope()
             guard archiveFilesScope == owner, archiveFiles.contains(where: { $0.id == label }),
                   identity == nil || identity == owner else { throw Failure.invalid }
-            let matches = try requestStore.archiveFingerprintMatches(scope: owner, label: label)
+            let result = await Task.detached(priority: .utility) { try? requestStore.archiveFingerprintMatches(scope: owner, label: label) }.value
+            guard archiveAuthenticationToken == inspectionToken else { return }
+            guard let matches = result else { throw Failure.invalid }
             guard try scope() == owner else { throw Failure.invalid }
             archiveFingerprintStatus[label] = matches ? "matches" : "mismatch"
-        } catch { archiveFingerprintStatus.removeAll(); archiveFiles = []; archiveFilesStatus = "unavailable"; archiveFilesScope = nil }
+        } catch { archiveAuthenticationToken = UUID(); archiveAuthenticationStatus = [:]; archiveKeyStatus = nil; archiveFingerprintStatus.removeAll(); archiveFiles = []; archiveFilesStatus = "unavailable"; archiveFilesScope = nil }
+    }
+    private(set) var archiveInspectionInFlight = false // Survives reset until owned background work actually ends.
+    private var archiveAuthenticationToken = UUID()
+    private(set) var archiveAuthenticationStatus: [String: String] = [:]
+    func authenticateArchive(label: String, scope: () throws -> String) async {
+        guard !busy, !writeInFlight, !archiveInspectionInFlight, let requestStore,
+              archiveAuthenticationStatus[label] != "checking" else { return }
+        guard let owner = try? scope(), archiveFilesScope == owner,
+              archiveFiles.contains(where: { $0.id == label }), identity == nil || identity == owner else { return }
+        archiveInspectionInFlight = true; defer { archiveInspectionInFlight = false }
+        let token = archiveAuthenticationToken, epoch = generation
+        archiveAuthenticationStatus[label] = "checking"
+        let authenticated = await Task.detached(priority: .utility) {
+            (try? requestStore.inspectAuthenticatedArchive(scope: owner, label: label)) != nil
+        }.value
+        guard archiveAuthenticationToken == token else { return }
+        guard generation == epoch else { archiveAuthenticationStatus.removeValue(forKey: label); return }
+        guard archiveFilesScope == owner, identity == nil || identity == owner, (try? scope()) == owner else {
+            archiveAuthenticationToken = UUID(); archiveAuthenticationStatus = [:]
+            archiveFiles = []; archiveFilesScope = nil; archiveFilesStatus = "unavailable"
+            return
+        }
+        archiveAuthenticationStatus[label] = !Task.isCancelled && authenticated ? "authenticated" : "unavailable"
     }
     private var archivablePending: PendingWrite? { pendingWrite ?? stagedRequest?.pending }
     var uncertainProjectInput: Bool { archivablePending.map { $0.selected == nil && $0.projectId != nil } ?? false }
@@ -265,7 +295,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         return true
     }
     func reset() {
-        archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        archiveAuthenticationToken = UUID(); archiveAuthenticationStatus = [:]; archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil
@@ -277,7 +307,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     var searchChanged: Bool { searchSnapshot.map { $0 != (query, filterTag) } ?? false }
     func suspend() {
-        archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        archiveAuthenticationToken = UUID(); archiveAuthenticationStatus = [:]; archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil
