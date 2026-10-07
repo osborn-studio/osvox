@@ -2,8 +2,23 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 
 from scripts.verify_windows_sqlite import build_evidence, run_lock_probe
+from scripts.verify_windows_sqlite import _lock_contender as original_contender
+
+
+def delayed_contender(*args):
+    time.sleep(0.3)
+    original_contender(*args)
+
+
+def test_lock_probe_waits_for_slow_contender_before_hold_timer(tmp_path, monkeypatch):
+    monkeypatch.setattr("scripts.verify_windows_sqlite._lock_contender", delayed_contender)
+    result = run_lock_probe(tmp_path / "slow-contender", hold_seconds=0.15)
+    assert result["status"] == "passed"
+    assert result["contender_wait_ms"] >= 100
+    assert result["records_actual"] == 2
 
 
 def test_lock_probe_proves_waiting_writer_and_integrity(tmp_path) -> None:
