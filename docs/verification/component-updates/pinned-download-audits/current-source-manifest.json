@@ -1,0 +1,15 @@
+{
+  "commit": "5050655742c8378297247454938324c9847db06e",
+  "sha256": {
+    "macos/VoxLog/Services/PinnedModelDownload.swift": "0f6955a85a8c94941c1abe0993aab7aa88265d05f6b54e5e35a29ea2b1a37c06",
+    "macos/VoxLog/Services/ModelComponentJob.swift": "59a1db331e698eacf8ba700e0e0466ad0bc6ad34e53c880fae3dff1bbd95a819",
+    "macos/VoxLog/Services/ModelManifest.swift": "ca21327a4f310ea7c9577295e964843ee8775794880437ab108ef1c5ca10e4a5",
+    "macos/VoxLog/Services/ModelTreeVerifier.swift": "5763be90dbc6538a18bf96240917696f209e3818796103d4f813ffa4b41e9037",
+    "macos/VoxLog/Services/QwenModelCatalog.swift": "b1025bf451eed89715c37ba86f0e4d4d81e2b03d11cff189de67ca80c2e33c02",
+    "macos/VoxLog/Services/OfflineModelImporter.swift": "7c768c58c2b462404c6e46a81803767d43ea03d1dda15ac20fa6e10804e5f336",
+    "macos/VoxLog/Services/ModelStore.swift": "0772c6d8e521cac527d838f97f07f8b4809605f92f3e5cef729c155c95aec854",
+    "macos/VoxLog/Services/ASRComponentResolver.swift": "dc4d1b88cda8e7566e018117602ec9d92ec61079d532112d461804040124864c",
+    "macos/VoxLog/UI/Settings/ASRSettingsCard.swift": "f21ac4193c36e5de6211d5db0aa0ec07a3bee4aab6a7b7a52744db076b88af8f",
+    "scripts/verify_pinned_model_download.py": "457369f699993d6d388e702303db21abba8a0ae3b3adb2e93201208c0572b297"
+  }
+}

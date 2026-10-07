@@ -75,3 +75,6 @@ resumable transfer, bridge migration, differential updates, rollback and hardwar
 acceptance are not implemented by this tranche. Existing mobile dependency
 advisories still block required CI; no security gate is disabled. No production
 service, installed App, user history, or Feishu tenant was changed by this work.
+
+
+2026-10-07 incremental evidence: [pinned downloader full audit snapshots](pinned-download-audits/README.md) retain historical blockers, complete verdicts and scope hashes. [Optional manual model archive](model-media-archive.md) is a separate operator transport aid, not a ZIP downloader or completed signed DMG release. Earlier inventory/remaining-gate statements above describe their dated tranche.

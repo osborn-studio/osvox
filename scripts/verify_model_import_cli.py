@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
+import zipfile
 
 
 def main():
@@ -59,6 +61,26 @@ def main():
         assert (Path(receipt['verified_path']) / 'config.json').read_bytes() == payload
         assert (fixture_source / 'config.json').read_bytes() == payload
         assert (media_path / 'config.json').read_bytes() == payload
+        archive_parent = base / 'archive-output'
+        archive_parent.mkdir(mode=0o700)
+        archive_path = archive_parent / 'fixture.zip'
+        packaged = subprocess.run([sys.executable, str(root / 'scripts/package_model_media.py'),
+                                   '--cli', str(fixture_binary), '--source', str(fixture_source),
+                                   '--staging-parent', str(fixture_parent), '--output', str(archive_path)],
+                                  check=True, capture_output=True, text=True, timeout=30)
+        package_report = json.loads(packaged.stdout)
+        assert Path(package_report['retained_media']).is_dir()
+        extracted = base / 'extracted-media'
+        extracted.mkdir(mode=0o700)
+        with zipfile.ZipFile(archive_path) as archive:
+            assert archive.namelist() == ['config.json']
+            (extracted / 'config.json').write_bytes(archive.read('config.json'))
+        receiving_store = base / 'receiving-store'
+        receiving_store.mkdir(mode=0o700)
+        restored = subprocess.run([str(fixture_binary), 'import', str(receiving_store), str(extracted)],
+                                 check=True, capture_output=True, text=True, timeout=30)
+        assert (Path(json.loads(restored.stdout)['verified_path']) / 'config.json').read_bytes() == payload
+        assert archive_path.exists() and fixture_source.exists()
         store = base / "store"
         source = base / "source"
         store.mkdir(mode=0o700)

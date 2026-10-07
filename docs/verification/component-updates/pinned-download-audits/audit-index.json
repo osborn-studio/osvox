@@ -1,0 +1,88 @@
+{
+  "evidence_commit": "5050655742c8378297247454938324c9847db06e",
+  "static_only": true,
+  "release_approval": false,
+  "reports": [
+    {
+      "label": "audit",
+      "raw_sha256": "3b40d2032e1682195b992c9dc59b2a78e849c1aa581c910c6c278ebe757cc6b7",
+      "manifest_sha256": "a832cad5b24193568f467dbc3967a86361aa001608463de15f388295c75a3214",
+      "modelUsage": {
+        "claude-sonnet-5-5": {
+          "inputTokens": 2,
+          "outputTokens": 15219,
+          "cacheReadInputTokens": 2169,
+          "cacheCreationInputTokens": 38017,
+          "webSearchRequests": 0,
+          "costUSD": 0.3046958,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 12751,
+          "canonicalModel": "claude-sonnet-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "is_error": false,
+      "current_source_differences": [
+        "macos/VoxLog/Services/PinnedModelDownload.swift",
+        "macos/VoxLog/UI/Settings/ASRSettingsCard.swift",
+        "scripts/verify_pinned_model_download.py"
+      ]
+    },
+    {
+      "label": "final-audit",
+      "raw_sha256": "eb8e40110b1aa9c0353f5341e8810235a34e726ca205e1600e704891a1d272e2",
+      "manifest_sha256": "a6a7626b821334ab8ff2254a2fd3ee313d3f74b931d3ae29bc5bd890b2ceef05",
+      "modelUsage": {
+        "claude-sonnet-5-5": {
+          "inputTokens": 2,
+          "outputTokens": 14625,
+          "cacheReadInputTokens": 2169,
+          "cacheCreationInputTokens": 48395,
+          "webSearchRequests": 0,
+          "costUSD": 0.3402678,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 12308,
+          "canonicalModel": "claude-sonnet-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "is_error": false,
+      "current_source_differences": [
+        "macos/VoxLog/Services/PinnedModelDownload.swift",
+        "macos/VoxLog/Services/ModelComponentJob.swift",
+        "macos/VoxLog/UI/Settings/ASRSettingsCard.swift",
+        "scripts/verify_pinned_model_download.py"
+      ]
+    },
+    {
+      "label": "disposition",
+      "raw_sha256": "936481f3d40143857e31e1a15c7ec0c2f34c059e4746d369c316053ea4433757",
+      "manifest_sha256": "12b3dac386e3ee63d4ae3265859ee0f597b899b0a4de9a81d0534e32a341c4b8",
+      "modelUsage": {
+        "claude-sonnet-5-5": {
+          "inputTokens": 2,
+          "outputTokens": 10292,
+          "cacheReadInputTokens": 2169,
+          "cacheCreationInputTokens": 42186,
+          "webSearchRequests": 0,
+          "costUSD": 0.2721018,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 8770,
+          "canonicalModel": "claude-sonnet-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "is_error": false,
+      "current_source_differences": [
+        "macos/VoxLog/Services/PinnedModelDownload.swift",
+        "scripts/verify_pinned_model_download.py"
+      ]
+    }
+  ]
+}
