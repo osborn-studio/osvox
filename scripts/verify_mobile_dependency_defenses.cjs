@@ -21,6 +21,14 @@ if (baseline) {
   }
   assert.deepEqual(braces.expand('src/{a,b}/{1..3}.ts'), ['src/a/1.ts','src/a/2.ts','src/a/3.ts','src/b/1.ts','src/b/2.ts','src/b/3.ts']);
   assert.equal(braces.stringify(braces.parse('src/{a,b}.ts')), 'src/{a,b}.ts');
+  // Preserve upstream stringify's omitted parent argument, including invalid braces.
+  for (const pattern of ['{a}', 'x{a}y', '{a,b}', '{a', 'a}']) {
+    assert.equal(braces.stringify(braces.parse(pattern), {escapeInvalid: true}), pattern);
+  }
+  const invalidBrace = {type: 'root', nodes: [{type: 'brace', nodes: [
+    {type: 'open', value: '{'}, {type: 'text', value: 'x'}, {type: 'close', value: '}'}
+  ]}]};
+  assert.equal(braces.stringify(invalidBrace, {escapeInvalid: true}), '{x}');
 }
 // Synthetic test keys only; generate a malformed signed DigestInfo to reproduce
 // lax verification independently of the effort needed to forge a real signature.
