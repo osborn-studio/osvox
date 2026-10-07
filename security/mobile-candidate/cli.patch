@@ -78,7 +78,7 @@
              });
          }
      }
-@@ -318,30 +328,47 @@
+@@ -318,30 +328,51 @@
   * Validate that the cached code signing info is still valid for the current project and
   * that it hasn't expired. If invalid, return null.
   */ function validateStoredDevelopmentExpoRootCertificateCodeSigningInfo(codeSigningInfo, easProjectId) {
@@ -101,7 +101,7 @@
 +    let canonicalCertificatePEMs;
 +    try {
 +        const publicKey = require('node:crypto').createPublicKey(privateKeyPEM);
-+        canonicalCertificatePEMs = validateDevelopmentIssuerPair(certificatePEMs, publicKey);
++        canonicalCertificatePEMs = validateDevelopmentIssuerPair(certificatePEMs, publicKey, easProjectId, scopeKey);
 +    } catch {
 +        // Corrupt, expired or mismatched cached state is a miss, never an authority.
 +        return null;
@@ -117,7 +117,7 @@
          scopeKey
      };
 +}
-+function validateDevelopmentIssuerPair(certificatePEMs, publicKey) {
++function validateDevelopmentIssuerPair(certificatePEMs, publicKey, easProjectId, scopeKey) {
 +    if (!Array.isArray(certificatePEMs) || certificatePEMs.length !== 2) {
 +        throw new _errors.CommandError('Development certificate response chain invalid');
 +    }
@@ -125,6 +125,10 @@
 +    try { chain = certificatePEMs.map(pem => (0, _codesigningcertificates().convertCertificatePEMToCertificate)(pem)); }
 +    catch { throw new _errors.CommandError('Development certificate response PEM invalid'); }
 +    const [leaf, intermediate] = chain;
++    for (const certificate of chain) {
++        if (certificate.publicKey.asymmetricKeyType !== 'rsa' || !(certificate.publicKey.asymmetricKeyDetails?.modulusLength >= 2048) || certificate.parsed.signatureAlgorithm.name !== 'RSASSA-PKCS1-v1_5' || certificate.parsed.signatureAlgorithm.hash?.name !== 'SHA-256') throw new _errors.CommandError('Development certificate response crypto policy invalid');
++    }
++    if (leaf.native.issuer !== intermediate.native.subject || leaf.getExtension(_codesigningcertificates().expoProjectInformationOID)?.value !== `${easProjectId},${scopeKey}`) throw new _errors.CommandError('Development certificate response identity binding invalid');
 +    const now = Date.now();
 +    for (const certificate of chain) {
 +        const before = +certificate.validity.notBefore, after = +certificate.validity.notAfter;
@@ -142,7 +146,7 @@
  }
  function actorCanGetProjectDevelopmentCertificate(actor, app) {
      var _actor_accounts_find_users_find_permissions, _actor_accounts_find_users_find, _actor_accounts_find_users, _actor_accounts_find;
-@@ -369,12 +396,13 @@
+@@ -369,12 +400,13 @@
      }
      const keyPair = (0, _codesigningcertificates().generateKeyPair)();
      const keyPairPEM = (0, _codesigningcertificates().convertKeyPairToPEM)(keyPair);
@@ -154,11 +158,11 @@
          (0, _getProjectDevelopmentCertificate.getProjectDevelopmentCertificateAsync)(easProjectId, csrPEM),
          (0, _getExpoGoIntermediateCertificate.getExpoGoIntermediateCertificateAsync)(easProjectId)
      ]);
-+    const [developmentSigningCertificate, expoGoIntermediateCertificate] = validateDevelopmentIssuerPair([developmentSigningCertificateRaw, expoGoIntermediateCertificateRaw], keyPair.publicKey);
++    const [developmentSigningCertificate, expoGoIntermediateCertificate] = validateDevelopmentIssuerPair([developmentSigningCertificateRaw, expoGoIntermediateCertificateRaw], keyPair.publicKey, easProjectId, app.scopeKey);
      await DevelopmentCodeSigningInfoFile.setAsync(easProjectId, {
          easProjectId,
          scopeKey: app.scopeKey,
-@@ -401,4 +429,3 @@
+@@ -401,4 +433,3 @@
      return (0, _codesigningcertificates().signBufferRSASHA256AndVerify)(privateKey, certificate, Buffer.from(stringifiedManifest, 'utf8'));
  }
  

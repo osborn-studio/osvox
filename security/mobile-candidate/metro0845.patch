@@ -1,14 +1,5 @@
 --- a/package.json
 +++ b/package.json
-@@ -1,7 +1,7 @@
- {
-   "name": "metro-file-map",
-   "version": "0.84.5",
--  "description": "[Experimental] - 🚇 File crawling, watching and mapping for Metro",
-+  "description": "[Experimental] - \ud83d\ude87 File crawling, watching and mapping for Metro",
-   "main": "src/index.js",
-   "exports": {
-     ".": "./src/index.js",
 @@ -25,9 +25,9 @@
      "graceful-fs": "^4.2.4",
      "invariant": "^2.2.4",
@@ -29,7 +20,7 @@
  exports.typeFromStat = typeFromStat;
 -var _micromatch = _interopRequireDefault(require("micromatch"));
 +const picomatch = require("picomatch");
-+const _micromatch = { default: { some: (list, patterns, options) => [].concat(patterns).some(pattern => [].concat(list).some(item => picomatch(String(pattern), options)(item))) } };
++const _micromatch = { default: { some: (list, patterns, options) => [].concat(patterns).some(pattern => { const match = picomatch(String(pattern), options); return [].concat(list).some(item => match(item)); }) } };
  var _path = _interopRequireDefault(require("path"));
  function _interopRequireDefault(e) {
    return e && e.__esModule ? e : { default: e };

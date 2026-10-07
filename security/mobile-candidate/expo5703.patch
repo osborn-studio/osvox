@@ -6,7 +6,7 @@
  exports.typeFromStat = typeFromStat;
 -const micromatch_1 = __importDefault(require("micromatch"));
 +const picomatch = require("picomatch");
-+const micromatch_1 = { default: { some: (list, patterns, options) => [].concat(patterns).some(pattern => [].concat(list).some(item => picomatch(String(pattern), options)(item))) } };
++const micromatch_1 = { default: { some: (list, patterns, options) => [].concat(patterns).some(pattern => { const match = picomatch(String(pattern), options); return [].concat(list).some(item => match(item)); }) } };
  const path_1 = __importDefault(require("path"));
  exports.DELETE_EVENT = 'delete';
  exports.TOUCH_EVENT = 'touch';

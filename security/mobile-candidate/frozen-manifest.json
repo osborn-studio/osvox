@@ -3,14 +3,14 @@
     {
       "path": "node_modules/@expo/code-signing-certificates",
       "version": "0.0.6",
-      "resolved": "file:../../../repro-permissions-packs/expo-code-signing-certificates-0.0.6.tgz",
-      "integrity": "sha512-MGwmXRJk3bzsoGd9t3UiOtaAESVK41QiWIvCNAokzCis0SNpBrJj50d4+dF3Kj468kUlsUv0bYSgjBIk+6d/QA==",
+      "resolved": "file:../../../repro-policy-packs/expo-code-signing-certificates-0.0.6.tgz",
+      "integrity": "sha512-gPsAf0Q5rtJYLwvndNKtmYW9lBVwo9nkdYDiGSEMVaLyWDTGVvCQxpVyOLj+cCoc3l5SUiSFdBUJIqq1wG/CEg==",
       "files": {
         "node_modules/@expo/code-signing-certificates/LICENSE": "41f2eef190265a6ea435951170947e35461707f91631821b3a67421bea5b2a7c",
         "node_modules/@expo/code-signing-certificates/README.md": "2e59a9b1a549b48e31a9fb85076260b77afe459de2457c6a129bc97f51338dd8",
         "node_modules/@expo/code-signing-certificates/package.json": "b23dc6ae48152a7bfb94fb8f196f91c86a837fa99ef0ed6432e900194a385c0c",
         "node_modules/@expo/code-signing-certificates/build/main.d.ts": "10bd9431d27817d8c02030c89c1bc10eabbc1aa5ec7e2c608a09296e2d4b2f1d",
-        "node_modules/@expo/code-signing-certificates/build/main.js": "66adae4d7f3420f3f99d73c83c1fbc2e84649c47a67c877fa3852e09a2c92638",
+        "node_modules/@expo/code-signing-certificates/build/main.js": "23d47ffec9974add0d71faddc13d5c0f04208afbb63b702bce7de3aed97123eb",
         "node_modules/@expo/code-signing-certificates/build/utils.d.ts": "b67a5f8e11a2f93b76638c1cc835369de1eb1d6d4ed727826e67f52690d8572b",
         "node_modules/@expo/code-signing-certificates/build/utils.js": "ee9d39791f178d43286fb5c374404cae8d782a09ddce9fce30e6b02ba7734417",
         "node_modules/@expo/code-signing-certificates/build/utils.js.map": "61c136f116600cb8eab4dbce77feb2dc4a5d70103c76746034e2e64aa06cceba",
@@ -25,8 +25,8 @@
     {
       "path": "node_modules/@expo/metro-file-map",
       "version": "57.0.3",
-      "resolved": "file:../../../repro-permissions-packs/expo-metro-file-map-57.0.3.tgz",
-      "integrity": "sha512-ODmkm4y01ub/Zp8bjRm7pRmh4SnK6bs4ADsDZUeUN+qlFaETUjtanS+7HfFEY7Q5x+I3XDnYiUqDLqqyjLbasA==",
+      "resolved": "file:../../../repro-policy-packs/expo-metro-file-map-57.0.3.tgz",
+      "integrity": "sha512-u+dvDvr/8i458nTFEuVJWRovLz0tI/n6/xFnIjBn/06OJsHZFdkPS8gTSTL2gdLgse2ZxGhSJ0knn/TZlqscNg==",
       "files": {
         "node_modules/@expo/metro-file-map/LICENSE": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
         "node_modules/@expo/metro-file-map/README.md": "d017beb5d403367945ebb22ec384c49b54f3967e8515998951faf4716ba6c39c",
@@ -86,7 +86,7 @@
         "node_modules/@expo/metro-file-map/build/watchers/AbstractWatcher.js": "1dff6c83e2420db6d656f0b426e88429ad9de3b1b3fb7bd9397d11ee67b07bb6",
         "node_modules/@expo/metro-file-map/build/watchers/WatchmanWatcher.js": "7f2643ae173eb7ccd29dfb4edd69ff6ad0a17ee9d473d6a15d37ea9d34f2a6c3",
         "node_modules/@expo/metro-file-map/build/watchers/RecrawlWarning.js": "6f42543335c70c922f19bb01c14f9f81437106094caf908e9fdfcf210e8deb40",
-        "node_modules/@expo/metro-file-map/build/watchers/common.js": "5183483f1e4f2c1719390fc1f172538d3ef19750210070c59e132ec58b1194d8",
+        "node_modules/@expo/metro-file-map/build/watchers/common.js": "f16e181722d7f14fca11f73c44803f1286887f591f7957a7c0aab11aab25878d",
         "node_modules/@expo/metro-file-map/build/watchers/RecrawlWarning.d.ts": "70a2ad14a71113843fcc0aee7635dee932f8865e5f605b83d0a938e2a165e7b3",
         "node_modules/@expo/metro-file-map/build/watchers/FallbackWatcher.d.ts": "123d3e5e454638a8366e300821650bb37a95faa0901bb3c531b90b8f13c38981",
         "node_modules/@expo/metro-file-map/build/plugins/mocks/getMockName.js": "9ae304b9f854a1bc881faedadc16bc1adc3a9aa0da096db187d9af2807577646",
@@ -118,8 +118,8 @@
     {
       "path": "node_modules/expo/node_modules/@expo/cli",
       "version": "57.0.27",
-      "resolved": "file:../../../repro-permissions-packs/expo-cli-57.0.27.tgz",
-      "integrity": "sha512-kMNhM3Q/ddFn/FRRP0cGkf/Y5L7uyiX71VI6l933MXQLbDX5b09pT4VVDqv3VWitmi0BBdcYmxfxnb9p7TFfBQ==",
+      "resolved": "file:../../../repro-policy-packs/expo-cli-57.0.27.tgz",
+      "integrity": "sha512-hzsOILDZB2u6WDHkcuf0utQPnL/H22ao5pYBH5x+8BuphJUkWmtpmC0RdqqOVK26ipffhJmdK7F1gTQwEFoDQA==",
       "files": {
         "node_modules/expo/node_modules/@expo/cli/LICENSE": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
         "node_modules/expo/node_modules/@expo/cli/README.md": "1ba8d01c58782b6f16d93b8c9a1f7cd3fabf2cf4fd84e84f4956224e28637ce3",
@@ -273,7 +273,7 @@
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/glob.js": "cc6a323495c1ebf1aedec0de4b240bbd61340a7cd703bd3ec1523723ebcd17fd",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/validateApplicationId.js.map": "0e00feb8fddb5a6844169339d93cdb43076fdc1d7bc339a374ae7654c49c8990",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/fetch.js.map": "7364b34ad9a10cda732178506bfddc71d6d83d553fa31c0051e6adc709a32370",
-        "node_modules/expo/node_modules/@expo/cli/build/src/utils/codesigning.js": "665c4e1f430eb40fce1c9997400e65c61634b37545c8f77b3ebac7d26a96ad3d",
+        "node_modules/expo/node_modules/@expo/cli/build/src/utils/codesigning.js": "7529b097228d43e452361f7f459bd1688e1261a663fdf307803c1750ddc8c0d0",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/template.js": "2ffd4506aac170c82f2d0d0dbf702ae6afaa3e1fac96f38f8b45669ad918e532",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/args.js": "2807633e9a7053f8aab363272eb5ccd8dd011fa2c7cd29fbe6552e00b2b98ce4",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/array.js.map": "ce81c53a252f23e9700503a76e11ff07d2ff335f30c1cdcf2bcdcb39c9099d0d",
@@ -922,11 +922,11 @@
     {
       "path": "node_modules/metro-file-map",
       "version": "0.84.5",
-      "resolved": "file:../../../repro-permissions-packs/metro-file-map-0.84.5.tgz",
-      "integrity": "sha512-S65SIqMCiflS7LFeJzT+wQJTZpd7NluWLtZif6+BME9u1ac2GLkaNkSskhINCWvmWFT/GjYUtTpOGWC7TCY60w==",
+      "resolved": "file:../../../repro-policy-packs/metro-file-map-0.84.5.tgz",
+      "integrity": "sha512-70YmkCQTPuix92FbtRMNkNeWlI5h75prTdPuysLyOYvs41znKwN/VU6X1xM2g/QOKpWyXHrWiJR5SNAQDlk3Dw==",
       "files": {
         "node_modules/metro-file-map/README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
-        "node_modules/metro-file-map/package.json": "71763f0131e76ac6f4ef749368c5dfeae1c789c92695c374861ea5721115283d",
+        "node_modules/metro-file-map/package.json": "b34322805ef26dd4c6f963551c9941195c1b29aadd4081a571a613dc25ed8028",
         "node_modules/metro-file-map/src/constants.js": "f42cb4a43fcfcdb65b0ca32f0c4b170ea1a74d84462d55a34687ffdf053027cb",
         "node_modules/metro-file-map/src/worker.js.flow": "4aabb38f8614718986b1c5f58c28f5089bfc91653e089535e0f6770efcd51bf2",
         "node_modules/metro-file-map/src/constants.d.ts": "f34ce4ebc9280c3c2389e36b55b7a6a3e9437064ed6270400eb7be3f102238e8",
@@ -1001,7 +1001,7 @@
         "node_modules/metro-file-map/src/watchers/RecrawlWarning.js": "9a6a4dfea015f406fb8adf11e560d0ca7d0b5abd36e5b42b0ae2c38cb207ca0a",
         "node_modules/metro-file-map/src/watchers/WatchmanWatcher.js.flow": "bfdc213f2d6c68a2ebc84826fe656d1d2100a67b7d94788ac61ba9bf98aadf08",
         "node_modules/metro-file-map/src/watchers/common.js.flow": "700521219a4c419255e8468ec457878f121d8e5c62d31a0e086c6b07db6372db",
-        "node_modules/metro-file-map/src/watchers/common.js": "5f615c62c27c895c33eb8acdb03577abd1fde087e318005a59ea8de7e35dea55",
+        "node_modules/metro-file-map/src/watchers/common.js": "21f549b72829e3eca436e7d285df49e1617584fdda7e14dc31bdd4ea81e523be",
         "node_modules/metro-file-map/src/watchers/RecrawlWarning.d.ts": "246e5f562f0515795472c6a07bba1ac605aef9bacda6f9484e2bcf37d8160eb3",
         "node_modules/metro-file-map/src/watchers/NativeWatcher.js.flow": "3c71a5d0be21a9f380546a55d6dfe3ab50c231b8eedbf3a9dcb4618e5be300d6",
         "node_modules/metro-file-map/src/watchers/FallbackWatcher.d.ts": "86e60bfb1efb52a6ce1f18bb02599f3cfab59544d7ce29abcba9571a14dab5c0",
@@ -1059,11 +1059,11 @@
     {
       "path": "node_modules/metro/node_modules/metro-file-map",
       "version": "0.84.4",
-      "resolved": "file:../../../repro-permissions-packs/metro-file-map-0.84.4.tgz",
-      "integrity": "sha512-7Mkume9V3layLV+HaFKaYYAzzLYLeUIcUetXqB64yx7LMDbHdMLuP04utc2m9ZHmIjjsq75HjV8iUaN1r/N8XA==",
+      "resolved": "file:../../../repro-policy-packs/metro-file-map-0.84.4.tgz",
+      "integrity": "sha512-D9LvHi7gI8yv6VJ3hbsCjVlO59w7dDTuEphyBgmGfvSWb/LKi36GV2MIMNNBUBeuYWYzYzvv0DUUTh9TC7yxOg==",
       "files": {
         "node_modules/metro/node_modules/metro-file-map/README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
-        "node_modules/metro/node_modules/metro-file-map/package.json": "0ec6daa37f05a486539318fcee07d032213921f0a115c28582d7c5cb913058e8",
+        "node_modules/metro/node_modules/metro-file-map/package.json": "e83e87b1b23b1d3f93cf0f06157352a3b1bf5fada9afbb9686936adafa9260ec",
         "node_modules/metro/node_modules/metro-file-map/src/constants.js": "f42cb4a43fcfcdb65b0ca32f0c4b170ea1a74d84462d55a34687ffdf053027cb",
         "node_modules/metro/node_modules/metro-file-map/src/worker.js.flow": "4aabb38f8614718986b1c5f58c28f5089bfc91653e089535e0f6770efcd51bf2",
         "node_modules/metro/node_modules/metro-file-map/src/constants.d.ts": "f34ce4ebc9280c3c2389e36b55b7a6a3e9437064ed6270400eb7be3f102238e8",
@@ -1138,7 +1138,7 @@
         "node_modules/metro/node_modules/metro-file-map/src/watchers/RecrawlWarning.js": "9a6a4dfea015f406fb8adf11e560d0ca7d0b5abd36e5b42b0ae2c38cb207ca0a",
         "node_modules/metro/node_modules/metro-file-map/src/watchers/WatchmanWatcher.js.flow": "bfdc213f2d6c68a2ebc84826fe656d1d2100a67b7d94788ac61ba9bf98aadf08",
         "node_modules/metro/node_modules/metro-file-map/src/watchers/common.js.flow": "700521219a4c419255e8468ec457878f121d8e5c62d31a0e086c6b07db6372db",
-        "node_modules/metro/node_modules/metro-file-map/src/watchers/common.js": "5f615c62c27c895c33eb8acdb03577abd1fde087e318005a59ea8de7e35dea55",
+        "node_modules/metro/node_modules/metro-file-map/src/watchers/common.js": "21f549b72829e3eca436e7d285df49e1617584fdda7e14dc31bdd4ea81e523be",
         "node_modules/metro/node_modules/metro-file-map/src/watchers/RecrawlWarning.d.ts": "246e5f562f0515795472c6a07bba1ac605aef9bacda6f9484e2bcf37d8160eb3",
         "node_modules/metro/node_modules/metro-file-map/src/watchers/NativeWatcher.js.flow": "3c71a5d0be21a9f380546a55d6dfe3ab50c231b8eedbf3a9dcb4618e5be300d6",
         "node_modules/metro/node_modules/metro-file-map/src/watchers/FallbackWatcher.d.ts": "86e60bfb1efb52a6ce1f18bb02599f3cfab59544d7ce29abcba9571a14dab5c0",
@@ -1194,7 +1194,7 @@
       }
     }
   ],
-  "lockSHA256": "387c15ee16954205f3feb91981ff4055eacbbf8d2bf20226a6bc03298e9ae843",
+  "lockSHA256": "bb1f4647d7ae3a7e84c27ba1bb6603e3df7174b972ac2e149a5e62a227d11c7b",
   "criticalDependencies": [
     {
       "name": "picomatch",

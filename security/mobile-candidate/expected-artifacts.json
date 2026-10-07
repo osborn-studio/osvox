@@ -1,27 +1,27 @@
 {
   "metro0844": {
     "filename": "metro-file-map-0.84.4.tgz",
-    "integrity": "sha512-7Mkume9V3layLV+HaFKaYYAzzLYLeUIcUetXqB64yx7LMDbHdMLuP04utc2m9ZHmIjjsq75HjV8iUaN1r/N8XA==",
-    "sha256": "87bd43211e125ff0f1f6e3153692ad1dec20e5d919b6b68d83a0294ec7e2f530"
+    "integrity": "sha512-D9LvHi7gI8yv6VJ3hbsCjVlO59w7dDTuEphyBgmGfvSWb/LKi36GV2MIMNNBUBeuYWYzYzvv0DUUTh9TC7yxOg==",
+    "sha256": "84f1583c94073cd19de91fe6a16c0f75ade99de5fd546889c0e968f37cf7629c"
   },
   "metro0845": {
     "filename": "metro-file-map-0.84.5.tgz",
-    "integrity": "sha512-S65SIqMCiflS7LFeJzT+wQJTZpd7NluWLtZif6+BME9u1ac2GLkaNkSskhINCWvmWFT/GjYUtTpOGWC7TCY60w==",
-    "sha256": "c3efaf64047ae51842b9c93c10d64d9387226f0836677fc4f4092265f9e956b6"
+    "integrity": "sha512-70YmkCQTPuix92FbtRMNkNeWlI5h75prTdPuysLyOYvs41znKwN/VU6X1xM2g/QOKpWyXHrWiJR5SNAQDlk3Dw==",
+    "sha256": "4c2ccf001ac89016d26b637240955f6c948e7dad91c8639a7843655b0a7e57a4"
   },
   "expo5703": {
     "filename": "expo-metro-file-map-57.0.3.tgz",
-    "integrity": "sha512-ODmkm4y01ub/Zp8bjRm7pRmh4SnK6bs4ADsDZUeUN+qlFaETUjtanS+7HfFEY7Q5x+I3XDnYiUqDLqqyjLbasA==",
-    "sha256": "c3c7339c41de5943da5e3c020d65da2773cb82984965365ab9525738d661a7b2"
+    "integrity": "sha512-u+dvDvr/8i458nTFEuVJWRovLz0tI/n6/xFnIjBn/06OJsHZFdkPS8gTSTL2gdLgse2ZxGhSJ0knn/TZlqscNg==",
+    "sha256": "28de0f78241f2c6e66e9cfdd89360092401af8f3f439d9a0620a021e2b6cb9c5"
   },
   "cert": {
     "filename": "expo-code-signing-certificates-0.0.6.tgz",
-    "integrity": "sha512-MGwmXRJk3bzsoGd9t3UiOtaAESVK41QiWIvCNAokzCis0SNpBrJj50d4+dF3Kj468kUlsUv0bYSgjBIk+6d/QA==",
-    "sha256": "247db990368577d7a6263e945b4085fc338dca79c25cb74760c31398f5d53be5"
+    "integrity": "sha512-gPsAf0Q5rtJYLwvndNKtmYW9lBVwo9nkdYDiGSEMVaLyWDTGVvCQxpVyOLj+cCoc3l5SUiSFdBUJIqq1wG/CEg==",
+    "sha256": "0c89dbc451edf9eed0f2eb71ff0a22eb396db99f3ff23802144958187c70ab52"
   },
   "cli": {
     "filename": "expo-cli-57.0.27.tgz",
-    "integrity": "sha512-kMNhM3Q/ddFn/FRRP0cGkf/Y5L7uyiX71VI6l933MXQLbDX5b09pT4VVDqv3VWitmi0BBdcYmxfxnb9p7TFfBQ==",
-    "sha256": "aba22564f2c8496993f10b6a5d1433c34bedabd82afdb6182e78b487431008f6"
+    "integrity": "sha512-hzsOILDZB2u6WDHkcuf0utQPnL/H22ao5pYBH5x+8BuphJUkWmtpmC0RdqqOVK26ipffhJmdK7F1gTQwEFoDQA==",
+    "sha256": "ce4f1e77f05a6c502a897db72e9f753708007af5c8cc3869c80a8d44510cc0e2"
   }
 }

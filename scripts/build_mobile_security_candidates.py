@@ -69,6 +69,10 @@ def build():
                     target.write_bytes(data)
             if (repo / ('security/mobile-candidate/' + record['id'] + '.patch')).read_text() != ''.join(expected_diff):
                 raise ValueError('Review patch differs from pinned source changes: ' + record['id'])
+            if record['id'] == 'cli':
+                for module in (package / 'build').rglob('*.js'):
+                    if 'node-forge' in module.read_text():
+                        raise ValueError('Unmigrated CLI Forge consumer: ' + str(module.relative_to(package)))
             empty_config = work / 'empty.npmrc'
             empty_config.write_text('')
             global_config = work / 'global-empty.npmrc'

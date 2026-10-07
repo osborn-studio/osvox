@@ -1,11 +1,14 @@
 {
-  "scripts/verify_mobile_candidate_provenance.cjs": "c8f648018d74751ec993e2ad4eae5ee0112678c79b9d5d349d8aadaf526308c2",
+  "scripts/verify_mobile_candidate_provenance.cjs": "94b00dd42980ca5e55b8b207348c4432d3c59cd2b10b52e7058704b41a11c9ab",
   "scripts/verify_mobile_candidate_builder.py": "9889b638ba5d1180ba5c27a388a87f854f81ce542f4177bdc073b734e539b277",
   "scripts/verify_mobile_candidate_cli.cjs": "fbebaf0abab55d8ed059cd7be53c682f7dbfb68bab8511cf4d88f8a31c6c3a36",
   "scripts/verify_mobile_candidate_provenance_tests.cjs": "907bb3c49d282c8f99eb65ffffcd8b7d3c5fe14adf686002717a613c7a2effd3",
   "scripts/verify_mobile_candidate_cache_file.cjs": "44d65eefc805d27a88f0cae3341b7391ab1002623cf797e8244ab1841e4d915a",
   "scripts/verify_mobile_candidate_gate_mutations.cjs": "a71d3ad731ff9c8f90297a55d8d087d75f4414fd63bc9ae9bef8901458b0f85a",
-  "scripts/verify_mobile_candidate_attacks.cjs": "cdb61787a62dac0f72ae88efbf8142e0b286c0f2afd203ff3a54fd23b446af22",
-  "scripts/verify_mobile_candidate_online_csr.cjs": "7a9c67e8ffa4b005fce1a91a6581db00a8a0e970cf12066823af9e8d87cecd4b",
-  "scripts/build_mobile_security_candidates.py": "f33b5f3ed8164582b62e436352814ab2d6fc9734c0fa3cfcbcefc83edf3e66d1"
+  "scripts/verify_mobile_candidate_attacks.cjs": "5fe70c48ccb6b970e085ec94a39e3bd190dd5d4d2ddb9cfc0b4d5f6f2de91e36",
+  "scripts/verify_mobile_candidate_online_csr.cjs": "77d19bedc69273f06ce6662468ef1caafac71377e6d2c62776846a952373ae76",
+  "scripts/build_mobile_security_candidates.py": "d0b96dc7a6b055324a534ee11b13c15d5422cc8bc7f27aadf849411fc6702e77",
+  "scripts/verify_mobile_candidate_matcher_parity.cjs": "7a0a98927903042af85ec5915817e57f6fc987178c8fbeb03dc900e75855d853",
+  "security/mobile-candidate/provenance.cjs": "fcd077b1bb2fcc9e835b6e4b7d3472e484ba2b6176cd62f2c328f1f79fbca120",
+  "scripts/verify_mobile_candidate_dispatch.cjs": "5c01ea887bbf6563bd06045fdb63420b9344cb9c59982e8fa99c633c2df8909e"
 }
