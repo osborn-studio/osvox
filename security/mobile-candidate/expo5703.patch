@@ -1,0 +1,30 @@
+--- a/build/watchers/common.js
++++ b/build/watchers/common.js
+@@ -15,7 +15,8 @@
+ exports.posixPathMatchesPattern = exports.ALL_EVENT = exports.RECRAWL_EVENT = exports.TOUCH_EVENT = exports.DELETE_EVENT = void 0;
+ exports.includedByGlob = includedByGlob;
+ exports.typeFromStat = typeFromStat;
+-const micromatch_1 = __importDefault(require("micromatch"));
++const picomatch = require("picomatch");
++const micromatch_1 = { default: { some: (list, patterns, options) => [].concat(patterns).some(pattern => [].concat(list).some(picomatch(String(pattern), options))) } };
+ const path_1 = __importDefault(require("path"));
+ exports.DELETE_EVENT = 'delete';
+ exports.TOUCH_EVENT = 'touch';
+--- a/package.json
++++ b/package.json
+@@ -26,8 +26,8 @@
+     "fb-watchman": "^2.0.2",
+     "invariant": "^2.2.4",
+     "jest-worker": "^29.7.0",
+-    "micromatch": "^4.0.4",
+-    "walker": "^1.0.8"
++    "walker": "^1.0.8",
++    "picomatch": "2.3.2"
+   },
+   "devDependencies": {
+     "@expo/metro": "~56.0.2",
+@@ -51,4 +51,4 @@
+     "typecheck": "expo-module typecheck",
+     "watch": "expo-module tsc --watch --preserveWatchOutput"
+   }
+-}+}

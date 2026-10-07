@@ -3,14 +3,14 @@
     {
       "path": "node_modules/@expo/code-signing-certificates",
       "version": "0.0.6",
-      "resolved": "file:../../../validity-packs/expo-code-signing-certificates-0.0.6.tgz",
-      "integrity": "sha512-Wkjjcr8dBSGQB3bOc8TFOZdW6pMlZIK34jB8oySNpHPrvHC/Cqs93jJh0wmggANCQCXMNNoJWnKxj5y8xBWVzw==",
+      "resolved": "file:../../../repro-3/expo-code-signing-certificates-0.0.6.tgz",
+      "integrity": "sha512-+yxXw2+9d+cSqrk+y1xvR3EjE6QR2eCIMJcnR6mBgkuVJXKQoftr4Ri6DBx9+l7vchhxYo9CGbLTv30rHe5DIw==",
       "files": {
         "node_modules/@expo/code-signing-certificates/LICENSE": "41f2eef190265a6ea435951170947e35461707f91631821b3a67421bea5b2a7c",
         "node_modules/@expo/code-signing-certificates/README.md": "2e59a9b1a549b48e31a9fb85076260b77afe459de2457c6a129bc97f51338dd8",
         "node_modules/@expo/code-signing-certificates/package.json": "b23dc6ae48152a7bfb94fb8f196f91c86a837fa99ef0ed6432e900194a385c0c",
         "node_modules/@expo/code-signing-certificates/build/main.d.ts": "10bd9431d27817d8c02030c89c1bc10eabbc1aa5ec7e2c608a09296e2d4b2f1d",
-        "node_modules/@expo/code-signing-certificates/build/main.js": "979a0805f13ab3dfa5966ba5c42fff6bdecfde95ff6c416954ffc815f29103d7",
+        "node_modules/@expo/code-signing-certificates/build/main.js": "a2bfc569d595d42689ab2a72be38930f04a16300ab6a1bd71a1ce282442d30eb",
         "node_modules/@expo/code-signing-certificates/build/utils.d.ts": "b67a5f8e11a2f93b76638c1cc835369de1eb1d6d4ed727826e67f52690d8572b",
         "node_modules/@expo/code-signing-certificates/build/utils.js": "ee9d39791f178d43286fb5c374404cae8d782a09ddce9fce30e6b02ba7734417",
         "node_modules/@expo/code-signing-certificates/build/utils.js.map": "61c136f116600cb8eab4dbce77feb2dc4a5d70103c76746034e2e64aa06cceba",
@@ -25,7 +25,7 @@
     {
       "path": "node_modules/@expo/metro-file-map",
       "version": "57.0.3",
-      "resolved": "file:../../../../metro-parent-experiment/patched232-expo5703/expo-metro-file-map-57.0.3.tgz",
+      "resolved": "file:../../../repro-3/expo-metro-file-map-57.0.3.tgz",
       "integrity": "sha512-MZxjdDjkTPZdezrKwmkv2PcNjm5CwnIFCDx4+AHpYXdP1sdmCn2xHYoljJvQiRy/V7nbuNRvz7MZS5WE4um4TA==",
       "files": {
         "node_modules/@expo/metro-file-map/LICENSE": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
@@ -118,8 +118,8 @@
     {
       "path": "node_modules/expo/node_modules/@expo/cli",
       "version": "57.0.27",
-      "resolved": "file:../../../typed-packs/expo-cli-57.0.27.tgz",
-      "integrity": "sha512-UInCC3HoidEW/DBOr1BxjpHfDoO7gLxRnd5wXXAGSmR3ELnuzE6A+ZjinnYYZhE7Jj4C0eqEn4Cw27YczY9GKQ==",
+      "resolved": "file:../../../repro-3/expo-cli-57.0.27.tgz",
+      "integrity": "sha512-qvtXxfhSUYHcBm3bv3XCdad/x7hmSR6zc8DyV6b3o5/HgONAw5pBfnF1PDRk2y4XBRlGF5Ive5gfZQrjHLmxnQ==",
       "files": {
         "node_modules/expo/node_modules/@expo/cli/LICENSE": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
         "node_modules/expo/node_modules/@expo/cli/README.md": "1ba8d01c58782b6f16d93b8c9a1f7cd3fabf2cf4fd84e84f4956224e28637ce3",
@@ -273,7 +273,7 @@
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/glob.js": "cc6a323495c1ebf1aedec0de4b240bbd61340a7cd703bd3ec1523723ebcd17fd",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/validateApplicationId.js.map": "0e00feb8fddb5a6844169339d93cdb43076fdc1d7bc339a374ae7654c49c8990",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/fetch.js.map": "7364b34ad9a10cda732178506bfddc71d6d83d553fa31c0051e6adc709a32370",
-        "node_modules/expo/node_modules/@expo/cli/build/src/utils/codesigning.js": "6093fcea07578bc47ce62e1d6db63de9f117b8c14176319c67ee11e9a124f71b",
+        "node_modules/expo/node_modules/@expo/cli/build/src/utils/codesigning.js": "c8520f75a75338e71d37667b57f257bf0fef64defe047aaae6263ecca541811b",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/template.js": "2ffd4506aac170c82f2d0d0dbf702ae6afaa3e1fac96f38f8b45669ad918e532",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/args.js": "2807633e9a7053f8aab363272eb5ccd8dd011fa2c7cd29fbe6552e00b2b98ce4",
         "node_modules/expo/node_modules/@expo/cli/build/src/utils/array.js.map": "ce81c53a252f23e9700503a76e11ff07d2ff335f30c1cdcf2bcdcb39c9099d0d",
@@ -922,7 +922,7 @@
     {
       "path": "node_modules/metro-file-map",
       "version": "0.84.5",
-      "resolved": "file:../../../../metro-parent-experiment/patched232-metro0845/metro-file-map-0.84.5.tgz",
+      "resolved": "file:../../../repro-3/metro-file-map-0.84.5.tgz",
       "integrity": "sha512-nDtpBpoOUgDJwGv1iVGuC/S6/wVaF4LuFB97CAqHXijAqMu2GGFlnA8CwDEhQgSZ4Mb+cBHD/mRfjcbmmGtYfA==",
       "files": {
         "node_modules/metro-file-map/README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
@@ -1059,7 +1059,7 @@
     {
       "path": "node_modules/metro/node_modules/metro-file-map",
       "version": "0.84.4",
-      "resolved": "file:../../../../metro-parent-experiment/patched232-metro0844/metro-file-map-0.84.4.tgz",
+      "resolved": "file:../../../repro-3/metro-file-map-0.84.4.tgz",
       "integrity": "sha512-8SRKuhEH0to2sbn1hXAce05w8fkVQTP/6vMuhiifkTEQreLZnwVSZp7NTDRYpuMobR54glfNmNhZ7aY9H/iH2g==",
       "files": {
         "node_modules/metro/node_modules/metro-file-map/README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
@@ -1194,5 +1194,5 @@
       }
     }
   ],
-  "lockSHA256": "695a6caec1ad594d2c58ae0bcc80a5874819a1d5213b81bb2999ad52103c408e"
+  "lockSHA256": "e349240b86475f3991219527056abdec167083b370da73cc290ccfe93f519b42"
 }

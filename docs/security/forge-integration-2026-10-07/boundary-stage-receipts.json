@@ -1,0 +1,80 @@
+[
+  {
+    "stage": "boundary-ci",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "ci"
+    ],
+    "exitCode": 0,
+    "log": "boundary-ci.log"
+  },
+  {
+    "stage": "boundary-tsc",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "run",
+      "typecheck"
+    ],
+    "exitCode": 0,
+    "log": "boundary-tsc.log"
+  },
+  {
+    "stage": "boundary-business",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "./node_modules/.bin/vitest",
+      "run"
+    ],
+    "exitCode": 0,
+    "log": "boundary-business.log"
+  },
+  {
+    "stage": "boundary-audit",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "audit",
+      "--json"
+    ],
+    "exitCode": 0,
+    "log": "boundary-audit.log"
+  },
+  {
+    "stage": "boundary-caller",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations",
+    "argv": [
+      "node",
+      "scripts/verify_mobile_candidate_cli.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "exitCode": 0,
+    "log": "boundary-caller.log"
+  },
+  {
+    "stage": "boundary-online-csr",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations",
+    "argv": [
+      "node",
+      "scripts/verify_mobile_candidate_online_csr.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "exitCode": 0,
+    "log": "boundary-online-csr.log"
+  },
+  {
+    "stage": "boundary-gate",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations",
+    "argv": [
+      "node",
+      "scripts/verify_mobile_candidate_provenance_tests.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "exitCode": 0,
+    "log": "boundary-gate.log"
+  }
+]
