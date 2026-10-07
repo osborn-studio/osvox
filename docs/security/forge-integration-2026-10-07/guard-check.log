@@ -1,0 +1,2 @@
+Legacy patch NOT_APPLICABLE only for this pinned isolated graph
+{"status":"PASS","negativeCases":6,"scope":"isolated gate only; original production regression unchanged"}
