@@ -1,0 +1,1 @@
+{"status":"PASS","oracleComparisons":4,"wrongKeyRejected":true,"malformedPEMRejected":true,"forgeImportsInAdapter":0,"expiry":"not checked by original signing function; validation remains separate","limitations":"No full parent replacement or ASN1 adversarial/chain qualification"}
