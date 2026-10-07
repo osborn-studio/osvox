@@ -331,8 +331,36 @@ final class ProgressCapture: @unchecked Sendable {
     admitted.append(try VerifiedModelDownloadCache(parent: resumeParent, mirror: URL(string: "https://fixture-\(index).invalid/pinned")!, manifest: resumeManifest))
    }
    do { _ = try VerifiedModelDownloadCache(parent: resumeParent, mirror: URL(string: "https://fifth.invalid/pinned")!, manifest: resumeManifest); preconditionFailure("checkpoint job cap ignored") } catch VerifiedModelDownloadCache.Failure.capacity {}
+   let beforeAbsentCleanup = try fm.contentsOfDirectory(atPath: container.path).sorted()
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: URL(string: "https://fifth.invalid/pinned")!, parent: resumeParent, manifest: resumeManifest)
+   precondition(try! fm.contentsOfDirectory(atPath: container.path).sorted() == beforeAbsentCleanup)
    for checkpoint in admitted { try checkpoint.discardVerified(manifest: resumeManifest) }
    admitted = []
+   let emptyCleanupParent = resumeParent.appendingPathComponent("empty-cleanup-parent")
+   try fm.createDirectory(at: emptyCleanupParent, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: emptyCleanupParent, manifest: resumeManifest)
+   precondition(try! fm.contentsOfDirectory(atPath: emptyCleanupParent.path).isEmpty)
+   let overflowing = emptyCleanupParent.appendingPathComponent("VoxAgentModelDownloadCheckpoints")
+   try fm.createDirectory(at: overflowing, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   for index in 0..<129 { precondition(fm.createFile(atPath: overflowing.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600])) }
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: emptyCleanupParent, manifest: resumeManifest)
+   precondition(try! fm.contentsOfDirectory(atPath: overflowing.path).count == 129)
+   let boundParent = resumeParent.appendingPathComponent("bound-cleanup-parent")
+   try fm.createDirectory(at: boundParent, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   do { let initial = try VerifiedModelDownloadCache(parent: boundParent, mirror: mirror, manifest: resumeManifest); try initial.discardVerified(manifest: resumeManifest) }
+   let boundContainer = boundParent.appendingPathComponent("VoxAgentModelDownloadCheckpoints")
+   let initialCount = try fm.contentsOfDirectory(atPath: boundContainer.path).count
+   for index in initialCount..<128 { precondition(fm.createFile(atPath: boundContainer.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600])) }
+   do { _ = try VerifiedModelDownloadCache(parent: boundParent, mirror: mirror, manifest: resumeManifest); preconditionFailure("129th directory admitted") } catch VerifiedModelDownloadCache.Failure.capacity {}
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: boundParent, manifest: resumeManifest)
+   precondition(try! fm.contentsOfDirectory(atPath: boundContainer.path).count == 128)
+   let boundJob = ".qwen-checkpoint-" + (try VerifiedModelDownloadCache.identifier(mirror: mirror, manifest: resumeManifest))
+   try fm.createDirectory(at: boundContainer.appendingPathComponent(boundJob), withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   let missingLock = boundContainer.appendingPathComponent(boundJob + ".lock")
+   try fm.removeItem(at: missingLock) // Owned synthetic lock; tests cleanup cannot recreate it.
+   do { try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: boundParent, manifest: resumeManifest); preconditionFailure("missing lock recreated") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   precondition(!fm.fileExists(atPath: missingLock.path))
+   precondition(fm.fileExists(atPath: boundContainer.appendingPathComponent(boundJob).path))
    try fm.removeItem(at: resumeParent) // Owned synthetic fixture only; production cache is never deleted here.
    print("PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal")
   }

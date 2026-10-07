@@ -15,3 +15,7 @@ After successful installed-model verification, cleanup retries busy leases at mo
 Synthetic tests preserve corrupt known and unknown partial bytes, verify retained capacity refusal, release/reopen ordering, bounded busy failure and retry after release. osstack/Ruff and corrected SDK native build pass. The final retained audit binds current production sources; earlier blockers and the initial lease-fixture failure are retained.
 
 Remaining: other-mirror crash jobs, capacity exhaustion and physical disk reclamation require operator recovery; no archive is deleted. The installed-model cleanup may still report capacity if four foreign jobs fill the container, including a previously unused mirror. This operator dependency is explicit, not whole-lifecycle acceptance. No installed App or cloud switching occurred.
+
+## Existing-only cleanup follow-up
+
+The previously documented unused-mirror capacity failure is superseded by existing-only-cleanup: absent targets do not enter admission or create locks/directories, including full foreign-job and overflowing-container cases. Actual remaining checkpoint/archive capacity and old-lock reclamation are still operator dependencies. See the complete final2 audit and synthetic regression evidence in that subdirectory.

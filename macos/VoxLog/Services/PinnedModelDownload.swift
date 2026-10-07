@@ -63,10 +63,11 @@ enum PinnedModelDownload {
         for attempt in 0..<20 {
             try Task.checkCancellation()
             do {
-                let checkpoint = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest)
+                let checkpoint = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest, existingOnly: true)
                 try checkpoint.discardVerified(manifest: manifest)
                 return
-            } catch VerifiedModelDownloadCache.Failure.busy {
+            } catch VerifiedModelDownloadCache.Failure.absent { return }
+              catch VerifiedModelDownloadCache.Failure.busy {
                 if attempt == 19 { throw VerifiedModelDownloadCache.Failure.busy }
                 try await Task.sleep(nanoseconds: 25_000_000)
             }

@@ -1,0 +1,8 @@
+{
+  "sources": {
+    "macos/VoxLog/Services/VerifiedModelDownloadCache.swift": "70bcdcfcec2f9d8477bbb491dcb760fefcb70b15986d7912cb8e8c3729495759",
+    "macos/VoxLog/Services/PinnedModelDownload.swift": "60c2bc78e86ab7aefc315c4d4399ca27bd36541e0c62c5f8b3daacad2096263b",
+    "macos/VoxLog/Services/ModelTreeVerifier.swift": "39ea456c0dd2e98cf6156c1945a466174db6a155aa935fc5675c7556a22e4586"
+  },
+  "inputSHA256": "d5d64973bb3e737b1fb6eae3fe99adbe484f8cca33371422a0d2420eb7b64cdc"
+}

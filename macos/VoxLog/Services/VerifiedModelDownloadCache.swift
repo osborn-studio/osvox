@@ -4,7 +4,7 @@ import Darwin
 /// Persistent complete-file checkpoints, never URLSession resumeData or a model activation receipt.
 /// Lifetime lease serializes this mirror/catalog job; every reuse rehashes trusted catalog bytes.
 final class VerifiedModelDownloadCache {
-    enum Failure: Error { case unavailable, busy, capacity }
+    enum Failure: Error { case unavailable, busy, capacity, absent }
     let root: URL
     private let lease: Int32
     private let rootFD: Int32
@@ -16,11 +16,19 @@ final class VerifiedModelDownloadCache {
         try PinnedModelDownload.validateMirror(mirror)
         return ModelManifest.hash(Data(("vox-model-checkpoint/v1|" + mirror.absoluteString + "|" + manifest.digest).utf8))
     }
-    init(parent: URL, mirror: URL, manifest: ModelManifest, copyFile: @escaping (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }) throws {
+    init(parent: URL, mirror: URL, manifest: ModelManifest, existingOnly: Bool = false, copyFile: @escaping (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }) throws {
+        let identifier = try Self.identifier(mirror: mirror, manifest: manifest)
+        let name = ".qwen-checkpoint-" + identifier
         let parentFD = try ModelTreeVerifier.openRoot(parent)
         defer { close(parentFD) }
         let containerName = "VoxAgentModelDownloadCheckpoints"
-        if mkdirat(parentFD, containerName, 0o700) != 0 && errno != EEXIST { throw Failure.unavailable }
+        if existingOnly {
+            var existing = stat()
+            if fstatat(parentFD, containerName, &existing, AT_SYMLINK_NOFOLLOW) != 0 {
+                guard errno == ENOENT else { throw Failure.unavailable }
+                throw Failure.absent
+            }
+        } else if mkdirat(parentFD, containerName, 0o700) != 0 && errno != EEXIST { throw Failure.unavailable }
         let containerFD = openat(parentFD, containerName, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard containerFD >= 0 else { throw Failure.unavailable }
         var containerOwned = false
@@ -28,21 +36,30 @@ final class VerifiedModelDownloadCache {
         var containerInfo = stat()
         guard fstat(containerFD, &containerInfo) == 0, containerInfo.st_uid == geteuid(), containerInfo.st_mode & 0o077 == 0 else { throw Failure.unavailable }
         let container = parent.appendingPathComponent(containerName, isDirectory: true)
-        let admission = openat(containerFD, ".admission.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        if existingOnly {
+            var existing = stat()
+            if fstatat(containerFD, name, &existing, AT_SYMLINK_NOFOLLOW) != 0 {
+                guard errno == ENOENT else { throw Failure.unavailable }
+                throw Failure.absent
+            }
+            guard existing.st_mode & S_IFMT == S_IFDIR else { throw Failure.unavailable }
+        }
+        let admission = openat(containerFD, ".admission.lock", O_RDWR | (existingOnly ? 0 : O_CREAT) | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
         guard admission >= 0 else { throw Failure.unavailable }; defer { close(admission) }
         var admissionInfo = stat()
         guard fstat(admission, &admissionInfo) == 0, admissionInfo.st_mode & S_IFMT == S_IFREG,
               admissionInfo.st_uid == geteuid(), admissionInfo.st_nlink == 1, admissionInfo.st_mode & 0o077 == 0 else { throw Failure.unavailable }
         guard flock(admission, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
-        let identifier = try Self.identifier(mirror: mirror, manifest: manifest)
-        let name = ".qwen-checkpoint-" + identifier
         // Hard bound on retained mirror/catalog jobs; accepted installs remove their own complete artifacts.
         // Stale or foreign files are preserved, never swept based only on a filename.
-        let entries = try Self.boundedNames(containerFD)
+        let entries = existingOnly ? [] : try Self.boundedNames(containerFD)
         let jobs = entries.filter { $0.range(of: #"^\.qwen-checkpoint-[a-f0-9]{64}$"#, options: .regularExpression) != nil }
-        if !jobs.contains(name) && jobs.count >= 4 { throw Failure.capacity }
-        if !entries.contains(name + ".lock") && entries.count >= 128 { throw Failure.capacity }
-        let lockFD = openat(containerFD, name + ".lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        if !existingOnly {
+            if !jobs.contains(name) && jobs.count >= 4 { throw Failure.capacity }
+            let newEntries = (entries.contains(name) ? 0 : 1) + (entries.contains(name + ".lock") ? 0 : 1)
+            guard entries.count + newEntries <= 128 else { throw Failure.capacity }
+        }
+        let lockFD = openat(containerFD, name + ".lock", O_RDWR | (existingOnly ? 0 : O_CREAT) | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
         guard lockFD >= 0 else { throw Failure.unavailable }
         var successful = false
         defer { if !successful { close(lockFD) } }
@@ -50,9 +67,12 @@ final class VerifiedModelDownloadCache {
         guard fstat(lockFD, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
               info.st_uid == geteuid(), info.st_nlink == 1, info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
         guard flock(lockFD, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
-        if mkdirat(containerFD, name, 0o700) != 0 && errno != EEXIST { throw Failure.unavailable }
+        if !existingOnly && mkdirat(containerFD, name, 0o700) != 0 && errno != EEXIST { throw Failure.unavailable }
         let fd = openat(containerFD, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw Failure.unavailable }
+        guard fd >= 0 else {
+            if existingOnly && errno == ENOENT { throw Failure.absent }
+            throw Failure.unavailable
+        }
         guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else {
             close(fd); throw Failure.unavailable
         }
