@@ -50,7 +50,7 @@
 
 ## 全部36项任务：实现状态与仍需闭环的内容
 
-目录状态统计：BLOCKED=1；IMPLEMENTED=4；IN_PROGRESS=12；LIVE_VERIFIED=1；NOT_STARTED=18。这是实现状态，不是完成百分比；尚无整个当前版本的发布/团队终验PASS。
+目录状态统计：BLOCKED=1；IMPLEMENTED=4；IN_PROGRESS=14；LIVE_VERIFIED=1；NOT_STARTED=16。这是实现状态，不是完成百分比；尚无整个当前版本的发布/团队终验PASS。
 
 下面除P01/P02的本轮指定存储自动测试外，自动证据仅来自catalog历史记录，本轮未复跑；整体最终验收仍NOT_RUN/UNKNOWN。未完成的可开发项先由助手推进，不能都推给人工。
 
@@ -81,7 +81,7 @@
 | U03 · 模型与更新专项任务 T03 | IN_PROGRESS | NOT_RUN | 固定清单/解析的打包runtime和安装验收；开发源回退不能冒充正式包。 |
 | U04 · 模型与更新专项任务 T04 | IN_PROGRESS | NOT_RUN | 模型只装一次接入、打包/安装和真实语音；真实导入/合成PCM是历史组件证据；VoiceOver专项延期。 |
 | U05 · 模型与更新专项任务 T05 | IN_PROGRESS | NOT_RUN | ASR会话租约、actor交错、崩溃孤儿进程身份恢复与打包错误分类；可继续自动开发。 |
-| U06 · 模型与更新专项任务 T06 | NOT_STARTED | NOT_RUN | 按需下载、组件UI、取消/坏包/可信源与无重复下载；可先本地合成服务验收。 |
+| U06 · 模型与更新专项任务 T06 | IN_PROGRESS | NOT_RUN | 按需下载、组件UI、取消/坏包/可信源与无重复下载；可先本地合成服务验收。 |
 | U07 · 模型与更新专项任务 T07 | IN_PROGRESS | NOT_RUN | 小App/离线介质打包拆分、桥接流程、同字节校验；不能把模型重新上传GitHub。 |
 | U08a · 模型与更新专项任务 T08a | NOT_STARTED | NOT_RUN | R1制品真实安装、零模型重复下载和回退；人工清理需逐项预览授权。 |
 | U08b · 模型与更新专项任务 T08b | NOT_STARTED | NOT_RUN | 最小HTTPS feed、HEAD/Range/缓存/坏feed拒绝；先开发测试配置，不修改生产stable feed。 |
@@ -369,3 +369,12 @@ PR84 follow-up: standard App builder now runs a non-destructive known loose-weig
 
 
 PR84 `c8d36b2f1ee921e78b9befbaf9cb96dc38aac401`: standalone pinned model-only directory CLI (`media`), actual fixture CLI media JSON -> import -> verify success, and production native-importer bridge. No network/App/runtime copied or trusted external manifest accepted. osstack task_8d9d479b/run_d4d2a174-ebc7-4f3d-a4fd-bd1e0643a4d7 and task_a25ec173/run_9faf9f31-1341-4512-aae1-a4da84260ce4 passed. Subsequent verify success/location regression passed; 14 related Python tests also passed. Complete Sonnet5.5 dependency audit found no trust blocker but three delivery blockers; fixture CLI success, ownership/space and canonical-path documentation addressed. Scoped follow-up confirmed two closed and requested verify success/green evidence, now independently verified (not re-audited). Actual firstParty/canonical model evidence, USD0.2141058 and USD0.0930898 list estimates separately retained, not paid receipts. Workflow SDK invocation updated/YAML parsed, no push/new CI. U07 IN_PROGRESS for directory bridge only; dependencies/signing/runtime split/notices/real media remain. VoiceOver DEFERRED; actual GUI/full-model release NOT_RUN. See PR84 standalone-model-media.md. No real models installed/deleted, production activation or GitHub upload.
+
+
+## 2026-10-07 · U06 opt-in downloader and persistent native component job
+
+PR84 local `215c33eb7befdee01f7fdf1ae078c18dcdd0a209`: user-entered HTTPS mirror with pinned compiled catalog, bounded bulk URLSessionDataDelegate transfer, no trusted server manifest, redirect refusal, body size/hash validation, cancellation and owned temporary cleanup; native explicit download/import/cancel controls. ModelComponentJob owns worker/completion/state beyond settings lifetime; current views observe completionRevision. Safe missing model permits download, valid cache suppresses it, unsafe/hash errors reject; conservative source+import capacity checked first. No real mirror/download/install or automatic ASR startup.
+
+osstack task_7a16bdf9/run_36492c79-aaee-4f31-a4d9-d74db92a4a1b initial pass; audit then exposed four blockers. Repaired task_3fcf988b/run_e81dc6a3-22c8-4e05-8a9c-7fd66e72f269 and final task_50b9e6b7/run_a5892ccf-50fc-4785-9ce6-053cffbec1b7 passed actual synthetic URLProtocol status/encoding/size/hash/redirect, stalled-body cancel, owner duplicate/cancel/success completion, absent/valid/corrupt preflight and impossible-capacity-no-HTTP cases; offline import/media CLI bridge, native build and Ruff/diff. Redirect event initially timed out, corrected by immediate terminal refusal. Final asynchronous cancel recommendation additionally passed harness/build/Ruff; explicit continuation type compile failure corrected. All temporary test data isolated; GUI recreation is compile/static evidence, NOT_RUN in real UI.
+
+Actual complete-source Sonnet5.5 firstParty canonical/modelUsage evidence: initial four-blocker review USD0.3046958 list, repaired conditional review USD0.3402678 list, final bounded disposition USD0.2721018 list. No remaining stated F1/F2/F3 trust/integrity blocker at scoped disposition; no release approval. Small final asynchronous-cancel change was independently tested after that frozen review, not re-audited. Estimates are not subscription charges and are not combined with posted Actions receipts or asserted as budget balance. No new CI/push/production activity. VoiceOver remains DEFERRED; real throughput/TLS/pre-header interruption/diskfull/multi-process capacity/crash sweep/resume/signing/installed acceptance remain. U06 IN_PROGRESS; full release incomplete. Details in PR84 docs/verification/pinned-model-download.md.
