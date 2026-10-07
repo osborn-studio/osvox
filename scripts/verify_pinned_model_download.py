@@ -30,6 +30,15 @@ final class Fixture: URLProtocol {
  }
  override func stopLoading() {}
 }
+final class ProgressCapture: @unchecked Sendable {
+ let lock = NSLock()
+ private var values: [PinnedModelDownload.Progress] = []
+ private var callback: PinnedModelDownload.Reporter?
+ func append(_ value: PinnedModelDownload.Progress) { lock.lock(); values.append(value); lock.unlock() }
+ func snapshots() -> [PinnedModelDownload.Progress] { lock.lock(); defer { lock.unlock() }; return values }
+ func keep(_ report: @escaping PinnedModelDownload.Reporter) { lock.lock(); callback = report; lock.unlock() }
+ func sendOld(_ snapshot: PinnedModelDownload.Progress) { lock.lock(); let report = callback; lock.unlock(); report?(snapshot) }
+}
 @main struct Check {
  @MainActor static func main() async throws {
   let parent = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -196,14 +205,19 @@ final class Fixture: URLProtocol {
    cache = nil // Simulated process/session recreation, not system background transfer proof.
    cache = try VerifiedModelDownloadCache(parent: resumeParent, mirror: mirror, manifest: resumeManifest)
    requests = []
-   let resumed = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache) { url, _, emit in
+   let resumeProgress = ProgressCapture()
+   let resumed = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache, progress: { resumeProgress.append($0) }) { url, _, emit in
     requests.append(url.lastPathComponent); try emit(secondBytes)
    }
    precondition(requests == ["b.bin"])
+   precondition(resumeProgress.snapshots().last == .init(receivedBytes: 3, reusedBytes: 3, verifiedBytes: 6, totalBytes: 6))
+   precondition(resumeProgress.snapshots().allSatisfy { $0.valid })
    try ModelTreeVerifier.verify(root: resumed, manifest: resumeManifest)
    try fm.removeItem(at: resumed)
    requests = []
-   let reused = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache) { _, _, _ in preconditionFailure("verified files redownloaded") }
+   let allReusedProgress = ProgressCapture()
+   let reused = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache, progress: { allReusedProgress.append($0) }) { _, _, _ in preconditionFailure("verified files redownloaded") }
+   precondition(allReusedProgress.snapshots().last == .init(receivedBytes: 0, reusedBytes: 6, verifiedBytes: 6, totalBytes: 6))
    try ModelTreeVerifier.verify(root: reused, manifest: resumeManifest)
    try fm.removeItem(at: reused)
    let preserved = cache!.root.appendingPathComponent(hash)
@@ -235,6 +249,47 @@ final class Fixture: URLProtocol {
    admitted = []
    try fm.removeItem(at: resumeParent) // Owned synthetic fixture only; production cache is never deleted here.
    print("PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal")
+  }
+  do {
+   let old = ProgressCapture(), expected = PinnedModelDownload.Progress(receivedBytes: 3, reusedBytes: 0, verifiedBytes: 0, totalBytes: 6)
+   precondition(job.startDownload(success: "progress done", failure: { _ in "failure" }) { report in
+    old.keep(report); report(expected)
+    report(.init(receivedBytes: -1, reusedBytes: 0, verifiedBytes: 0, totalBytes: 6))
+    report(.init(receivedBytes: 1, reusedBytes: 0, verifiedBytes: 0, totalBytes: 6))
+    try await Task.sleep(nanoseconds: 150_000_000); return parent
+   })
+   for _ in 0..<200 { if job.downloadProgress == expected { break }; try await Task.sleep(nanoseconds: 1_000_000) }
+   precondition(job.downloadProgress == expected)
+   try await Task.sleep(nanoseconds: 30_000_000)
+   precondition(job.downloadProgress == expected) // Give rejected reports time to drain.
+   for _ in 0..<200 { if !job.busy { break }; try await Task.sleep(nanoseconds: 10_000_000) }
+   precondition(!job.busy && job.downloadProgress == nil)
+   precondition(job.startDownload(success: "next done", failure: { _ in "failure" }) { report in
+    report(.init(receivedBytes: 0, reusedBytes: 3, verifiedBytes: 0, totalBytes: 6))
+    try await Task.sleep(nanoseconds: 150_000_000); return parent
+   })
+   for _ in 0..<200 { if job.downloadProgress != nil { break }; try await Task.sleep(nanoseconds: 1_000_000) }
+   precondition(job.downloadProgress == .init(receivedBytes: 0, reusedBytes: 3, verifiedBytes: 0, totalBytes: 6))
+   old.sendOld(.init(receivedBytes: 3, reusedBytes: 3, verifiedBytes: 3, totalBytes: 6)) // Dominates new counters: only old token can reject it.
+   try await Task.sleep(nanoseconds: 30_000_000)
+   precondition(job.downloadProgress == .init(receivedBytes: 0, reusedBytes: 3, verifiedBytes: 0, totalBytes: 6))
+   for _ in 0..<200 { if !job.busy { break }; try await Task.sleep(nanoseconds: 10_000_000) }
+   precondition(!job.busy)
+   precondition(job.downloadProgress == nil)
+   old.sendOld(.init(receivedBytes: 3, reusedBytes: 3, verifiedBytes: 3, totalBytes: 6))
+   try await Task.sleep(nanoseconds: 10_000_000)
+   precondition(job.downloadProgress == nil)
+   precondition(!PinnedModelDownload.Progress(receivedBytes: 4, reusedBytes: 3, verifiedBytes: 0, totalBytes: 6).valid)
+   precondition(!PinnedModelDownload.Progress(receivedBytes: 1, reusedBytes: 1, verifiedBytes: 3, totalBytes: 6).valid)
+   precondition(job.startDownload(success: "coalesced", failure: { _ in "failure" }) { report in
+    for count in 0...1000 { report(.init(receivedBytes: Int64(count), reusedBytes: 0, verifiedBytes: 0, totalBytes: 1000)) }
+    try await Task.sleep(nanoseconds: 150_000_000); return parent
+   })
+   for _ in 0..<200 { if job.downloadProgress?.receivedBytes == 1000 { break }; try await Task.sleep(nanoseconds: 1_000_000) }
+   precondition(job.downloadProgress == .init(receivedBytes: 1000, reusedBytes: 0, verifiedBytes: 0, totalBytes: 1000))
+   for _ in 0..<200 { if !job.busy { break }; try await Task.sleep(nanoseconds: 10_000_000) }
+   precondition(!job.busy && job.downloadProgress == nil)
+   print("PASS: received/reused/verified progress totals, invalid and regressive snapshot rejection, stale previous-job callback rejection")
   }
   print("PASS: synthetic HTTP success/status/encoding/oversize/truncation/hash; bounded transport; cancellation cleanup; mirror restrictions. No real network.")
  }

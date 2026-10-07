@@ -1,0 +1,6 @@
+{
+  "macos/VoxLog/Services/PinnedModelDownload.swift": "a70999bb50d066dc00e88d5131cfd576b345de2b0d3a74af3d66e22048d7d4aa",
+  "macos/VoxLog/Services/ModelComponentJob.swift": "fa9bd4a39c2f044613e04b41841c37242eb66ee15463c1712dda4881483c9814",
+  "macos/VoxLog/UI/Settings/ASRSettingsCard.swift": "49f11ac6cc8b0cda481162b45587f202a4fead5f7eecac6de6f77e4b36e5c3d2",
+  "scripts/verify_pinned_model_download.py": "f4060649183eb00d103c8d9879e81e31843ff7295a5fe93497c60e9482f2d132"
+}

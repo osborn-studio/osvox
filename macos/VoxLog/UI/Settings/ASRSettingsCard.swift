@@ -485,6 +485,11 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
             Button(L("从镜像下载并安装 Qwen", "Download and install Qwen from mirror")) { downloadModel() }
                 .disabled(modelImporting || modelChecking || localModelAvailable || qwen3Toggling || modelMirror.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("localASR.downloadModel")
+            if componentJob.busy, componentJob.downloading, let progress = componentJob.downloadProgress {
+                Text(L("本次接收：", "Received this attempt: ") + "\(progress.receivedBytes) " + L("字节；复用：", "bytes; reused: ") + "\(progress.reusedBytes) " + L("字节；校验通过：", "bytes; verified: ") + "\(progress.verifiedBytes)/\(progress.totalBytes) " + L("字节。接收或文件校验通过均不代表安装完成。", "bytes. Received or file-verified bytes do not mean installation is complete."))
+                    .font(.caption).monospacedDigit().foregroundStyle(TF.settingsTextSecondary)
+                    .accessibilityIdentifier("localASR.downloadProgress")
+            }
             Text(L("约 1.9 GB，镜像目录须直接提供固定版本文件，运营者可见下载请求。完整校验后安装；关闭设置不会取消，可重新打开取消。", "About 1.9 GB; mirror directory must directly serve pinned files and its operator sees requests. Installation follows full verification. Closing settings does not cancel; reopen to cancel."))
                 .font(.caption).foregroundStyle(TF.settingsTextSecondary)
             if localModelAvailable && !modelChecking {
@@ -521,10 +526,10 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
             return
         }
         let parent = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        componentJob.start(downloading: true,
+        componentJob.startDownload(
             success: L("下载与安装校验通过；未自动启动识别。", "Download and installation verified; ASR was not started."),
-            failure: componentFailureMessage) {
-                return try await PinnedModelDownload.qwenAndImport(mirror: mirror, parent: parent)
+            failure: componentFailureMessage) { report in
+                return try await PinnedModelDownload.qwenAndImport(mirror: mirror, parent: parent, progress: report)
             }
     }
 
