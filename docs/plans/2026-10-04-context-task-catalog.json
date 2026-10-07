@@ -492,7 +492,7 @@
     {
       "id": "U07",
       "title": "模型与更新专项任务 T07",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "depends_on": [
         "U02",
         "U04",
@@ -508,7 +508,8 @@
         "audit_disposition",
         "applicable_live_acceptance",
         "release_or_explicit_pending_gate"
-      ]
+      ],
+      "implementation_note": "PR84 c8d36b2 standalone pinned media directory CLI plus synthetic media/import/verify and native importer bridge passed. Production trusted catalog unchanged. Full runtime/media split, notice review, signing, installed acceptance and existing dependencies remain pending; not release-complete."
     },
     {
       "id": "U08a",
