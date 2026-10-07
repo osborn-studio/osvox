@@ -1,0 +1,1 @@
+{"pkijs":"3.4.1","rows":[{"parameters":true,"extra":false,"valid":true},{"parameters":true,"extra":true,"valid":false},{"parameters":false,"extra":false,"valid":false},{"parameters":false,"extra":true,"valid":false}],"scope":"maintained engine uses WebCrypto; no custom verifier added"}
