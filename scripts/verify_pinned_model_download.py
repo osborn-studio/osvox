@@ -251,13 +251,72 @@ final class ProgressCapture: @unchecked Sendable {
    try Data("xyz".utf8).write(to: preserved)
    do { _ = try cache!.contains(first); preconditionFailure("corrupt checkpoint accepted") } catch ModelTreeVerifier.Failure.hashMismatch {}
    precondition(try! Data(contentsOf: preserved) == Data("xyz".utf8))
-   try data.write(to: preserved)
+   precondition(!(try! cache!.reusableOrQuarantine(first)))
+   let container = cache!.root.deletingLastPathComponent()
+   let quarantined = try fm.contentsOfDirectory(atPath: container.path).filter { $0.hasPrefix(".quarantine-") }
+   precondition(quarantined.count == 1)
+   precondition(try! Data(contentsOf: container.appendingPathComponent(quarantined[0])) == Data("xyz".utf8))
+   let recovered = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache) { url, _, emit in
+    precondition(url.lastPathComponent == "a.json")
+    try emit(data)
+   }
+   try ModelTreeVerifier.verify(root: recovered, manifest: resumeManifest)
+   try fm.removeItem(at: recovered)
+   try Data("invalid length".utf8).write(to: preserved)
+   precondition(!(try! cache!.reusableOrQuarantine(first)))
+   let sizeRecovery = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache) { url, _, emit in
+    precondition(url.lastPathComponent == "a.json")
+    try emit(data)
+   }
+   try ModelTreeVerifier.verify(root: sizeRecovery, manifest: resumeManifest)
+   try fm.removeItem(at: sizeRecovery)
    precondition(chmod(preserved.path, 0o640) == 0)
    do { _ = try cache!.contains(first); preconditionFailure("group-readable cache accepted") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   do { _ = try cache!.reusableOrQuarantine(first); preconditionFailure("unsafe cache quarantined") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   precondition(fm.fileExists(atPath: preserved.path))
    precondition(chmod(preserved.path, 0o600) == 0)
+   for index in 1...2 {
+    let name = container.appendingPathComponent(".quarantine-fixture-\(index)")
+    precondition(fm.createFile(atPath: name.path, contents: Data(), attributes: [.posixPermissions: 0o600]))
+   }
+   try Data("too long".utf8).write(to: preserved)
+   do { _ = try cache!.reusableOrQuarantine(first); preconditionFailure("quarantine cap ignored") } catch VerifiedModelDownloadCache.Failure.capacity {}
+   precondition(try! Data(contentsOf: preserved) == Data("too long".utf8))
+   try data.write(to: preserved)
+   try Data("preserve corrupt known bytes".utf8).write(to: preserved)
+   let leftover = cache!.root.appendingPathComponent(".partial-crash-fixture")
+   precondition(fm.createFile(atPath: leftover.path, contents: Data("preserve crash bytes".utf8), attributes: [.posixPermissions: 0o600]))
    try cache!.discardVerified(manifest: resumeManifest)
    precondition(!fm.fileExists(atPath: cache!.root.path))
+   let archives = try fm.contentsOfDirectory(atPath: container.path).filter { $0.hasPrefix(".retained-job-") }
+   precondition(archives.count == 1)
+   precondition(try! Data(contentsOf: container.appendingPathComponent(archives[0]).appendingPathComponent(hash)) == Data("preserve corrupt known bytes".utf8))
+   do { _ = try cache!.contains(first); preconditionFailure("retired lease reused") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   precondition(try! Data(contentsOf: container.appendingPathComponent(archives[0]).appendingPathComponent(leftover.lastPathComponent)) == Data("preserve crash bytes".utf8))
+   cache = nil // Releasing the old lease is required before reopening the same job.
+   do {
+    let fresh = try VerifiedModelDownloadCache(parent: resumeParent, mirror: mirror, manifest: resumeManifest)
+    precondition(!(try! fresh.contains(first)))
+    let freshCrash = fresh.root.appendingPathComponent(".partial-second-fixture")
+    precondition(fm.createFile(atPath: freshCrash.path, contents: Data("retained".utf8), attributes: [.posixPermissions: 0o600]))
+    var ownedArchives: [URL] = []
+    for index in 1...3 {
+     let placeholder = container.appendingPathComponent(".retained-job-fixture-\(index)")
+     try fm.createDirectory(at: placeholder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+     ownedArchives.append(placeholder)
+    }
+    do { try fresh.discardVerified(manifest: resumeManifest); preconditionFailure("retained job cap ignored") } catch VerifiedModelDownloadCache.Failure.capacity {}
+    precondition(try! Data(contentsOf: freshCrash) == Data("retained".utf8))
+    for placeholder in ownedArchives { try fm.removeItem(at: placeholder) } // Owned test fixtures only.
+    try fresh.discardVerified(manifest: resumeManifest)
+   }
    cache = nil
+   do {
+    let held = try VerifiedModelDownloadCache(parent: resumeParent, mirror: mirror, manifest: resumeManifest)
+    do { try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: resumeParent, manifest: resumeManifest); preconditionFailure("busy cleanup accepted") } catch VerifiedModelDownloadCache.Failure.busy {}
+    withExtendedLifetime(held) {}
+   }
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: resumeParent, manifest: resumeManifest)
    let copySource = resumeParent.appendingPathComponent("copy-source")
    try fm.createDirectory(at: copySource, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
    precondition(fm.createFile(atPath: copySource.appendingPathComponent("a.json").path, contents: data, attributes: [.posixPermissions: 0o600]))
@@ -272,8 +331,36 @@ final class ProgressCapture: @unchecked Sendable {
     admitted.append(try VerifiedModelDownloadCache(parent: resumeParent, mirror: URL(string: "https://fixture-\(index).invalid/pinned")!, manifest: resumeManifest))
    }
    do { _ = try VerifiedModelDownloadCache(parent: resumeParent, mirror: URL(string: "https://fifth.invalid/pinned")!, manifest: resumeManifest); preconditionFailure("checkpoint job cap ignored") } catch VerifiedModelDownloadCache.Failure.capacity {}
+   let beforeAbsentCleanup = try fm.contentsOfDirectory(atPath: container.path).sorted()
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: URL(string: "https://fifth.invalid/pinned")!, parent: resumeParent, manifest: resumeManifest)
+   precondition(try! fm.contentsOfDirectory(atPath: container.path).sorted() == beforeAbsentCleanup)
    for checkpoint in admitted { try checkpoint.discardVerified(manifest: resumeManifest) }
    admitted = []
+   let emptyCleanupParent = resumeParent.appendingPathComponent("empty-cleanup-parent")
+   try fm.createDirectory(at: emptyCleanupParent, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: emptyCleanupParent, manifest: resumeManifest)
+   precondition(try! fm.contentsOfDirectory(atPath: emptyCleanupParent.path).isEmpty)
+   let overflowing = emptyCleanupParent.appendingPathComponent("VoxAgentModelDownloadCheckpoints")
+   try fm.createDirectory(at: overflowing, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   for index in 0..<129 { precondition(fm.createFile(atPath: overflowing.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600])) }
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: emptyCleanupParent, manifest: resumeManifest)
+   precondition(try! fm.contentsOfDirectory(atPath: overflowing.path).count == 129)
+   let boundParent = resumeParent.appendingPathComponent("bound-cleanup-parent")
+   try fm.createDirectory(at: boundParent, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   do { let initial = try VerifiedModelDownloadCache(parent: boundParent, mirror: mirror, manifest: resumeManifest); try initial.discardVerified(manifest: resumeManifest) }
+   let boundContainer = boundParent.appendingPathComponent("VoxAgentModelDownloadCheckpoints")
+   let initialCount = try fm.contentsOfDirectory(atPath: boundContainer.path).count
+   for index in initialCount..<128 { precondition(fm.createFile(atPath: boundContainer.appendingPathComponent("foreign-\(index)").path, contents: Data(), attributes: [.posixPermissions: 0o600])) }
+   do { _ = try VerifiedModelDownloadCache(parent: boundParent, mirror: mirror, manifest: resumeManifest); preconditionFailure("129th directory admitted") } catch VerifiedModelDownloadCache.Failure.capacity {}
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: boundParent, manifest: resumeManifest)
+   precondition(try! fm.contentsOfDirectory(atPath: boundContainer.path).count == 128)
+   let boundJob = ".qwen-checkpoint-" + (try VerifiedModelDownloadCache.identifier(mirror: mirror, manifest: resumeManifest))
+   try fm.createDirectory(at: boundContainer.appendingPathComponent(boundJob), withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   let missingLock = boundContainer.appendingPathComponent(boundJob + ".lock")
+   try fm.removeItem(at: missingLock) // Owned synthetic lock; tests cleanup cannot recreate it.
+   do { try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: boundParent, manifest: resumeManifest); preconditionFailure("missing lock recreated") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   precondition(!fm.fileExists(atPath: missingLock.path))
+   precondition(fm.fileExists(atPath: boundContainer.appendingPathComponent(boundJob).path))
    try fm.removeItem(at: resumeParent) // Owned synthetic fixture only; production cache is never deleted here.
    print("PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal")
   }

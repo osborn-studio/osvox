@@ -1,0 +1,4 @@
+PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal
+PASS: received/reused/verified progress totals, invalid and regressive snapshot rejection, stale previous-job callback rejection
+PASS: synthetic HTTP success/status/encoding/oversize/truncation/hash; bounded transport; cancellation cleanup; mirror restrictions. No real network.
+PASS: independent-process lease exclusion, SIGKILL lease release, complete synthetic checkpoint rehash after process restart

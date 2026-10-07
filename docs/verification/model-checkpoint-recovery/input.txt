@@ -1,0 +1,866 @@
+Design review only. Current known lifecycle blockers: corrupt checkpoint permanently prevents retry; abandoned crash files/job capacity require explicit operator recovery. No deletion of user data, installed models or arbitrary filename matches is authorized. Propose the smallest executable non-destructive recovery design preserving active job leases and no-overwrite model publication. Audit ModelStore/ASRResolver context explicitly. Identify acceptance tests and still unresolved blockers. Do not claim code pass.
+macos/VoxLog/Services/VerifiedModelDownloadCache.swift
+import Foundation
+import Darwin
+
+/// Persistent complete-file checkpoints, never URLSession resumeData or a model activation receipt.
+/// Lifetime lease serializes this mirror/catalog job; every reuse rehashes trusted catalog bytes.
+final class VerifiedModelDownloadCache {
+    enum Failure: Error { case unavailable, busy, capacity }
+    let root: URL
+    private let lease: Int32
+    private let rootFD: Int32
+    private let containerFD: Int32
+    private let name: String
+    private let copyFile: (URL, URL) throws -> Void
+    static func identifier(mirror: URL, manifest: ModelManifest) throws -> String {
+        try PinnedModelDownload.validateMirror(mirror)
+        return ModelManifest.hash(Data(("vox-model-checkpoint/v1|" + mirror.absoluteString + "|" + manifest.digest).utf8))
+    }
+    init(parent: URL, mirror: URL, manifest: ModelManifest, copyFile: @escaping (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }) throws {
+        let parentFD = try ModelTreeVerifier.openRoot(parent)
+        defer { close(parentFD) }
+        let containerName = "VoxAgentModelDownloadCheckpoints"
+        if mkdirat(parentFD, containerName, 0o700) != 0 && errno != EEXIST { throw Failure.unavailable }
+        let containerFD = openat(parentFD, containerName, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard containerFD >= 0 else { throw Failure.unavailable }
+        var containerOwned = false
+        defer { if !containerOwned { close(containerFD) } }
+        var containerInfo = stat()
+        guard fstat(containerFD, &containerInfo) == 0, containerInfo.st_uid == geteuid(), containerInfo.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        let container = parent.appendingPathComponent(containerName, isDirectory: true)
+        let admission = openat(containerFD, ".admission.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard admission >= 0 else { throw Failure.unavailable }; defer { close(admission) }
+        var admissionInfo = stat()
+        guard fstat(admission, &admissionInfo) == 0, admissionInfo.st_mode & S_IFMT == S_IFREG,
+              admissionInfo.st_uid == geteuid(), admissionInfo.st_nlink == 1, admissionInfo.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        guard flock(admission, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
+        let identifier = try Self.identifier(mirror: mirror, manifest: manifest)
+        let name = ".qwen-checkpoint-" + identifier
+        // Hard bound on retained mirror/catalog jobs; accepted installs remove their own complete artifacts.
+        // Stale or foreign files are preserved, never swept based only on a filename.
+        let entries = try Self.boundedNames(containerFD)
+        let jobs = entries.filter { $0.range(of: #"^\.qwen-checkpoint-[a-f0-9]{64}$"#, options: .regularExpression) != nil }
+        if !jobs.contains(name) && jobs.count >= 4 { throw Failure.capacity }
+        if !entries.contains(name + ".lock") && entries.count >= 128 { throw Failure.capacity }
+        let lockFD = openat(containerFD, name + ".lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard lockFD >= 0 else { throw Failure.unavailable }
+        var successful = false
+        defer { if !successful { close(lockFD) } }
+        var info = stat()
+        guard fstat(lockFD, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_uid == geteuid(), info.st_nlink == 1, info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        guard flock(lockFD, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
+        if mkdirat(containerFD, name, 0o700) != 0 && errno != EEXIST { throw Failure.unavailable }
+        let fd = openat(containerFD, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw Failure.unavailable }
+        guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else {
+            close(fd); throw Failure.unavailable
+        }
+        self.root = container.appendingPathComponent(name, isDirectory: true)
+        self.lease = lockFD; self.rootFD = fd; self.containerFD = containerFD; self.name = name; self.copyFile = copyFile; successful = true; containerOwned = true
+    }
+    deinit { close(rootFD); close(lease); close(containerFD) }
+    private static func boundedNames(_ fd: Int32) throws -> [String] {
+        let scan = fcntl(fd, F_DUPFD_CLOEXEC, 0)
+        guard scan >= 0 else { throw Failure.unavailable }
+        guard let stream = fdopendir(scan) else { close(scan); throw Failure.unavailable }
+        defer { closedir(stream) }
+        var names: [String] = []
+        while true {
+            errno = 0
+            guard let entry = readdir(stream) else {
+                guard errno == 0 else { throw Failure.unavailable }; return names
+            }
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
+            }
+            if name == "." || name == ".." { continue }
+            guard names.count < 128 else { throw Failure.capacity }
+            names.append(name)
+        }
+    }
+    private func flat(_ entry: ModelManifest.Entry, name: String? = nil) -> ModelManifest.Entry {
+        .init(path: name ?? entry.sha256, size: entry.size, sha256: entry.sha256)
+    }
+    func contains(_ entry: ModelManifest.Entry) throws -> Bool {
+        var info = stat()
+        if fstatat(rootFD, entry.sha256, &info, AT_SYMLINK_NOFOLLOW) != 0 {
+            guard errno == ENOENT else { throw Failure.unavailable }; return false
+        }
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(), info.st_nlink == 1,
+              info.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+        try ModelTreeVerifier.verify(entry: flat(entry), root: root)
+        return true
+    }
+    func emit(_ entry: ModelManifest.Entry, to writer: (Data) throws -> Void) throws {
+        guard try contains(entry) else { throw Failure.unavailable }
+        let fd = openat(rootFD, entry.sha256, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw Failure.unavailable }; defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_uid == geteuid(), info.st_nlink == 1, info.st_mode & 0o077 == 0,
+              info.st_size == entry.size else { throw Failure.unavailable }
+        var buffer = [UInt8](repeating: 0, count: 1024 * 1024), total: Int64 = 0
+        while true {
+            try Task.checkCancellation()
+            let count = buffer.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
+            if count < 0 && errno == EINTR { continue }
+            guard count >= 0 else { throw Failure.unavailable }
+            if count == 0 { break }
+            total += Int64(count); guard total <= entry.size else { throw Failure.unavailable }
+            try writer(Data(buffer.prefix(count)))
+        }
+        guard total == entry.size else { throw Failure.unavailable }
+        // The destination is verified again before installation; this read is not a lasting trust receipt.
+    }
+    func retain(_ entry: ModelManifest.Entry, from source: URL) throws {
+        if try contains(entry) { return }
+        try ModelTreeVerifier.verify(entry: entry, root: source)
+        let name = ".partial-" + UUID().uuidString
+        let temporary = root.appendingPathComponent(name)
+        var ownsTemporary = false
+        defer { if ownsTemporary { try? FileManager.default.removeItem(at: temporary) } }
+        var existing = stat()
+        guard fstatat(rootFD, name, &existing, AT_SYMLINK_NOFOLLOW) != 0, errno == ENOENT else { throw Failure.unavailable }
+        ownsTemporary = true // Includes a partially created output when copy reports failure.
+        try copyFile(source.appendingPathComponent(entry.path), temporary)
+        // Copies can preserve readable source modes. Only the owned output is made private;
+        // never chmod the caller's source or a linked/non-regular destination.
+        let privateFD = openat(rootFD, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard privateFD >= 0 else { throw Failure.unavailable }
+        var privateInfo = stat()
+        let privatized = fstat(privateFD, &privateInfo) == 0
+            && privateInfo.st_mode & S_IFMT == S_IFREG
+            && privateInfo.st_uid == geteuid() && privateInfo.st_nlink == 1
+            && fchmod(privateFD, 0o600) == 0
+        close(privateFD)
+        guard privatized else { throw Failure.unavailable }
+        try ModelTreeVerifier.verify(entry: flat(entry, name: name), root: root)
+        let fd = openat(rootFD, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw Failure.unavailable }
+        let flushed = fsync(fd) == 0; close(fd)
+        guard flushed, renameatx_np(rootFD, name, rootFD, entry.sha256, UInt32(RENAME_EXCL)) == 0 else { throw Failure.unavailable }
+        ownsTemporary = false
+        guard fsync(rootFD) == 0 else { throw Failure.unavailable }
+    }
+    /// Call only after importer success; removes only this job's reverified known model bytes.
+    /// Unexpected files and crash leftovers prevent directory removal and remain for explicit operator review.
+    func discardVerified(manifest: ModelManifest) throws {
+        var hashes = Set<String>()
+        for entry in manifest.files where hashes.insert(entry.sha256).inserted {
+            if try contains(entry) {
+                guard unlinkat(rootFD, entry.sha256, 0) == 0 else { throw Failure.unavailable }
+            }
+        }
+        guard fsync(rootFD) == 0 else { throw Failure.unavailable }
+        var opened = stat(), named = stat()
+        guard fstat(rootFD, &opened) == 0, fstatat(containerFD, name, &named, AT_SYMLINK_NOFOLLOW) == 0,
+              opened.st_dev == named.st_dev, opened.st_ino == named.st_ino else { throw Failure.unavailable }
+        // rmdir cannot recurse through or delete any unexpected contents.
+        guard unlinkat(containerFD, name, AT_REMOVEDIR) == 0, fsync(containerFD) == 0 else { throw Failure.unavailable }
+    }
+
+}
+
+macos/VoxLog/Services/PinnedModelDownload.swift
+import Foundation
+import Darwin
+
+/// Downloads only catalog bytes into an isolated temporary source, never publishes a model.
+/// Hash verification is the trust anchor; mirror metadata and redirects are never trusted.
+enum PinnedModelDownload {
+    enum Failure: Error { case mirror, response, oversized, incomplete, alreadyInstalled, installedCheckpointCleanupUnconfirmed }
+    typealias Transport = (URL, Int64, @escaping (Data) throws -> Void) async throws -> Void
+
+    struct Progress: Equatable, Sendable {
+        let receivedBytes: Int64
+        let reusedBytes: Int64
+        let verifiedBytes: Int64
+        let totalBytes: Int64
+        var valid: Bool {
+            totalBytes >= 0 && totalBytes <= 16 * 1024 * 1024 * 1024
+                && receivedBytes >= 0 && reusedBytes >= 0 && verifiedBytes >= 0
+                && receivedBytes <= totalBytes && reusedBytes <= totalBytes - receivedBytes
+                && verifiedBytes <= receivedBytes + reusedBytes
+        }
+    }
+    typealias Reporter = @Sendable (Progress) -> Void
+
+    static func validateMirror(_ mirror: URL) throws {
+        guard mirror.scheme == "https", let host = mirror.host, !host.isEmpty,
+              mirror.user == nil, mirror.password == nil, mirror.query == nil,
+              mirror.fragment == nil else { throw Failure.mirror }
+    }
+
+    static func qwen(mirror: URL, parent: URL, progress: Reporter? = nil) async throws -> URL {
+        let manifest = try QwenModelCatalog.manifest()
+        if try installedModel(in: ASRComponentResolver.defaultRoot(applicationSupport: parent),
+            modelID: QwenModelCatalog.modelID, manifest: manifest) { throw Failure.alreadyInstalled }
+        let checkpoint = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest)
+        return try await download(mirror: mirror, parent: parent, manifest: manifest, checkpoint: checkpoint, progress: progress,
+            additionalBytes: ModelStore.requiredImportBytes(manifest: manifest, cachedHashes: []),
+            transport: { try await stream(url: $0, maximum: $1, emit: $2) })
+    }
+
+    static func qwenAndImport(mirror: URL, parent: URL, progress: Reporter? = nil) async throws -> URL {
+        let source = try await qwen(mirror: mirror, parent: parent, progress: progress)
+        defer { try? FileManager.default.removeItem(at: source) }
+        try Task.checkCancellation()
+        let installed = try OfflineModelImporter.importQwen(source: source, applicationSupport: parent)
+        do {
+            let manifest = try QwenModelCatalog.manifest()
+            let checkpoint = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest)
+            try checkpoint.discardVerified(manifest: manifest)
+        } catch { throw Failure.installedCheckpointCleanupUnconfirmed }
+        return installed
+    }
+
+    /// Absence of this revision in a safe existing store permits installation, never corrupt bytes.
+    static func installedModel(in root: URL, modelID: String, manifest: ModelManifest) throws -> Bool {
+        do { return try ASRComponentResolver.managedModelIfPresent(in: root, modelID: modelID, manifest: manifest) != nil }
+        catch ASRComponentResolver.Failure.missingModel { return false }
+    }
+
+    static func download(mirror: URL, parent: URL, manifest: ModelManifest, checkpoint: VerifiedModelDownloadCache? = nil, progress: Reporter? = nil, additionalBytes: UInt64 = 0, transport: Transport) async throws -> URL {
+        try validateMirror(mirror)
+        try Task.checkCancellation()
+        let fd = try ModelTreeVerifier.openRoot(parent)
+        defer { close(fd) }
+        var volume = statfs()
+        guard fstatfs(fd, &volume) == 0, volume.f_bsize > 0,
+              volume.f_bavail >= (UInt64(manifest.totalBytes) + additionalBytes + (checkpoint == nil ? 0 : UInt64(manifest.totalBytes)) + 64 * 1024 * 1024 + UInt64(volume.f_bsize) - 1) / UInt64(volume.f_bsize)
+        else { throw ModelTreeVerifier.Failure.insufficientSpace }
+        let directory = parent.appendingPathComponent(".qwen-download-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        var complete = false
+        defer { if !complete { try? FileManager.default.removeItem(at: directory) } }
+        var received: Int64 = 0, reused: Int64 = 0, verified: Int64 = 0
+        var lastReportedBytes: Int64 = 0, lastReportedTime = ProcessInfo.processInfo.systemUptime
+        func report(force: Bool = false) {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard force || received + reused - lastReportedBytes >= 4 * 1024 * 1024 || now - lastReportedTime >= 0.25 else { return }
+            progress?(.init(receivedBytes: received, reusedBytes: reused, verifiedBytes: verified, totalBytes: manifest.totalBytes))
+            lastReportedBytes = received + reused; lastReportedTime = now
+        }
+        report(force: true)
+        for entry in manifest.files {
+            try Task.checkCancellation()
+            let file = directory.appendingPathComponent(entry.path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let output = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard output >= 0 else { throw ModelTreeVerifier.Failure.writeFailed }
+            do {
+                var count: Int64 = 0
+                let reusing = try checkpoint?.contains(entry) ?? false
+                let receive: (Data) throws -> Void = { data in
+                    // Delegate emits outside a Swift task; Transfer cancellation serializes with writes.
+                    try Task.checkCancellation()
+                    guard Int64(data.count) <= entry.size - count else { throw Failure.oversized }
+                    try data.withUnsafeBytes { buffer in
+                        var offset = 0
+                        while offset < data.count {
+                            let written = write(output, buffer.baseAddress!.advanced(by: offset), data.count - offset)
+                            if written < 0 && errno == EINTR { continue }
+                            guard written > 0 else { throw ModelTreeVerifier.Failure.writeFailed }
+                            offset += written
+                        }
+                    }
+                    count += Int64(data.count)
+                    if reusing { reused += Int64(data.count) } else { received += Int64(data.count) }
+                    report()
+                }
+                if let checkpoint, reusing {
+                    try checkpoint.emit(entry, to: receive)
+                } else {
+                    try await transport(mirror.appendingPathComponent(entry.path), entry.size, receive)
+                }
+                guard count == entry.size else { throw Failure.incomplete }
+                guard fsync(output) == 0 else { throw ModelTreeVerifier.Failure.writeFailed }
+                if let checkpoint { try checkpoint.retain(entry, from: directory) }
+                else { try ModelTreeVerifier.verify(entry: entry, root: directory) }
+                verified += entry.size; report(force: true)
+                close(output)
+            } catch {
+                close(output)
+                if Task.isCancelled { throw CancellationError() }
+                throw error
+            }
+        }
+        try Task.checkCancellation()
+        try ModelTreeVerifier.verify(root: directory, manifest: manifest)
+        complete = true
+        return directory
+    }
+
+    private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        let url: URL
+        let maximum: Int64
+        let emit: (Data) throws -> Void
+        let lock = NSLock()
+        var continuation: CheckedContinuation<Void, Error>?
+        var task: URLSessionDataTask?
+        var cancelled = false, finished = false, received: Int64 = 0
+        init(url: URL, maximum: Int64, emit: @escaping (Data) throws -> Void) {
+            self.url = url; self.maximum = maximum; self.emit = emit
+        }
+        func start(_ session: URLSession, request: URLRequest, continuation: CheckedContinuation<Void, Error>) {
+            lock.lock()
+            if cancelled {
+                finished = true; lock.unlock(); continuation.resume(throwing: CancellationError()); return
+            }
+            self.continuation = continuation
+            let task = session.dataTask(with: request); self.task = task
+            task.resume(); lock.unlock()
+        }
+        // Caller holds lock. Resume only after releasing it so cancelled writers cannot outlive await.
+        func finish(_ error: Error?) {
+            guard !finished else { lock.unlock(); return }
+            finished = true
+            let pending = continuation; continuation = nil
+            task?.cancel(); task = nil
+            lock.unlock()
+            if let error { pending?.resume(throwing: error) } else { pending?.resume() }
+        }
+        func cancel() {
+            lock.lock(); cancelled = true
+            if continuation == nil { lock.unlock(); return }
+            finish(CancellationError())
+        }
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            lock.lock()
+            guard !finished, let response = response as? HTTPURLResponse, response.statusCode == 200,
+                  response.url == url, response.expectedContentLength < 0 || response.expectedContentLength == maximum,
+                  response.value(forHTTPHeaderField: "Content-Encoding") == nil || response.value(forHTTPHeaderField: "Content-Encoding")?.lowercased() == "identity"
+            else { finish(Failure.response); completionHandler(.cancel); return }
+            lock.unlock(); completionHandler(.allow)
+        }
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            lock.lock()
+            guard !finished else { lock.unlock(); return }
+            guard Int64(data.count) <= maximum - received else { finish(Failure.oversized); return }
+            do { try emit(data); received += Int64(data.count); lock.unlock() }
+            catch { finish(error) }
+        }
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            lock.lock(); finish(error)
+        }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            lock.lock(); finish(Failure.response)
+            completionHandler(nil)
+        }
+    }
+
+    static func stream(url: URL, maximum: Int64, emit: @escaping (Data) throws -> Void, configuration: URLSessionConfiguration = .ephemeral) async throws {
+        try Task.checkCancellation()
+        let config = configuration
+        config.urlCache = nil; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
+        config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 3600
+        let transfer = Transfer(url: url, maximum: maximum, emit: emit)
+        let session = URLSession(configuration: config, delegate: transfer, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url: url)
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
+                else { transfer.start(session, request: request, continuation: continuation) }
+            }
+        } onCancel: {
+            // Do not make the main-actor Cancel button wait for an in-flight disk write.
+            DispatchQueue.global(qos: .utility).async { transfer.cancel() }
+        }
+    }
+}
+
+macos/VoxLog/Services/ModelStore.swift
+import Darwin
+import Foundation
+
+/// Append-only, offline store. Supply an App-trusted manifest and a canonical owned root.
+/// No deletion/replacement API: URLs remain stable for cooperating readers. ASR leases are separate.
+struct ModelStore {
+    enum Failure: Error { case unsafeStore, busy, invalidModelID, publicationFailed, insufficientSpace }
+    let root: URL
+
+    func importModel(source: URL, modelID: String, manifest: ModelManifest) throws -> URL {
+        guard Self.validModelID(modelID) else { throw Failure.invalidModelID }
+        let rootFD = try ModelTreeVerifier.openRoot(root)
+        defer { close(rootFD) }
+        let lock = openat(rootFD, ".writer.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard lock >= 0 else { throw Failure.unsafeStore }
+        defer { close(lock) }
+        var info = stat()
+        guard fstat(lock, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_nlink == 1, info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { throw Failure.unsafeStore }
+        guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
+        defer { flock(lock, LOCK_UN) }
+
+        let blobs = try directory(root.appendingPathComponent("blobs"))
+        let sha = try directory(blobs.appendingPathComponent("sha256"))
+        let models = try directory(root.appendingPathComponent("models"))
+        let family = try directory(models.appendingPathComponent(modelID))
+        let receipts = try directory(root.appendingPathComponent("receipts"))
+        let staging = try directory(root.appendingPathComponent("staging"))
+        let target = family.appendingPathComponent(manifest.digest, isDirectory: true)
+        if exists(target) {
+            try ModelTreeVerifier.verify(root: target, manifest: manifest)
+            try receipt(manifest: manifest, directory: receipts, staging: staging)
+            return target // Source may have disappeared; valid cache requires no source or network.
+        }
+
+        // Verify cached content before allowing it to reduce the capacity estimate.
+        var cachedHashes = Set<String>()
+        for entry in manifest.files {
+            if exists(sha.appendingPathComponent(entry.sha256)) {
+                try ModelTreeVerifier.verify(root: sha, manifest: blobManifest(entry))
+                cachedHashes.insert(entry.sha256)
+            }
+        }
+        var volume = statfs()
+        guard fstatfs(rootFD, &volume) == 0, volume.f_bsize > 0 else { throw Failure.unsafeStore }
+        let required = Self.requiredImportBytes(manifest: manifest, cachedHashes: cachedHashes)
+        guard volume.f_bavail >= (required + UInt64(volume.f_bsize) - 1) / UInt64(volume.f_bsize) else {
+            throw Failure.insufficientSpace
+        }
+        var sourceStage: URL?
+        defer { if let sourceStage { try? FileManager.default.removeItem(at: sourceStage) } }
+        for entry in manifest.files {
+            let blob = sha.appendingPathComponent(entry.sha256)
+            if cachedHashes.contains(entry.sha256) { continue }
+            if sourceStage == nil {
+                sourceStage = try ModelTreeVerifier.stage(root: source, manifest: manifest, stagingParent: staging)
+            }
+            let copied = sourceStage!.appendingPathComponent(entry.path)
+            guard chmod(copied.path, 0o444) == 0 else { throw Failure.publicationFailed }
+            try syncFile(copied)
+            try publish(copied, to: blob)
+            cachedHashes.insert(entry.sha256)
+        }
+
+        let projection = try temporaryDirectory(in: staging)
+        defer { try? FileManager.default.removeItem(at: projection) }
+        for entry in manifest.files {
+            let file = projection.appendingPathComponent(entry.path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            // Copies deliberately avoid shared writable inodes and preserve the verifier's nlink=1 rule.
+            try FileManager.default.copyItem(at: sha.appendingPathComponent(entry.sha256), to: file)
+        }
+        try ModelTreeVerifier.verify(root: projection, manifest: manifest)
+        var directories = Set<URL>([projection])
+        for entry in manifest.files {
+            let file = projection.appendingPathComponent(entry.path)
+            try syncFile(file)
+            var parent = file.deletingLastPathComponent()
+            while parent.path != projection.path {
+                directories.insert(parent)
+                parent.deleteLastPathComponent()
+            }
+        }
+        for directory in directories.sorted(by: { $0.path.count > $1.path.count }) { try syncDirectory(directory) }
+        try publish(projection, to: target)
+        try receipt(manifest: manifest, directory: receipts, staging: staging)
+        return target
+    }
+
+    static func validModelID(_ value: String) -> Bool {
+        !value.isEmpty && value.utf8.count <= 80 && !value.hasPrefix(".") &&
+        !value.hasSuffix(".") && !value.contains("..") &&
+        value.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || [45, 46].contains($0) }
+    }
+
+    /// Upper bound for this copy-based transaction, not a filesystem reservation.
+    /// Caller may count hashes as cached only after validating their size and bytes.
+    static func requiredImportBytes(manifest: ModelManifest, cachedHashes: Set<String>) -> UInt64 {
+        var missing = Set<String>()
+        var missingBytes: UInt64 = 0
+        for entry in manifest.files where !cachedHashes.contains(entry.sha256) {
+            if missing.insert(entry.sha256).inserted { missingBytes += UInt64(entry.size) }
+        }
+        let sourceStageBytes = missing.isEmpty ? 0 : UInt64(manifest.totalBytes)
+        return UInt64(manifest.totalBytes) + sourceStageBytes + missingBytes + 64 * 1024 * 1024
+    }
+
+    private func directory(_ url: URL) throws -> URL {
+        if mkdir(url.path, 0o700) != 0 && errno != EEXIST { throw Failure.unsafeStore }
+        let fd = try ModelTreeVerifier.openRoot(url)
+        close(fd)
+        try syncDirectory(url.deletingLastPathComponent())
+        return url
+    }
+
+    private func exists(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0
+    }
+
+    private func temporaryDirectory(in parent: URL) throws -> URL {
+        var name = Array(parent.appendingPathComponent("store-XXXXXX").path.utf8CString)
+        let path = name.withUnsafeMutableBufferPointer { buffer -> String? in
+            guard let result = mkdtemp(buffer.baseAddress!) else { return nil }
+            return String(cString: result)
+        }
+        guard let path else { throw Failure.publicationFailed }
+        return URL(fileURLWithPath: path)
+    }
+
+    private func publish(_ source: URL, to destination: URL) throws {
+        // Same-volume exclusive rename: never replace an existing blob, model or receipt.
+        guard renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 else { throw Failure.publicationFailed }
+        try syncDirectory(destination.deletingLastPathComponent())
+    }
+
+    private func syncFile(_ url: URL) throws {
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw Failure.publicationFailed }
+        defer { close(fd) }
+        guard fsync(fd) == 0 else { throw Failure.publicationFailed }
+    }
+
+    private func syncDirectory(_ url: URL) throws {
+        let fd = try ModelTreeVerifier.openRoot(url)
+        defer { close(fd) }
+        guard fsync(fd) == 0 else { throw Failure.publicationFailed }
+    }
+
+    private func blobManifest(_ entry: ModelManifest.Entry) throws -> ModelManifest {
+        let canonical = "[{\"path\":\"\(entry.sha256)\",\"sha256\":\"\(entry.sha256)\",\"size\":\(entry.size)}]"
+        return try ModelManifest(files: [.init(path: entry.sha256, size: entry.size, sha256: entry.sha256)],
+                                 expectedDigest: ModelManifest.hash(Data(canonical.utf8)))
+    }
+
+    private func receipt(manifest: ModelManifest, directory: URL, staging: URL) throws {
+        let target = directory.appendingPathComponent(manifest.digest + ".json")
+        // Receipt is only a hint: the model above is always fully verified, even when this exists.
+        if exists(target) { return }
+        let temporary = try temporaryDirectory(in: staging)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let file = temporary.appendingPathComponent("receipt")
+        try Data("{\"schema\":1,\"manifest\":\"\(manifest.digest)\"}\n".utf8).write(to: file, options: .withoutOverwriting)
+        guard chmod(file.path, 0o444) == 0 else { throw Failure.publicationFailed }
+        try syncFile(file)
+        try publish(file, to: target)
+    }
+}
+
+macos/VoxLog/Services/ASRComponentResolver.swift
+import Foundation
+import Darwin
+
+/// Explicit revision selection. No receipt shortcuts, snapshot guessing, download or fallback.
+/// Call preparation on a worker task: hashing weights must not block the UI actor.
+enum ASRComponentResolver {
+    enum Failure: Error { case missingModel }
+
+    static func defaultRoot(applicationSupport: URL) -> URL {
+        applicationSupport.appendingPathComponent("VoxLog/Components", isDirectory: true)
+    }
+
+    /// Missing store means legacy installation; an existing broken store must never fall back.
+    static func managedModelIfPresent(in components: URL, modelID: String,
+                                      manifest: ModelManifest) throws -> URL? {
+        var info = stat()
+        if lstat(components.path, &info) != 0 {
+            if errno == ENOENT { return nil }
+            throw ModelTreeVerifier.Failure.unsafeRoot
+        }
+        let fd = try ModelTreeVerifier.openRoot(components)
+        close(fd)
+        return try verifiedModel(in: components, modelID: modelID, manifest: manifest)
+    }
+
+    /// Compatibility discovery only: existence is not hash verification.
+    /// Select the declared 0.6B snapshot, never guess a revision or substitute 1.7B.
+    static func legacyQwenModel(bundleResources: URL?, applicationSupport: URL, home: URL) -> URL? {
+        var candidates: [URL] = []
+        if let bundleResources {
+            candidates.append(bundleResources.appendingPathComponent("Models/Qwen3-ASR"))
+        }
+        candidates.append(applicationSupport.appendingPathComponent("VoxLog/Models/Qwen3-ASR"))
+        candidates.append(home.appendingPathComponent(
+            ".cache/huggingface/hub/models--Qwen--Qwen3-ASR-0.6B/snapshots/" + QwenModelCatalog.revision))
+        candidates.append(home.appendingPathComponent(".cache/modelscope/hub/models/Qwen/Qwen3-ASR-0.6B"))
+        return candidates.first { candidate in
+            var isDirectory: ObjCBool = false
+            let weights = candidate.appendingPathComponent("model.safetensors").path
+            return FileManager.default.fileExists(atPath: weights, isDirectory: &isDirectory)
+                && !isDirectory.boolValue
+        }
+    }
+
+    static func qwenModel(in components: URL) throws -> URL {
+        try verifiedModel(in: components, modelID: QwenModelCatalog.modelID,
+                          manifest: QwenModelCatalog.manifest())
+    }
+
+    static func verifiedModel(in components: URL, modelID: String, manifest: ModelManifest) throws -> URL {
+        guard ModelStore.validModelID(modelID) else { throw ModelStore.Failure.invalidModelID }
+        let path = components.appendingPathComponent("models", isDirectory: true)
+            .appendingPathComponent(modelID, isDirectory: true)
+            .appendingPathComponent(manifest.digest, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: path.path) else { throw Failure.missingModel }
+        try ModelTreeVerifier.verify(root: path, manifest: manifest)
+        return path
+    }
+}
+
+macos/VoxLog/Services/ModelTreeVerifier.swift
+import CryptoKit
+import Darwin
+import Foundation
+
+/// Read-only validation of listed file bytes (extra files are not enumerated).
+/// Importers must copy only listed files into an owned staging tree. This is not a persistent trust receipt
+/// Root must be canonical and symlink-free (including ancestors).
+/// verify requires caller-owned staging/cache files with no hard links; stage copies untrusted source bytes.
+/// It is not a lease: callers must own the staging tree until atomic store publication.
+enum ModelTreeVerifier {
+    enum Failure: Error, Equatable {
+        case unsafeRoot, unsafeFile(String), sizeMismatch(String), hashMismatch(String), readFailed
+        case stagingFailed, writeFailed, insufficientSpace
+    }
+
+    /// Creates a private temporary copy. Caller owns cleanup; no cache publication or activation.
+    /// Only trusted manifest entries are copied, never extra files or symbolic links.
+    /// Sources may be foreign-owned or hard-linked; opened bytes must match the trusted manifest.
+    /// Sources cannot be group/world-writable. The private copy must be owned and single-linked.
+    static func stage(root: URL, manifest: ModelManifest, stagingParent parent: URL) throws -> URL {
+        // Caller supplies a private canonical parent on the intended store volume.
+        let parentFD = try openRoot(parent)
+        defer { close(parentFD) }
+        var volume = statfs()
+        guard fstatfs(parentFD, &volume) == 0, volume.f_bsize > 0 else { throw Failure.stagingFailed }
+        let required = UInt64(manifest.totalBytes) + 64 * 1024 * 1024
+        guard volume.f_bavail >= (required + UInt64(volume.f_bsize) - 1) / UInt64(volume.f_bsize) else {
+            throw Failure.insufficientSpace
+        }
+        var template = Array(parent.appendingPathComponent("vox-model-stage-XXXXXX").path.utf8CString)
+        let created: String? = template.withUnsafeMutableBufferPointer { buffer in
+            guard let path = mkdtemp(buffer.baseAddress!) else { return nil }
+            return String(cString: path)
+        }
+        guard let created else { throw Failure.stagingFailed }
+        let destination = URL(fileURLWithPath: created, isDirectory: true)
+        var succeeded = false
+        defer { if !succeeded { try? FileManager.default.removeItem(at: destination) } }
+        try inspect(root: root, manifest: manifest, copyingTo: destination)
+        try verify(root: destination, manifest: manifest)
+        succeeded = true
+        return destination
+    }
+
+    static func verify(root: URL, manifest: ModelManifest) throws {
+        try inspect(root: root, manifest: manifest, copyingTo: nil)
+    }
+
+    private static func inspect(root: URL, manifest: ModelManifest, copyingTo destination: URL?) throws {
+        let rootFD = try openDirectory(root, requireOwned: destination == nil)
+        defer { close(rootFD) }
+        for entry in manifest.files {
+            try Task.checkCancellation()
+            try verify(entry: entry, rootFD: rootFD, copyingTo: destination)
+        }
+    }
+
+    static func verify(entry: ModelManifest.Entry, root: URL) throws {
+        let descriptor = try openRoot(root)
+        defer { close(descriptor) }
+        try verify(entry: entry, rootFD: descriptor, copyingTo: nil)
+    }
+
+    static func openRoot(_ root: URL) throws -> Int32 {
+        try openDirectory(root, requireOwned: true)
+    }
+
+    private static func openDirectory(_ root: URL, requireOwned: Bool) throws -> Int32 {
+        guard root.isFileURL, root.path.hasPrefix("/"), !root.path.utf8.contains(0) else { throw Failure.unsafeRoot }
+        // Walk from / using descriptors so symlink ancestors cannot redirect inspection.
+        var rootFD = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard rootFD >= 0 else { throw Failure.unsafeRoot }
+        var success = false
+        defer { if !success { close(rootFD) } }
+        for part in root.path.split(separator: "/") {
+            guard part != ".", part != ".." else { throw Failure.unsafeRoot }
+            let next = openat(rootFD, String(part), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard next >= 0 else { throw Failure.unsafeRoot }
+            close(rootFD)
+            rootFD = next
+        }
+        var rootMetadata = stat()
+        guard fstat(rootFD, &rootMetadata) == 0,
+              (!requireOwned || rootMetadata.st_uid == geteuid()), rootMetadata.st_mode & 0o022 == 0 else {
+            throw Failure.unsafeRoot
+        }
+        success = true
+        return rootFD
+    }
+
+    private static func verify(entry: ModelManifest.Entry, rootFD: Int32, copyingTo destination: URL?) throws {
+        var parent = dup(rootFD)
+        guard parent >= 0 else { throw Failure.readFailed }
+        defer { close(parent) }
+        let parts = entry.path.split(separator: "/").map(String.init)
+        for part in parts.dropLast() {
+            let next = openat(parent, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard next >= 0 else { throw Failure.unsafeFile(entry.path) }
+            close(parent)
+            parent = next
+            var directory = stat()
+            guard fstat(parent, &directory) == 0,
+                  (destination != nil || directory.st_uid == geteuid()), directory.st_mode & 0o022 == 0 else {
+                throw Failure.unsafeFile(entry.path)
+            }
+        }
+        // Reject obvious special files before opening; fstat below still checks the actual opened inode.
+        var listed = stat()
+        guard fstatat(parent, parts.last!, &listed, AT_SYMLINK_NOFOLLOW) == 0,
+              listed.st_mode & S_IFMT == S_IFREG else { throw Failure.unsafeFile(entry.path) }
+        let fd = openat(parent, parts.last!, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC)
+        guard fd >= 0 else { throw Failure.unsafeFile(entry.path) }
+        defer { close(fd) }
+        var metadata = stat()
+        guard fstat(fd, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG,
+              (destination != nil || (metadata.st_nlink == 1 && metadata.st_uid == geteuid())),
+              metadata.st_mode & 0o022 == 0 else {
+            throw Failure.unsafeFile(entry.path)
+        }
+        guard metadata.st_size == entry.size else { throw Failure.sizeMismatch(entry.path) }
+        var output: Int32 = -1
+        defer { if output >= 0 { close(output) } }
+        if let destination {
+            let file = destination.appendingPathComponent(entry.path)
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
+            } catch { throw Failure.stagingFailed }
+            output = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard output >= 0 else { throw Failure.writeFailed }
+        }
+        var hasher = SHA256()
+        var bytes: Int64 = 0
+        var buffer = [UInt8](repeating: 0, count: 1024 * 1024)
+        while true {
+            try Task.checkCancellation()
+            let count = buffer.withUnsafeMutableBytes { raw in
+                Darwin.read(fd, raw.baseAddress, raw.count)
+            }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw Failure.readFailed
+            }
+            if count == 0 { break }
+            bytes += Int64(count)
+            guard bytes <= entry.size else { throw Failure.sizeMismatch(entry.path) }
+            if output >= 0 {
+                try buffer.withUnsafeBytes { raw in
+                    var offset = 0
+                    while offset < count {
+                        let written = Darwin.write(output, raw.baseAddress!.advanced(by: offset), count - offset)
+                        if written < 0 && errno == EINTR { continue }
+                        guard written > 0 else { throw Failure.writeFailed }
+                        offset += written
+                    }
+                }
+            }
+            hasher.update(data: Data(buffer.prefix(count)))
+        }
+        guard bytes == entry.size else { throw Failure.sizeMismatch(entry.path) }
+        let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        guard digest == entry.sha256 else { throw Failure.hashMismatch(entry.path) }
+        if output >= 0 {
+            guard fsync(output) == 0 else { throw Failure.writeFailed }
+        }
+    }
+}
+
+macos/VoxLog/Services/ModelManifest.swift
+import CryptoKit
+import Foundation
+
+/// A manifest is supplied by the App's trusted catalog, never by a download server.
+/// The expected digest is an integrity check, not a signature or trust source.
+/// This type validates metadata; successful construction does not verify model bytes.
+struct ModelManifest: Sendable {
+    struct Entry: Equatable, Sendable {
+        let path: String
+        let size: Int64
+        let sha256: String
+    }
+
+    enum Failure: Error, Equatable {
+        case invalidPath, invalidSize, invalidHash, collision, empty, tooLarge, digestMismatch
+    }
+
+    let files: [Entry]
+    let digest: String
+    let totalBytes: Int64
+
+    init(files: [Entry], expectedDigest: String) throws {
+        guard !files.isEmpty else { throw Failure.empty }
+        guard files.count <= 4096 else { throw Failure.tooLarge }
+        guard Self.isHash(expectedDigest) else { throw Failure.invalidHash }
+        var paths = Set<String>()
+        var prefixes: [String: String] = [:]
+        var total: Int64 = 0
+        for file in files {
+            guard Self.safePath(file.path) else { throw Failure.invalidPath }
+            guard file.size >= 0, file.size <= 8 * 1024 * 1024 * 1024 else {
+                throw Failure.invalidSize
+            }
+            guard Self.isHash(file.sha256) else { throw Failure.invalidHash }
+            guard paths.insert(file.path.lowercased()).inserted else { throw Failure.collision }
+            total += file.size // bounded by 4096 entries, each <= 8 GiB
+            guard total <= 16 * 1024 * 1024 * 1024 else { throw Failure.tooLarge }
+            var prefix = ""
+            for part in file.path.split(separator: "/") {
+                prefix += prefix.isEmpty ? String(part) : "/" + part
+                if let existing = prefixes[prefix.lowercased()], existing != prefix {
+                    throw Failure.collision
+                }
+                prefixes[prefix.lowercased()] = prefix
+            }
+        }
+        for path in paths {
+            let parts = path.split(separator: "/")
+            for count in 1..<parts.count {
+                guard !paths.contains(parts.prefix(count).joined(separator: "/")) else {
+                    throw Failure.collision
+                }
+            }
+        }
+        let sorted = files.sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
+        // Validated ASCII names and lower-case hex cannot contain JSON escaping characters.
+        let canonical = "[" + sorted.map {
+            "{\"path\":\"\($0.path)\",\"sha256\":\"\($0.sha256)\",\"size\":\($0.size)}"
+        }.joined(separator: ",") + "]"
+        let digest = Self.hash(Data(canonical.utf8))
+        guard digest == expectedDigest else { throw Failure.digestMismatch }
+        self.files = sorted
+        self.digest = digest
+        self.totalBytes = total
+    }
+
+    static func hash(_ bytes: Data) -> String {
+        SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func isHash(_ value: String) -> Bool {
+        value.utf8.count == 64 && value.utf8.allSatisfy {
+            (48...57).contains($0) || (97...102).contains($0)
+        }
+    }
+
+    private static func safePath(_ value: String) -> Bool {
+        guard !value.isEmpty, value.utf8.count <= 1024,
+              value.utf8.allSatisfy({
+                  (48...57).contains($0) || (65...90).contains($0) ||
+                  (97...122).contains($0) || [45, 46, 47, 95].contains($0)
+              }) else { return false }
+        return value.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
+            !$0.isEmpty && $0 != "." && $0 != ".." && !$0.hasSuffix(".") && $0.utf8.count <= 255
+        }
+    }
+}

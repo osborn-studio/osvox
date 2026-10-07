@@ -1,0 +1,75 @@
+{
+  "loopId": "loop_cdef01fc-0825-4737-9885-28fb9b0f8170",
+  "tasks": [
+    {
+      "outcome": "success",
+      "verifiers": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python scripts/verify_pinned_model_download.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk",
+          "exit_code": 0,
+          "duration_ms": 6141,
+          "summary": "PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal PASS: received/reused/verified progress totals, invalid and regressive "
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/verify_pinned_model_download.py",
+          "exit_code": 0,
+          "duration_ms": 44,
+          "summary": "All checks passed!"
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifiers": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python scripts/verify_pinned_model_download.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk",
+          "exit_code": 0,
+          "duration_ms": 4895,
+          "summary": "PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal PASS: received/reused/verified progress totals, invalid and regressive "
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/verify_pinned_model_download.py",
+          "exit_code": 0,
+          "duration_ms": 12,
+          "summary": "All checks passed!"
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifiers": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python scripts/verify_pinned_model_download.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk",
+          "exit_code": 0,
+          "duration_ms": 5204,
+          "summary": "PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal PASS: received/reused/verified progress totals, invalid and regressive "
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/verify_pinned_model_download.py",
+          "exit_code": 0,
+          "duration_ms": 12,
+          "summary": "All checks passed!"
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifiers": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python scripts/verify_pinned_model_download.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk",
+          "exit_code": 0,
+          "duration_ms": 4894,
+          "summary": "PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal PASS: received/reused/verified progress totals, invalid and regressive "
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/verify_pinned_model_download.py",
+          "exit_code": 0,
+          "duration_ms": 12,
+          "summary": "All checks passed!"
+        }
+      ]
+    }
+  ],
+  "testHarnessSHA256": "3634dfcef7462bea6b986537baf68f4c5fee22da0ec2c258314cd89cb5c54727",
+  "scope": "synthetic/no-network; no exact runtime interleaving injection; final production source hashes in final2-binding.json"
+}

@@ -38,16 +38,40 @@ enum PinnedModelDownload {
     }
 
     static func qwenAndImport(mirror: URL, parent: URL, progress: Reporter? = nil) async throws -> URL {
+        try validateMirror(mirror)
+        let manifest = try QwenModelCatalog.manifest()
+        do {
+            if let installed = try ASRComponentResolver.managedModelIfPresent(
+                in: ASRComponentResolver.defaultRoot(applicationSupport: parent), modelID: QwenModelCatalog.modelID, manifest: manifest) {
+                try await cleanupVerifiedCheckpoint(mirror: mirror, parent: parent, manifest: manifest)
+                return installed
+            }
+        } catch ASRComponentResolver.Failure.missingModel { }
         let source = try await qwen(mirror: mirror, parent: parent, progress: progress)
         defer { try? FileManager.default.removeItem(at: source) }
         try Task.checkCancellation()
         let installed = try OfflineModelImporter.importQwen(source: source, applicationSupport: parent)
         do {
-            let manifest = try QwenModelCatalog.manifest()
-            let checkpoint = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest)
-            try checkpoint.discardVerified(manifest: manifest)
-        } catch { throw Failure.installedCheckpointCleanupUnconfirmed }
+            try await cleanupVerifiedCheckpoint(mirror: mirror, parent: parent, manifest: manifest)
+        } catch is CancellationError { throw CancellationError() }
+          catch { throw Failure.installedCheckpointCleanupUnconfirmed }
         return installed
+    }
+
+    /// Call after verifying the installed model. Retry only transient cooperative leases.
+    static func cleanupVerifiedCheckpoint(mirror: URL, parent: URL, manifest: ModelManifest) async throws {
+        for attempt in 0..<20 {
+            try Task.checkCancellation()
+            do {
+                let checkpoint = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest, existingOnly: true)
+                try checkpoint.discardVerified(manifest: manifest)
+                return
+            } catch VerifiedModelDownloadCache.Failure.absent { return }
+              catch VerifiedModelDownloadCache.Failure.busy {
+                if attempt == 19 { throw VerifiedModelDownloadCache.Failure.busy }
+                try await Task.sleep(nanoseconds: 25_000_000)
+            }
+        }
     }
 
     /// Absence of this revision in a safe existing store permits installation, never corrupt bytes.
@@ -86,7 +110,7 @@ enum PinnedModelDownload {
             guard output >= 0 else { throw ModelTreeVerifier.Failure.writeFailed }
             do {
                 var count: Int64 = 0
-                let reusing = try checkpoint?.contains(entry) ?? false
+                let reusing = try checkpoint?.reusableOrQuarantine(entry) ?? false
                 let receive: (Data) throws -> Void = { data in
                     // Delegate emits outside a Swift task; Transfer cancellation serializes with writes.
                     try Task.checkCancellation()

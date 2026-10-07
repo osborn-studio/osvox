@@ -1,0 +1,8 @@
+Building for debugging...
+[2 / 5] VoxLog-product
+[13 / 16] VoxLog-product
+[14 / 16] VoxLog-product
+/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/macos/Package.swift: VoxLog-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/usr/lib' not found
+/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/macos/Package.swift: VoxLog-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
+[16 / 18] VoxLog-product
+Build complete! (11.40 sec)
