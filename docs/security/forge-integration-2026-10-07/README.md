@@ -180,3 +180,16 @@ artifacts are installed only in the owned fixture. All 11 aggregate stages ran:
 Further matcher parity, crypto policy/identity trust scope dispositions and
 clean-clone/full review of these latest bytes remain unfinished. No production
 adoption, four-PR readiness, or final engineering closure is claimed.
+
+### Final independent candidate review
+
+See policy-evidence-index.json for current versus superseded evidence.
+Code 52f2297 was reproduced in a clean tracked clone, all five frozen tarballs
+matched, fresh isolated npm ci preserved the exact lock hash, and 13 gate stages
+executed. Only the preserved omitted-NULL positive fails (exit2). Actual firstParty
+canonical Sonnet5.5 returned an acceptable private-candidate verdict with no
+blocking engineering defect, explicitly not a production approval. Minor
+historical labeling, trusted-runner self-hash boundary, scenario-count and parser
+independence limits are retained. Four remote PRs still fail mobile-test. Only
+owner compatibility/public API/fork maintenance/real trust-service adoption gates
+remain for this candidate; wider product task catalog remains incomplete.

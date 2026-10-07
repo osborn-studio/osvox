@@ -46,3 +46,30 @@ No PR is declared merge-ready. Compatible dependency updates already recorded
 locally do not remove the unpatched Forge/braces ancestry by themselves. Do not
 bypass audit, force an unsupported major, merge automatically, or trigger paid
 CI before qualification and verified budget eligibility.
+
+## Current independent review and reversible routes
+
+Current code: 52f2297. Actual canonical Sonnet5.5 accepts the private review
+candidate with no remaining blocking engineering finding; it explicitly rejects
+production adoption. Minor evidence labeling/scope limits are recorded in
+policy-evidence-index.json. 13 fresh-clone stages run; attack compatibility exit2
+remains. Real service/root anchoring and public API migration are not qualified.
+
+Route A (preserve current contract): retain production locks and native release
+behavior, quarantine these five private packages, track official upstream fixes
+or a maintained compatibility-preserving validator. No risk of silent signature
+break or additional fork maintenance, but mobile CI/release remains blocked.
+
+Route B (design strict migration for owner review): publish nothing initially;
+assign distinct private artifact identities and supported API version, keep old
+compatibility corpus as historical baseline, specify canonical-only new contract,
+audit downstream async/object callers and stale shipped tests, then request exact
+synthetic real-service/device acceptance scope. Rollback is existing unchanged
+production locks/builds; do not replay messages or migrate credentials. Accepting
+this design route alone does not authorize deployment or real account calls.
+
+Current remote #82/#83/#84/#85 heads remain those listed above, each Draft and
+REVIEW_REQUIRED with mobile-test failed and seven successful checks. The local
+candidate commits and isolated npm audit0 have not been pushed to those heads.
+Compatible small dependency updates recorded on feature branches alone cannot
+remove the unpatched ancestry. No branch qualifies for merge on this evidence.
