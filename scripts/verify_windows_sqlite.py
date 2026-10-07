@@ -57,6 +57,9 @@ def _lock_contender(data_dir: str, ready: Any, connected: Any, attempting: Any, 
     store = StoreManager(Path(data_dir))
     try:
         store.connect()
+        configured_timeout = store._tasks_db.execute("PRAGMA busy_timeout").fetchone()[0]
+        if configured_timeout < 5000:
+            raise RuntimeError("store busy timeout below policy")
         connected.set()
         if not ready.wait(timeout=10):
             raise TimeoutError("holder did not acquire lock")
@@ -64,16 +67,16 @@ def _lock_contender(data_dir: str, ready: Any, connected: Any, attempting: Any, 
         try:
             store._tasks_db.execute("BEGIN IMMEDIATE")
         except sqlite3.OperationalError as exc:
-            if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+            if exc.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY:
                 raise
         else:
             store._tasks_db.rollback()
             raise RuntimeError("holder write lock was not observed")
-        store._tasks_db.execute("PRAGMA busy_timeout=5000")
+        store._tasks_db.execute(f"PRAGMA busy_timeout={int(configured_timeout)}")
         started = time.monotonic()
         attempting.set()
         store.insert_task(Task(id="win-lock-probe-b", agent_id="probe", title="synthetic"))
-        results.put({"role": "writer_b", "status": "passed", "initial_write_locked": True,
+        results.put({"role": "writer_b", "status": "passed", "initial_write_locked": True, "configured_timeout_ms": configured_timeout,
                      "wait_ms": max(0, round((time.monotonic() - started) * 1000))})
     except Exception as exc:
         results.put({"role": "writer_b", "status": "failed", "error_type": type(exc).__name__})
@@ -104,16 +107,25 @@ def run_lock_probe(data_dir: Path, *, hold_seconds: float = 0.25) -> dict[str, A
         target=_lock_contender,
         args=(str(data_dir), ready, connected, attempting, results),
     )
-    holder.start()
-    contender.start()
-    holder.join(timeout=15)
-    contender.join(timeout=15)
-
-    timed_out = holder.is_alive() or contender.is_alive()
-    for process in (holder, contender):
-        if process.is_alive():
-            process.terminate()
-            process.join(timeout=2)
+    parent_error = None
+    timed_out = False
+    try:
+        holder.start()
+        contender.start()
+        deadline = time.monotonic() + 15
+        for process in (holder, contender):
+            process.join(timeout=max(0, deadline - time.monotonic()))
+        timed_out = holder.is_alive() or contender.is_alive()
+    except Exception as exc:
+        parent_error = type(exc).__name__
+    finally:
+        for process in (holder, contender):
+            if process.pid is not None and process.is_alive():
+                process.terminate()
+                process.join(timeout=2)
+                if process.is_alive():
+                    process.kill()
+                    process.join(timeout=2)
 
     reports: list[dict[str, Any]] = []
     for _ in range(2):
@@ -126,26 +138,32 @@ def run_lock_probe(data_dir: Path, *, hold_seconds: float = 0.25) -> dict[str, A
     contender_exitcode = contender.exitcode
     results.close()
     results.join_thread()
-    holder.close()
-    contender.close()
+    for process in (holder, contender):
+        if not process.is_alive():
+            process.close()
 
-    with closing(sqlite3.connect(data_dir / "tasks.db", timeout=5)) as connection:
-        connection.execute("PRAGMA busy_timeout=5000")
-        journal_mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
-        busy_timeout = connection.execute("PRAGMA busy_timeout").fetchone()[0]
-        integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
-        record_count = connection.execute(
-            "SELECT COUNT(*) FROM task WHERE id LIKE 'win-lock-probe-%'"
-        ).fetchone()[0]
+    try:
+        with closing(sqlite3.connect(data_dir / "tasks.db", timeout=5)) as connection:
+            journal_mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            record_count = connection.execute(
+                "SELECT COUNT(*) FROM task WHERE id LIKE 'win-lock-probe-%'"
+            ).fetchone()[0]
+    except sqlite3.Error as exc:
+        return {"status": "failed", "error_types": ([parent_error] if parent_error else []) + [type(exc).__name__],
+                "journal_mode": "unknown", "busy_timeout_ms": 0, "integrity_check": "unknown",
+                "records_expected": 2, "records_actual": 0, "contender_wait_ms": 0}
 
     contender_report = by_role.get("writer_b", {})
     passed = (
-        not timed_out
+        parent_error is None
+        and not timed_out
         and holder_exitcode == 0
         and contender_exitcode == 0
         and by_role.get("writer_a", {}).get("status") == "passed"
         and contender_report.get("status") == "passed"
         and contender_report.get("initial_write_locked") is True
+        and hold_seconds * 1000 * 0.5 <= contender_report.get("wait_ms", 0) < 5000
         and journal_mode == "wal"
         and integrity == "ok"
         and record_count == 2
@@ -153,14 +171,14 @@ def run_lock_probe(data_dir: Path, *, hold_seconds: float = 0.25) -> dict[str, A
     result: dict[str, Any] = {
         "status": "passed" if passed else "failed",
         "journal_mode": journal_mode,
-        "busy_timeout_ms": busy_timeout,
+        "busy_timeout_ms": contender_report.get("configured_timeout_ms", 0),
         "integrity_check": integrity,
         "records_expected": 2,
         "records_actual": record_count,
         "contender_wait_ms": contender_report.get("wait_ms", 0),
     }
     if not passed:
-        result["error_types"] = sorted(
+        result["error_types"] = ([parent_error] if parent_error else []) + sorted(
             {
                 str(report["error_type"])
                 for report in reports
@@ -201,8 +219,13 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     if args.work_dir is not None and not args.work_dir.is_dir():
         raise SystemExit("--work-dir must be an existing directory")
-    with tempfile.TemporaryDirectory(prefix="voxagent-sqlite-", dir=args.work_dir) as temporary:
-        result = run_lock_probe(Path(temporary) / "data")
+    try:
+        with tempfile.TemporaryDirectory(prefix="voxagent-sqlite-", dir=args.work_dir) as temporary:
+            result = run_lock_probe(Path(temporary) / "data")
+    except OSError as exc:
+        result = {"status": "failed", "error_types": [type(exc).__name__],
+                  "journal_mode": "unknown", "busy_timeout_ms": 0, "integrity_check": "unknown",
+                  "records_expected": 2, "records_actual": 0, "contender_wait_ms": 0}
     evidence = build_evidence(result)
     rendered = json.dumps(evidence, indent=2, sort_keys=True) + "\n"
     if args.output:
@@ -211,9 +234,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(rendered, end="")
 
+    if result["status"] != "passed":
+        return 4
     if args.require_windows and not evidence["windows_host"]:
         return 3
-    return 0 if result["status"] == "passed" else 4
+    return 0
 
 
 if __name__ == "__main__":

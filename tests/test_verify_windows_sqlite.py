@@ -63,3 +63,78 @@ def test_lock_probe_releases_files_for_windows_cleanup(tmp_path) -> None:
     shutil.rmtree(root)
 
     assert not root.exists()
+
+
+def test_contender_refuses_store_timeout_below_policy(monkeypatch, tmp_path):
+    from queue import Queue
+    from threading import Event
+    from scripts import verify_windows_sqlite as probe
+
+    class BadStore:
+        def __init__(self, path):
+            self._tasks_db = self
+        def connect(self):
+            pass
+        def execute(self, sql):
+            assert sql == 'PRAGMA busy_timeout'
+            return self
+        def fetchone(self):
+            return (0,)
+        def close(self):
+            pass
+    monkeypatch.setattr(probe, 'StoreManager', BadStore)
+    ready, connected, attempting, results = Event(), Event(), Event(), Queue()
+    probe._lock_contender(str(tmp_path), ready, connected, attempting, results)
+    assert results.get_nowait()['status'] == 'failed'
+    assert not connected.is_set() and not attempting.is_set()
+
+
+def test_failed_probe_exit_takes_priority_over_platform(monkeypatch, capsys):
+    from scripts import verify_windows_sqlite as probe
+    monkeypatch.setattr(probe, 'run_lock_probe', lambda path: {'status': 'failed', 'error_types': ['Synthetic']})
+    assert probe.main(['--require-windows']) == 4
+    assert json.loads(capsys.readouterr().out)['probe']['status'] == 'failed'
+
+
+def test_second_process_start_failure_reaps_first(monkeypatch, tmp_path):
+    from queue import Queue
+    from threading import Event
+    from scripts import verify_windows_sqlite as probe
+    processes = []
+    class Results(Queue):
+        def close(self):
+            pass
+        def join_thread(self):
+            pass
+    class Process:
+        def __init__(self, **kwargs):
+            self.pid = None
+            self.exitcode = None
+            self.alive = False
+            self.closed = False
+            processes.append(self)
+        def start(self):
+            if len(processes) == 2 and self is processes[1]:
+                raise OSError('synthetic start failure')
+            self.pid = 1
+            self.alive = True
+        def join(self, timeout):
+            pass
+        def is_alive(self):
+            return self.alive
+        def terminate(self):
+            self.alive = False
+            self.exitcode = -15
+        def kill(self):
+            self.alive = False
+        def close(self):
+            self.closed = True
+    class Context:
+        pass
+    Context.Event = staticmethod(Event)
+    Context.Queue = staticmethod(Results)
+    Context.Process = staticmethod(Process)
+    monkeypatch.setattr(probe.multiprocessing, 'get_context', lambda mode: Context())
+    result = probe.run_lock_probe(tmp_path / 'start-failure')
+    assert result['status'] == 'failed' and 'OSError' in result['error_types']
+    assert all(p.closed and not p.alive for p in processes)

@@ -1,0 +1,3 @@
+# Diagnostic review qualification
+
+Actual Claude CLI `claude-sonnet-5-5`, canonical model Sonnet5.5, firstParty receipt retained. Earlier findings preserved; final4 exact source hashes and full verdict show no blocking issue for synthetic diagnostic scope. Local seven SQLite tests, full Ruff, explicit fixture verifier and optimized-python execution passed. Verifier hashes are unauthenticated local checksums; ignored build outputs excluded. Not release/device/production acceptance. New exact-head CI required after this commit. Earlier CLI timeouts remain NOT_PASS; bare-mode unlogged state did not invalidate ordinary OAuth, whose minimal probe succeeded.
