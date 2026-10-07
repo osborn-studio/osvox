@@ -192,8 +192,15 @@ struct ContextWeeklyPage: Decodable {
         var candidate = "本人来源核对草稿 · \(week) · Asia/Shanghai\n仅含当前已加载且获授权的备份输入；不是完整工作记录，也不证明完成或验证。\n"
         candidate += coverageDescription + "\n"
         candidate += "尚有分页：\(hasMore)；部分来源排除：\(omitted)；已加载页数：\(pages)/\(Self.maximumPages)。\n"
-        candidate += sources.map { "\n来源 [\($0.eventId)] · \($0.submittedAt)\n个人陈述原文：\n\($0.text)\n待本人补充：成果、验证证据、未完成事项。\n" }.joined()
-        guard candidate.unicodeScalars.prefix(Self.maximumDraftScalars + 1).count <= Self.maximumDraftScalars else { draftLimit = true; return }
+        var scalarCount = candidate.unicodeScalars.count
+        guard scalarCount <= Self.maximumDraftScalars else { draftLimit = true; return }
+        for source in sources {
+            let section = "\n来源 [\(source.eventId)] · \(source.submittedAt)\n个人陈述原文：\n\(source.text)\n待本人补充：成果、验证证据、未完成事项。\n"
+            let sectionCount = section.unicodeScalars.count
+            guard sectionCount <= Self.maximumDraftScalars - scalarCount else { draftLimit = true; return }
+            candidate += section
+            scalarCount += sectionCount
+        }
         draftLimit = false; draft = candidate; hasDraft = true
     }
 }
