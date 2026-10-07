@@ -1,6 +1,14 @@
 --- a/package.json
 +++ b/package.json
-@@ -25,9 +25,9 @@
+@@ -1,6 +1,6 @@
+ {
+   "name": "metro-file-map",
+-  "version": "0.84.5",
++  "version": "0.84.5-vox.1",
+   "description": "[Experimental] - 🚇 File crawling, watching and mapping for Metro",
+   "main": "src/index.js",
+   "exports": {
+@@ -25,14 +25,20 @@
      "graceful-fs": "^4.2.4",
      "invariant": "^2.2.4",
      "jest-worker": "^29.7.0",
@@ -12,6 +20,17 @@
    },
    "devDependencies": {
      "slash": "^3.0.0"
+   },
+   "engines": {
+     "node": "^20.19.4 || ^22.13.0 || ^24.3.0 || >= 25.0.0"
++  },
++  "voxDerivative": {
++    "owner": "osborn-studio/osvox",
++    "contract": "vox-canonical-signature-v1",
++    "upstreamArchive": "metro-file-map-0.84.5.tgz",
++    "distribution": "private reviewed artifact; not an official upstream release"
+   }
+ }
 --- a/src/watchers/common.js
 +++ b/src/watchers/common.js
 @@ -11,7 +11,8 @@

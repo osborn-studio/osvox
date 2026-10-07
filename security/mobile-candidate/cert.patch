@@ -478,6 +478,14 @@
 \ No newline at end of file
 --- a/package.json
 +++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@expo/code-signing-certificates",
+-  "version": "0.0.6",
++  "version": "0.0.6-vox.1",
+   "description": "A library for working with expo-updates code signing certificates",
+   "main": "build/main.js",
+   "types": "build/main.d.ts",
 @@ -35,7 +35,8 @@
      "build"
    ],
@@ -488,3 +496,371 @@
    },
    "devDependencies": {
      "@tsconfig/node14": "^1.0.1",
+@@ -53,5 +54,15 @@
+     "ts-node-dev": "^1.1.8",
+     "typescript": "^4.5.5",
+     "uuid": "^8.3.2"
++  },
++  "voxDerivative": {
++    "owner": "osborn-studio/osvox",
++    "contract": "vox-canonical-signature-v1",
++    "upstreamArchive": "expo-code-signing-certificates-0.0.6.tgz",
++    "distribution": "private reviewed artifact; not an official upstream release"
++  },
++  "exports": {
++    ".": "./build/main.js",
++    "./package.json": "./package.json"
+   }
+ }
+--- a/build/__tests__/main-test.js
++++ /dev/null
+@@ -1,276 +0,0 @@
+-"use strict";
+-var __importDefault = (this && this.__importDefault) || function (mod) {
+-    return (mod && mod.__esModule) ? mod : { "default": mod };
+-};
+-Object.defineProperty(exports, "__esModule", { value: true });
+-const fs_1 = require("fs");
+-const node_forge_1 = require("node-forge");
+-const path_1 = __importDefault(require("path"));
+-const main_1 = require("../main");
+-describe(main_1.generateKeyPair, () => {
+-    it('generates a key pair', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        expect(keyPair.privateKey).toBeTruthy();
+-        expect(keyPair.publicKey).toBeTruthy();
+-        expect(keyPair.publicKey.n.bitLength()).toEqual(2048);
+-        const digest = node_forge_1.md.sha256.create().update('hello');
+-        expect(keyPair.publicKey.verify(digest.digest().getBytes(), keyPair.privateKey.sign(digest))).toBeTruthy();
+-    });
+-});
+-describe(main_1.convertKeyPairToPEM, () => {
+-    it('converts key pair to PEM', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const keyPairPEM = (0, main_1.convertKeyPairToPEM)(keyPair);
+-        expect(keyPairPEM.privateKeyPEM).toBeTruthy();
+-        expect(keyPairPEM.publicKeyPEM).toBeTruthy();
+-    });
+-});
+-describe(main_1.convertCertificateToCertificatePEM, () => {
+-    it('converts certificate to PEM', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const validityNotAfter = new Date();
+-        validityNotAfter.setFullYear(validityNotAfter.getFullYear() + 1);
+-        const certificate = (0, main_1.generateSelfSignedCodeSigningCertificate)({
+-            keyPair,
+-            validityNotAfter,
+-            validityNotBefore: new Date(),
+-            commonName: 'test',
+-        });
+-        expect((0, main_1.convertCertificateToCertificatePEM)(certificate)).toBeTruthy();
+-    });
+-});
+-describe(main_1.convertKeyPairPEMToKeyPair, () => {
+-    it('converts key pair PEM to key pair', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const keyPairPEM = (0, main_1.convertKeyPairToPEM)(keyPair);
+-        expect((0, main_1.convertKeyPairPEMToKeyPair)(keyPairPEM)).toBeTruthy();
+-    });
+-});
+-describe(main_1.convertCertificatePEMToCertificate, () => {
+-    it('converts certificate PEM to certificate', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const validityNotAfter = new Date();
+-        validityNotAfter.setFullYear(validityNotAfter.getFullYear() + 1);
+-        const certificate = (0, main_1.generateSelfSignedCodeSigningCertificate)({
+-            keyPair,
+-            validityNotAfter,
+-            validityNotBefore: new Date(),
+-            commonName: 'test',
+-        });
+-        expect((0, main_1.convertCertificatePEMToCertificate)((0, main_1.convertCertificateToCertificatePEM)(certificate))).toBeTruthy();
+-    });
+-});
+-describe(main_1.generateSelfSignedCodeSigningCertificate, () => {
+-    it('generates certificate with correct data', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const validityNotAfter = new Date();
+-        validityNotAfter.setFullYear(validityNotAfter.getFullYear() + 1);
+-        const certificate = (0, main_1.generateSelfSignedCodeSigningCertificate)({
+-            keyPair,
+-            validityNotAfter,
+-            validityNotBefore: new Date(),
+-            commonName: 'Test',
+-        });
+-        // check self-signed
+-        expect(certificate.verify(certificate)).toBe(true);
+-        // check extensions
+-        expect(certificate.getExtension('keyUsage')).toMatchObject({
+-            critical: true,
+-            dataEncipherment: false,
+-            digitalSignature: true,
+-            id: '2.5.29.15',
+-            keyCertSign: false,
+-            keyEncipherment: false,
+-            name: 'keyUsage',
+-            nonRepudiation: false,
+-        });
+-        expect(certificate.getExtension('extKeyUsage')).toMatchObject({
+-            clientAuth: false,
+-            codeSigning: true,
+-            critical: true,
+-            emailProtection: false,
+-            id: '2.5.29.37',
+-            name: 'extKeyUsage',
+-            serverAuth: false,
+-            timeStamping: false,
+-        });
+-    });
+-});
+-describe(main_1.validateSelfSignedCertificate, () => {
+-    it('does not throw for certificate generated with generateSelfSignedCodeSigningCertificate', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const validityNotAfter = new Date();
+-        validityNotAfter.setFullYear(validityNotAfter.getFullYear() + 1);
+-        const certificate = (0, main_1.generateSelfSignedCodeSigningCertificate)({
+-            keyPair,
+-            validityNotAfter,
+-            validityNotBefore: new Date(),
+-            commonName: 'Test',
+-        });
+-        expect(() => (0, main_1.validateSelfSignedCertificate)(certificate, keyPair)).not.toThrow();
+-    });
+-    it('throws when certificate is expired', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const validityNotAfter = new Date();
+-        const validity = new Date();
+-        validity.setFullYear(validity.getFullYear() - 1);
+-        const certificate = (0, main_1.generateSelfSignedCodeSigningCertificate)({
+-            keyPair,
+-            validityNotAfter,
+-            validityNotBefore: validity,
+-            commonName: 'Test',
+-        });
+-        expect(() => (0, main_1.validateSelfSignedCertificate)(certificate, keyPair)).toThrow('Certificate validity expired');
+-    });
+-    it('throws when missing keyUsage', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const validityNotAfter = new Date();
+-        validityNotAfter.setFullYear(validityNotAfter.getFullYear() + 1);
+-        const certificate = (0, main_1.generateSelfSignedCodeSigningCertificate)({
+-            keyPair,
+-            validityNotAfter,
+-            validityNotBefore: new Date(),
+-            commonName: 'Test',
+-        });
+-        certificate.setExtensions([
+-            {
+-                name: 'keyUsage',
+-                critical: true,
+-                keyCertSign: false,
+-                digitalSignature: false,
+-                nonRepudiation: false,
+-                keyEncipherment: false,
+-                dataEncipherment: false,
+-            },
+-        ]);
+-        expect(() => (0, main_1.validateSelfSignedCertificate)(certificate, keyPair)).toThrow('X509v3 Key Usage: Digital Signature not present');
+-    });
+-    it('throws when missing extKeyUsage', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const validityNotAfter = new Date();
+-        validityNotAfter.setFullYear(validityNotAfter.getFullYear() + 1);
+-        const certificate = (0, main_1.generateSelfSignedCodeSigningCertificate)({
+-            keyPair,
+-            validityNotAfter,
+-            validityNotBefore: new Date(),
+-            commonName: 'Test',
+-        });
+-        certificate.setExtensions([
+-            {
+-                name: 'keyUsage',
+-                critical: true,
+-                keyCertSign: false,
+-                digitalSignature: true,
+-                nonRepudiation: false,
+-                keyEncipherment: false,
+-                dataEncipherment: false,
+-            },
+-            {
+-                name: 'extKeyUsage',
+-                critical: true,
+-                serverAuth: false,
+-                clientAuth: false,
+-                codeSigning: false,
+-                emailProtection: false,
+-                timeStamping: false,
+-            },
+-        ]);
+-        expect(() => (0, main_1.validateSelfSignedCertificate)(certificate, keyPair)).toThrow('X509v3 Extended Key Usage: Code Signing not present');
+-    });
+-    it('throws when certificate public key does not match key pair', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const keyPair2 = (0, main_1.generateKeyPair)();
+-        const validityNotAfter = new Date();
+-        validityNotAfter.setFullYear(validityNotAfter.getFullYear() + 1);
+-        const certificate = (0, main_1.generateSelfSignedCodeSigningCertificate)({
+-            keyPair,
+-            validityNotAfter,
+-            validityNotBefore: new Date(),
+-            commonName: 'Test',
+-        });
+-        expect(() => (0, main_1.validateSelfSignedCertificate)(certificate, keyPair2)).toThrow('Certificate pubic key does not match key pair public key');
+-    });
+-    it('throws when private key does not match public key', () => {
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const keyPair2 = (0, main_1.generateKeyPair)();
+-        const validityNotAfter = new Date();
+-        validityNotAfter.setFullYear(validityNotAfter.getFullYear() + 1);
+-        const certificate = (0, main_1.generateSelfSignedCodeSigningCertificate)({
+-            keyPair,
+-            validityNotAfter,
+-            validityNotBefore: new Date(),
+-            commonName: 'Test',
+-        });
+-        const keyPairManual = {
+-            publicKey: keyPair.publicKey,
+-            privateKey: keyPair2.privateKey,
+-        };
+-        expect(() => (0, main_1.validateSelfSignedCertificate)(certificate, keyPairManual)).toThrow('keyPair key mismatch');
+-    });
+-});
+-describe(main_1.signBufferRSASHA256AndVerify, () => {
+-    it('signs and verifies', async () => {
+-        const [privateKeyPEM, certificatePEM] = await Promise.all([
+-            fs_1.promises.readFile(path_1.default.join(__dirname, './fixtures/test-private-key.pem'), 'utf8'),
+-            fs_1.promises.readFile(path_1.default.join(__dirname, './fixtures/test-certificate.pem'), 'utf8'),
+-        ]);
+-        const privateKey = (0, main_1.convertPrivateKeyPEMToPrivateKey)(privateKeyPEM);
+-        const certificate = (0, main_1.convertCertificatePEMToCertificate)(certificatePEM);
+-        const signature = (0, main_1.signBufferRSASHA256AndVerify)(privateKey, certificate, Buffer.from('hello', 'utf-8'));
+-        expect(signature).toMatchSnapshot();
+-    });
+-    test.each([['a', 'öäå']])('encoding assumption about node-forge: case %p', (input) => {
+-        expect(Buffer.from(input).toString('binary')).toEqual(node_forge_1.util.encodeUtf8(input));
+-        expect(Buffer.from(input, 'utf-8').toString('binary')).toEqual(node_forge_1.util.encodeUtf8(input));
+-    });
+-});
+-describe('CSR generation and certificate generation from CA + CSR', () => {
+-    it('generates a development certificate', async () => {
+-        const [issuerPrivateKeyPEM, issuerCertificatePEM] = await Promise.all([
+-            fs_1.promises.readFile(path_1.default.join(__dirname, './fixtures/test-private-key.pem'), 'utf8'),
+-            fs_1.promises.readFile(path_1.default.join(__dirname, './fixtures/test-certificate.pem'), 'utf8'),
+-        ]);
+-        const issuerPrivateKey = (0, main_1.convertPrivateKeyPEMToPrivateKey)(issuerPrivateKeyPEM);
+-        const issuerCertificate = (0, main_1.convertCertificatePEMToCertificate)(issuerCertificatePEM);
+-        const keyPair = (0, main_1.generateKeyPair)();
+-        const csr1 = (0, main_1.generateCSR)(keyPair, 'Test common name');
+-        const csrPEM = (0, main_1.convertCSRToCSRPEM)(csr1);
+-        const csr = (0, main_1.convertCSRPEMToCSR)(csrPEM);
+-        const certificate = (0, main_1.generateDevelopmentCertificateFromCSR)(issuerPrivateKey, issuerCertificate, csr, 'testApp', 'testScopeKey');
+-        // check signed by issuer
+-        expect(issuerCertificate.verify(certificate)).toBe(true);
+-        // check subject attributes are transferred
+-        expect(certificate.subject.getField('CN').value).toEqual('Test common name');
+-        // check extensions
+-        expect(certificate.getExtension('keyUsage')).toMatchObject({
+-            critical: true,
+-            dataEncipherment: false,
+-            digitalSignature: true,
+-            id: '2.5.29.15',
+-            keyCertSign: false,
+-            keyEncipherment: false,
+-            name: 'keyUsage',
+-            nonRepudiation: false,
+-        });
+-        expect(certificate.getExtension('extKeyUsage')).toMatchObject({
+-            clientAuth: false,
+-            codeSigning: true,
+-            critical: true,
+-            emailProtection: false,
+-            id: '2.5.29.37',
+-            name: 'extKeyUsage',
+-            serverAuth: false,
+-            timeStamping: false,
+-        });
+-        expect(certificate.getExtension('expoProjectInformation')).toMatchObject({
+-            name: 'expoProjectInformation',
+-            id: main_1.expoProjectInformationOID,
+-            value: 'testApp,testScopeKey',
+-        });
+-        expect(certificate.validity.notBefore.getTime()).toBeLessThanOrEqual(Date.now());
+-        const expectedNotAfter = certificate.validity.notBefore;
+-        expectedNotAfter.setDate(expectedNotAfter.getDate() + 30);
+-        expect(certificate.validity.notAfter.getTime()).toEqual(expectedNotAfter.getTime());
+-    });
+-});
+-//# sourceMappingURL=main-test.js.map
+\ No newline at end of file
+--- a/build/__tests__/utils-test.js
++++ /dev/null
+@@ -1,15 +0,0 @@
+-"use strict";
+-Object.defineProperty(exports, "__esModule", { value: true });
+-const utils_1 = require("../utils");
+-describe(utils_1.toPositiveHex, () => {
+-    test.each([
+-        ['646a60245faa852fe108ecbbd018dfc8', '646a60245faa852fe108ecbbd018dfc8'],
+-        ['eb668fcee52ce9ebd5461a2e71be1269', '6b668fcee52ce9ebd5461a2e71be1269'],
+-        ['6', '6'],
+-        ['e', '6'],
+-        ['9', '1'], // "negative" hex string
+-    ])('case %p', (input, output) => {
+-        expect((0, utils_1.toPositiveHex)(input)).toEqual(output);
+-    });
+-});
+-//# sourceMappingURL=utils-test.js.map
+\ No newline at end of file
+--- a/build/utils.js
++++ /dev/null
+@@ -1,22 +0,0 @@
+-"use strict";
+-var __importDefault = (this && this.__importDefault) || function (mod) {
+-    return (mod && mod.__esModule) ? mod : { "default": mod };
+-};
+-Object.defineProperty(exports, "__esModule", { value: true });
+-exports.toPositiveHex = void 0;
+-const assert_1 = __importDefault(require("assert"));
+-// a hexString is considered negative if its most significant bit is 1
+-// because serial numbers use ones' complement notation
+-// this RFC in section 4.1.2.2 requires serial numbers to be positive
+-// http://www.ietf.org/rfc/rfc5280.txt
+-function toPositiveHex(hexString) {
+-    (0, assert_1.default)(hexString[0] !== undefined && hexString[0] !== null);
+-    let mostSignificantHexAsInt = parseInt(hexString[0], 16);
+-    if (mostSignificantHexAsInt < 8) {
+-        return hexString;
+-    }
+-    mostSignificantHexAsInt -= 8;
+-    return mostSignificantHexAsInt.toString(16) + hexString.substring(1);
+-}
+-exports.toPositiveHex = toPositiveHex;
+-//# sourceMappingURL=utils.js.map
+\ No newline at end of file
+--- a/build/__tests__/main-test.js.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"main-test.js","sourceRoot":"","sources":["../../src/__tests__/main-test.ts"],"names":[],"mappings":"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"}
+\ No newline at end of file
+--- a/build/__tests__/utils-test.js.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"utils-test.js","sourceRoot":"","sources":["../../src/__tests__/utils-test.ts"],"names":[],"mappings":";;AAAA,oCAAyC;AAEzC,QAAQ,CAAC,qBAAa,EAAE,GAAG,EAAE;IAC3B,IAAI,CAAC,IAAI,CAAC;QACR,CAAC,kCAAkC,EAAE,kCAAkC,CAAC;QACxE,CAAC,kCAAkC,EAAE,kCAAkC,CAAC;QACxE,CAAC,GAAG,EAAE,GAAG,CAAC;QACV,CAAC,GAAG,EAAE,GAAG,CAAC;QACV,CAAC,GAAG,EAAE,GAAG,CAAC,EAAE,wBAAwB;KACrC,CAAC,CAAC,SAAS,EAAE,CAAC,KAAK,EAAE,MAAM,EAAE,EAAE;QAC9B,MAAM,CAAC,IAAA,qBAAa,EAAC,KAAK,CAAC,CAAC,CAAC,OAAO,CAAC,MAAM,CAAC,CAAC;IAC/C,CAAC,CAAC,CAAC;AACL,CAAC,CAAC,CAAC"}
+\ No newline at end of file
+--- a/build/utils.js.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"utils.js","sourceRoot":"","sources":["../src/utils.ts"],"names":[],"mappings":";;;;;;AAAA,oDAA4B;AAE5B,sEAAsE;AACtE,uDAAuD;AACvD,qEAAqE;AACrE,sCAAsC;AACtC,SAAgB,aAAa,CAAC,SAAiB;IAC7C,IAAA,gBAAM,EAAC,SAAS,CAAC,CAAC,CAAC,KAAK,SAAS,IAAI,SAAS,CAAC,CAAC,CAAC,KAAK,IAAI,CAAC,CAAC;IAC5D,IAAI,uBAAuB,GAAG,QAAQ,CAAC,SAAS,CAAC,CAAC,CAAC,EAAE,EAAE,CAAC,CAAC;IACzD,IAAI,uBAAuB,GAAG,CAAC,EAAE;QAC/B,OAAO,SAAS,CAAC;KAClB;IACD,uBAAuB,IAAI,CAAC,CAAC;IAC7B,OAAO,uBAAuB,CAAC,QAAQ,CAAC,EAAE,CAAC,GAAG,SAAS,CAAC,SAAS,CAAC,CAAC,CAAC,CAAC;AACvE,CAAC;AARD,sCAQC"}
+\ No newline at end of file
+--- a/build/__tests__/main-test.d.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export {};
+--- a/build/__tests__/utils-test.d.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export {};
+--- a/build/utils.d.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export declare function toPositiveHex(hexString: string): string;
