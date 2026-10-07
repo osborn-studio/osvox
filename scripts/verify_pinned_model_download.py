@@ -9,11 +9,13 @@ import Foundation
 import Darwin
 final class Fixture: URLProtocol {
  static var status = 200, payload = Data("abc".utf8), encoding: String? = nil
- static var requests = 0, suspended = false, redirecting = false
+ static var requests = 0, suspended = false, redirecting = false, beforeHeaders = false
+ static var chunks: [Data]? = nil
  override class func canInit(with request: URLRequest) -> Bool { true }
  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
  override func startLoading() {
   Self.requests += 1
+  if Self.beforeHeaders { return }
   if Self.redirecting {
    let response = HTTPURLResponse(url: request.url!, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": "https://fixture.invalid/forbidden"])!
    client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: URL(string: "https://fixture.invalid/forbidden")!), redirectResponse: response)
@@ -23,7 +25,7 @@ final class Fixture: URLProtocol {
   if let encoding = Self.encoding { headers["Content-Encoding"] = encoding }
   client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: headers)!, cacheStoragePolicy: .notAllowed)
   if Self.suspended { return }
-  client?.urlProtocol(self, didLoad: Self.payload)
+  for chunk in Self.chunks ?? [Self.payload] { client?.urlProtocol(self, didLoad: chunk) }
   client?.urlProtocolDidFinishLoading(self)
  }
  override func stopLoading() {}
@@ -91,7 +93,36 @@ final class Fixture: URLProtocol {
   do { _ = try await pending.value; preconditionFailure("cancelled request succeeded") }
   catch is CancellationError {} catch { preconditionFailure("wrong cancellation classification") }
   precondition(try! fm.contentsOfDirectory(atPath: parent.path).isEmpty)
-  Fixture.suspended = false; Fixture.redirecting = true
+  Fixture.suspended = false; Fixture.beforeHeaders = true
+  let beforeHeaders = Fixture.requests
+  let waitingHeaders = Task { try await run(http) }
+  for _ in 0..<200 {
+   if Fixture.requests == beforeHeaders + 1 { break }
+   try await Task.sleep(nanoseconds: 10_000_000)
+  }
+  precondition(Fixture.requests == beforeHeaders + 1)
+  waitingHeaders.cancel()
+  do { _ = try await waitingHeaders.value; preconditionFailure("pre-header cancellation succeeded") }
+  catch is CancellationError {} catch { preconditionFailure("wrong pre-header cancellation") }
+  precondition(try! fm.contentsOfDirectory(atPath: parent.path).isEmpty)
+  Fixture.beforeHeaders = false
+  Fixture.chunks = [Data("a".utf8), Data("b".utf8), Data("c".utf8)]
+  let split = try await run(http)
+  precondition(try! Data(contentsOf: split.appendingPathComponent("config.json")) == data)
+  try fm.removeItem(at: split)
+  Fixture.chunks = [Data("ab".utf8), Data("cd".utf8)]
+  try await rejects("oversized") { try await run(http) }
+  Fixture.chunks = nil
+  // A disk-writer failure terminates the delegate stream and keeps its exact error.
+  var emitted = 0
+  do {
+   try await PinnedModelDownload.stream(url: mirror, maximum: 3, emit: { _ in
+    emitted += 1; throw ModelTreeVerifier.Failure.writeFailed
+   }, configuration: config)
+   preconditionFailure("writer failure ignored")
+  } catch ModelTreeVerifier.Failure.writeFailed {}
+  precondition(emitted == 1)
+  Fixture.redirecting = true
   let beforeRedirect = Fixture.requests
   do { _ = try await run(http); preconditionFailure("redirect accepted") }
   catch PinnedModelDownload.Failure.response {} catch { preconditionFailure("wrong redirect failure") }
