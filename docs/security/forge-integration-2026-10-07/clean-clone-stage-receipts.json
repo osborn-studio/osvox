@@ -1,0 +1,14 @@
+[
+  {
+    "stage": "clean-clone",
+    "exitCode": 0,
+    "source": "local file remote",
+    "commit": "b8ca94124b82645dbfa0e7b9e3ec8ee34994368d"
+  },
+  {
+    "stage": "offline-build",
+    "exitCode": 0,
+    "fiveArtifactHashesMatch": true,
+    "noNetworkInBuilder": true
+  }
+]
