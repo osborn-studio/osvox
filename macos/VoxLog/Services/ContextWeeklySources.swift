@@ -104,6 +104,24 @@ struct ContextWeeklyPage: Decodable {
     private var visited: Set<String> = []
     static let maximumPages = 10
 
+    enum Coverage: Equatable { case notLoaded, loading, failed, partial, exhausted }
+    var coverage: Coverage {
+        if failed { return .failed }
+        if loading { return .loading }
+        if pages == 0 { return .notLoaded }
+        if hasMore || omitted { return .partial }
+        return .exhausted
+    }
+    var coverageDescription: String {
+        switch coverage {
+        case .notLoaded: return "尚未读取来源；不代表没有工作。"
+        case .loading: return "正在读取来源，覆盖范围尚未确定。"
+        case .failed: return "来源读取失败；不能判断周记录覆盖范围。"
+        case .partial: return "仅含部分获授权来源；仍有分页或排除记录。"
+        case .exhausted: return "本次获授权查询已读完；不等于完整工作周记录。"
+        }
+    }
+
     nonisolated static func monday(containing date: Date) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
@@ -172,6 +190,7 @@ struct ContextWeeklyPage: Decodable {
     func createDraft() {
         guard !loading, !failed, !sources.isEmpty, !hasDraft else { return }
         var candidate = "本人来源核对草稿 · \(week) · Asia/Shanghai\n仅含当前已加载且获授权的备份输入；不是完整工作记录，也不证明完成或验证。\n"
+        candidate += coverageDescription + "\n"
         candidate += "尚有分页：\(hasMore)；部分来源排除：\(omitted)；已加载页数：\(pages)/\(Self.maximumPages)。\n"
         candidate += sources.map { "\n来源 [\($0.eventId)] · \($0.submittedAt)\n个人陈述原文：\n\($0.text)\n待本人补充：成果、验证证据、未完成事项。\n" }.joined()
         guard candidate.unicodeScalars.prefix(Self.maximumDraftScalars + 1).count <= Self.maximumDraftScalars else { draftLimit = true; return }

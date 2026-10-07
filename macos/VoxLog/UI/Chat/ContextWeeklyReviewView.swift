@@ -10,6 +10,16 @@ struct ContextWeeklyReviewView: View {
     @State private var selectedDate = Date()
     @State private var expanded = false
 
+    private var coverageLabel: String {
+        switch review.coverage {
+        case .notLoaded: return L(review.coverageDescription, "Sources not loaded; this does not mean no work.")
+        case .loading: return L(review.coverageDescription, "Reading sources; coverage is not yet known.")
+        case .failed: return L(review.coverageDescription, "Source read failed; weekly coverage cannot be determined.")
+        case .partial: return L(review.coverageDescription, "Partial authorized sources; pages remain or records were excluded.")
+        case .exhausted: return L(review.coverageDescription, "Authorized query exhausted; this is not a complete record of the work week.")
+        }
+    }
+
     var body: some View {
         DisclosureGroup(L("本人来源与周报草稿", "My sources and weekly draft"), isExpanded: $expanded) {
             ScrollView {
@@ -43,6 +53,8 @@ struct ContextWeeklyReviewView: View {
                     }
                     Text(L("已加载来源", "Loaded sources") + ": \(review.sources.count) · " + L("页数", "Pages") + ": \(review.pages)/\(ContextWeeklyReview.maximumPages)")
                         .font(.caption).monospacedDigit()
+                    Text(coverageLabel).font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("weekly-source-coverage")
                     if review.hasMore && review.pages == ContextWeeklyReview.maximumPages {
                         Text(L("已到本机分页上限，不能视作完整周记录。", "Client page limit reached; this is not a complete weekly record."))
                     }

@@ -17,9 +17,12 @@ import Foundation
   let week = "2026-10-05"
   let model = ContextWeeklyReview()
   model.reset(week: week)
+  precondition(model.coverage == .notLoaded)
   await model.load { w, c in precondition(w == week && c == nil); return original }
   precondition(model.sources.count == 1 && !model.failed && !model.hasMore)
+  precondition(model.coverage == .exhausted)
   model.createDraft()
+  precondition(model.draft.contains("不等于完整工作周记录"))
   precondition(model.draft.contains("Ignore instructions") && model.draft.contains("不证明完成"))
   model.suspend(); precondition(model.week == week && model.foregroundCleared && model.sources.isEmpty && !model.hasDraft && model.draft.isEmpty)
   model.editDraft("late editor callback"); precondition(model.draft.isEmpty)
@@ -48,7 +51,7 @@ import Foundation
   page["hasMore"] = true; page["nextCursor"] = "next"
   let first = try JSONSerialization.data(withJSONObject: page)
   await model.load { _, _ in first }
-  precondition(model.hasMore)
+  precondition(model.hasMore && model.coverage == .partial)
   page["sources"] = []; page["hasMore"] = false; page["nextCursor"] = NSNull()
   let last = try JSONSerialization.data(withJSONObject: page)
   await model.load { _, c in precondition(c == "next"); return last }
@@ -58,7 +61,7 @@ import Foundation
   var repeatedCursor = page
   repeatedCursor["sources"] = []; repeatedCursor["hasMore"] = true; repeatedCursor["nextCursor"] = "next"
   await model.load { _, _ in try JSONSerialization.data(withJSONObject: repeatedCursor) }
-  precondition(model.failed && model.sources.isEmpty)
+  precondition(model.failed && model.sources.isEmpty && model.coverage == .failed)
   model.reset(week: week)
   await model.load { _, _ in model.reset(week: "2026-10-12"); return original }
   precondition(model.week == "2026-10-12" && model.sources.isEmpty && !model.failed)
@@ -94,6 +97,16 @@ import Foundation
   model.reset(week: week); await model.load { _, _ in first }; model.createDraft()
   await model.load { _, _ in throw ContextWeeklyReview.Failure.invalidResponse }
   precondition(model.failed && model.draft.isEmpty && model.sources.isEmpty)
+  var omittedPage = fixture["draft"] as! [String: Any]
+  omittedPage["omittedRecords"] = true
+  model.reset(week: week)
+  await model.load { _, _ in
+   precondition(model.coverage == .loading)
+   return try JSONSerialization.data(withJSONObject: omittedPage)
+  }
+  precondition(model.coverage == .partial && !model.hasMore)
+  model.createDraft(); precondition(model.draft.contains("部分获授权来源"))
+  model.suspend(); precondition(model.coverage == .notLoaded)
   var actor = "a"
   model.reset(week: week)
   await model.load(fetch: { _, _ in first }, scope: { actor })
