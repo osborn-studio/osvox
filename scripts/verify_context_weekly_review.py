@@ -113,8 +113,17 @@ import Foundation
   // Simulate permission failure on next read; no stale editable derivative remains.
   page = fixture["draft"] as! [String: Any]; page["hasMore"] = true; page["nextCursor"] = "next"
   model.reset(week: week); await model.load { _, _ in first }; model.createDraft()
+  let frozenDraft = model.draft
+  let frozenEpoch = model.draftEpoch
+  await model.load { _, _ in preconditionFailure("paging during draft executed transport") }
+  precondition(model.hasDraft && model.draft == frozenDraft && model.draftEpoch == frozenEpoch && model.pages == 1 && model.hasMore && !model.failed)
+  model.discardDraft()
   await model.load { _, _ in throw ContextWeeklyReview.Failure.invalidResponse }
   precondition(model.failed && model.draft.isEmpty && model.sources.isEmpty)
+  model.reset(week: week); await model.load { _, _ in first }; model.createDraft()
+  model.discardDraft()
+  await model.load { _, cursor in precondition(cursor == "next"); return last }
+  precondition(model.pages == 2 && !model.hasMore && !model.hasDraft && !model.failed)
   var omittedPage = fixture["draft"] as! [String: Any]
   omittedPage["omittedRecords"] = true
   model.reset(week: week)

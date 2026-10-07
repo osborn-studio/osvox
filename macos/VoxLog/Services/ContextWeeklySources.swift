@@ -170,7 +170,7 @@ struct ContextWeeklyPage: Decodable {
     }
 
     func load(fetch: (String, String?) async throws -> Data, scope: () throws -> String = { "synthetic" }) async {
-        guard !loading, !week.isEmpty, pages == 0 || (hasMore && pages < Self.maximumPages) else { return }
+        guard !loading, !hasDraft, !week.isEmpty, pages == 0 || (hasMore && pages < Self.maximumPages) else { return }
         let revision = generation
         let selectedWeek = week
         let cursor = nextCursor
