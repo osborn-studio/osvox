@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // MARK: - ASR Settings Card
@@ -20,6 +21,8 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
     // Local model states
     @State private var localModelAvailable = false
     @State private var modelChecking = true
+    @State private var modelImporting = false
+    @State private var modelImportStatus = ""
     @State private var modelCheckFailed = false
     @State private var legacyModelUnverified = false
     @State private var modelStatusTask: Task<Void, Never>?
@@ -457,10 +460,49 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
                 legacy: legacyModelUnverified, failed: modelCheckFailed,
                 running: qwen3Running, busy: qwen3Toggling, startFailed: qwen3StartFailed,
                 recheck: refreshModelStatus, start: { toggleQwen3(true) }, stop: { toggleQwen3(false) })
+            Button(L("从本地目录导入 Qwen 模型", "Import Qwen model from local folder")) { chooseModelImport() }
+                .disabled(modelImporting || modelChecking || qwen3Toggling)
+                .accessibilityIdentifier("localASR.import")
+            if modelImporting {
+                ProgressView(L("正在复制并校验模型…", "Copying and verifying model…"))
+            }
+            if !modelImportStatus.isEmpty { Text(modelImportStatus).font(.caption).foregroundStyle(TF.settingsTextSecondary) }
+            Text(L("选择包含 model.safetensors 的模型目录；源文件保留，不下载、不自动启动或切换识别。完整校验可能耗时。", "Choose the model folder containing model.safetensors. Source files remain; no download, automatic start or ASR switch. Full verification can take time."))
+                .font(.caption).foregroundStyle(TF.settingsTextSecondary)
             if localModelAvailable && !modelChecking {
                 SettingsDivider()
                 testButton(L("测试连接", "Test"), status: asrTestStatus) { testLocalModel() }
             }
+        }
+    }
+
+    private func chooseModelImport() {
+        guard !modelImporting else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.treatsFilePackagesAsDirectories = true
+        panel.prompt = L("导入模型", "Import model")
+        guard panel.runModal() == .OK, let source = panel.url else { return }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        modelImporting = true; modelImportStatus = ""
+        Task {
+            do {
+                _ = try await Task.detached(priority: .utility) {
+                    try OfflineModelImporter.importQwen(source: source, applicationSupport: support)
+                }.value
+                modelImportStatus = L("模型已导入或复用，完整性校验通过；原文件保留。", "Model imported or reused and integrity verified; source files retained.")
+            } catch OfflineModelImporter.Failure.busy {
+                modelImportStatus = L("另一个导入正在进行或缓存刚被创建；稍后重试。", "Another import is running or the cache was just created; retry later.")
+            } catch ModelStore.Failure.busy {
+                modelImportStatus = L("模型缓存正在被另一个任务使用；稍后重试。", "The model cache is in use by another task; retry later.")
+            } catch OfflineModelImporter.Failure.installed {
+                modelImportStatus = L("模型可能已安装，但目录持久化未确认；请重新检查。", "Model may be installed but directory durability is unconfirmed; recheck it.")
+            } catch {
+                modelImportStatus = L("导入未确认；请检查模型版本、目录权限和可用空间。原文件保留。", "Import unconfirmed; check model version, directory permissions and available space. Source files retained.")
+            }
+            modelImporting = false
+            refreshModelStatus()
         }
     }
 
