@@ -1,0 +1,30 @@
+{
+  "source": "195c35cc6e8179bb84be05d42cc09309ab3d3c9c",
+  "tree": "e0da747cd48dea5e6b200e89e2add56c730db64d",
+  "version": "4.2.5",
+  "installed": false,
+  "published": false,
+  "dmgBytes": 40433932,
+  "sha256": "e39e92e3916d3260d6c42e7c55cab050511d9844d03fa8b0e192a59fb911bd45",
+  "signature": "ad-hoc; verification passed; NOT_NOTARIZED",
+  "engineHelpExit": 0,
+  "dmgIntegrity": "PASS",
+  "smallAppNoWeights": "PASS",
+  "publishGate": "BLOCKED_PENDING_MAIN_CI_AND_MODEL_LIFECYCLE_REVIEW",
+  "cloud": "read-only overall ok; unchanged f492b2a",
+  "currentGate": "NOT_RELEASE_READY_MODEL_RECOVERY_NOT_MERGED_AND_SIGNING_DEVICE_GATES",
+  "mainCI": {
+    "run": 37627424778,
+    "head": "195c35cc6e8179bb84be05d42cc09309ab3d3c9c",
+    "conclusion": "success"
+  },
+  "doesNotContain": {
+    "PR86": "22e56dec7a6bfd01c92fe5c004a5c5b1e1ec9e79",
+    "PR87": "3185d28ce42ba04d221660eb498820bae0aea3c5"
+  },
+  "rollback": {
+    "client": "retain current installed application; no installer run; prepared candidate is not a data rollback",
+    "cloud": "current f492b2a unchanged; no symlink/service activation",
+    "database": "no schema migration or restoration performed; snapshot/recovery rehearsal remains separate acceptance"
+  }
+}

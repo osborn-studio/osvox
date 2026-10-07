@@ -283,9 +283,40 @@ final class ProgressCapture: @unchecked Sendable {
    do { _ = try cache!.reusableOrQuarantine(first); preconditionFailure("quarantine cap ignored") } catch VerifiedModelDownloadCache.Failure.capacity {}
    precondition(try! Data(contentsOf: preserved) == Data("too long".utf8))
    try data.write(to: preserved)
+   try Data("preserve corrupt known bytes".utf8).write(to: preserved)
+   let leftover = cache!.root.appendingPathComponent(".partial-crash-fixture")
+   precondition(fm.createFile(atPath: leftover.path, contents: Data("preserve crash bytes".utf8), attributes: [.posixPermissions: 0o600]))
    try cache!.discardVerified(manifest: resumeManifest)
    precondition(!fm.fileExists(atPath: cache!.root.path))
+   let archives = try fm.contentsOfDirectory(atPath: container.path).filter { $0.hasPrefix(".retained-job-") }
+   precondition(archives.count == 1)
+   precondition(try! Data(contentsOf: container.appendingPathComponent(archives[0]).appendingPathComponent(hash)) == Data("preserve corrupt known bytes".utf8))
+   do { _ = try cache!.contains(first); preconditionFailure("retired lease reused") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   precondition(try! Data(contentsOf: container.appendingPathComponent(archives[0]).appendingPathComponent(leftover.lastPathComponent)) == Data("preserve crash bytes".utf8))
+   cache = nil // Releasing the old lease is required before reopening the same job.
+   do {
+    let fresh = try VerifiedModelDownloadCache(parent: resumeParent, mirror: mirror, manifest: resumeManifest)
+    precondition(!(try! fresh.contains(first)))
+    let freshCrash = fresh.root.appendingPathComponent(".partial-second-fixture")
+    precondition(fm.createFile(atPath: freshCrash.path, contents: Data("retained".utf8), attributes: [.posixPermissions: 0o600]))
+    var ownedArchives: [URL] = []
+    for index in 1...3 {
+     let placeholder = container.appendingPathComponent(".retained-job-fixture-\(index)")
+     try fm.createDirectory(at: placeholder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+     ownedArchives.append(placeholder)
+    }
+    do { try fresh.discardVerified(manifest: resumeManifest); preconditionFailure("retained job cap ignored") } catch VerifiedModelDownloadCache.Failure.capacity {}
+    precondition(try! Data(contentsOf: freshCrash) == Data("retained".utf8))
+    for placeholder in ownedArchives { try fm.removeItem(at: placeholder) } // Owned test fixtures only.
+    try fresh.discardVerified(manifest: resumeManifest)
+   }
    cache = nil
+   do {
+    let held = try VerifiedModelDownloadCache(parent: resumeParent, mirror: mirror, manifest: resumeManifest)
+    do { try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: resumeParent, manifest: resumeManifest); preconditionFailure("busy cleanup accepted") } catch VerifiedModelDownloadCache.Failure.busy {}
+    withExtendedLifetime(held) {}
+   }
+   try await PinnedModelDownload.cleanupVerifiedCheckpoint(mirror: mirror, parent: resumeParent, manifest: resumeManifest)
    let copySource = resumeParent.appendingPathComponent("copy-source")
    try fm.createDirectory(at: copySource, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
    precondition(fm.createFile(atPath: copySource.appendingPathComponent("a.json").path, contents: data, attributes: [.posixPermissions: 0o600]))

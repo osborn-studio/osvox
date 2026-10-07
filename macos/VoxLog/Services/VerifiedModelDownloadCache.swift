@@ -9,6 +9,7 @@ final class VerifiedModelDownloadCache {
     private let lease: Int32
     private let rootFD: Int32
     private let containerFD: Int32
+    private var retired = false
     private let name: String
     private let copyFile: (URL, URL) throws -> Void
     static func identifier(mirror: URL, manifest: ModelManifest) throws -> String {
@@ -83,6 +84,7 @@ final class VerifiedModelDownloadCache {
         .init(path: name ?? entry.sha256, size: entry.size, sha256: entry.sha256)
     }
     func contains(_ entry: ModelManifest.Entry) throws -> Bool {
+        guard !retired else { throw Failure.unavailable }
         var info = stat()
         if fstatat(rootFD, entry.sha256, &info, AT_SYMLINK_NOFOLLOW) != 0 {
             guard errno == ENOENT else { throw Failure.unavailable }; return false
@@ -173,16 +175,38 @@ final class VerifiedModelDownloadCache {
     func discardVerified(manifest: ModelManifest) throws {
         var hashes = Set<String>()
         for entry in manifest.files where hashes.insert(entry.sha256).inserted {
-            if try contains(entry) {
-                guard unlinkat(rootFD, entry.sha256, 0) == 0 else { throw Failure.unavailable }
-            }
+            do {
+                if try contains(entry) {
+                    guard unlinkat(rootFD, entry.sha256, 0) == 0 else { throw Failure.unavailable }
+                }
+            } catch ModelTreeVerifier.Failure.hashMismatch { }
+              catch ModelTreeVerifier.Failure.sizeMismatch { }
         }
         guard fsync(rootFD) == 0 else { throw Failure.unavailable }
         var opened = stat(), named = stat()
         guard fstat(rootFD, &opened) == 0, fstatat(containerFD, name, &named, AT_SYMLINK_NOFOLLOW) == 0,
               opened.st_dev == named.st_dev, opened.st_ino == named.st_ino else { throw Failure.unavailable }
-        // rmdir cannot recurse through or delete any unexpected contents.
-        guard unlinkat(containerFD, name, AT_REMOVEDIR) == 0, fsync(containerFD) == 0 else { throw Failure.unavailable }
+        // rmdir cannot recurse through or delete unexpected contents. Preserve the entire
+        // remaining job after accepted installation so crash files do not block this slot.
+        if unlinkat(containerFD, name, AT_REMOVEDIR) != 0 {
+            guard errno == ENOTEMPTY || errno == EEXIST else { throw Failure.unavailable }
+            let admission = openat(containerFD, ".admission.lock", O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard admission >= 0 else { throw Failure.unavailable }
+            defer { close(admission) }
+            var lockInfo = stat()
+            guard fstat(admission, &lockInfo) == 0, lockInfo.st_mode & S_IFMT == S_IFREG,
+                  lockInfo.st_uid == geteuid(), lockInfo.st_nlink == 1,
+                  lockInfo.st_mode & 0o077 == 0 else { throw Failure.unavailable }
+            guard flock(admission, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
+            let names = try Self.boundedNames(containerFD)
+            guard names.count < 128, names.filter({ $0.hasPrefix(".retained-job-") }).count < 4 else { throw Failure.capacity }
+            guard fstatat(containerFD, name, &named, AT_SYMLINK_NOFOLLOW) == 0,
+                  opened.st_dev == named.st_dev, opened.st_ino == named.st_ino else { throw Failure.unavailable }
+            guard renameatx_np(containerFD, name, containerFD, ".retained-job-" + UUID().uuidString,
+                              UInt32(RENAME_EXCL)) == 0 else { throw Failure.unavailable }
+        }
+        retired = true
+        guard fsync(containerFD) == 0 else { throw Failure.unavailable }
     }
 
 }

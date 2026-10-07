@@ -7,3 +7,11 @@ A hash/size-invalid checkpoint formerly blocked every retry. The download path n
 Synthetic tests cover hash and size recovery, preservation of quarantined bytes, skipping valid files, unsafe permission refusal, quarantine capacity refusal, interruption, independent-process exclusion and SIGKILL lease release. osstack validation, Ruff and native build pass. The initial capacity regression failure and wrong default SDK build failure are retained; corrected SDK build passes. The final added size regression is independently tested after final audit, with no production change. No runtime EIO injection was performed: read-error refusal was inspected in actual verifier source.
 
 Actual final Claude Sonnet 5.5 firstParty review has no concrete blocker in this narrow cooperative-writer scope. All prior verdicts and initial design timeout remain visible. This is not whole-lifecycle acceptance. Four quarantines are retained without deletion; capacity exhaustion and unswept crash jobs still require operator recovery. No real model download, installed GUI, employee data mutation or production deployment occurred.
+
+## Accepted-install crash leftovers
+
+After successful installed-model verification, cleanup retries busy leases at most 20 times with 25ms cancellable sleeps. No lock is held while sleeping. Hash/size-invalid known files are retained, and an otherwise nonempty checkpoint job is renamed exclusively into a retained-job directory, with a separate four-archive cap. The old instance refuses further reuse. Installed-model retries can revisit unfinished cleanup without network download.
+
+Synthetic tests preserve corrupt known and unknown partial bytes, verify retained capacity refusal, release/reopen ordering, bounded busy failure and retry after release. osstack/Ruff and corrected SDK native build pass. The final retained audit binds current production sources; earlier blockers and the initial lease-fixture failure are retained.
+
+Remaining: other-mirror crash jobs, capacity exhaustion and physical disk reclamation require operator recovery; no archive is deleted. The installed-model cleanup may still report capacity if four foreign jobs fill the container, including a previously unused mirror. This operator dependency is explicit, not whole-lifecycle acceptance. No installed App or cloud switching occurred.

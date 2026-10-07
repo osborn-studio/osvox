@@ -1,0 +1,79 @@
+{
+  "loopId": "loop_2df8a489-8bd2-4fe1-bb05-82bc579b474a",
+  "tasks": [
+    {
+      "outcome": "success",
+      "verifiers": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python scripts/verify_pinned_model_download.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk",
+          "exit_code": 0,
+          "duration_ms": 4785,
+          "summary": "PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal PASS: received/reused/verified progress totals, invalid and regressive "
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/verify_pinned_model_download.py",
+          "exit_code": 0,
+          "duration_ms": 44,
+          "summary": "All checks passed!"
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifiers": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python scripts/verify_pinned_model_download.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk",
+          "exit_code": 0,
+          "duration_ms": 4258,
+          "summary": "PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal PASS: received/reused/verified progress totals, invalid and regressive "
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/verify_pinned_model_download.py",
+          "exit_code": 0,
+          "duration_ms": 15,
+          "summary": "All checks passed!"
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifiers": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python scripts/verify_pinned_model_download.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk",
+          "exit_code": 0,
+          "duration_ms": 4336,
+          "summary": "PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal PASS: received/reused/verified progress totals, invalid and regressive "
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/verify_pinned_model_download.py",
+          "exit_code": 0,
+          "duration_ms": 12,
+          "summary": "All checks passed!"
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifiers": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python scripts/verify_pinned_model_download.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk",
+          "exit_code": 0,
+          "duration_ms": 4318,
+          "summary": "PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal PASS: received/reused/verified progress totals, invalid and regressive "
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/verify_pinned_model_download.py",
+          "exit_code": 0,
+          "duration_ms": 15,
+          "summary": "All checks passed!"
+        }
+      ]
+    }
+  ],
+  "scope": "synthetic installed-cleanup boundary; no real model/GUI/device acceptance",
+  "initialFixtureFailure": "same-job recreation attempted before release of retained lease; corrected explicit cache=nil, production lock enforcement retained",
+  "productionSHA256": {
+    "macos/VoxLog/Services/VerifiedModelDownloadCache.swift": "634806fab020dd433f12626e8f029074dd9a5f13781af2bb41596454c8767d33",
+    "macos/VoxLog/Services/PinnedModelDownload.swift": "84438fc78a1b7a12ca1cd1f5c20992124b722c7747c59bd18ccf987cef1dc11d"
+  }
+}

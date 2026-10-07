@@ -1,0 +1,9 @@
+Swift/ErrorType.swift:254: Fatal error: Error raised at top level: check.VerifiedModelDownloadCache.Failure.busy
+Traceback (most recent call last):
+  File "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_pinned_model_download.py", line 409, in <module>
+    main()
+  File "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_pinned_model_download.py", line 380, in main
+    subprocess.run([str(root / 'check'), str(parent)], check=True, timeout=30)
+  File "/Users/osborn/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/private/var/folders/97/wmwg4qzx02j74c3n73nh438w0000gn/T/vox-download-test-f7f0nqbl/check', '/private/var/folders/97/wmwg4qzx02j74c3n73nh438w0000gn/T/vox-download-test-f7f0nqbl/private-parent']' died with <Signals.SIGTRAP: 5>.
