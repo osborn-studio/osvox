@@ -121,16 +121,18 @@ jobs:
         run: |
           sha256sum --check <<'PINS'
           30e090a3b656c05ab42028bffd941532fe3b811c145e3afd6fa84a2a5a5ae7de  scripts/prepare_mobile_ci_inputs.py
-          885fc21ae25af18ecac55da4ac38191ab6bfe64eaeb53fb6e5eb90f030ba15b6  scripts/prepare_mobile_delivery_fixture.py
+          84ee16387b24771d2e749c44f3e5746ce580bc0321c416ba754e477e9500dbf6  scripts/prepare_mobile_delivery_fixture.py
           05fdbf710d235143229ec4afabaa912d5580fcd5ca0c27a89f1cc3d30a692a3a  scripts/verify_mobile_canonical_ci.py
           aef9e911b35d601b473abc494861ad63d316aba5d251adcb865e79003ed08e94  scripts/verify_mobile_delivery_install.cjs
           e3e0e6cdecbbc3e9e4b56d5f910e7867cea56f629f895772aa8370952e24438a  security/mobile-candidate/provenance.cjs
-          fb9c562cb846d567fec7636df689f883acbb355069b24eb2ec1084f3d3aa6d25  security/mobile-candidate/safety-verifiers.json
+          8c1267ce8bc55d27b42ee7fd29fb68c929f0807cc670a32a93f67399b1d7340f  security/mobile-candidate/safety-verifiers.json
           PINS
 
       - name: Test canonical report acceptance and refusal
         working-directory: .
-        run: python3 scripts/test_mobile_canonical_ci.py
+        run: |
+          python3 scripts/test_mobile_canonical_ci.py
+          python3 scripts/test_mobile_archive_compression.py
 
       - name: Pin candidate builder npm
         run: npm install --global npm@11.17.0 --ignore-scripts
@@ -154,7 +156,7 @@ jobs:
         working-directory: .
         run: >-
           python3 scripts/prepare_mobile_ci_inputs.py
-          --table-sha256 fb9c562cb846d567fec7636df689f883acbb355069b24eb2ec1084f3d3aa6d25
+          --table-sha256 8c1267ce8bc55d27b42ee7fd29fb68c929f0807cc670a32a93f67399b1d7340f
           --output build/qualified-mobile-inputs
 
       - name: Prepare exact committed target-layout fixture
@@ -172,7 +174,7 @@ jobs:
         working-directory: .
         run: >-
           python3 scripts/verify_mobile_canonical_ci.py
-          --runner-sha256 4452ecba955a1c9fc15eca5fd1f24624680127982b4c6e1b1fc27ef79644b54a
+          --runner-sha256 c204cafd467f4d3aaf966126e77b4d3f69f2561263b056151036ee5afa7c9722
           --node-bin "$(command -v node)"
           --app-root build/qualified-mobile-delivery/mobile/voxagent-companion
           --upstream-dir build/qualified-mobile-inputs

@@ -23,6 +23,8 @@ with tempfile.TemporaryDirectory(prefix='owned-builder-probes-', dir=repo / 'bui
         return subprocess.run(['python3', str(root / 'scripts/build_mobile_security_candidates.py'), '--upstream-dir', str(materials), '--output-dir', str(root / label)], capture_output=True, text=True, timeout=90)
     baseline = run('baseline')
     assert baseline.returncode == 0, baseline.stderr
+    rebuilt = json.loads((root / 'baseline/build-receipts.json').read_text())
+    print('Exact tar-payload compression receipts: ' + json.dumps([{key: row[key] for key in ['id', 'nativeSHA256', 'sha256', 'compressionNormalizedAfterExactTarEquality']} for row in rebuilt]))
     toolchain = root / 'security/mobile-candidate/toolchain.json'
     original_toolchain = toolchain.read_bytes()
     changed_toolchain = json.loads(original_toolchain)
