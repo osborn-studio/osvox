@@ -1,0 +1,56 @@
+npm warn deprecated text-encoding@0.7.0: no longer maintained
+
+> voxagent-companion@0.1.0 postinstall
+> node ../../scripts/patch_mobile_dependencies.cjs
+
+Pinned mobile dependency defenses verified
+
+added 576 packages, and audited 577 packages in 10s
+
+67 packages are looking for funding
+  run `npm fund` for details
+
+16 high severity vulnerabilities
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn allow-scripts   fsevents@2.3.3 (install: (install scripts present))
+npm warn allow-scripts
+npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to allow.
+
+> voxagent-companion@0.1.0 typecheck
+> tsc --noEmit
+
+
+> voxagent-companion@0.1.0 test
+> npm run security:regression && vitest run && node ../../scripts/verify_mobile_asset_parser.cjs
+
+
+> voxagent-companion@0.1.0 security:regression
+> node ../../scripts/patch_mobile_dependencies.cjs --check && node ../../scripts/verify_mobile_dependency_defenses.cjs && node ../../scripts/verify_mobile_patch_installer.cjs && node ../../scripts/verify_mobile_xcode_uuid.cjs && node ../../scripts/verify_mobile_prebuild_parity_tests.cjs
+
+Pinned mobile dependency defenses verified
+Brace depth and RSA nested-element regressions passed
+4 isolated patch installer scenarios passed
+Scoped xcode/uuid CommonJS, ID generation and synthetic project roundtrip passed
+Prebuild parity passed: 2 files; bijective Xcode ID/reference renaming only
+4 isolated prebuild parity acceptance/refusal scenarios passed
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 /Users/osborn/.codex/worktrees/release-security/vox-agents/mobile/voxagent-companion
+
+
+ Test Files  22 passed (22)
+      Tests  152 passed (152)
+   Start at  22:48:52
+   Duration  1.67s (transform 2.72s, setup 0ms, import 4.44s, tests 634ms, environment 2ms)
+
+Metro PNG compatibility and malformed ICNS rejection passed

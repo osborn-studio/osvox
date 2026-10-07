@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run security:regression && vitest run && node ../../scripts/verify_mobile_asset_parser.cjs",
     "postinstall": "node ../../scripts/patch_mobile_dependencies.cjs",
-    "security:regression": "node ../../scripts/patch_mobile_dependencies.cjs --check && node ../../scripts/verify_mobile_dependency_defenses.cjs && node ../../scripts/verify_mobile_patch_installer.cjs"
+    "security:regression": "node ../../scripts/patch_mobile_dependencies.cjs --check && node ../../scripts/verify_mobile_dependency_defenses.cjs && node ../../scripts/verify_mobile_patch_installer.cjs && node ../../scripts/verify_mobile_xcode_uuid.cjs && node ../../scripts/verify_mobile_prebuild_parity_tests.cjs"
   },
   "dependencies": {
     "expo": "~57.0.2",
@@ -37,6 +37,9 @@
   "overrides": {
     "metro": {
       "image-size": "2.0.4"
+    },
+    "xcode": {
+      "uuid": "11.1.1"
     }
   }
 }
