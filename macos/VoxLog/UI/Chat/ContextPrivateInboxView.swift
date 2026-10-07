@@ -11,6 +11,14 @@ struct ContextPrivateInboxView: View {
         self.store = store; self.scope = scope; self.request = request; self.currentScope = currentScope
         _inbox = State(initialValue: inbox ?? ContextPrivateInbox(requestStore: ContextPrivateRequestStore(), inputStore: ContextPrivateInputStore()))
     }
+    private func archiveKeyMessage(_ state: ContextPrivateRequestStore.ArchiveKeyState) -> String {
+        switch state {
+        case .present: return L("读取到32字节钥匙；未验证归档内容，不证明可恢复。", "Read a 32-byte key; archive contents unverified, recovery not established.")
+        case .missing: return L("本应用查询未找到归档钥匙；不证明已删除，未创建或替换，文件保留。", "Archive key not found for this app query; not evidence of deletion. No key created or replaced; files retained.")
+        case .invalid: return L("归档钥匙格式无效；未替换钥匙，文件保留。", "Archive key format invalid; no replacement, files retained.")
+        case .unavailable: return L("归档或钥匙不可核验（可能被锁定或拒绝访问）；不表示钥匙丢失，文件保留。", "Archive or key cannot be checked (possibly locked or denied); not evidence of key loss, files retained.")
+        }
+    }
     @State private var expanded = false
     @State private var withdrawalReview = false
     @State private var discardReview = false
@@ -63,6 +71,15 @@ struct ContextPrivateInboxView: View {
                             .accessibilityIdentifier("privateContext.browseArchiveFiles")
                         if inbox.archiveFilesStatus == "loaded", let owner = currentScope(), inbox.archiveFilesAreCurrent(scope: { owner }) {
                             if inbox.archiveFiles.isEmpty { Text(L("本次有限扫描未发现当前账号的匹配文件。", "No matching files for this account in this bounded scan.")).font(.caption).foregroundStyle(.secondary) }
+                            if !inbox.archiveFiles.isEmpty {
+                                Button(L("检查归档钥匙（可能需解锁，不解密）", "Check archive key (may require unlock; no decryption)")) {
+                                    inbox.inspectArchiveKey(scope: { guard let owner = currentScope() else { throw ContextPrivateInbox.Failure.invalid }; return owner })
+                                }.disabled(inbox.busy || inbox.writeInFlight)
+                                    .accessibilityIdentifier("privateContext.inspectArchiveKey")
+                                if let keyState = inbox.archiveKeyStatus {
+                                    Text(archiveKeyMessage(keyState)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                             ForEach(inbox.archiveFiles) { file in
                                 VStack(alignment: .leading) {
                                     Text("\(file.id.prefix(16))… · \(file.bytes) " + L("字节", "bytes"))

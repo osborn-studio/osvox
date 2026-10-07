@@ -178,7 +178,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         return owner == current
     }
     func browseArchiveFiles(scope: () throws -> String) {
-        archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         guard !busy, !writeInFlight else { return }
         guard let requestStore else { archiveFilesStatus = "unavailable"; return }
         do {
@@ -189,6 +189,19 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
             archiveFilesScope = owner; archiveFiles = files; archiveFilesStatus = "loaded"
         } catch ContextPrivateRequestStore.Failure.capacity { archiveFilesStatus = "capacity" }
         catch { archiveFilesStatus = "unavailable" }
+    }
+    private(set) var archiveKeyStatus: ContextPrivateRequestStore.ArchiveKeyState?
+    func inspectArchiveKey(scope: () throws -> String) {
+        archiveKeyStatus = nil
+        let token = generation
+        guard !busy, !writeInFlight, let requestStore else { return }
+        do {
+            let owner = try scope()
+            guard archiveFilesScope == owner, !archiveFiles.isEmpty, identity == nil || identity == owner else { throw Failure.invalid }
+            let result = requestStore.inspectArchiveKey(scope: owner)
+            guard generation == token, archiveFilesScope == owner, try scope() == owner else { throw Failure.invalid }
+            archiveKeyStatus = result
+        } catch { archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = "unavailable"; archiveFilesScope = nil }
     }
     private(set) var archiveFingerprintStatus: [String: String] = [:]
     func inspectArchiveFingerprint(label: String, scope: () throws -> String) {
@@ -252,7 +265,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
         return true
     }
     func reset() {
-        archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil
@@ -264,7 +277,7 @@ struct ContextPrivateSource: Decodable, Equatable, Identifiable {
     }
     var searchChanged: Bool { searchSnapshot.map { $0 != (query, filterTag) } ?? false }
     func suspend() {
-        archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
+        archiveKeyStatus = nil; archiveFingerprintStatus = [:]; archiveFiles = []; archiveFilesStatus = ""; archiveFilesScope = nil
         resetInputProject(clearCatalog: true)
         stagedInput = nil; inputSavedStatus = ""; inputLineage = UUID().uuidString.lowercased()
         serverReplyStatus = nil; serverReplyCode = nil

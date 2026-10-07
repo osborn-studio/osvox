@@ -443,6 +443,18 @@ final class ContextPrivateRequestStore {
             result.append(.init(id: label, bytes: Int(item.st_size)))
         }
     }
+    enum ArchiveKeyState: String { case present, missing, invalid, unavailable }
+    /// Explicit lookup only. Never creates/replaces a key or decrypts; strict Keychain may ask to unlock.
+    func inspectArchiveKey(scope: String) -> ArchiveKeyState {
+        do {
+            guard !((try listArchiveFiles(scope: scope)).isEmpty) else { return .unavailable }
+            let encoded: String?
+            do { encoded = try readKey() } catch { return .unavailable }
+            guard let encoded else { return .missing }
+            guard let bytes = Data(base64Encoded: encoded), bytes.count == 32 else { return .invalid }
+            return .present
+        } catch { return .unavailable }
+    }
     /// Explicit bounded ciphertext fingerprint check, not decryption, authenticity or delivery proof.
     func archiveFingerprintMatches(scope: String, label: String) throws -> Bool {
         guard label.range(of: "^[a-f0-9]{64}\\z", options: .regularExpression) != nil,
