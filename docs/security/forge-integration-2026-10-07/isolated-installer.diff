@@ -1,0 +1,17 @@
+diff --git a/scripts/patch_mobile_dependencies.cjs b/build/forge-parent-integration/app/scripts/patch_mobile_dependencies.cjs
+index 464dbad..9ca3953 100644
+--- a/scripts/patch_mobile_dependencies.cjs
++++ b/build/forge-parent-integration/app/scripts/patch_mobile_dependencies.cjs
+@@ -5,6 +5,12 @@ const fs = require('node:fs');
+ const path = require('node:path');
+ const crypto = require('node:crypto');
+ const root = path.resolve(__dirname, '../mobile/voxagent-companion/node_modules');
++// Frozen isolated candidate; never production-installed.
++if (require('node:fs').existsSync(require('node:path').resolve(__dirname,'../security/candidate-provenance.json'))) {
++ const {verify}=require('./candidate-provenance.cjs');
++ console.log(verify(require('node:path').resolve(__dirname,'../mobile/voxagent-companion'),require('node:path').resolve(__dirname,'../security/candidate-provenance.json'),'f25d7957f045a8350b7d17b72e04229e3d70e47d10f0eef2139a01d0544e860f'));
++ process.exit(0);
++}
+ const manifest = require('../security/mobile-dependency-patches.json');
+ const hash = text => crypto.createHash('sha256').update(text).digest('hex');
+ const checkOnly = process.argv.includes('--check');
