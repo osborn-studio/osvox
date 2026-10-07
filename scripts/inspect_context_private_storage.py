@@ -95,6 +95,29 @@ def _scan(path, *, archive=False, input_store=False, request_store=False):
     return result
 
 
+def operator_actions(stores):
+    """Fixed advice codes only; never authorize mutation from a live inventory."""
+    actions = []
+    for name, value in stores.items():
+        codes = []
+        if value["status"] in ("UNSAFE", "UNAVAILABLE"):
+            codes.append("CHECK_OWNER_PERMISSIONS_AND_VOLUME")
+        if not value.get("countsComplete", False):
+            codes.append("COUNTS_INCOMPLETE_DO_NOT_ASSUME_FREE_CAPACITY")
+        if value.get("unsafeCipherEntries", 0):
+            codes.append("PRESERVE_UNSAFE_ENTRIES_FOR_OWNER_REVIEW")
+        if value.get("foreignEntries", 0) or value.get("orphanTemps", 0):
+            codes.append("PRESERVE_UNKNOWN_AND_TEMP_ENTRIES")
+        if any(value.get(k, False) for k in (
+                "newEntryCapacityReached", "snapshotCapacityReached", "byteCapacityReached")):
+            codes.append("PAUSE_NEW_ALLOCATIONS_AND_PLAN_VERIFIED_EXPORT")
+        if value["status"] == "NOT_FOUND":
+            codes.append("CHECK_EXPECTED_STORE_LOCATION_NO_KEY_RESET")
+        if codes:
+            actions.append({"store": name, "codes": codes})
+    return actions
+
+
 def inspect_storage(root, boundary):
     # abspath normalizes separators/dot components without resolving any symlinks.
     root = Path(os.path.abspath(root))
@@ -110,7 +133,9 @@ def inspect_storage(root, boundary):
         except InventoryError as error:
             stores[name] = {"status": "UNSAFE", "code": str(error), "countsComplete": False}
     return {"version": 1, "meaning": "bounded-metadata-only-not-recovery-proof", "stores": stores,
-            "ciphertextAuthentication": "NOT_RUN", "keychain": "NOT_RUN", "recovery": "NOT_RUN"}
+            "ciphertextAuthentication": "NOT_RUN", "keychain": "NOT_RUN", "recovery": "NOT_RUN",
+            "operatorActions": operator_actions(stores),
+            "mutationAuthorization": "NONE"}
 
 
 def main():

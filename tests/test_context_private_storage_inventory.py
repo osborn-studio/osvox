@@ -26,6 +26,32 @@ def cipher(directory, *, name=None, data=b"not authenticated; never read"):
     return target
 
 
+def test_operator_advice_preserves_unknown_files_and_never_authorizes_cleanup(vault):
+    root, boundary = vault
+    orphan = cipher(root / "Inputs", name=".input-orphan")
+    foreign = cipher(root / "Inputs", name="foreign-private-name")
+    unsafe = cipher(root / "Inputs")
+    unsafe.chmod(0o644)
+    before = {p: (p.read_bytes(), p.stat().st_mode) for p in (orphan, foreign, unsafe)}
+    result = inspect_storage(root, boundary)
+    actions = {x["store"]: x["codes"] for x in result["operatorActions"]}
+    assert actions["inputs"] == ["PRESERVE_UNSAFE_ENTRIES_FOR_OWNER_REVIEW", "PRESERVE_UNKNOWN_AND_TEMP_ENTRIES"]
+    assert result["mutationAuthorization"] == "NONE"
+    assert before == {p: (p.read_bytes(), p.stat().st_mode) for p in before}
+    assert "foreign-private-name" not in json.dumps(result)
+
+
+def test_truncated_scan_advice_cannot_claim_free_capacity(vault):
+    root, boundary = vault
+    for index in range(257):
+        cipher(root / "Inputs", name=f"foreign-{index}")
+    result = inspect_storage(root, boundary)
+    actions = next(x["codes"] for x in result["operatorActions"] if x["store"] == "inputs")
+    assert "COUNTS_INCOMPLETE_DO_NOT_ASSUME_FREE_CAPACITY" in actions
+    assert "PAUSE_NEW_ALLOCATIONS_AND_PLAN_VERIFIED_EXPORT" in actions
+    assert len(list((root / "Inputs").iterdir())) == 257
+
+
 def test_metadata_only_aggregates_no_content_names_or_paths(vault):
     root, boundary = vault
     body = b"synthetic private plaintext-like sentinel not emitted"
