@@ -14,7 +14,7 @@ def main():
     if not output.is_relative_to(build) or output == build or output.exists():
         parser.error('Output must be a new directory strictly beneath repository build')
     pin_bytes = (ROOT / 'security/mobile-candidate/safety-verifiers.json').read_bytes()
-    if hashlib.sha256(pin_bytes).hexdigest() != '575f7019e6ffcf748996dbac38e719965e47194be2dbb0a36e95f3ff01e3ab4d':
+    if hashlib.sha256(pin_bytes).hexdigest() != '824ff8b85cfda4d7dac2569fff32d67b7cc71010205308e2189f6e7bb8087730':
         raise ValueError('Safety verifier table pin mismatch')
     pins = json.loads(pin_bytes)
     for name, expected in pins.items():

@@ -25,11 +25,11 @@
   "scripts/verify_mobile_canonical_signature_contract.cjs": "654e6897810a1b83cda4527dbf2d670578d04f004c1912a6c28679fac90c2b96",
   "security/mobile-candidate/canonical-contract.json": "8dace77e63dc6948ab0b0062fd8ae0d1308c053edf9913b8c7c8348d5672ae71",
   "security/mobile-candidate/MAINTENANCE.md": "e1619c13b94def49b66bf5ec3b18f11f88b3ffd52435d37e4fee21aa7b2051a8",
-  "scripts/verify_mobile_delivery_install.cjs": "02d1aedf0a063d8297f169039d8701efdcc5e11cbb7dfb3c530c371f359ffa0d",
-  "scripts/test_mobile_delivery_install.cjs": "a481b6c465cb5a7d314b6b8478c3f7ce25337b6e5f44e2b8dd29240882d8645a",
+  "scripts/verify_mobile_delivery_install.cjs": "aef9e911b35d601b473abc494861ad63d316aba5d251adcb865e79003ed08e94",
+  "scripts/test_mobile_delivery_install.cjs": "b91e74ce3b82448fce097232f8b110b9348fbdcfd2fb9c0afa373424cdaa0c2c",
   "scripts/verify_mobile_canonical_ci.py": "05fdbf710d235143229ec4afabaa912d5580fcd5ca0c27a89f1cc3d30a692a3a",
   "scripts/test_mobile_canonical_ci.py": "da04d967307344278a0c8e770f7d92f03f44838dcc4d8b3341b09342d48a6723",
-  "security/mobile-candidate/delivery/package.template.json": "d734d4e6eb469854af2d83732e17eea289fcd1495215407406d5b32f8923cbf0",
+  "security/mobile-candidate/delivery/package.template.json": "a28f1dcbd81940311a56be3b0ba9cfaa1bb8ce8a1be95b2c0f3a620ef475ba11",
   "security/mobile-candidate/delivery/package-lock.template.json": "8ed12bcada900570bb962d7b69dab341445878a9ddb7b4c50566c4aa544342b6",
   "scripts/verify_mobile_asset_parser.cjs": "0d2af36ce7cd342336f561cb2d78cb1ee7185de852a5e4655ec03aeb8ac1f53c"
 }

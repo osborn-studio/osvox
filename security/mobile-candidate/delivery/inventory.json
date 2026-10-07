@@ -28,7 +28,7 @@
       "bytes": 1285133
     }
   },
-  "runnerSHA256": "1ade1407bc55a0b01016451bf7dc1735f28432cf4577c07df2af40ed7fca3f8b",
+  "runnerSHA256": "53c0817e576a69353f4dea8fbc6a4f1e29ac1830545b78beaf551551e2ac0487",
   "targets": {
     "package.template.json": "mobile/voxagent-companion/package.json",
     "package-lock.template.json": "mobile/voxagent-companion/package-lock.json"
@@ -37,5 +37,6 @@
     "qualified CI upstream/oracle preparation",
     "protected workflow review",
     "branch-specific review and budget-eligible final CI"
-  ]
+  ],
+  "preparerSHA256": "bf2841e8a95ef98d44a83971577f0e926f7d75764462860dac0b638a92bc83d6"
 }
