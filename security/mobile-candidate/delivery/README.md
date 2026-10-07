@@ -1,0 +1,52 @@
+# Portable four-branch synchronization candidate
+
+This directory is a local proposal, not an enabled release path. Five unchanged
+private archives are pinned in inventory.json; versions and licensing are the
+previously audited derivatives. Package and lock templates remove machine paths.
+Real npm ci --ignore-scripts in a second target layout passed; audit reports zero.
+Do not equate that with a normal installation pass.
+
+Target branches at last read:
+
+| PR | branch | remote head |
+| --- | --- | --- |
+| 82 | codex/sidebar-groups | e7eca2669b998e906e0e4b9c486ae3d969623ce4 |
+| 83 | existing release-security branch | f92760758cf7caf9b7ec21ec62f04b847f5904a3 |
+| 84 | existing model-updates branch | aba479abac660acc3561597ce3aa7540bb35c2b0 |
+| 85 | existing team-backup branch | 48a9dd9024e5dc1d42b2578199ef4be48755d7ec |
+
+Synchronization inventory:
+
+- Reviewed derivative source/archive/integrity records and five artifact files.
+- Certificate contract, maintenance/API boundary and current provenance module.
+- Canonical and historical verifiers, builder, full safety runner and refusal tests.
+- CI adapter and test; workflow proposal contains a literal external runner SHA.
+- Template mappings replace mobile package and lock only after target qualification.
+
+The Python adapter explicitly checks all stage identities/statuses and historical
+break. It must run from an immutable reviewed checkout with exact trusted Node
+and Python toolchain; NODE_OPTIONS/NODE_PATH are cleared. Its literal hash is
+protected through workflow review, not claimed unmodifiable to privileged writers.
+The underlying runner additionally pins stage scripts, helpers, provenance source,
+source patches, artifacts and manifests. Test with
+`python3 scripts/test_mobile_canonical_ci.py` from repository root.
+
+## Concrete remaining integration work
+
+The actual original postinstall was executed and rejected this new target graph:
+its earlier graph provenance is stale. Replace that coupling with reviewed
+target-layout provenance; regenerate target lock/hash and installed inventories,
+then prove regular npm ci including postinstall and security:regression. Do not
+delete the install check or silently use --ignore-scripts as the CI final path.
+
+The current full safety runner qualifies the owned build fixture. CI preparation
+must explicitly create that fixture, supply pinned upstream archives and the
+bounded matcher oracle, and bind the resulting target manifests. The workflow
+step is deliberately unwired until those prerequisites pass. Re-audit changed
+gate/provenance bytes, then check branch-specific patch application without
+overwriting feature work. No live service qualification is inferred.
+
+No four-branch push, remote CI, deployment or merge is authorized by this proposal.
+Current remote-run authorization and budget must be verified separately; do not
+trigger workflows by pushing before eligibility. Real certificate inventory,
+reissue/re-sign/revocation and production adoption remain separately scoped.
