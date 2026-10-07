@@ -203,16 +203,24 @@ def test_missing_identity_database_not_created(config):
     assert not database.exists()
 
 
-def test_runtime_denies_previously_queued_job_after_revocation(config, monkeypatch):
+def test_runtime_denies_previously_queued_job_after_revocation(config, monkeypatch, request):
     from engine.backup_app import BackupAppContext
     from engine.auth import Edition
-    from engine.input_backup import Target
+    from engine.input_backup import BackupInput, BackupStore, Target
 
     monkeypatch.setattr(access, "require_stopped", lambda: None)
     auth = SimpleNamespace(
         edition=Edition.ENTERPRISE,
         org_store=SimpleNamespace(get_user=lambda actor: {"org_id": "team", "status": "active"}),
     )
+    store = BackupStore(config.parent / "synthetic-revocation-queue.sqlite")
+    request.addfinalizer(store.close)
+    queued_target = Target("context", 1, "team", "oc_synthetic", frozenset({"bob"}))
+    store.accept("team", "bob", BackupInput(
+        eventId="synthetic-queued-before-revocation", targetId="context", text="synthetic",
+    ), queued_target, now=1)
+    job = store.claim(now=2)
+    assert job is not None
 
     def context():
         _, _, settings, _ = access.read_config(config)
@@ -220,9 +228,8 @@ def test_runtime_denies_previously_queued_job_after_revocation(config, monkeypat
             Target(t.id, t.version, t.org_id, t.chat_id, frozenset(t.allowed_users))
             for t in settings.targets
         )
-        return BackupAppContext(auth_service=auth, backup_store=None, targets=targets, enabled=True)
+        return BackupAppContext(auth_service=auth, backup_store=store, targets=targets, enabled=True)
 
-    job = {"actor": "bob", "org": "team", "target": "context", "version": 1, "chat": "oc_synthetic"}
     assert not context().authorize_delivery(job)
     run(config, apply=True)
     assert context().authorize_delivery(job)
