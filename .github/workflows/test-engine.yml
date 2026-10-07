@@ -104,15 +104,23 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "26.5.0"
           cache: npm
           cache-dependency-path: mobile/voxagent-companion/package-lock.json
+
+      - name: Set up deterministic candidate builder Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14.5"
+
+      - name: Pin candidate builder npm
+        run: npm install --global npm@11.17.0 --ignore-scripts
 
       - name: Install dependencies
         run: npm ci
 
       - name: Verify pinned dependency defenses
-        run: npm run security:regression
+        run: npm run security:provenance
 
       - name: Reject high-severity JavaScript advisories
         run: npm audit --audit-level=high
@@ -122,6 +130,34 @@ jobs:
           npm run fixtures:check
           npm run typecheck
           npm test
+
+      - name: Prepare pinned offline canonical verification inputs
+        working-directory: .
+        run: >-
+          python3 scripts/prepare_mobile_ci_inputs.py
+          --table-sha256 af32c82e15d87f1a9ce514776452dcabfb61ddfba117240153d7f8357dc9f78c
+          --output build/qualified-mobile-inputs
+
+      - name: Prepare exact committed target-layout fixture
+        working-directory: .
+        run: >-
+          python3 scripts/prepare_mobile_delivery_fixture.py
+          --output build/qualified-mobile-delivery
+          --legacy-dir build/qualified-mobile-inputs/legacy
+
+      - name: Verify normal target-layout install lifecycle
+        working-directory: build/qualified-mobile-delivery/mobile/voxagent-companion
+        run: npm ci
+
+      - name: Verify complete explicit canonical contract
+        working-directory: .
+        run: >-
+          python3 scripts/verify_mobile_canonical_ci.py
+          --runner-sha256 f99cd0b2957971b0785c68b86e7246c135f6f6bbdf05220f45c187e75da83afa
+          --node-bin "$(command -v node)"
+          --app-root build/qualified-mobile-delivery/mobile/voxagent-companion
+          --upstream-dir build/qualified-mobile-inputs
+          --oracle-root build/qualified-mobile-inputs/oracle/mobile/voxagent-companion
 
   windows-tauri-test:
     runs-on: windows-latest
