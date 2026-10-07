@@ -1,0 +1,12 @@
+{
+  "observedAtUTC": "2026-10-07T09:41Z",
+  "method": "read-only gh API billing usage year2026/month10 paginate/slurp",
+  "sourceSHA256": "a26c9ce5be5f78f5edacce0c9f3eb6ac15282c7c626896476aaa59473497ddbc",
+  "returnedPages": 1,
+  "returnedRows": 100,
+  "reportedActionsNetUSD": 99.96,
+  "authorizedCeilingUSD": 100,
+  "remainingAtMostUSD": 0.04,
+  "limitation": "reported usage can lag; no inferred additional credit or budget authorization",
+  "decision": "NO_NEW_PAID_CI_NO_FOUR_PR_PUSH"
+}

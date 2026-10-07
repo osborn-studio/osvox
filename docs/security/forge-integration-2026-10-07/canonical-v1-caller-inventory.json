@@ -1,0 +1,32 @@
+{
+  "scope": "all installed JS/CJS/MJS/TS source in actual clean candidate graph; literal import scan, not proof against computed dynamic imports",
+  "importers": [
+    {
+      "path": "expo/node_modules/@expo/cli/build/src/utils/codesigning.js",
+      "sha256": "7529b097228d43e452361f7f459bd1688e1261a663fdf307803c1750ddc8c0d0",
+      "lines": [
+        {
+          "line": 26,
+          "text": "    const data = require(\"@expo/code-signing-certificates\");"
+        }
+      ],
+      "asyncCallSites": [
+        {
+          "line": 403,
+          "text": "    const csr = await (0, _codesigningcertificates().generateCSR)(keyPair, `Development Certificate for ${easProjectId}`);"
+        }
+      ]
+    },
+    {
+      "path": "expo/node_modules/@expo/cli/build/src/run/ios/codeSigning/Security.js",
+      "sha256": "159bdf2f177a89fce5481b955eede2ebfa47ac050daba57fde0f7b1edf3bb7d8",
+      "lines": [
+        {
+          "line": 42,
+          "text": "    const data = /*#__PURE__*/ _interop_require_default(require(\"@expo/code-signing-certificates\"));"
+        }
+      ],
+      "asyncCallSites": []
+    }
+  ]
+}
