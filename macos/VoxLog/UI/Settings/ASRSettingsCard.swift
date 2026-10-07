@@ -21,8 +21,11 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
     // Local model states
     @State private var localModelAvailable = false
     @State private var modelChecking = true
-    @State private var modelImporting = false
-    @State private var modelImportStatus = ""
+    @ObservedObject private var componentJob = ModelComponentJob.shared
+    @State private var modelMirror = ""
+    private var modelImporting: Bool { componentJob.busy }
+    private var modelDownloading: Bool { componentJob.downloading }
+    private var modelImportStatus: String { get { componentJob.status } nonmutating set { componentJob.status = newValue } }
     @State private var modelCheckFailed = false
     @State private var legacyModelUnverified = false
     @State private var modelStatusTask: Task<Void, Never>?
@@ -124,6 +127,15 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
 
     var body: some View {
         settingsGroupCard(L("语音识别引擎", "ASR Provider"), icon: "mic.fill") {
+            if modelImporting {
+                HStack {
+                    Text(componentJob.cancelling ? L("正在取消…", "Cancelling…") : (modelDownloading ? L("正在下载并校验模型…", "Downloading and verifying model…") : L("正在复制并校验模型…", "Copying and verifying model…")))
+                    Spacer()
+                    Button(L("取消", "Cancel")) {
+                        componentJob.cancel(status: L("正在取消；已发布缓存保留。", "Cancelling; published cache remains."))
+                    }.disabled(componentJob.cancelling).accessibilityIdentifier("localASR.cancelImport")
+                }
+            }
             HStack {
                 asrProviderPicker
                 Spacer()
@@ -255,6 +267,7 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
 
             }
         }
+        .onChange(of: componentJob.completionRevision) { _, _ in refreshModelStatus() }
         .onDisappear { modelStatusTask?.cancel() }
         .task {
             loadASRCredentials()
@@ -463,11 +476,16 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
             Button(L("从本地目录导入 Qwen 模型", "Import Qwen model from local folder")) { chooseModelImport() }
                 .disabled(modelImporting || modelChecking || qwen3Toggling)
                 .accessibilityIdentifier("localASR.import")
-            if modelImporting {
-                ProgressView(L("正在复制并校验模型…", "Copying and verifying model…"))
-            }
             if !modelImportStatus.isEmpty { Text(modelImportStatus).font(.caption).foregroundStyle(TF.settingsTextSecondary) }
             Text(L("选择包含 model.safetensors 的模型目录；源文件保留，不下载、不自动启动或切换识别。完整校验可能耗时。", "Choose the model folder containing model.safetensors. Source files remain; no download, automatic start or ASR switch. Full verification can take time."))
+                .font(.caption).foregroundStyle(TF.settingsTextSecondary)
+            TextField(L("模型镜像 HTTPS 目录（可选）", "Model mirror HTTPS directory (optional)"), text: $modelMirror)
+                .disabled(modelImporting)
+                .accessibilityIdentifier("localASR.modelMirror")
+            Button(L("从镜像下载并安装 Qwen", "Download and install Qwen from mirror")) { downloadModel() }
+                .disabled(modelImporting || modelChecking || localModelAvailable || qwen3Toggling || modelMirror.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("localASR.downloadModel")
+            Text(L("约 1.9 GB，镜像目录须直接提供固定版本文件，运营者可见下载请求。完整校验后安装；关闭设置不会取消，可重新打开取消。", "About 1.9 GB; mirror directory must directly serve pinned files and its operator sees requests. Installation follows full verification. Closing settings does not cancel; reopen to cancel."))
                 .font(.caption).foregroundStyle(TF.settingsTextSecondary)
             if localModelAvailable && !modelChecking {
                 SettingsDivider()
@@ -483,26 +501,48 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
         panel.allowsMultipleSelection = false
         panel.treatsFilePackagesAsDirectories = true
         panel.prompt = L("导入模型", "Import model")
-        guard panel.runModal() == .OK, let source = panel.url else { return }
+        guard panel.runModal() == .OK, let source = panel.url, !modelImporting else { return }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        modelImporting = true; modelImportStatus = ""
-        Task {
-            do {
-                _ = try await Task.detached(priority: .utility) {
-                    try OfflineModelImporter.importQwen(source: source, applicationSupport: support)
-                }.value
-                modelImportStatus = L("模型已导入或复用，完整性校验通过；原文件保留。", "Model imported or reused and integrity verified; source files retained.")
-            } catch OfflineModelImporter.Failure.busy {
-                modelImportStatus = L("另一个导入正在进行或缓存刚被创建；稍后重试。", "Another import is running or the cache was just created; retry later.")
-            } catch ModelStore.Failure.busy {
-                modelImportStatus = L("模型缓存正在被另一个任务使用；稍后重试。", "The model cache is in use by another task; retry later.")
-            } catch OfflineModelImporter.Failure.installed {
-                modelImportStatus = L("模型可能已安装，但目录持久化未确认；请重新检查。", "Model may be installed but directory durability is unconfirmed; recheck it.")
-            } catch {
-                modelImportStatus = L("导入未确认；请检查模型版本、目录权限和可用空间。原文件保留。", "Import unconfirmed; check model version, directory permissions and available space. Source files retained.")
+        componentJob.start(downloading: false,
+            success: L("模型已导入或复用，完整性校验通过；原文件保留。", "Model imported or reused and integrity verified; source files retained."),
+            failure: componentFailureMessage) {
+                try OfflineModelImporter.importQwen(source: source, applicationSupport: support)
             }
-            modelImporting = false
-            refreshModelStatus()
+    }
+
+    private func downloadModel() {
+        guard !modelImporting else { return }
+        guard let mirror = URL(string: modelMirror.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            modelImportStatus = L("请输入有效的 HTTPS 镜像目录。", "Enter a valid HTTPS mirror directory.")
+            return
+        }
+        do { try PinnedModelDownload.validateMirror(mirror) } catch {
+            modelImportStatus = L("请输入不含账号、查询参数或片段的 HTTPS 镜像目录。", "Enter an HTTPS mirror directory without credentials, query or fragment.")
+            return
+        }
+        let parent = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        componentJob.start(downloading: true,
+            success: L("下载与安装校验通过；未自动启动识别。", "Download and installation verified; ASR was not started."),
+            failure: componentFailureMessage) {
+                let source = try await PinnedModelDownload.qwen(mirror: mirror, parent: parent)
+                defer { try? FileManager.default.removeItem(at: source) }
+                try Task.checkCancellation()
+                return try OfflineModelImporter.importQwen(source: source, applicationSupport: parent)
+            }
+    }
+
+    private func componentFailureMessage(_ error: Error) -> String {
+        switch error {
+        case is CancellationError:
+            return L("已取消；已发布模型仍保留，请重新检查状态。", "Cancelled; published models remain. Recheck status.")
+        case PinnedModelDownload.Failure.alreadyInstalled:
+            return L("已存在校验通过的缓存，未下载；请重新检查。", "Verified cache already exists; no download. Recheck status.")
+        case OfflineModelImporter.Failure.installed:
+            return L("模型可能已安装，但持久化未确认；请重新检查。", "Model may be installed but durability is unconfirmed; recheck.")
+        case ModelStore.Failure.busy, OfflineModelImporter.Failure.busy:
+            return L("缓存正在被使用；稍后重试。", "Cache is busy; retry later.")
+        default:
+            return L("模型操作未确认；检查版本、网络、权限和磁盘空间。源文件及已发布缓存保留。", "Model operation unconfirmed; check revision, network, permissions and disk space. Original files and published cache remain.")
         }
     }
 

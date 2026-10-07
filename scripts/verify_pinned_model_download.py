@@ -1,0 +1,167 @@
+"""Production downloader with synthetic transport/URLProtocol; never sends a network request."""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+HARNESS = r'''
+import Foundation
+import Darwin
+final class Fixture: URLProtocol {
+ static var status = 200, payload = Data("abc".utf8), encoding: String? = nil
+ static var requests = 0, suspended = false, redirecting = false
+ override class func canInit(with request: URLRequest) -> Bool { true }
+ override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+ override func startLoading() {
+  Self.requests += 1
+  if Self.redirecting {
+   let response = HTTPURLResponse(url: request.url!, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": "https://fixture.invalid/forbidden"])!
+   client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: URL(string: "https://fixture.invalid/forbidden")!), redirectResponse: response)
+   return
+  }
+  var headers = ["Content-Length": "3"]
+  if let encoding = Self.encoding { headers["Content-Encoding"] = encoding }
+  client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: headers)!, cacheStoragePolicy: .notAllowed)
+  if Self.suspended { return }
+  client?.urlProtocol(self, didLoad: Self.payload)
+  client?.urlProtocolDidFinishLoading(self)
+ }
+ override func stopLoading() {}
+}
+@main struct Check {
+ @MainActor static func main() async throws {
+  let parent = URL(fileURLWithPath: CommandLine.arguments[1])
+  let fm = FileManager.default, data = Data("abc".utf8), hash = ModelManifest.hash(Data("abc".utf8))
+  let canonical = "[{\"path\":\"config.json\",\"sha256\":\"\(hash)\",\"size\":3}]"
+  let manifest = try ModelManifest(files: [.init(path: "config.json", size: 3, sha256: hash)], expectedDigest: ModelManifest.hash(Data(canonical.utf8)))
+  let mirror = URL(string: "https://fixture.invalid/pinned")!
+  let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [Fixture.self]
+  let http: PinnedModelDownload.Transport = { url, size, emit in
+   try await PinnedModelDownload.stream(url: url, maximum: size, emit: emit, configuration: config)
+  }
+  func run(_ transport: PinnedModelDownload.Transport) async throws -> URL {
+   try await PinnedModelDownload.download(mirror: mirror, parent: parent, manifest: manifest, transport: transport)
+  }
+  func rejects(_ expected: String, _ operation: () async throws -> URL) async throws {
+   do { _ = try await operation(); preconditionFailure("invalid accepted") } catch {
+    let kind: String
+    switch error {
+    case PinnedModelDownload.Failure.response: kind = "response"
+    case PinnedModelDownload.Failure.oversized: kind = "oversized"
+    case PinnedModelDownload.Failure.incomplete: kind = "incomplete"
+    case ModelTreeVerifier.Failure.hashMismatch: kind = "hash"
+    default: kind = "unexpected"
+    }
+    precondition(kind == expected, "wrong failure classification")
+   }
+   precondition(try! fm.contentsOfDirectory(atPath: parent.path).isEmpty)
+  }
+  let verified = try await run(http)
+  precondition(try! Data(contentsOf: verified.appendingPathComponent("config.json")) == data)
+  try fm.removeItem(at: verified)
+  Fixture.status = 302; try await rejects("response") { try await run(http) }
+  Fixture.status = 503; try await rejects("response") { try await run(http) }
+  Fixture.status = 200; Fixture.encoding = "gzip"; try await rejects("response") { try await run(http) }
+  Fixture.encoding = nil; Fixture.payload = Data("abcdef".utf8); try await rejects("oversized") { try await run(http) }
+  Fixture.payload = Data("a".utf8); try await rejects("incomplete") { try await run(http) }
+  Fixture.payload = Data("xyz".utf8); try await rejects("hash") { try await run(http) }
+  try await rejects("oversized") { try await run { _, _, emit in try emit(Data("abcdef".utf8)) } }
+  let cancelled = await Task { () -> Bool in
+   do {
+    _ = try await run { _, _, emit in
+     try emit(data)
+     withUnsafeCurrentTask { $0?.cancel() }
+    }
+    return false
+   } catch is CancellationError { return true } catch { return false }
+  }.value
+  precondition(cancelled && (try! fm.contentsOfDirectory(atPath: parent.path).isEmpty))
+  for bad in ["http://fixture.invalid", "https://user:pass@fixture.invalid", "https://fixture.invalid?a=b", "https://fixture.invalid/#x"] {
+   do { try PinnedModelDownload.validateMirror(URL(string: bad)!); preconditionFailure("unsafe URL accepted") } catch {}
+  }
+  precondition(Fixture.requests == 7)
+  Fixture.suspended = true
+  let pending = Task { try await run(http) }
+  for _ in 0..<200 {
+   if Fixture.requests == 8 { break }
+   try await Task.sleep(nanoseconds: 10_000_000)
+  }
+  precondition(Fixture.requests == 8)
+  pending.cancel()
+  do { _ = try await pending.value; preconditionFailure("cancelled request succeeded") }
+  catch is CancellationError {} catch { preconditionFailure("wrong cancellation classification") }
+  precondition(try! fm.contentsOfDirectory(atPath: parent.path).isEmpty)
+  Fixture.suspended = false; Fixture.redirecting = true
+  let beforeRedirect = Fixture.requests
+  do { _ = try await run(http); preconditionFailure("redirect accepted") }
+  catch PinnedModelDownload.Failure.response {} catch { preconditionFailure("wrong redirect failure") }
+  precondition(Fixture.requests == beforeRedirect + 1)
+  precondition(try! fm.contentsOfDirectory(atPath: parent.path).isEmpty)
+  // A broken installed store must fail before any transport request.
+  let requestsBefore = Fixture.requests
+  let vox = parent.appendingPathComponent("VoxLog")
+  try fm.createDirectory(at: vox, withIntermediateDirectories: false)
+  let sentinel = vox.appendingPathComponent("Components")
+  try Data("sentinel".utf8).write(to: sentinel)
+  do { _ = try await PinnedModelDownload.qwen(mirror: mirror, parent: parent); preconditionFailure("broken store ignored") }
+  catch ModelTreeVerifier.Failure.unsafeRoot {}
+  precondition(Fixture.requests == requestsBefore && (try! Data(contentsOf: sentinel) == Data("sentinel".utf8)))
+  // Missing revision inside a safe existing store is installable, unlike corrupt bytes.
+  try fm.removeItem(at: sentinel)
+  try fm.createDirectory(at: sentinel, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+  precondition(try! !PinnedModelDownload.installedModel(in: sentinel, modelID: "fixture", manifest: manifest))
+  let fixtureSource = parent.appendingPathComponent("fixture-source")
+  try fm.createDirectory(at: fixtureSource, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+  try data.write(to: fixtureSource.appendingPathComponent("config.json"))
+  let installed = try ModelStore(root: sentinel).importModel(source: fixtureSource, modelID: "fixture", manifest: manifest)
+  precondition(try! PinnedModelDownload.installedModel(in: sentinel, modelID: "fixture", manifest: manifest))
+  let weights = installed.appendingPathComponent("config.json")
+  chmod(weights.path, 0o600); try Data("xyz".utf8).write(to: weights)
+  do { _ = try PinnedModelDownload.installedModel(in: sentinel, modelID: "fixture", manifest: manifest); preconditionFailure("corrupt accepted") }
+  catch ModelTreeVerifier.Failure.hashMismatch {}
+  let capacityParent = parent.appendingPathComponent("capacity")
+  try fm.createDirectory(at: capacityParent, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+  do {
+   _ = try await PinnedModelDownload.download(mirror: mirror, parent: capacityParent, manifest: manifest, additionalBytes: 1 << 60, transport: http)
+   preconditionFailure("space guard bypassed")
+  } catch ModelTreeVerifier.Failure.insufficientSpace {}
+  precondition(Fixture.requests == requestsBefore && (try! fm.contentsOfDirectory(atPath: capacityParent.path).isEmpty))
+  // Owner API/cancellation/completion tests, not a live GUI recreation test.
+  let job = ModelComponentJob.shared, revision = ModelComponentJob.shared.completionRevision
+  precondition(job.start(downloading: true, success: "done", failure: { error in precondition(error is CancellationError); return "cancelled" }) {
+   try await Task.sleep(nanoseconds: 30_000_000_000); return parent
+  })
+  precondition(!job.start(downloading: true, success: "duplicate", failure: { _ in "failure" }) { preconditionFailure("duplicate ran") })
+  job.cancel(status: "cancelling")
+  precondition(job.busy && job.cancelling && job.status == "cancelling")
+  for _ in 0..<200 { if !job.busy { break }; try await Task.sleep(nanoseconds: 10_000_000) }
+  precondition(!job.busy && !job.cancelling && job.status == "cancelled" && job.completionRevision == revision + 1)
+  precondition(job.start(downloading: false, success: "done", failure: { _ in "failure" }) { parent })
+  for _ in 0..<200 { if !job.busy { break }; try await Task.sleep(nanoseconds: 10_000_000) }
+  precondition(!job.busy && job.status == "done" && job.completionRevision == revision + 2)
+  print("PASS: synthetic HTTP success/status/encoding/oversize/truncation/hash; bounded transport; cancellation cleanup; mirror restrictions. No real network.")
+ }
+}
+'''
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sdk', required=True)
+    args = parser.parse_args()
+    repo = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix='vox-download-test-') as tmp:
+        root = Path(tmp).resolve()
+        parent = root / 'private-parent'
+        parent.mkdir(mode=0o700)
+        harness = root / 'check.swift'
+        harness.write_text(HARNESS)
+        files = ['ModelManifest', 'ModelTreeVerifier', 'ModelStore', 'ASRComponentResolver', 'QwenModelCatalog', 'PinnedModelDownload', 'ModelComponentJob']
+        subprocess.run(['swiftc', '-sdk', args.sdk, '-swift-version', '5', '-parse-as-library',
+                        *[str(repo / f'macos/VoxLog/Services/{name}.swift') for name in files],
+                        str(harness), '-o', str(root / 'check')], check=True, timeout=90)
+        subprocess.run([str(root / 'check'), str(parent)], check=True, timeout=30)
+
+
+if __name__ == '__main__':
+    main()

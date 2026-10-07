@@ -209,3 +209,4 @@ jobs:
           python3 scripts/build_model_import_cli.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
           python3 scripts/verify_model_import_cli.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
           python3 scripts/verify_offline_model_import.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+          python3 scripts/verify_pinned_model_download.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
