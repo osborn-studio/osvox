@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import tarfile
 import hashlib
+import base64
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--upstream-dir', required=True)
@@ -45,6 +46,37 @@ with tempfile.TemporaryDirectory(prefix='owned-builder-probes-', dir=repo / 'bui
             changed_file = package / change['path']
             actual_hash = hashlib.sha256(changed_file.read_bytes()).hexdigest() if changed_file.exists() else None
             assert actual_hash == change['afterSHA256'], change['path']
+    record_file = root / 'security/mobile-candidate/source-patches.json'
+    original_records = record_file.read_bytes()
+    for label, field, value, message in [
+        ('before-hash', 'beforeSHA256', '0' * 64, 'Patch input mismatch'),
+        ('after-hash', 'afterSHA256', '0' * 64, 'Patch output mismatch'),
+        ('unsafe-path', 'path', '../outside', 'Unsafe patch path'),
+    ]:
+        mutated = json.loads(original_records)
+        mutated[0]['changes'][0][field] = value
+        record_file.write_text(json.dumps(mutated))
+        rejected = run(label)
+        assert rejected.returncode == 1 and message in rejected.stderr, rejected.stderr
+        record_file.write_bytes(original_records)
+    for label, member_name, symlink in [('unsafe-traversal', 'package/../outside', False), ('unsafe-symlink', 'package/link', True)]:
+        materials = root / label
+        shutil.copytree(upstream, materials)
+        archive_path = materials / records[0]['upstreamFilename']
+        with tarfile.open(archive_path, 'w:gz') as unsafe_archive:
+            member = tarfile.TarInfo(member_name)
+            if symlink:
+                member.type = tarfile.SYMTYPE
+                member.linkname = '../outside'
+            unsafe_archive.addfile(member)
+        mutated = json.loads(original_records)
+        data = archive_path.read_bytes()
+        mutated[0]['upstreamSHA256'] = hashlib.sha256(data).hexdigest()
+        mutated[0]['upstreamIntegrity'] = 'sha512-' + base64.b64encode(hashlib.sha512(data).digest()).decode()
+        record_file.write_text(json.dumps(mutated))
+        rejected = run(label + '-output', materials)
+        assert rejected.returncode == 1 and 'Unsafe archive member' in rejected.stderr, rejected.stderr
+        record_file.write_bytes(original_records)
     archive = records[0]['upstreamFilename']
     shutil.copytree(upstream, root / 'mutated-upstream')
     target = root / 'mutated-upstream' / archive

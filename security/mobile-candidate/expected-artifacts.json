@@ -21,7 +21,7 @@
   },
   "cli": {
     "filename": "expo-cli-57.0.27.tgz",
-    "integrity": "sha512-EA9b0QOFbZBsE26WsUaARdMoD60PQjxYl1oxqhnUPUlBk2S/3dSCBN53KdZG1RWeUsHxlDCocmrO9vezoNEfiw==",
-    "sha256": "339744e9b2197c0f0329e3cb3584d28cb9b0a6c56c91693c5523174f8854cd87"
+    "integrity": "sha512-kMNhM3Q/ddFn/FRRP0cGkf/Y5L7uyiX71VI6l933MXQLbDX5b09pT4VVDqv3VWitmi0BBdcYmxfxnb9p7TFfBQ==",
+    "sha256": "aba22564f2c8496993f10b6a5d1433c34bedabd82afdb6182e78b487431008f6"
   }
 }

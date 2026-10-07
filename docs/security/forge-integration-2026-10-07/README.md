@@ -164,3 +164,19 @@ textual tool invocations is retained as an unusable audit, not a pass. Neither
 review executed commands. Cost basis is model list pricing, not Actions spend.
 These engineering findings must be resolved or evidenced with dispositions;
 owner-decision.md is not a claim that only owner decisions remain.
+
+### Post-review engineering follow-up (not final qualification)
+
+Candidate dispatch now requires explicit --candidate and --candidate-repo,
+uses actual repository verifiers, and fails closed on missing source. Actual
+legacy-entry dispatch still exits 2 for the preserved positive. npm pack runs
+from an owned directory with separate empty user/global configs and no inherited
+NPM_CONFIG settings. Builder mutations now cover before/after hash mismatch,
+unsafe patch paths, traversal and symlink tar entries, in addition to earlier
+identity tests. Cache writes enforce file 0600 and directory 0700, reject symlink
+directories, and the real cache-file test asserts permissions. Five new pinned
+artifacts are installed only in the owned fixture. All 11 aggregate stages ran:
+10 pass and attacks exits 2 solely for unresolved omitted-NULL compatibility.
+Further matcher parity, crypto policy/identity trust scope dispositions and
+clean-clone/full review of these latest bytes remain unfinished. No production
+adoption, four-PR readiness, or final engineering closure is claimed.

@@ -5,6 +5,7 @@ import argparse
 import base64
 import difflib
 import platform
+import os
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -68,7 +69,13 @@ def build():
                     target.write_bytes(data)
             if (repo / ('security/mobile-candidate/' + record['id'] + '.patch')).read_text() != ''.join(expected_diff):
                 raise ValueError('Review patch differs from pinned source changes: ' + record['id'])
-            run = subprocess.run(['npm', 'pack', str(package), '--ignore-scripts', '--json', '--pack-destination', str(output)], capture_output=True, text=True, timeout=60)
+            empty_config = work / 'empty.npmrc'
+            empty_config.write_text('')
+            global_config = work / 'global-empty.npmrc'
+            global_config.write_text('')
+            pack_env = {key: value for key, value in os.environ.items() if not key.lower().startswith('npm_config_')}
+            pack_env['HOME'] = str(work)
+            run = subprocess.run(['npm', 'pack', str(package), '--ignore-scripts', '--json', '--userconfig', str(empty_config), '--globalconfig', str(global_config), '--pack-destination', str(output)], cwd=work, env=pack_env, capture_output=True, text=True, timeout=60)
             if run.returncode:
                 raise RuntimeError(run.stderr)
             packed = json.loads(run.stdout)[0]
