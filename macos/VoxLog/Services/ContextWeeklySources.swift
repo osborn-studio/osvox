@@ -92,8 +92,11 @@ struct ContextWeeklyPage: Decodable {
     private(set) var omitted = false
     private(set) var pages = 0
     private(set) var week = ""
-    var draft = ""
+    private(set) var draft = ""
+    private(set) var draftLimit = false
+    static let maximumDraftScalars = 300_000
     private(set) var hasDraft = false
+    private(set) var foregroundCleared = false
     private var sessionScope: String?
     private(set) var notices: [String] = []
     private var generation = 0
@@ -116,9 +119,16 @@ struct ContextWeeklyPage: Decodable {
 
     func reset(week: String) {
         generation += 1
+        foregroundCleared = false
         self.week = week
-        sources = []; draft = ""; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []
+        sources = []; draft = ""; draftLimit = false; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []
         loading = false; failed = false; hasMore = false; omitted = false; pages = 0
+    }
+
+    func suspend() {
+        let hadState = foregroundCleared || loading || !sources.isEmpty || hasDraft
+        reset(week: week)
+        foregroundCleared = hadState
     }
 
     func load(fetch: (String, String?) async throws -> Data, scope: () throws -> String = { "synthetic" }) async {
@@ -126,7 +136,7 @@ struct ContextWeeklyPage: Decodable {
         let revision = generation
         let selectedWeek = week
         let cursor = nextCursor
-        loading = true; failed = false
+        loading = true; failed = false; foregroundCleared = false
         defer { if generation == revision { loading = false } }
         do {
             let currentScope = try scope()
@@ -148,16 +158,23 @@ struct ContextWeeklyPage: Decodable {
         } catch {
             guard revision == generation else { return }
             // A revoked or unavailable source must not remain in an editable derivative.
-            sources = []; draft = ""; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []; pages = 0
+            sources = []; draft = ""; draftLimit = false; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []; pages = 0
             hasMore = false; omitted = false; failed = true
         }
     }
 
+    func editDraft(_ value: String) {
+        guard hasDraft, !loading, !failed else { return }
+        guard value.unicodeScalars.prefix(Self.maximumDraftScalars + 1).count <= Self.maximumDraftScalars else { draftLimit = true; return }
+        draftLimit = false; draft = value
+    }
+
     func createDraft() {
         guard !loading, !failed, !sources.isEmpty, !hasDraft else { return }
-        hasDraft = true
-        draft = "本人来源核对草稿 · \(week) · Asia/Shanghai\n仅含当前已加载且获授权的备份输入；不是完整工作记录，也不证明完成或验证。\n"
-        draft += "尚有分页：\(hasMore)；部分来源排除：\(omitted)；已加载页数：\(pages)/\(Self.maximumPages)。\n"
-        draft += sources.map { "\n来源 [\($0.eventId)] · \($0.submittedAt)\n个人陈述原文：\n\($0.text)\n待本人补充：成果、验证证据、未完成事项。\n" }.joined()
+        var candidate = "本人来源核对草稿 · \(week) · Asia/Shanghai\n仅含当前已加载且获授权的备份输入；不是完整工作记录，也不证明完成或验证。\n"
+        candidate += "尚有分页：\(hasMore)；部分来源排除：\(omitted)；已加载页数：\(pages)/\(Self.maximumPages)。\n"
+        candidate += sources.map { "\n来源 [\($0.eventId)] · \($0.submittedAt)\n个人陈述原文：\n\($0.text)\n待本人补充：成果、验证证据、未完成事项。\n" }.joined()
+        guard candidate.unicodeScalars.prefix(Self.maximumDraftScalars + 1).count <= Self.maximumDraftScalars else { draftLimit = true; return }
+        draftLimit = false; draft = candidate; hasDraft = true
     }
 }

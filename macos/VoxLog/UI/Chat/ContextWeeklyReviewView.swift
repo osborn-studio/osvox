@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Explicit reads and an in-memory editor; no send, export or backup action.
 struct ContextWeeklyReviewView: View {
@@ -31,6 +32,10 @@ struct ContextWeeklyReviewView: View {
                             }.disabled(review.loading || review.hasDraft)
                         }
                     }
+                    if review.foregroundCleared {
+                        Text(L("已因离开前台或关闭视图清空临时来源与草稿；请重新加载。", "Temporary sources and draft cleared after foreground or view loss; reload to continue."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if review.loading { Text(L("正在读取本人来源…", "Reading your sources…")) }
                     if review.failed { Text(L("来源读取失败或权限已变更，来源与草稿已清空。请重新加载。", "Source read failed or permissions changed; sources and draft cleared. Reload to retry.")) }
                     if review.pages > 0 && review.sources.isEmpty {
@@ -56,10 +61,14 @@ struct ContextWeeklyReviewView: View {
                     }
                     Button(L("用已加载来源创建核对草稿", "Create review draft from loaded sources")) { review.createDraft() }
                         .disabled(review.loading || review.failed || review.sources.isEmpty || review.hasDraft)
+                    if review.draftLimit {
+                        Text(L("草稿超过300000字元，此次编辑或生成未应用；原草稿与来源保留。", "Draft exceeds300000 scalar values; edit or generation rejected, prior draft and sources retained."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if review.hasDraft {
                         Text(L("本机临时草稿：可编辑，不自动保存或发送。离开此页面或前台、切换账号、服务、周次或读取失败会清空。编辑期间暂停分页，重新加载会清空草稿。", "Temporary local draft: editable, never saved or sent automatically. Leaving this page or foreground, account, service or week changes and read failures clear it. Paging pauses while editing; reload clears the draft."))
                             .font(.caption).foregroundStyle(.secondary)
-                        TextEditor(text: $review.draft)
+                        TextEditor(text: Binding(get: { review.draft }, set: { review.editDraft($0) }))
                             .frame(minHeight: ChatLayoutMetrics.weeklyDraftEditorHeight)
                             .accessibilityLabel(L("本人周报核对草稿，未验证工作成果", "Personal weekly review draft, work outcomes unverified"))
                     }
@@ -75,8 +84,12 @@ struct ContextWeeklyReviewView: View {
             if review.week != week { review.reset(week: week) }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { review.reset(week: review.week) }
+            if phase != .active { review.suspend() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in review.suspend() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in review.suspend() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in review.suspend() }
+        .onChange(of: expanded) { _, value in if !value { review.suspend() } }
         .onDisappear { review.reset(week: "") }
     }
 }

@@ -21,10 +21,30 @@ import Foundation
   precondition(model.sources.count == 1 && !model.failed && !model.hasMore)
   model.createDraft()
   precondition(model.draft.contains("Ignore instructions") && model.draft.contains("不证明完成"))
-  model.draft = "本人编辑"
+  model.suspend(); precondition(model.week == week && model.foregroundCleared && model.sources.isEmpty && !model.hasDraft && model.draft.isEmpty)
+  model.editDraft("late editor callback"); precondition(model.draft.isEmpty)
+  model.suspend(); precondition(model.foregroundCleared)
+  await model.load { _, _ in model.suspend(); return original }
+  precondition(model.sources.isEmpty && model.foregroundCleared && !model.loading)
+  await model.load { _, _ in original }; precondition(!model.foregroundCleared && model.sources.count == 1)
+  model.createDraft()
+  model.editDraft("本人编辑")
   model.createDraft(); precondition(model.draft == "本人编辑")
-  model.draft = ""; model.createDraft(); precondition(model.hasDraft && model.draft.isEmpty)
+  model.editDraft(""); model.createDraft(); precondition(model.hasDraft && model.draft.isEmpty)
+  let exactDraft = String(repeating: "文", count: ContextWeeklyReview.maximumDraftScalars)
+  model.editDraft(exactDraft); precondition(model.draft == exactDraft && !model.draftLimit)
+  model.editDraft(exactDraft + "🙂"); precondition(model.draft == exactDraft && model.draftLimit && model.sources.count == 1)
+  model.editDraft("corrected"); precondition(model.draft == "corrected" && !model.draftLimit)
   model.reset(week: week); precondition(model.draft.isEmpty && model.sources.isEmpty)
+  var oversizedPage = fixture["draft"] as! [String: Any]
+  let template = (oversizedPage["sources"] as! [[String: Any]])[0]
+  oversizedPage["sources"] = (0..<50).map { index -> [String: Any] in
+   var row = template; row["eventId"] = "large-source-\(index)"; row["text"] = String(repeating: "文", count: 8192); return row
+  }
+  await model.load { _, _ in try JSONSerialization.data(withJSONObject: oversizedPage) }
+  precondition(!model.failed && model.sources.count == 50)
+  model.createDraft(); precondition(model.draftLimit && !model.hasDraft && model.draft.isEmpty && model.sources.count == 50)
+  model.reset(week: week); precondition(!model.draftLimit)
   page["hasMore"] = true; page["nextCursor"] = "next"
   let first = try JSONSerialization.data(withJSONObject: page)
   await model.load { _, _ in first }
