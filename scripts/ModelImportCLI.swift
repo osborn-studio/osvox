@@ -28,19 +28,23 @@ import Darwin
     static func main() {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
-            guard (args.count == 3 && args[0] == "import") || (args.count == 2 && args[0] == "verify") else {
-                fputs("Usage: model-import import EXISTING_STORE SOURCE | verify EXISTING_STORE\n", stderr)
+            guard (args.count == 3 && ["import", "media"].contains(args[0])) || (args.count == 2 && args[0] == "verify") else {
+                fputs("Usage: model-import import EXISTING_STORE SOURCE | media EXISTING_PRIVATE_OUTPUT_PARENT SOURCE | verify EXISTING_STORE\n", stderr)
                 exit(2)
             }
             let store = URL(fileURLWithPath: args[1], isDirectory: true)
             let result: URL
-            if args[0] == "import" {
+            if args[0] == "media" {
+                // A standalone directory for the native importer; no runtime, App or server manifest.
+                result = try ModelTreeVerifier.stage(root: URL(fileURLWithPath: args[2], isDirectory: true),
+                    manifest: QwenModelCatalog.manifest(), stagingParent: store)
+            } else if args[0] == "import" {
                 result = try ModelStore(root: store).importModel(source: URL(fileURLWithPath: args[2], isDirectory: true),
                     modelID: QwenModelCatalog.modelID, manifest: QwenModelCatalog.manifest())
             } else {
                 result = try ASRComponentResolver.qwenModel(in: store)
             }
-            let report = ["model_id": QwenModelCatalog.modelID, "revision": QwenModelCatalog.revision,
+            let report = ["operation": args[0], "model_id": QwenModelCatalog.modelID, "revision": QwenModelCatalog.revision,
                           "digest": QwenModelCatalog.digest, "verified_path": result.path]
             let json = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
             print(String(decoding: json, as: UTF8.self))

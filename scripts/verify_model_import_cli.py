@@ -1,25 +1,77 @@
 """Exercise the built CLI's failure exits on synthetic data; no real models/network."""
 
+import argparse
 import fcntl
+import hashlib
+import json
 from pathlib import Path
 import subprocess
 import tempfile
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sdk', required=True)
+    args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     binary = root / "build/model-import/model-import"
     with tempfile.TemporaryDirectory(prefix="vox-cli-smoke-") as temporary:
         base = Path(temporary).resolve()
+        # Replace the catalog only in an isolated test binary, never the production CLI.
+        payload = b"synthetic model bytes"
+        entries = [{"path": "config.json", "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}]
+        digest = hashlib.sha256(json.dumps(entries, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        stub = base / 'QwenModelCatalog.swift'
+        stub.write_text(f'''import Foundation
+        enum QwenModelCatalog {{
+          static let modelID = "qwen3-asr-0.6b", revision = "fixture-only", digest = "{digest}"
+          static func manifest() throws -> ModelManifest {{
+            try ModelManifest(files: [.init(path: "config.json", size: {len(payload)}, sha256: "{entries[0]['sha256']}")], expectedDigest: digest)
+          }}
+        }}''')
+        fixture_binary = base / 'fixture-cli'
+        subprocess.run(['swiftc', '-D', 'MODEL_IMPORT_CLI', '-sdk', args.sdk, '-swift-version', '5',
+                        '-parse-as-library', *[str(root / f'macos/VoxLog/Services/{name}.swift')
+                        for name in ['ModelManifest', 'ModelTreeVerifier', 'ModelStore', 'ASRComponentResolver']],
+                        str(stub), str(root / 'scripts/ModelImportCLI.swift'), '-o', str(fixture_binary)],
+                       check=True, timeout=90)
+        fixture_source = base / 'fixture-source'
+        fixture_source.mkdir(mode=0o700)
+        (fixture_source / 'config.json').write_bytes(payload)
+        fixture_parent = base / 'fixture-media'
+        fixture_parent.mkdir(mode=0o700)
+        fixture_store = base / 'fixture-store'
+        fixture_store.mkdir(mode=0o700)
+        output = subprocess.run([str(fixture_binary), 'media', str(fixture_parent), str(fixture_source)],
+                                check=True, capture_output=True, text=True, timeout=30)
+        report = json.loads(output.stdout)
+        assert report['operation'] == 'media' and report['digest'] == digest
+        media_path = Path(report['verified_path'])
+        assert media_path.parent == fixture_parent and (media_path / 'config.json').read_bytes() == payload
+        imported = subprocess.run([str(fixture_binary), 'import', str(fixture_store), str(media_path)],
+                                  check=True, capture_output=True, text=True, timeout=30)
+        receipt = json.loads(imported.stdout)
+        assert receipt['operation'] == 'import'
+        assert Path(receipt['verified_path']).is_relative_to(fixture_store)
+        verified = subprocess.run([str(fixture_binary), 'verify', str(fixture_store)],
+                                  check=True, capture_output=True, text=True, timeout=30)
+        assert json.loads(verified.stdout)['verified_path'] == receipt['verified_path']
+        assert (Path(receipt['verified_path']) / 'config.json').read_bytes() == payload
+        assert (fixture_source / 'config.json').read_bytes() == payload
+        assert (media_path / 'config.json').read_bytes() == payload
         store = base / "store"
         source = base / "source"
         store.mkdir(mode=0o700)
+        media = base / "media"
+        media.mkdir(mode=0o700)
         source.mkdir(mode=0o700)
         for arguments, expected in [
             ([], 2),
             (["verify", str(store)], 1),
             (["verify", str(base / "absent")], 1),
             (["import", str(store)], 2),
+            (["media", str(store)], 2),
+            (["media", str(base / "media"), str(source)], 1),
             (["import", str(store), str(source)], 1),
         ]:
             result = subprocess.run(
@@ -39,9 +91,10 @@ def main():
             assert (store / ".writer.lock").exists()
         assert list((store / "staging").iterdir()) == []
         assert list(source.iterdir()) == []
+        assert list(media.iterdir()) == [], "Failed media build must remove its own staging"
         assert not (base / "absent").exists()
         assert list((store / "models/qwen3-asr-0.6b").iterdir()) == []
-    print("Model import CLI: 6 exit cases (including lock contention) and 4 preservation checks passed")
+    print("Model import CLI: fixture CLI media JSON-to-import success; 8 production failure cases and preservation checks passed")
 
 
 if __name__ == "__main__":
