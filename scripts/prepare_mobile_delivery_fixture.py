@@ -7,7 +7,7 @@ import pathlib
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TABLE_PIN = 'fb9c562cb846d567fec7636df689f883acbb355069b24eb2ec1084f3d3aa6d25'
+TABLE_PIN = '8c1267ce8bc55d27b42ee7fd29fb68c929f0807cc670a32a93f67399b1d7340f'
 
 
 def main():
