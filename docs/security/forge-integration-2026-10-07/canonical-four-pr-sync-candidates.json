@@ -1,0 +1,47 @@
+{
+  "noBranchWrites": true,
+  "noPush": true,
+  "noCITriggered": true,
+  "candidates": [
+    {
+      "pr": 82,
+      "base": "e7eca2669b998e906e0e4b9c486ae3d969623ce4",
+      "candidate": "e983760",
+      "patchSHA256": "c40d55767abd71b2df34d4ef422b58ee113c1c58de5d77c49b1f6a5484d6203a",
+      "bytes": 3075463,
+      "isolatedIndexApplyCheck": 0,
+      "stderr": "",
+      "scope": "source/artifacts only; package template and CI preparation remain unintegrated"
+    },
+    {
+      "pr": 83,
+      "base": "f92760758cf7caf9b7ec21ec62f04b847f5904a3",
+      "candidate": "e983760",
+      "patchSHA256": "c40d55767abd71b2df34d4ef422b58ee113c1c58de5d77c49b1f6a5484d6203a",
+      "bytes": 3075463,
+      "isolatedIndexApplyCheck": 0,
+      "stderr": "",
+      "scope": "source/artifacts only; package template and CI preparation remain unintegrated"
+    },
+    {
+      "pr": 84,
+      "base": "aba479abac660acc3561597ce3aa7540bb35c2b0",
+      "candidate": "e983760",
+      "patchSHA256": "c40d55767abd71b2df34d4ef422b58ee113c1c58de5d77c49b1f6a5484d6203a",
+      "bytes": 3075463,
+      "isolatedIndexApplyCheck": 0,
+      "stderr": "",
+      "scope": "source/artifacts only; package template and CI preparation remain unintegrated"
+    },
+    {
+      "pr": 85,
+      "base": "48a9dd9024e5dc1d42b2578199ef4be48755d7ec",
+      "candidate": "e983760",
+      "patchSHA256": "c40d55767abd71b2df34d4ef422b58ee113c1c58de5d77c49b1f6a5484d6203a",
+      "bytes": 3075463,
+      "isolatedIndexApplyCheck": 0,
+      "stderr": "",
+      "scope": "source/artifacts only; package template and CI preparation remain unintegrated"
+    }
+  ]
+}
