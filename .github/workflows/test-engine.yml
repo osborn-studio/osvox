@@ -104,12 +104,41 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "26.5.0"
           cache: npm
           cache-dependency-path: mobile/voxagent-companion/package-lock.json
 
+      - name: Set up deterministic candidate builder Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14.5"
+
+      - name: Verify reviewed verification entry points before execution
+        working-directory: .
+        run: |
+          sha256sum --check <<'PINS'
+          30e090a3b656c05ab42028bffd941532fe3b811c145e3afd6fa84a2a5a5ae7de  scripts/prepare_mobile_ci_inputs.py
+          84ee16387b24771d2e749c44f3e5746ce580bc0321c416ba754e477e9500dbf6  scripts/prepare_mobile_delivery_fixture.py
+          05fdbf710d235143229ec4afabaa912d5580fcd5ca0c27a89f1cc3d30a692a3a  scripts/verify_mobile_canonical_ci.py
+          aef9e911b35d601b473abc494861ad63d316aba5d251adcb865e79003ed08e94  scripts/verify_mobile_delivery_install.cjs
+          e3e0e6cdecbbc3e9e4b56d5f910e7867cea56f629f895772aa8370952e24438a  security/mobile-candidate/provenance.cjs
+          8c1267ce8bc55d27b42ee7fd29fb68c929f0807cc670a32a93f67399b1d7340f  security/mobile-candidate/safety-verifiers.json
+          PINS
+
+      - name: Test canonical report acceptance and refusal
+        working-directory: .
+        run: |
+          python3 scripts/test_mobile_canonical_ci.py
+          python3 scripts/test_mobile_archive_compression.py
+
+      - name: Pin candidate builder npm
+        run: npm install --global npm@11.17.0 --ignore-scripts
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Verify pinned dependency defenses
+        run: npm run security:provenance
 
       - name: Reject high-severity JavaScript advisories
         run: npm audit --audit-level=high
@@ -119,6 +148,34 @@ jobs:
           npm run fixtures:check
           npm run typecheck
           npm test
+
+      - name: Prepare pinned offline canonical verification inputs
+        working-directory: .
+        run: >-
+          python3 scripts/prepare_mobile_ci_inputs.py
+          --table-sha256 8c1267ce8bc55d27b42ee7fd29fb68c929f0807cc670a32a93f67399b1d7340f
+          --output build/qualified-mobile-inputs
+
+      - name: Prepare exact committed target-layout fixture
+        working-directory: .
+        run: >-
+          python3 scripts/prepare_mobile_delivery_fixture.py
+          --output build/qualified-mobile-delivery
+          --legacy-dir build/qualified-mobile-inputs/legacy
+
+      - name: Verify normal target-layout install lifecycle
+        working-directory: build/qualified-mobile-delivery/mobile/voxagent-companion
+        run: npm ci
+
+      - name: Verify complete explicit canonical contract
+        working-directory: .
+        run: >-
+          python3 scripts/verify_mobile_canonical_ci.py
+          --runner-sha256 c204cafd467f4d3aaf966126e77b4d3f69f2561263b056151036ee5afa7c9722
+          --node-bin "$(command -v node)"
+          --app-root build/qualified-mobile-delivery/mobile/voxagent-companion
+          --upstream-dir build/qualified-mobile-inputs
+          --oracle-root build/qualified-mobile-inputs/oracle/mobile/voxagent-companion
 
   windows-tauri-test:
     runs-on: windows-latest

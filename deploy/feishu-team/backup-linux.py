@@ -50,6 +50,8 @@ def backup(root, destination, runtime, config, password):
         raise RuntimeError('Missing database directory; snapshot aborted')
     destination.mkdir(mode=0o700, exist_ok=True)
     runtime.mkdir(mode=0o700, exist_ok=True)
+    if (runtime / 'stopped-by-backup').exists():
+        raise RuntimeError('Unresolved backup stop marker; explicit recovery required')
     cleanup_staging(destination)
     size = sum(p.stat().st_size for p in root.rglob('*')
                if p.is_file() and not p.is_symlink())
@@ -79,11 +81,37 @@ def backup(root, destination, runtime, config, password):
                 if active:
                     (runtime / 'stopped-by-backup').touch(mode=0o600)
                     subprocess.run(['systemctl', 'stop', 'vox-team'], check=True)
+                    stopped = subprocess.run(
+                        ['systemctl', 'show', '-P', 'ActiveState', 'vox-team'],
+                        check=True, capture_output=True, text=True,
+                    ).stdout.strip()
+                    if stopped not in ('inactive', 'failed'):
+                        raise RuntimeError('Service did not stop; snapshot aborted')
                 count = 0
+                inventory = {}
                 for source in root.rglob('*'):
-                    if not source.is_file() or source.is_symlink():
+                    if source.is_symlink():
+                        raise RuntimeError('Unexpected symlink; snapshot aborted')
+                    if source.is_dir():
+                        if source.name.endswith('.worker.lock'):
+                            raise RuntimeError('Unexpected lock directory; snapshot aborted')
+                        continue
+                    if not source.is_file():
+                        raise RuntimeError('Unexpected special file; snapshot aborted')
+                    # WorkerRuntime creates this empty advisory-lock file beside
+                    # its database. Never unlink it: replacing a lock inode can
+                    # allow competing workers. Unknown files still fail closed.
+                    if source == root / 'input-backup.sqlite.worker.lock':
+                        if source.stat().st_size != 0 or not (root / 'input-backup.sqlite').is_file():
+                            raise RuntimeError('Unexpected worker lock; snapshot aborted')
                         continue
                     if source.name.endswith(('-wal', '-shm')):
+                        database = source.with_name(source.name[:-4])
+                        if database.is_symlink() or not database.is_file():
+                            raise RuntimeError('Unexpected orphan SQLite sidecar; snapshot aborted')
+                        with database.open('rb') as stream:
+                            if stream.read(16) != b'SQLite format 3\x00':
+                                raise RuntimeError('Unexpected sidecar database; snapshot aborted')
                         continue
                     with source.open('rb') as stream:
                         if stream.read(16) != b'SQLite format 3\x00':
@@ -95,17 +123,29 @@ def backup(root, destination, runtime, config, password):
                         dst.execute('PRAGMA journal_mode=DELETE')
                         if dst.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                             raise RuntimeError('SQLite integrity check failed')
+                    with target.open('rb') as stream:
+                        inventory[target.relative_to(snapshot).as_posix()] = {
+                            'size': target.stat().st_size, 'sha256': digest(stream).hex(),
+                        }
                     count += 1
                 if not count:
                     raise RuntimeError('No SQLite databases; snapshot aborted')
                 shutil.copyfile(config, snapshot / 'runtime.json')
+                config_copy = snapshot / 'runtime.json'
+                with config_copy.open('rb') as stream:
+                    inventory['runtime.json'] = {
+                        'size': config_copy.stat().st_size, 'sha256': digest(stream).hex(),
+                    }
                 (snapshot / 'manifest.json').write_text(json.dumps({
+                    'schemaVersion': 2,
+                    'files': inventory,
                     'createdAt': stamp,
                     'release': str(Path('/opt/vox-agent/current').resolve()),
                     'databases': count,
                 }))
             finally:
-                recover(runtime)
+                if active:
+                    recover(runtime)
             archive = temp / 'snapshot.tar'
             with tarfile.open(archive, 'w') as tar:
                 tar.add(snapshot, arcname='snapshot')
