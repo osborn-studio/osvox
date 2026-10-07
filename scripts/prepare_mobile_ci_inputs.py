@@ -26,10 +26,10 @@ def main():
         raise ValueError('New owned build output required')
     captured = {}
     for file in inputs.rglob('*'):
-        if file.is_dir():
-            continue
         if file.is_symlink():
             raise ValueError('Symlink CI input')
+        if file.is_dir():
+            continue
         name = str(file.relative_to(ROOT))
         data = file.read_bytes()
         if name not in pins or hashlib.sha256(data).hexdigest() != pins[name]:
