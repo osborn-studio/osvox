@@ -81,6 +81,31 @@ def main():
                                  check=True, capture_output=True, text=True, timeout=30)
         assert (Path(json.loads(restored.stdout)['verified_path']) / 'config.json').read_bytes() == payload
         assert archive_path.exists() and fixture_source.exists()
+        # Actual producer + actual compiled fixture CLI, not a mocked receipt.
+        fixture_app = base / 'Fixture.app'
+        app_bin = fixture_app / 'Contents/MacOS'
+        app_bin.mkdir(parents=True)
+        for name in ['VoxLog', 'qwen3-asr-server']:
+            (app_bin / name).write_bytes(b'fixture executable, never launched')
+            (app_bin / name).chmod(0o755)
+        app_resources = fixture_app / 'Contents/Resources'
+        app_resources.mkdir()
+        (app_resources / 'QWEN_MODEL_CATALOG.json').write_text(json.dumps({'model_id': 'qwen3-asr-0.6b', 'revision': 'fixture-only', 'digest': digest}))
+        subprocess.run(['/usr/bin/xattr', '-w', 'com.osborn.vox.fixture', 'fixture-value', str(app_bin / 'VoxLog')], check=True)
+        split_root = base / 'split-media'
+        produced = subprocess.run([sys.executable, str(root / 'scripts/build_split_model_media.py'),
+                                  '--cli', str(fixture_binary), '--source-app', str(fixture_app),
+                                  '--model-source', str(fixture_source), '--output', str(split_root)],
+                                 check=True, capture_output=True, text=True, timeout=30)
+        split_receipt = json.loads(produced.stdout)
+        attribute = subprocess.run(['/usr/bin/xattr', '-p', 'com.osborn.vox.fixture', str(split_root / 'Vox Agent.app/Contents/MacOS/VoxLog')], check=True, capture_output=True, text=True)
+        assert attribute.stdout.strip() == 'fixture-value'
+        assert split_receipt['status'] == 'STAGING_VERIFIED_NOT_RELEASED'
+        assert split_receipt['signing_verified'] is False
+        assert (split_root / split_receipt['model'] / 'config.json').read_bytes() == payload
+        assert (split_root / 'Vox Agent.app/Contents/MacOS/VoxLog').read_bytes() == (app_bin / 'VoxLog').read_bytes()
+        assert not (split_root / 'Vox Agent.app/Contents/Resources/Models').exists()
+        assert (split_root / 'STAGING-VERIFIED.json').is_file()
         store = base / "store"
         source = base / "source"
         store.mkdir(mode=0o700)

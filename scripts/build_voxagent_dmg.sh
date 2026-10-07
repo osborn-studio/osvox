@@ -125,6 +125,7 @@ if [ -f "$MACOS_DIR/VoxLog/Resources/THIRD_PARTY_LICENSES.txt" ]; then
 fi
 
 # Standard updates retain external model caches; fail rather than silently strip weights.
+"$PYTHON_BIN" "$ROOT_DIR/scripts/write_app_model_catalog.py" --catalog-source "$MACOS_DIR/VoxLog/Services/QwenModelCatalog.swift" --app "$APP_BUNDLE"
 "$PYTHON_BIN" "$ROOT_DIR/scripts/verify_small_app_bundle.py" --app "$APP_BUNDLE"
 
 codesign --force --deep --sign "${CODESIGN_IDENTITY:--}" "$APP_BUNDLE"

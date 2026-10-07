@@ -1,0 +1,18 @@
+{
+  "scripts/build_split_model_media.py": "605daf643ddf667ed88afcf87145dde2fc01bfd8040b801bff5a58754e51e372",
+  "scripts/render_split_media_dmg.py": "2807a8e9aabcf5596cbf5eb5fb4398b2ae0da12cbed3fc1c267bb1a0bb570725",
+  "scripts/write_app_model_catalog.py": "2923e4d7ceba88a59206b501a516340028b0770f5a9551ed2fe03edec441f0e3",
+  "scripts/split_media_manifest.py": "6e75f0dc0d4828a7395c49f22374f7b36876dd2eb53b4aa34edcc7a7645f6321",
+  "scripts/verify_app_equivalence.py": "929f5cf6619883bc68d07a8721ffe666e54049acc2d3085d87670cb37901663f",
+  "scripts/verify_small_app_bundle.py": "7ea769d7588d8519b77ad0614da7d67c637c4a698eefa240cc282576c7dd4abf",
+  "scripts/test_split_model_media.py": "7048022b0f5a264c913a6536ab0593d48242bb6de9bb9a156855bbe7e04e9cc4",
+  "scripts/test_render_split_media_dmg.py": "a938902178900d58b1a19d805dc47e5841ea66c9be652877926e44c959cf1a78",
+  "scripts/test_write_app_model_catalog.py": "ee0c9972ecb7b80bf57dedc4fa166301f07713d8bc3d92fc887191f89c17014d",
+  "scripts/verify_model_import_cli.py": "f5ed3b57b22295e68159e643a204e1badc58a66987c512fd31671f436c109b43",
+  "scripts/verify_split_media_dmg_fixture.py": "3ed7fbe18c7de8114f25198fe864f0cc60bb3bc6d6583db8e80110c1d516a10b",
+  "scripts/build_voxagent_dmg.sh": "c0cbfe13cb0763586b356f2c2a05f0b5bbc80a20b3086c6db88e18e35c02aa99",
+  "scripts/ModelImportCLI.swift": "d41e13ebb5b36a6da56dc2979fbc7a6561bb13db1f5b91686698a92ac4607e63",
+  "macos/VoxLog/Services/ModelManifest.swift": "ca21327a4f310ea7c9577295e964843ee8775794880437ab108ef1c5ca10e4a5",
+  "macos/VoxLog/Services/ModelTreeVerifier.swift": "5763be90dbc6538a18bf96240917696f209e3818796103d4f813ffa4b41e9037",
+  "macos/VoxLog/Services/QwenModelCatalog.swift": "b1025bf451eed89715c37ba86f0e4d4d81e2b03d11cff189de67ca80c2e33c02"
+}
