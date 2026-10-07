@@ -3,6 +3,7 @@ No network, dependency install, registry publish, or production manifest edits.
 """
 import argparse
 import base64
+import difflib
 import platform
 import hashlib
 import json
@@ -43,12 +44,16 @@ def build():
                         raise ValueError('Unsafe archive member')
                 archive.extractall(work, filter='data')
             package = work / 'package'
+            expected_diff = []
             for change in record['changes']:
                 parts = PurePosixPath(change['path']).parts
                 if '..' in parts or PurePosixPath(change['path']).is_absolute():
                     raise ValueError('Unsafe patch path')
                 target = package / change['path']
-                actual = sha(target.read_bytes()) if target.exists() else None
+                before_bytes = target.read_bytes() if target.exists() else b''
+                actual = sha(before_bytes) if target.exists() else None
+                after_text = change['afterText'] or ''
+                expected_diff.extend(difflib.unified_diff(before_bytes.decode().splitlines(True), after_text.splitlines(True), fromfile='a/' + change['path'], tofile='b/' + change['path']))
                 if actual != change['beforeSHA256']:
                     raise ValueError('Patch input mismatch: ' + change['path'])
                 if change['afterText'] is None:
@@ -59,6 +64,8 @@ def build():
                         raise ValueError('Patch output mismatch')
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
+            if (repo / ('security/mobile-candidate/' + record['id'] + '.patch')).read_text() != ''.join(expected_diff):
+                raise ValueError('Review patch differs from pinned source changes: ' + record['id'])
             run = subprocess.run(['npm', 'pack', str(package), '--ignore-scripts', '--json', '--pack-destination', str(output)], capture_output=True, text=True, timeout=60)
             if run.returncode:
                 raise RuntimeError(run.stderr)

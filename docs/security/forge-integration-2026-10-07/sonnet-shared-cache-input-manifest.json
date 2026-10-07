@@ -1,0 +1,102 @@
+{
+  "commit": "3f2a970",
+  "files": [
+    {
+      "path": "security/mobile-candidate/cert.patch",
+      "sha256": "a4b9bfd91f208d32813471dadc8a41f0de0049985b29116c61ddbe9177882109"
+    },
+    {
+      "path": "security/mobile-candidate/cli.patch",
+      "sha256": "ca8a8c86db3d6329bece69973a0954968aba68172280dbf93662267d0ead64db"
+    },
+    {
+      "path": "security/mobile-candidate/expected-artifacts.json",
+      "sha256": "81ce16d6994b0baa81d2852f2d6daf95a9fbedcf91fcc70aa459a0337b3566c1"
+    },
+    {
+      "path": "security/mobile-candidate/expo5703.patch",
+      "sha256": "ac8acf2b928fcb99270131bccc06e9a516cafb53a5d4e6a046d5c4f76dde625a"
+    },
+    {
+      "path": "security/mobile-candidate/frozen-manifest.json",
+      "sha256": "0f1c1146f0fc435f07b2e0b8061325a5681209e67b974bf9891a1ddc9dc376c5"
+    },
+    {
+      "path": "security/mobile-candidate/legacy-oracle-dispatch.patch",
+      "sha256": "8829f9e91276fb7dc98bc8c086eef64d0d03a29ecc54ca5705eb50777e952832"
+    },
+    {
+      "path": "security/mobile-candidate/metro0844.patch",
+      "sha256": "a221bc48de2231c19c34d1ceb34db9b9413425db90a35bd22f3f2c868424b665"
+    },
+    {
+      "path": "security/mobile-candidate/metro0845.patch",
+      "sha256": "f4beac3363ab9f4558c5057516a2edaccc681a5535e6f6e247e7cd424c533562"
+    },
+    {
+      "path": "security/mobile-candidate/provenance.cjs",
+      "sha256": "b3b813dc0c4b034c0259ce945849ef231c5fd3f2e5a429e8f02fb78659583e6a"
+    },
+    {
+      "path": "security/mobile-candidate/source-patches.json",
+      "sha256": "72e59087734179314e10bed47f5cd303c896c765224de11f9e22d7bb7a763ec5"
+    },
+    {
+      "path": "scripts/build_mobile_security_candidates.py",
+      "sha256": "0c51789a1cd424e20130010b23fddca4c13ff2832d6b2aef22c4d6b6d9c0361b"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_attacks.cjs",
+      "sha256": "c7d8b0c89fd14aa7ec58510b11bef787a4b598dc7f8423a19acd80d1a910deb4"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_cli.cjs",
+      "sha256": "7316be27901b439e0f6b7de485020af6bf29dd4aeacf359b144da0114b3c0cdd"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_online_csr.cjs",
+      "sha256": "f9af79390f0384a08d9cb8471bccdb1a1189c935a3755e49efe4763415ec496d"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_provenance.cjs",
+      "sha256": "f6c4b34c39ed3c18386e5af5d18ad59e92871848124125c41f2edd88963763c9"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_provenance_tests.cjs",
+      "sha256": "75e66adb426421996c379f67413398e2fe880cc49b67be6db58839730bb2b0b0"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/README.md",
+      "sha256": "0d97d950bc7b5190f9714fc665aad53a04959483c80cfce75681f2ed44ea11e1"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/sonnet-delta-review.md",
+      "sha256": "db2d200e29e3b3c983a9dda06f09c655a8e08ac33a39fb1969b6f1b028e3177b"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/shared-cache-additional-stages.json",
+      "sha256": "4e0b12058ffdbafaaf080fc9460d9894cf63df329f54f076f967fba6faa96f60"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/shared-cache-final-online_csr.log",
+      "sha256": "79acd50723863b34d24b4631becf5caa50145f088b6e1b452839102993467050"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/shared-cache-final-cli.log",
+      "sha256": "eebafc666ab96d1b00885b39029a62c1771665b293b1734168949adefe8b155a"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/shared-cache-audit.log",
+      "sha256": "a56f12808c4b49ed6c46f4b02977736d082b7a5be74e512f179bfef02f18da9a"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/shared-cache-vitest.log",
+      "sha256": "913846edd017565239b389d03aef506c094fce2456a85a6bb4633279a8236666"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/shared-cache-full-security.log",
+      "sha256": "4479b5fbd84695f02672a741449c6af333c2a18db2c22e25ad30392a65a0aadd"
+    }
+  ],
+  "inputSHA256": "a8ff54fa4b3a98f991d6f78552cfc21b6dcf32d2b7c89ad74b1f038cee78fdfa"
+}

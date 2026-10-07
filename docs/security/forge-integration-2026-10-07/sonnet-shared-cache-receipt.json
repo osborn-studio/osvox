@@ -1,0 +1,22 @@
+{
+  "requestedModel": "claude-sonnet-5-5",
+  "exitCode": 0,
+  "timedOut": false,
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 26402,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 231496,
+      "webSearchRequests": 0,
+      "costUSD": 1.1904417999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 22795,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "isError": false
+}

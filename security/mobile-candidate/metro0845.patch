@@ -29,7 +29,7 @@
  exports.typeFromStat = typeFromStat;
 -var _micromatch = _interopRequireDefault(require("micromatch"));
 +const picomatch = require("picomatch");
-+const _micromatch = { default: { some: (list, patterns, options) => [].concat(patterns).some(pattern => [].concat(list).some(picomatch(String(pattern), options))) } };
++const _micromatch = { default: { some: (list, patterns, options) => [].concat(patterns).some(pattern => [].concat(list).some(item => picomatch(String(pattern), options)(item))) } };
  var _path = _interopRequireDefault(require("path"));
  function _interopRequireDefault(e) {
    return e && e.__esModule ? e : { default: e };

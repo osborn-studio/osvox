@@ -1,7 +1,7 @@
-diff --git a/scripts/verify_mobile_dependency_defenses.cjs b/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/scripts/verify_mobile_dependency_defenses.cjs
+diff --git a/scripts/verify_mobile_dependency_defenses.cjs b/scripts/verify_mobile_dependency_defenses.cjs
 index 948633d..6a5e48e 100644
 --- a/scripts/verify_mobile_dependency_defenses.cjs
-+++ b/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/scripts/verify_mobile_dependency_defenses.cjs
++++ b/scripts/verify_mobile_dependency_defenses.cjs
 @@ -2,6 +2,14 @@
  const assert = require('node:assert/strict');
  const {createRequire} = require('node:module');
@@ -9,7 +9,7 @@ index 948633d..6a5e48e 100644
 +// Isolated reviewed candidate branch; retain the legacy corpus below.
 +const candidateManifest = require('node:path').resolve(__dirname, '../security/candidate-provenance.json');
 +if (require('node:fs').existsSync(candidateManifest)) {
-+  require('./candidate-provenance.cjs').verify(require('node:path').resolve(__dirname, '../mobile/voxagent-companion'), candidateManifest, '5c0c2381bfc1e07e05a8400eade6d57655102098eb6888eeb5a6a4204248e5c9');
++  require('./candidate-provenance.cjs').verify(require('node:path').resolve(__dirname, '../mobile/voxagent-companion'), candidateManifest, '4dbf8afcd9c41f538b575a0f80aff283e9fcf209d478ef4a5eaaf73c78ff6ba1');
 +  const result = require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname, 'verify_mobile_candidate_attacks.cjs'), '--app-root', require('node:path').resolve(__dirname, '../mobile/voxagent-companion')], {stdio: 'inherit', timeout: 20000});
 +  if (result.error || result.signal || result.status === null) throw new Error('Candidate safety oracle did not complete');
 +  process.exit(result.status);
