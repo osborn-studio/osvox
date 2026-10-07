@@ -170,6 +170,72 @@ final class Fixture: URLProtocol {
   precondition(job.start(downloading: false, success: "done", failure: { _ in "failure" }) { parent })
   for _ in 0..<200 { if !job.busy { break }; try await Task.sleep(nanoseconds: 10_000_000) }
   precondition(!job.busy && job.status == "done" && job.completionRevision == revision + 2)
+  do {
+   let resumeParent = parent.appendingPathComponent("resume-fixture")
+   try fm.createDirectory(at: resumeParent, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   let first = ModelManifest.Entry(path: "a.json", size: 3, sha256: hash)
+   let secondBytes = Data("def".utf8), secondHash = ModelManifest.hash(Data("def".utf8))
+   let second = ModelManifest.Entry(path: "nested/b.bin", size: 3, sha256: secondHash)
+   let canonical = "[{\"path\":\"a.json\",\"sha256\":\"\(hash)\",\"size\":3},{\"path\":\"nested/b.bin\",\"sha256\":\"\(secondHash)\",\"size\":3}]"
+   let resumeManifest = try ModelManifest(files: [first, second], expectedDigest: ModelManifest.hash(Data(canonical.utf8)))
+   var cache: VerifiedModelDownloadCache? = try VerifiedModelDownloadCache(parent: resumeParent, mirror: mirror, manifest: resumeManifest)
+   let identity = try VerifiedModelDownloadCache.identifier(mirror: mirror, manifest: resumeManifest)
+   precondition(identity == (try! VerifiedModelDownloadCache.identifier(mirror: mirror, manifest: resumeManifest)))
+   precondition(identity != (try! VerifiedModelDownloadCache.identifier(mirror: URL(string:"https://other.invalid/pinned")!, manifest: resumeManifest)))
+   do { _ = try VerifiedModelDownloadCache(parent: resumeParent, mirror: mirror, manifest: resumeManifest); preconditionFailure("concurrent checkpoint lease") } catch VerifiedModelDownloadCache.Failure.busy {}
+   var requests: [String] = []
+   do {
+    _ = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache) { url, _, emit in
+     requests.append(url.lastPathComponent)
+     if url.lastPathComponent == "a.json" { try emit(data) }
+     else { try emit(Data("d".utf8)); throw CancellationError() }
+    }
+    preconditionFailure("interrupted model accepted")
+   } catch is CancellationError {}
+   precondition(requests == ["a.json", "b.bin"] && (try! cache!.contains(first)) && !(try! cache!.contains(second)))
+   cache = nil // Simulated process/session recreation, not system background transfer proof.
+   cache = try VerifiedModelDownloadCache(parent: resumeParent, mirror: mirror, manifest: resumeManifest)
+   requests = []
+   let resumed = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache) { url, _, emit in
+    requests.append(url.lastPathComponent); try emit(secondBytes)
+   }
+   precondition(requests == ["b.bin"])
+   try ModelTreeVerifier.verify(root: resumed, manifest: resumeManifest)
+   try fm.removeItem(at: resumed)
+   requests = []
+   let reused = try await PinnedModelDownload.download(mirror: mirror, parent: resumeParent, manifest: resumeManifest, checkpoint: cache) { _, _, _ in preconditionFailure("verified files redownloaded") }
+   try ModelTreeVerifier.verify(root: reused, manifest: resumeManifest)
+   try fm.removeItem(at: reused)
+   let preserved = cache!.root.appendingPathComponent(hash)
+   try Data("xyz".utf8).write(to: preserved)
+   do { _ = try cache!.contains(first); preconditionFailure("corrupt checkpoint accepted") } catch ModelTreeVerifier.Failure.hashMismatch {}
+   precondition(try! Data(contentsOf: preserved) == Data("xyz".utf8))
+   try data.write(to: preserved)
+   precondition(chmod(preserved.path, 0o640) == 0)
+   do { _ = try cache!.contains(first); preconditionFailure("group-readable cache accepted") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   precondition(chmod(preserved.path, 0o600) == 0)
+   try cache!.discardVerified(manifest: resumeManifest)
+   precondition(!fm.fileExists(atPath: cache!.root.path))
+   cache = nil
+   let copySource = resumeParent.appendingPathComponent("copy-source")
+   try fm.createDirectory(at: copySource, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+   precondition(fm.createFile(atPath: copySource.appendingPathComponent("a.json").path, contents: data, attributes: [.posixPermissions: 0o600]))
+   let failedCopy = try VerifiedModelDownloadCache(parent: resumeParent, mirror: mirror, manifest: resumeManifest, copyFile: { _, destination in
+    try Data("a".utf8).write(to: destination); throw VerifiedModelDownloadCache.Failure.unavailable
+   })
+   do { try failedCopy.retain(first, from: copySource); preconditionFailure("failed copy retained") } catch VerifiedModelDownloadCache.Failure.unavailable {}
+   precondition(try! fm.contentsOfDirectory(atPath: failedCopy.root.path).isEmpty)
+   try failedCopy.discardVerified(manifest: resumeManifest)
+   var admitted: [VerifiedModelDownloadCache] = []
+   for index in 0..<4 {
+    admitted.append(try VerifiedModelDownloadCache(parent: resumeParent, mirror: URL(string: "https://fixture-\(index).invalid/pinned")!, manifest: resumeManifest))
+   }
+   do { _ = try VerifiedModelDownloadCache(parent: resumeParent, mirror: URL(string: "https://fifth.invalid/pinned")!, manifest: resumeManifest); preconditionFailure("checkpoint job cap ignored") } catch VerifiedModelDownloadCache.Failure.capacity {}
+   for checkpoint in admitted { try checkpoint.discardVerified(manifest: resumeManifest) }
+   admitted = []
+   try fm.removeItem(at: resumeParent) // Owned synthetic fixture only; production cache is never deleted here.
+   print("PASS: stable checkpoint identity, exclusive job lease, interrupted-file restart, rehashed complete-file reuse, no download for all verified files, corrupt cache refusal")
+  }
   print("PASS: synthetic HTTP success/status/encoding/oversize/truncation/hash; bounded transport; cancellation cleanup; mirror restrictions. No real network.")
  }
 }
@@ -187,7 +253,7 @@ def main():
         parent.mkdir(mode=0o700)
         harness = root / 'check.swift'
         harness.write_text(HARNESS)
-        files = ['ModelManifest', 'ModelTreeVerifier', 'ModelStore', 'ASRComponentResolver', 'QwenModelCatalog', 'PinnedModelDownload', 'ModelComponentJob']
+        files = ['ModelManifest', 'ModelTreeVerifier', 'ModelStore', 'ASRComponentResolver', 'QwenModelCatalog', 'PinnedModelDownload', 'VerifiedModelDownloadCache', 'OfflineModelImporter', 'ModelComponentJob']
         subprocess.run(['swiftc', '-sdk', args.sdk, '-swift-version', '5', '-parse-as-library',
                         *[str(repo / f'macos/VoxLog/Services/{name}.swift') for name in files],
                         str(harness), '-o', str(root / 'check')], check=True, timeout=90)

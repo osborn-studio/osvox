@@ -524,22 +524,23 @@ struct ASRSettingsCard: View, SettingsCardHelpers {
         componentJob.start(downloading: true,
             success: L("下载与安装校验通过；未自动启动识别。", "Download and installation verified; ASR was not started."),
             failure: componentFailureMessage) {
-                let source = try await PinnedModelDownload.qwen(mirror: mirror, parent: parent)
-                defer { try? FileManager.default.removeItem(at: source) }
-                try Task.checkCancellation()
-                return try OfflineModelImporter.importQwen(source: source, applicationSupport: parent)
+                return try await PinnedModelDownload.qwenAndImport(mirror: mirror, parent: parent)
             }
     }
 
     private func componentFailureMessage(_ error: Error) -> String {
         switch error {
         case is CancellationError:
-            return L("已取消；已发布模型仍保留，请重新检查状态。", "Cancelled; published models remain. Recheck status.")
+            return L("已取消；已发布模型及完整下载检查点保留。同一地址重试会重新校验并复用完整文件；未完成文件重下。", "Cancelled; published models and complete download checkpoints remain. Retry the same mirror to reverify/reuse complete files; incomplete files restart.")
         case PinnedModelDownload.Failure.alreadyInstalled:
             return L("已存在校验通过的缓存，未下载；请重新检查。", "Verified cache already exists; no download. Recheck status.")
+        case PinnedModelDownload.Failure.installedCheckpointCleanupUnconfirmed:
+            return L("模型导入已完成，但下载检查点清理未确认；检查模型状态，勿删除其他目录。", "Model import completed, but checkpoint cleanup is unconfirmed. Recheck model status; do not remove other directories.")
+        case VerifiedModelDownloadCache.Failure.capacity:
+            return L("保留的下载任务已达上限；原文件保留，请联系管理员核对检查点。", "Retained download jobs reached the limit; original files remain. Ask an administrator to review checkpoints.")
         case OfflineModelImporter.Failure.installed:
             return L("模型可能已安装，但持久化未确认；请重新检查。", "Model may be installed but durability is unconfirmed; recheck.")
-        case ModelStore.Failure.busy, OfflineModelImporter.Failure.busy:
+        case ModelStore.Failure.busy, OfflineModelImporter.Failure.busy, VerifiedModelDownloadCache.Failure.busy:
             return L("缓存正在被使用；稍后重试。", "Cache is busy; retry later.")
         default:
             return L("模型操作未确认；检查版本、网络、权限和磁盘空间。源文件及已发布缓存保留。", "Model operation unconfirmed; check revision, network, permissions and disk space. Original files and published cache remain.")

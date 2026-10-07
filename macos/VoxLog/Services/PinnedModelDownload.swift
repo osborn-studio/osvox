@@ -4,7 +4,7 @@ import Darwin
 /// Downloads only catalog bytes into an isolated temporary source, never publishes a model.
 /// Hash verification is the trust anchor; mirror metadata and redirects are never trusted.
 enum PinnedModelDownload {
-    enum Failure: Error { case mirror, response, oversized, incomplete, alreadyInstalled }
+    enum Failure: Error { case mirror, response, oversized, incomplete, alreadyInstalled, installedCheckpointCleanupUnconfirmed }
     typealias Transport = (URL, Int64, @escaping (Data) throws -> Void) async throws -> Void
 
     static func validateMirror(_ mirror: URL) throws {
@@ -17,9 +17,23 @@ enum PinnedModelDownload {
         let manifest = try QwenModelCatalog.manifest()
         if try installedModel(in: ASRComponentResolver.defaultRoot(applicationSupport: parent),
             modelID: QwenModelCatalog.modelID, manifest: manifest) { throw Failure.alreadyInstalled }
-        return try await download(mirror: mirror, parent: parent, manifest: manifest,
+        let checkpoint = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest)
+        return try await download(mirror: mirror, parent: parent, manifest: manifest, checkpoint: checkpoint,
             additionalBytes: ModelStore.requiredImportBytes(manifest: manifest, cachedHashes: []),
             transport: { try await stream(url: $0, maximum: $1, emit: $2) })
+    }
+
+    static func qwenAndImport(mirror: URL, parent: URL) async throws -> URL {
+        let source = try await qwen(mirror: mirror, parent: parent)
+        defer { try? FileManager.default.removeItem(at: source) }
+        try Task.checkCancellation()
+        let installed = try OfflineModelImporter.importQwen(source: source, applicationSupport: parent)
+        do {
+            let manifest = try QwenModelCatalog.manifest()
+            let checkpoint = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest)
+            try checkpoint.discardVerified(manifest: manifest)
+        } catch { throw Failure.installedCheckpointCleanupUnconfirmed }
+        return installed
     }
 
     /// Absence of this revision in a safe existing store permits installation, never corrupt bytes.
@@ -28,14 +42,14 @@ enum PinnedModelDownload {
         catch ASRComponentResolver.Failure.missingModel { return false }
     }
 
-    static func download(mirror: URL, parent: URL, manifest: ModelManifest, additionalBytes: UInt64 = 0, transport: Transport) async throws -> URL {
+    static func download(mirror: URL, parent: URL, manifest: ModelManifest, checkpoint: VerifiedModelDownloadCache? = nil, additionalBytes: UInt64 = 0, transport: Transport) async throws -> URL {
         try validateMirror(mirror)
         try Task.checkCancellation()
         let fd = try ModelTreeVerifier.openRoot(parent)
         defer { close(fd) }
         var volume = statfs()
         guard fstatfs(fd, &volume) == 0, volume.f_bsize > 0,
-              volume.f_bavail >= (UInt64(manifest.totalBytes) + additionalBytes + 64 * 1024 * 1024 + UInt64(volume.f_bsize) - 1) / UInt64(volume.f_bsize)
+              volume.f_bavail >= (UInt64(manifest.totalBytes) + additionalBytes + (checkpoint == nil ? 0 : UInt64(manifest.totalBytes)) + 64 * 1024 * 1024 + UInt64(volume.f_bsize) - 1) / UInt64(volume.f_bsize)
         else { throw ModelTreeVerifier.Failure.insufficientSpace }
         let directory = parent.appendingPathComponent(".qwen-download-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -49,7 +63,7 @@ enum PinnedModelDownload {
             guard output >= 0 else { throw ModelTreeVerifier.Failure.writeFailed }
             do {
                 var count: Int64 = 0
-                try await transport(mirror.appendingPathComponent(entry.path), entry.size) { data in
+                let receive: (Data) throws -> Void = { data in
                     // Delegate emits outside a Swift task; Transfer cancellation serializes with writes.
                     try Task.checkCancellation()
                     guard Int64(data.count) <= entry.size - count else { throw Failure.oversized }
@@ -64,8 +78,14 @@ enum PinnedModelDownload {
                     }
                     count += Int64(data.count)
                 }
+                if let checkpoint, try checkpoint.contains(entry) {
+                    try checkpoint.emit(entry, to: receive)
+                } else {
+                    try await transport(mirror.appendingPathComponent(entry.path), entry.size, receive)
+                }
                 guard count == entry.size else { throw Failure.incomplete }
                 guard fsync(output) == 0 else { throw ModelTreeVerifier.Failure.writeFailed }
+                if let checkpoint { try checkpoint.retain(entry, from: directory) }
                 close(output)
             } catch {
                 close(output)

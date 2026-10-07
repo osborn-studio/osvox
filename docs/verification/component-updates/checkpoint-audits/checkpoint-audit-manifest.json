@@ -1,0 +1,6 @@
+{
+  "macos/VoxLog/Services/VerifiedModelDownloadCache.swift": "1330631a693ba0dc42e37d246b56e5111937cb8e49fc0ce3cfecf11abb1932fd",
+  "macos/VoxLog/Services/PinnedModelDownload.swift": "103687b5e12a6fc4f797eb7eb2198f266bc347a7529ee619287ec578309e8255",
+  "macos/VoxLog/Services/ModelTreeVerifier.swift": "39ea456c0dd2e98cf6156c1945a466174db6a155aa935fc5675c7556a22e4586",
+  "scripts/verify_pinned_model_download.py": "e21df1d837a1db459cb1e1f01f53ad3c7a7d60b6a5b6c07c52791cccbba12240"
+}

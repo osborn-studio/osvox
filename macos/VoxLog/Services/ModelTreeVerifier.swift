@@ -55,6 +55,12 @@ enum ModelTreeVerifier {
         }
     }
 
+    static func verify(entry: ModelManifest.Entry, root: URL) throws {
+        let descriptor = try openRoot(root)
+        defer { close(descriptor) }
+        try verify(entry: entry, rootFD: descriptor, copyingTo: nil)
+    }
+
     static func openRoot(_ root: URL) throws -> Int32 {
         try openDirectory(root, requireOwned: true)
     }
