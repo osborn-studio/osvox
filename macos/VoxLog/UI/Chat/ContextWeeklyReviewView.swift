@@ -4,6 +4,7 @@ import SwiftUI
 struct ContextWeeklyReviewView: View {
     let scope: () throws -> String
     let fetch: (String, String?) async throws -> Data
+    @Environment(\.scenePhase) private var scenePhase
     @State private var review = ContextWeeklyReview()
     @State private var selectedDate = Date()
     @State private var expanded = false
@@ -56,7 +57,7 @@ struct ContextWeeklyReviewView: View {
                     Button(L("用已加载来源创建核对草稿", "Create review draft from loaded sources")) { review.createDraft() }
                         .disabled(review.loading || review.failed || review.sources.isEmpty || review.hasDraft)
                     if review.hasDraft {
-                        Text(L("本机临时草稿：可编辑，不自动保存或发送。离开此页面、切换账号、服务、周次或读取失败会清空。编辑期间暂停分页，重新加载会清空草稿。", "Temporary local draft: editable, never saved or sent automatically. Leaving this page, account, service or week changes and read failures clear it. Paging pauses while editing; reload clears the draft."))
+                        Text(L("本机临时草稿：可编辑，不自动保存或发送。离开此页面或前台、切换账号、服务、周次或读取失败会清空。编辑期间暂停分页，重新加载会清空草稿。", "Temporary local draft: editable, never saved or sent automatically. Leaving this page or foreground, account, service or week changes and read failures clear it. Paging pauses while editing; reload clears the draft."))
                             .font(.caption).foregroundStyle(.secondary)
                         TextEditor(text: $review.draft)
                             .frame(minHeight: ChatLayoutMetrics.weeklyDraftEditorHeight)
@@ -72,6 +73,9 @@ struct ContextWeeklyReviewView: View {
         .onChange(of: selectedDate) { _, date in
             let week = ContextWeeklyReview.monday(containing: date)
             if review.week != week { review.reset(week: week) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { review.reset(week: review.week) }
         }
         .onDisappear { review.reset(week: "") }
     }
