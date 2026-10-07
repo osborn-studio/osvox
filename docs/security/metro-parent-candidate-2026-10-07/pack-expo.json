@@ -1,0 +1,441 @@
+[
+  {
+    "id": "@expo/metro-file-map@57.0.3",
+    "name": "@expo/metro-file-map",
+    "version": "57.0.3",
+    "size": 80093,
+    "unpackedSize": 340181,
+    "shasum": "1ed09151ac17f594fc08051de15894cdfef07503",
+    "integrity": "sha512-1OXy+uPYY5uc7Tm4VBsd2NRn+3wHhqeqNuEO/Xo4kmYgv8FjYgUAc+bUXON9FpC2ikcLn4EVlGM9ce2exx9Mlg==",
+    "filename": "expo-metro-file-map-57.0.3.tgz",
+    "files": [
+      {
+        "path": "LICENSE",
+        "size": 1106,
+        "mode": 420
+      },
+      {
+        "path": "README.md",
+        "size": 25,
+        "mode": 420
+      },
+      {
+        "path": "build/cache/DiskCacheManager.d.ts",
+        "size": 1316,
+        "mode": 420
+      },
+      {
+        "path": "build/cache/DiskCacheManager.js",
+        "size": 4614,
+        "mode": 420
+      },
+      {
+        "path": "build/constants.d.ts",
+        "size": 639,
+        "mode": 420
+      },
+      {
+        "path": "build/constants.js",
+        "size": 615,
+        "mode": 420
+      },
+      {
+        "path": "build/crawlers/node/fallback.d.ts",
+        "size": 1182,
+        "mode": 420
+      },
+      {
+        "path": "build/crawlers/node/fallback.js",
+        "size": 6814,
+        "mode": 420
+      },
+      {
+        "path": "build/crawlers/node/index.d.ts",
+        "size": 351,
+        "mode": 420
+      },
+      {
+        "path": "build/crawlers/node/index.js",
+        "size": 7316,
+        "mode": 420
+      },
+      {
+        "path": "build/crawlers/watchman/index.d.ts",
+        "size": 453,
+        "mode": 420
+      },
+      {
+        "path": "build/crawlers/watchman/index.js",
+        "size": 13358,
+        "mode": 420
+      },
+      {
+        "path": "build/crawlers/watchman/planQuery.d.ts",
+        "size": 976,
+        "mode": 420
+      },
+      {
+        "path": "build/crawlers/watchman/planQuery.js",
+        "size": 4220,
+        "mode": 420
+      },
+      {
+        "path": "build/index.d.ts",
+        "size": 6733,
+        "mode": 420
+      },
+      {
+        "path": "build/index.js",
+        "size": 40310,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/checkWatchmanCapabilities.d.ts",
+        "size": 318,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/checkWatchmanCapabilities.js",
+        "size": 1949,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/FileProcessor.d.ts",
+        "size": 1423,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/FileProcessor.js",
+        "size": 7203,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/FileSystemChangeAggregator.d.ts",
+        "size": 930,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/FileSystemChangeAggregator.js",
+        "size": 4637,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/isWatcherExcluded.d.ts",
+        "size": 70,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/isWatcherExcluded.js",
+        "size": 268,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/normalizePathSeparatorsToPosix.d.ts",
+        "size": 312,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/normalizePathSeparatorsToPosix.js",
+        "size": 729,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/normalizePathSeparatorsToSystem.d.ts",
+        "size": 314,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/normalizePathSeparatorsToSystem.js",
+        "size": 748,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/removeOverlappingRoots.d.ts",
+        "size": 314,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/removeOverlappingRoots.js",
+        "size": 1213,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/RootPathUtils.d.ts",
+        "size": 1033,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/RootPathUtils.js",
+        "size": 16052,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/rootRelativeCacheKeys.d.ts",
+        "size": 383,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/rootRelativeCacheKeys.js",
+        "size": 2281,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/sorting.d.ts",
+        "size": 388,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/sorting.js",
+        "size": 851,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/TreeFS.d.ts",
+        "size": 6222,
+        "mode": 420
+      },
+      {
+        "path": "build/lib/TreeFS.js",
+        "size": 69706,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/dependencies/dependencyExtractor.d.ts",
+        "size": 251,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/dependencies/dependencyExtractor.js",
+        "size": 2061,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/dependencies/worker.d.ts",
+        "size": 614,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/dependencies/worker.js",
+        "size": 1162,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/DependencyPlugin.d.ts",
+        "size": 979,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/DependencyPlugin.js",
+        "size": 2337,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/FileDataPlugin.d.ts",
+        "size": 1343,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/FileDataPlugin.js",
+        "size": 1271,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/computeConflicts.d.ts",
+        "size": 637,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/computeConflicts.js",
+        "size": 3384,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/DuplicateHasteCandidatesError.d.ts",
+        "size": 545,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/DuplicateHasteCandidatesError.js",
+        "size": 2069,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/getPlatformExtension.d.ts",
+        "size": 298,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/getPlatformExtension.js",
+        "size": 681,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/HasteConflictsError.d.ts",
+        "size": 436,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/HasteConflictsError.js",
+        "size": 2172,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/worker.d.ts",
+        "size": 581,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/haste/worker.js",
+        "size": 1925,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/HastePlugin.d.ts",
+        "size": 1711,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/HastePlugin.js",
+        "size": 15804,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/MockPlugin.d.ts",
+        "size": 1232,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/MockPlugin.js",
+        "size": 6576,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/mocks/getMockName.d.ts",
+        "size": 270,
+        "mode": 420
+      },
+      {
+        "path": "build/plugins/mocks/getMockName.js",
+        "size": 737,
+        "mode": 420
+      },
+      {
+        "path": "build/ts-declarations/fb-watchman.d.ts",
+        "size": 477,
+        "mode": 420
+      },
+      {
+        "path": "build/ts-declarations/fb-watchman.js",
+        "size": 77,
+        "mode": 420
+      },
+      {
+        "path": "build/types.d.ts",
+        "size": 15290,
+        "mode": 420
+      },
+      {
+        "path": "build/types.js",
+        "size": 268,
+        "mode": 420
+      },
+      {
+        "path": "build/Watcher.d.ts",
+        "size": 1766,
+        "mode": 420
+      },
+      {
+        "path": "build/Watcher.js",
+        "size": 11567,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/AbstractWatcher.d.ts",
+        "size": 1292,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/AbstractWatcher.js",
+        "size": 3370,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/common.d.ts",
+        "size": 1659,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/common.js",
+        "size": 2350,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/FallbackWatcher.d.ts",
+        "size": 494,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/FallbackWatcher.js",
+        "size": 16114,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/NativeWatcher.d.ts",
+        "size": 1691,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/NativeWatcher.js",
+        "size": 6235,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/RecrawlWarning.d.ts",
+        "size": 667,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/RecrawlWarning.js",
+        "size": 1893,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/WatchmanWatcher.d.ts",
+        "size": 651,
+        "mode": 420
+      },
+      {
+        "path": "build/watchers/WatchmanWatcher.js",
+        "size": 11152,
+        "mode": 420
+      },
+      {
+        "path": "build/worker.d.ts",
+        "size": 851,
+        "mode": 420
+      },
+      {
+        "path": "build/worker.js",
+        "size": 2785,
+        "mode": 420
+      },
+      {
+        "path": "build/workerExclusionList.d.ts",
+        "size": 265,
+        "mode": 420
+      },
+      {
+        "path": "build/workerExclusionList.js",
+        "size": 1401,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 1418,
+        "mode": 420
+      }
+    ],
+    "entryCount": 85,
+    "bundled": []
+  }
+]

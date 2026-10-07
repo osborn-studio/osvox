@@ -1,0 +1,3 @@
+FILEMAP_ROOTS ["/private/var/folders/97/wmwg4qzx02j74c3n73nh438w0000gn/T/vox-synthetic-bundle-D9BEXK","/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/metro-parent-experiment/consumer/node_modules"]
+PASS real installed patched-parent Metro synthetic two-module iOS bundle
+COVERAGE LIMIT: non-watching bundle has no watcher matcher instrumentation; actual patched watcher coverage is separate. Production unchanged.

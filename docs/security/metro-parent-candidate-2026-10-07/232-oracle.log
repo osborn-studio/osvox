@@ -1,0 +1,4 @@
+PASS watcher oracle metro-file-map/src/watchers/common.js
+PASS watcher oracle @expo/metro-file-map/build/watchers/common.js
+PASS watcher oracle @expo/metro/node_modules/metro-file-map/src/watchers/common.js
+PASS 4860 synthetic watcher comparisons; no production dependency replacement or bundle/device claim
