@@ -1,0 +1,14 @@
+{
+  "codeFreeze": "52f2297",
+  "scope": "owned synthetic fixtures only; no fallback or production change",
+  "exitCode": 2,
+  "files": {
+    "omitted-null-layer-probe.cjs": "c3923c9206561a1967931af2d3efa676a396fa42de62ab722a18db8b1f8d6d82",
+    "omitted-null-layer-probe.log": "c3a1f526f3b2bc7e74fd1ed305d3f722438b182a666ada8e067e05dee1edb834"
+  },
+  "limitations": [
+    "PKIjs baseline is an existing isolated local fixture, not a new qualified delivery dependency",
+    "No real historical certificates inspected; affected count unknown",
+    "No maintained alternative verifier has yet passed this corpus"
+  ]
+}
