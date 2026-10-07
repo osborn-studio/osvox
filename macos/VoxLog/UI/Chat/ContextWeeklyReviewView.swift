@@ -72,6 +72,11 @@ struct ContextWeeklyReviewView: View {
                     }
                     ForEach(review.sources) { source in
                         VStack(alignment: .leading, spacing: TF.spacingXS) {
+                            Toggle(L("选入核对草稿", "Include in review draft"), isOn: Binding(
+                                get: { !review.excludedSourceIDs.contains(source.id) },
+                                set: { review.selectSource(source.id, included: $0) }))
+                                .disabled(review.loading || review.failed || review.hasDraft)
+                                .accessibilityLabel(L("选入来源", "Include source") + " " + source.eventId)
                             Text(verbatim: source.eventId + " · " + source.submittedAt).font(.caption)
                             Text(verbatim: source.targetId + " · " + source.deliveryStatus + " · " + (source.attribution?.repositoryId ?? "unknown repository")).font(.caption)
                             Text(verbatim: source.text)
@@ -80,7 +85,7 @@ struct ContextWeeklyReviewView: View {
                         Divider()
                     }
                     Button(L("用已加载来源创建核对草稿", "Create review draft from loaded sources")) { review.createDraft() }
-                        .disabled(review.loading || review.failed || review.sources.isEmpty || review.hasDraft)
+                        .disabled(review.loading || review.failed || review.selectedSources.isEmpty || review.hasDraft)
                     if review.draftLimit {
                         Text(L("草稿超过300000字元，此次编辑或生成未应用；原草稿与来源保留。", "Draft exceeds300000 scalar values; edit or generation rejected, prior draft and sources retained."))
                             .font(.caption).foregroundStyle(.secondary)

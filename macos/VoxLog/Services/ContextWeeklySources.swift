@@ -86,6 +86,8 @@ struct ContextWeeklyPage: Decodable {
 @MainActor @Observable final class ContextWeeklyReview {
     enum Failure: Error { case invalidResponse }
     private(set) var sources: [ContextWeeklySource] = []
+    private(set) var excludedSourceIDs: Set<String> = []
+    var selectedSources: [ContextWeeklySource] { sources.filter { !excludedSourceIDs.contains($0.id) } }
     private(set) var loading = false
     private(set) var failed = false
     private(set) var hasMore = false
@@ -154,7 +156,7 @@ struct ContextWeeklyPage: Decodable {
         generation += 1
         foregroundCleared = false
         self.week = week
-        sources = []; draft = ""; draftLimit = false; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []
+        sources = []; excludedSourceIDs = []; draft = ""; draftLimit = false; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []
         loading = false; failed = false; hasMore = false; omitted = false; pages = 0
     }
 
@@ -191,7 +193,7 @@ struct ContextWeeklyPage: Decodable {
         } catch {
             guard revision == generation else { return }
             // A revoked or unavailable source must not remain in an editable derivative.
-            sources = []; draft = ""; draftLimit = false; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []; pages = 0
+            sources = []; excludedSourceIDs = []; draft = ""; draftLimit = false; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []; pages = 0
             hasMore = false; omitted = false; failed = true
         }
     }
@@ -202,14 +204,21 @@ struct ContextWeeklyPage: Decodable {
         draftLimit = false; draft = value
     }
 
+    func selectSource(_ id: String, included: Bool) {
+        guard !loading, !failed, !hasDraft, sources.contains(where: { $0.id == id }) else { return }
+        if included { excludedSourceIDs.remove(id) } else { excludedSourceIDs.insert(id) }
+        draftLimit = false
+    }
+
     func createDraft() {
-        guard !loading, !failed, !sources.isEmpty, !hasDraft else { return }
+        guard !loading, !failed, !selectedSources.isEmpty, !hasDraft else { return }
         var candidate = "本人来源核对草稿 · \(week) · Asia/Shanghai\n仅含当前已加载且获授权的备份输入；不是完整工作记录，也不证明完成或验证。\n"
         candidate += coverageDescription + "\n"
+        candidate += "本人选入来源：\(selectedSources.count)/\(sources.count)；未选入来源仍保留，草稿不代表全部已加载输入。\n"
         candidate += "尚有分页：\(hasMore)；部分来源排除：\(omitted)；已加载页数：\(pages)/\(Self.maximumPages)。\n"
         var scalarCount = candidate.unicodeScalars.count
         guard scalarCount <= Self.maximumDraftScalars else { draftLimit = true; return }
-        for source in sources {
+        for source in selectedSources {
             let section = "\n来源 [\(source.eventId)] · \(source.submittedAt)\n个人陈述原文：\n\(source.text)\n待本人补充：成果、验证证据、未完成事项。\n"
             let sectionCount = section.unicodeScalars.count
             guard sectionCount <= Self.maximumDraftScalars - scalarCount else { draftLimit = true; return }
