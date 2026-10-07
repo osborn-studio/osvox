@@ -1,0 +1,15 @@
+{
+  "sha256": "628094270dedf9e86d346c6775f1ada67de357246f1f7d8c705170938c71e9a3",
+  "scope": "formatted archived verifier only; original raw model review does not qualify these bytes",
+  "executionContext": "Explicit --repo and --runtime-tree required; temporary isolated index only; no source modification",
+  "qualification": "Fresh audit pending",
+  "evidenceSHA256": {
+    "runtime-updated-binding.json": "1009b7fbedc2533c79bfebd55fbb576ee1f40a44942be21048ffb4ca6bb65224",
+    "full-python-runtime-corrected.log": "4655f72d03fd45eb43a1a41690022d70d43082addcc28bd9a7dc8558e3b4fae5",
+    "ruff-runtime.log": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+    "swift-build-runtime.log": "4c8b74e0b080a1c9af2702b28a4b8b3e3a941d6732b7dc7f641e2c487ff7e7b7",
+    "runtime-stages.json": "138729aed16254d88b956594f374bcfa409aa6af9b01170d4c5455cfd35e29dc",
+    "revocation-audit.json": "593040346f8efd5ecdb6f702e3d7fcdf4a90fb9085f1e00fe735781fcc5c1baf"
+  },
+  "limitations": "Local unauthenticated checksum receipt; ignored build outputs excluded; stage log metadata is historical not new command execution"
+}
