@@ -1,0 +1,7 @@
+{
+  "macos/VoxLog/Services/ContextWeeklySources.swift": "25a798fec3571c0dd39f47ef096e748b0c1594e055e0d2dacf4f805448cf6924",
+  "macos/VoxLog/UI/Chat/ContextWeeklyReviewView.swift": "4015c2d740537f710b55ad38ef6b09b0634999eaaa7dbe462a16f5646e845044",
+  "macos/VoxLog/VoxLogApp.swift": "eae8594f7d9a65e0c1a948dbc5e86c0cce1e68fa1265564bfc145c92c4199458",
+  "scripts/verify_context_weekly_review.py": "6855f486548f12240b139bc870e6670b0c7cb3ad9fafe20cc8bd2b2c0435e9b2",
+  "macos/VoxLog/UI/Chat/ChatWindowView.swift": "1a3078233f67156a1cc3b690edad9a39da81ef3026074142ea04e399b165f383"
+}

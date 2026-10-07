@@ -175,6 +175,25 @@ import Foundation
   precondition(model.coverage == .exhausted && model.sources.isEmpty)
   model.createDraft(); precondition(!model.hasDraft && model.draft.isEmpty)
   precondition(model.coverageDescription.contains("不等于完整工作周记录"))
+  model.reset(week: week)
+  var cancellationStarted = false
+  var cancellationObserved = false
+  model.startLoad(fetch: { _, _ in
+   cancellationStarted = true
+   do { try await Task.sleep(for: .seconds(30)) }
+   catch { cancellationObserved = Task.isCancelled; throw error }
+   return original
+  }, scope: { "synthetic" })
+  while !cancellationStarted { await Task.yield() }
+  model.suspend()
+  // Start another read before the cancelled task finishes: its cleanup must not own the new task.
+  model.startLoad(fetch: { _, _ in original }, scope: { "synthetic" })
+  for _ in 0..<10000 {
+   if cancellationObserved && model.sources.count == 1 { break }
+   await Task.yield()
+  }
+  precondition(cancellationObserved && model.sources.count == 1 && !model.failed)
+  model.suspend(); precondition(model.sources.isEmpty)
   let format = ISO8601DateFormatter()
   precondition(ContextWeeklyReview.monday(containing: format.date(from: "2026-10-04T15:59:59Z")!) == "2026-09-28")
   precondition(ContextWeeklyReview.monday(containing: format.date(from: "2026-10-04T16:00:00Z")!) == week)

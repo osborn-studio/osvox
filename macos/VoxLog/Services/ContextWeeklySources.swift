@@ -102,6 +102,8 @@ struct ContextWeeklyPage: Decodable {
     private(set) var foregroundCleared = false
     private var sessionScope: String?
     private(set) var notices: [String] = []
+    @ObservationIgnored private var readTask: Task<Void, Never>?
+    private var readID: UUID?
     private var generation = 0
     private var nextCursor: String?
     private var visited: Set<String> = []
@@ -155,6 +157,7 @@ struct ContextWeeklyPage: Decodable {
     }
 
     func reset(week: String) {
+        readTask?.cancel(); readTask = nil; readID = nil
         generation += 1
         draftEpoch += 1
         foregroundCleared = false
@@ -167,6 +170,18 @@ struct ContextWeeklyPage: Decodable {
         let hadState = foregroundCleared || loading || !sources.isEmpty || hasDraft
         reset(week: week)
         foregroundCleared = hadState
+    }
+
+    func startLoad(fetch: @escaping (String, String?) async throws -> Data,
+                   scope: @escaping () throws -> String) {
+        guard readTask == nil, !loading, !hasDraft, !week.isEmpty else { return }
+        let id = UUID()
+        readID = id
+        readTask = Task { [weak self] in
+            guard let self else { return }
+            await self.load(fetch: fetch, scope: scope)
+            if self.readID == id { self.readTask = nil; self.readID = nil }
+        }
     }
 
     func load(fetch: (String, String?) async throws -> Data, scope: () throws -> String = { "synthetic" }) async {

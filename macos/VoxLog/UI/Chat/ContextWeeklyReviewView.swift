@@ -34,11 +34,11 @@ struct ContextWeeklyReviewView: View {
                     HStack {
                         Button(L("重新加载并清空草稿", "Reload and clear draft")) {
                             review.reset(week: ContextWeeklyReview.monday(containing: selectedDate))
-                            Task { await review.load(fetch: fetch, scope: scope) }
+                            review.startLoad(fetch: fetch, scope: scope)
                         }.disabled(review.loading)
                         if review.hasMore && review.pages < ContextWeeklyReview.maximumPages {
                             Button(L("加载更多来源", "Load more sources")) {
-                                Task { await review.load(fetch: fetch, scope: scope) }
+                                review.startLoad(fetch: fetch, scope: scope)
                             }.disabled(review.loading || review.hasDraft)
                         }
                     }
@@ -46,7 +46,10 @@ struct ContextWeeklyReviewView: View {
                         Text(L("已因离开前台或关闭视图清空临时来源与草稿；请重新加载。", "Temporary sources and draft cleared after foreground or view loss; reload to continue."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    if review.loading { Text(L("正在读取本人来源…", "Reading your sources…")) }
+                    if review.loading {
+                        Text(L("正在读取本人来源…", "Reading your sources…"))
+                        Button(L("取消读取并清空临时来源", "Cancel read and clear temporary sources")) { review.suspend() }
+                    }
                     if review.failed { Text(L("来源读取失败或权限已变更，来源与草稿已清空。请重新加载。", "Source read failed or permissions changed; sources and draft cleared. Reload to retry.")) }
                     if review.pages > 0 && review.sources.isEmpty {
                         Text(L("本页没有可见来源；有下一页时仍可继续加载。", "No visible sources on this page; continue when another page is available."))
