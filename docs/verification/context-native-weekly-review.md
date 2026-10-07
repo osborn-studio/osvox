@@ -77,3 +77,12 @@ Draft edits and generation retain at most300000 Unicode scalar values. Increment
 
 
 Loaded source counts group by explicit project+repository; unknown attribution remains separate. Pre-generation checkboxes choose which originals to quote; generated draft declares selected/loaded count. Accepted originals are unchanged. Selection freezes during draft editing; an explicit clear-temporary-draft action preserves sources and selection, allowing deliberate reselect/regenerate. Overflow50→35source and reselect36source cases pass in isolated production model tests; no publication or user-data deletion.
+
+
+## Scoped Sonnet disposition and retained limits
+
+The300s-bounded source review completed in110.587s with sole actual modelUsage/canonicalModelclaude-sonnet-5-5, providerfirstParty, full verdict no model/lifecycle/limit blockers. Raw weekly-final300-sonnet.json and exact SHA256 manifest are retained. Earlier90/120s timeouts remain failed attempts. This static verdict does not verify installed GUI, TextEditor overflow rendering, real notification delivery or VoiceOver.
+
+Nonblocking findings prompted draftEpoch binding hardening and separating source checkbox from combined text; subsequent production-model regression/full macOS build/Ruff passed. Final repair review tracked separately. Floating voice panel hides withorderOut. The native read streams bytes with4MB cap. Package tools6.2 uses Swiftv5 production language mode, matching harness; actual native UI compilation is separate evidence.
+
+Currently cached prior sources are not continuously revalidated against server policy while editing; later-page filtering does not retroactively erase earlier loaded statements. Explicit reload or account/service/target/view lifecycle invalidation clears them. Arbitrary app-window close/minimize remains conservative. TextEditor system copy can place text on the clipboard; clearing releases references, not cryptographic memory erasure. No publication pipeline or authorized report sharing is implemented by this feature.
