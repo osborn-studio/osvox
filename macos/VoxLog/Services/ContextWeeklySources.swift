@@ -111,7 +111,8 @@ struct ContextWeeklyPage: Decodable {
         let id: ID
         let count: Int
     }
-    var projectCoverage: [ProjectCoverage] {
+    var projectCoverage: [ProjectCoverage] { Self.projectCoverage(for: sources) }
+    private static func projectCoverage(for sources: [ContextWeeklySource]) -> [ProjectCoverage] {
         let groups = Dictionary(grouping: sources) { source in
             ProjectCoverage.ID(project: source.attribution?.projectId, repository: source.attribution?.repositoryId)
         }
@@ -223,6 +224,13 @@ struct ContextWeeklyPage: Decodable {
         candidate += "尚有分页：\(hasMore)；部分来源排除：\(omitted)；已加载页数：\(pages)/\(Self.maximumPages)。\n"
         var scalarCount = candidate.unicodeScalars.count
         guard scalarCount <= Self.maximumDraftScalars else { draftLimit = true; return }
+        for group in Self.projectCoverage(for: selectedSources) {
+            let summary = "选入输入归属（不代表成果）：\(group.id.project ?? "未归属项目") · \(group.id.repository ?? "未知仓库") · \(group.count)\n"
+            let summaryCount = summary.unicodeScalars.count
+            guard summaryCount <= Self.maximumDraftScalars - scalarCount else { draftLimit = true; return }
+            candidate += summary
+            scalarCount += summaryCount
+        }
         for source in selectedSources {
             let section = "\n来源 [\(source.eventId)] · \(source.submittedAt)\n个人陈述原文：\n\(source.text)\n待本人补充：成果、验证证据、未完成事项。\n"
             let sectionCount = section.unicodeScalars.count

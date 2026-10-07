@@ -95,3 +95,10 @@ Run this batch only after dependency safety gates, signed packaging and operator
 | Release / update | Apple signing/notarization and update trust/rollback evidence before enabling auto-install or formal publication. |
 
 VoiceOver specialist batch remains DEFERRED, not passed. Do not ask the user to repeat Go between assistant-completable development steps; request only exact missing operator prerequisites at this final batch boundary.
+
+
+## Weekly review acceptance additions (pending installed GUI)
+
+Use synthetic accepted inputs with one unknown attribution and two explicit repositories. Verify loaded-input counts remain separate from selected draft counts. Exclude a row, create draft, check selected/loaded disclaimer and quoted source ids, and verify excluded originals remain visible. Generated text is literal user-statement evidence, not proven outcomes. Clear only temporary draft, reselect, regenerate; this must neither reload nor post.
+
+Exercise over-limit draft rejection and explicit smaller selection; original sources remain. Verify no draft with zero selected sources. Query exhaustion must not say complete work week; omitted records/page cap stay partial. Collapse, deactivate and minimize should clear temporary state and require explicit reload; unrelated app-window close may also clear it conservatively. Confirm late read/editor callbacks do not restore text. Record exact installed build; source tests or compilation do not pass this batch. VoiceOver DEFERRED remains.

@@ -133,6 +133,12 @@ import Foundation
   precondition(!model.failed && model.projectCoverage.count == 3)
   precondition(model.projectCoverage.map(\.count) == [1, 1, 2])
   precondition(model.projectCoverage.first?.id.project == nil)
+  model.selectSource("group-2", included: false)
+  model.createDraft()
+  precondition(model.draft.contains("选入输入归属（不代表成果）：未归属项目 · 未知仓库 · 1"))
+  precondition(model.draft.contains("project · owner/repo · 1"))
+  precondition(!model.draft.contains("project · owner/repo · 2"))
+  precondition(model.draft.contains("3/4") && model.sources.count == 4)
   model.suspend(); precondition(model.projectCoverage.isEmpty)
   var actor = "a"
   model.reset(week: week)
