@@ -353,3 +353,28 @@ def test_weekly_timezone_boundaries_gaps_and_empty_do_not_infer_work(setup):
     assert len({item["eventId"] for item in page["sources"] + rest.json()["sources"]}) == 52
     assert client.get("/v1/context-weekly-draft", headers=headers,
                       params={"week": "2026-10-05", "userId": "other"}).status_code == 422
+
+
+def test_weekly_continuation_rechecks_destination_and_member_access(setup):
+    client, store, headers, target, context = setup
+    actor = next(iter(target.allowed_users))
+    for index in range(51):
+        put(store, target, event=f"revocation-{index}", text="synthetic authorized statement")
+    first = client.get("/v1/context-weekly-draft", headers=headers,
+                       params={"week": "2026-10-05"}).json()
+    assert first["hasMore"] and len(first["sources"]) == 50
+    context.targets = (replace(target, allowed_users=frozenset()),)
+    continuation = client.get("/v1/context-weekly-draft", headers=headers,
+                              params={"week": "2026-10-05", "cursor": first["nextCursor"]})
+    assert continuation.status_code == 200
+    assert continuation.json()["sources"] == []
+    assert continuation.json()["omittedRecords"] is True
+    assert "synthetic authorized statement" not in continuation.text
+    assert continuation.headers["cache-control"] == "no-store"
+    assert store.count() == 51
+    context.auth_service.org_store.update_user(actor, status="disabled")
+    denied = client.get("/v1/context-weekly-draft", headers=headers,
+                        params={"week": "2026-10-05", "cursor": first["nextCursor"]})
+    assert denied.status_code == 401
+    assert "synthetic authorized statement" not in denied.text
+    assert store.count() == 51
