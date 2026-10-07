@@ -1,0 +1,25 @@
+{
+  "version": "0.1.0",
+  "name": "voxagent-companion",
+  "dependencies": {
+    "expo": {
+      "version": "57.0.25",
+      "resolved": "https://registry.npmjs.org/expo/-/expo-57.0.25.tgz",
+      "overridden": false,
+      "dependencies": {
+        "@expo/cli": {
+          "version": "57.0.27",
+          "resolved": "file:/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/typed-packs/expo-cli-57.0.27.tgz",
+          "overridden": false,
+          "dependencies": {
+            "@expo/code-signing-certificates": {
+              "version": "0.0.6",
+              "resolved": "file:/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/validity-packs/expo-code-signing-certificates-0.0.6.tgz",
+              "overridden": false
+            }
+          }
+        }
+      }
+    }
+  }
+}
