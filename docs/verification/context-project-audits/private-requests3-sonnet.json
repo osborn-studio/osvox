@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 51994,
+  "stop_reason": "end_turn",
+  "session_id": "255e6cdd-c5ec-4dd1-858e-4145a07d26d5",
+  "total_cost_usd": 0.12552380000000002,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 15094,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 6471,
+    "output_tokens_details": {
+      "thinking_tokens": 5365
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 15094,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 6471,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 15094,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 15094
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 6471,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 15094,
+      "webSearchRequests": 0,
+      "costUSD": 0.12552380000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 5365,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static read of the pasted snippets only; nothing run. Verdict: no new blocker in the repaired proof, but four items need fixing or confirming.**\n\n**Confirm or fix**\n\n1. **Weakened duplicate guard** (`canStageSavedRequest` and `restoreSavedRequest`): `(!writeUncertain || pendingWrite == nil)` still allows staging when `pendingWrite != nil && !writeUncertain`. Restore then overwrites `pendingWrite` and `pendingScope`, which can orphan an in-memory retry and produce a second event or mutation. Use `pendingWrite == nil && !writeUncertain`. As written, `writeUncertain && pendingWrite == nil` is also allowed.\n2. **Force-unwraps on server data** (`matchesAcknowledgment`): `ContextWeeklySource.timestamp(...)!` is applied to `revisionChangedAt` and `$0.changedAt`. A malformed timestamp from the gateway or engine crashes the app instead of failing closed. Use `guard let`.\n3. **Create proof depends on equal timestamps:** the native check requires `createdAt == revisionChangedAt` for revision 1. The server's `change()` stamps revisions with its own `time.time()`. I can't see the create path. If it takes two separate clock reads, create proof can never match and stays permanently unknown. Verify both columns come from one value.\n4. **Inconsistent terminal handling:** on the request path, `mutation_source` returns terminal metadata, but `event_status` then runs `journal.visible()` on that withdrawn row. The create-GET path does the same on the raw withdrawn row. If `visible()` rejects withdrawn rows, both return 404 instead of metadata. That fails closed on the client, but it contradicts \"terminal returns metadata-only\". Define and test the intended behavior.\n\n**Privacy notes**\n\n- Create GET deliberately returns revision 1 text even after later edits. This is owner-only and consistent with the stored history. But an edit made to remove sensitive text doesn't stop this endpoint from re-serving the original. Decide whether that is acceptable.\n- `fingerprint` is an unsalted SHA-256 of the full request, including `text`, and persists in `private_context_mutations_v1` after withdrawal. A low-entropy body can be confirmed by dictionary guess from that table. Consider an HMAC with a server key, or dropping `text` from the fingerprint and using the revision hash.\n- The terminal gate is enforced only in the API layer. Pre-withdraw revisions still hold text, which falls under the retention gate you've already acknowledged.\n\n**Looks sound**\n\n- `mutation_source` reconstructs the accepted revision and returns current metadata when the item is withdrawn.\n- Replay checks `id` and `fingerprint` before returning anything.\n- `acceptWrite` saves the durable `confirmed` record before clearing state, and a save failure throws and preserves unknown.\n- Stage and restore re-check scope.\n- The not-observed path never counts as non-commit; retry stays explicit with the same event and mutation ID.\n\n**Not reviewable:** \"new source proof is no citation permission\" isn't in the pasted code. The terminal edit/create stuck-unknown state is acknowledged as operator recovery pending.",
+  "ttft_ms": 44191,
+  "type": "result",
+  "duration_ms": 52464,
+  "uuid": "26646837-15a9-40b6-9748-7d9f8d571fac",
+  "ttft_stream_ms": 1495,
+  "time_to_request_ms": 236,
+  "first_content_frame_ms": 1495,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

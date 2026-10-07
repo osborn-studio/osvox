@@ -1,0 +1,22 @@
+diff --git a/build/metro-parent-experiment/consumer/node_modules/expo/node_modules/@expo/cli/build/src/run/ios/codeSigning/Security.js b/build/forge-parent-integration/cli/build/src/run/ios/codeSigning/Security.js
+index b6a0247..3ca45ed 100644
+--- a/build/metro-parent-experiment/consumer/node_modules/expo/node_modules/@expo/cli/build/src/run/ios/codeSigning/Security.js
++++ b/build/forge-parent-integration/cli/build/src/run/ios/codeSigning/Security.js
+@@ -39,7 +39,7 @@ function _spawnasync() {
+     return data;
+ }
+ function _nodeforge() {
+-    const data = /*#__PURE__*/ _interop_require_default(require("node-forge"));
++    const data = /*#__PURE__*/ _interop_require_default(require("@expo/code-signing-certificates"));
+     _nodeforge = function() {
+         return data;
+     };
+@@ -67,7 +67,7 @@ async function getSecurityPemAsync(id) {
+ }
+ async function getCertificateForSigningIdAsync(id) {
+     const pem = await getSecurityPemAsync(id);
+-    return _nodeforge().default.pki.certificateFromPem(pem);
++    return _nodeforge().default.convertCertificatePEMToCertificate(pem);
+ }
+ async function findIdentitiesAsync() {
+     var _stdout_trim, _stdout;

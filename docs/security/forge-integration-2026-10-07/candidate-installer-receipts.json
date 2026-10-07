@@ -1,0 +1,36 @@
+[
+  {
+    "stage": "candidate-rebuild",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "rebuild"
+    ],
+    "exitCode": 0,
+    "log": "candidate-rebuild.log",
+    "logSHA256": "5fea06889844726ffbf8e27f38feb7a12898a3d5a295ed2d1284ad720672f18e"
+  },
+  {
+    "stage": "candidate-security",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "run",
+      "security:regression"
+    ],
+    "exitCode": 1,
+    "log": "candidate-security.log",
+    "logSHA256": "7b9e9f623badecac02c8cedf6135c0f4f8bb8dd1d5880f3a5331c42b7687cf39"
+  },
+  {
+    "stage": "candidate-ci",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "ci"
+    ],
+    "exitCode": 0,
+    "log": "candidate-ci.log",
+    "logSHA256": "ca3bf7fd296f2f84821fd9ad5e745c9d18323c8a3bdedefec90b7d98a19e6907"
+  }
+]

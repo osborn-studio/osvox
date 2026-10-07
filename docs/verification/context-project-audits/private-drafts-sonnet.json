@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 60559,
+  "stop_reason": "end_turn",
+  "session_id": "4c9b9cb4-80c8-4d9a-9103-a1ae4363521f",
+  "total_cost_usd": 0.13869779999999998,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 15895,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 7468,
+    "output_tokens_details": {
+      "thinking_tokens": 6328
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 15895,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 7468,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 15895,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 15895
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 7468,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 15895,
+      "webSearchRequests": 0,
+      "costUSD": 0.13869779999999998,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 6328,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict:** I found no confirmed confidentiality blocker in the code shown. Two defects should be fixed before merge: durability and the reveal overwrite. This is a static read only; nothing was run, and I make no GUI claims.\n\n**What holds up**\n- **Key loss:** A missing key is regenerated only when the directory is empty. A malformed key fails closed, and a missing key never replaces ciphertext.\n- **Encryption and schema:** The AAD binds version and scope. Refs and text sit inside the cipher. Load re-checks scope, the exact key set, and `valid`.\n- **Files:** Load uses `O_NOFOLLOW` and `fstat` on the descriptor, with owner, link-count, mode, and size checks, and a short read fails. Save uses `lstat` on the prior file, then `mkstemp` (0600) in a verified 0700 directory, then an atomic rename. No plaintext reaches disk.\n- **Size:** The worst-case encoded size is about 1.8 MB (300k scalars, control characters JSON-escaped), under the 2 MB cap.\n- **Save race:** The snapshot is taken before the await and `busy` blocks edits. Epoch, generation, and scope are re-checked afterward. A failed `reviewDraft` invalidates the draft, so the save aborts.\n- **Reveal:** The text is assigned only after the strict gate passes, with `busy` and epoch/generation checks around the await.\n\n**Confirmed defects and repairs**\n1. **Durability:** On Darwin `fsync` doesn't force a media flush. Use `fcntl(F_FULLFSYNC)` on both the file and the directory, and report failure.\n2. **Reveal overwrites a live draft:** Staging clears the draft, but the user can then create a new one. Reveal captures its epoch at its own start, so it doesn't notice, and it replaces `draft` and `refs`. Its catch path's `clearList()` also wipes the new draft. Guard `!hasDraft` in reveal, or drop `stagedDraft` when a draft is created.\n3. **Identity after await (defense-in-depth):** Check `identity == candidate.scope` after the await in reveal.\n4. **FIFO swap:** Open with `O_NONBLOCK|O_CLOEXEC` so a swapped-in FIFO can't block before `fstat`.\n5. **Mismatched key:** If a key exists but differs (for example after a Keychain restore), save replaces the only ciphertext. Try opening the prior file with the current key first, and refuse or rename it aside on failure.\n\n**Residual limits**\n- `stagedDraft` keeps decrypted text in memory, hidden, across foreground changes. Clear it on background as well.\n- There is no delete path. Text from revoked sources persists encrypted until a deletion is added, and CLAUDE.md requires dry-run, bounded targets, and an audit record for that.\n- `NSLock` is per-process, so two processes could each create a key and orphan a draft.\n- Keychain and disk I/O are synchronous on the caller's actor.\n- The OS-level copy of visible text stays possible, as you stated.\n\n**Not reviewed** (not provided): the scope HMAC derivation, `scoped`, `invalidateDraft`/`clearList`, `KeychainService.save` overwrite semantics, and the synthetic Keychain tests. The identity-isolation claims depend on those.",
+  "ttft_ms": 54033,
+  "type": "result",
+  "duration_ms": 60985,
+  "uuid": "367db442-e3d6-47a1-bfd8-b0914a4c93f3",
+  "ttft_stream_ms": 2148,
+  "time_to_request_ms": 209,
+  "first_content_frame_ms": 2148,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

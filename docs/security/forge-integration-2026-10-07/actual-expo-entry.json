@@ -1,0 +1,10 @@
+{
+  "argv": [
+    "./node_modules/.bin/expo",
+    "--version"
+  ],
+  "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+  "realpath": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion/node_modules/expo/bin/cli",
+  "exitCode": 0,
+  "version": "57.0.27"
+}

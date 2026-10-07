@@ -1,0 +1,67 @@
+{
+  "sourceCommit": "52f2297346b9cb28b04e3aa15ae031514dc976db",
+  "trackedClean": true,
+  "freshAppNpmCI": true,
+  "sameFrozenLockSHA256": "bb1f4647d7ae3a7e84c27ba1bb6603e3df7174b972ac2e149a5e62a227d11c7b",
+  "builderAllFiveFrozenArtifactsMatched": true,
+  "completeSafety": {
+    "results": [
+      {
+        "name": "provenance",
+        "status": 0
+      },
+      {
+        "name": "attacks",
+        "status": 2
+      },
+      {
+        "name": "verify_mobile_patch_installer.cjs",
+        "status": 0
+      },
+      {
+        "name": "verify_mobile_xcode_uuid.cjs",
+        "status": 0
+      },
+      {
+        "name": "verify_mobile_prebuild_parity_tests.cjs",
+        "status": 0
+      },
+      {
+        "name": "cache_file",
+        "status": 0
+      },
+      {
+        "name": "cli",
+        "status": 0
+      },
+      {
+        "name": "online_csr",
+        "status": 0
+      },
+      {
+        "name": "provenance_tests",
+        "status": 0
+      },
+      {
+        "name": "gate_mutations",
+        "status": 0
+      },
+      {
+        "name": "dispatch",
+        "status": 0
+      },
+      {
+        "name": "builder",
+        "status": 0
+      },
+      {
+        "name": "matcher_parity",
+        "status": 0
+      }
+    ],
+    "attackRegression": false,
+    "unresolvedCompatibility": true
+  },
+  "excludedWrongCwdRun": "build/policy-clean-clone-ci.log; root dependency install only, not candidate acceptance",
+  "qualification": "13 executed; compatibility failure preserved; no production adoption"
+}

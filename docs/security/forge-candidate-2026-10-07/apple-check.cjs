@@ -1,0 +1,13 @@
+require('reflect-metadata');
+const assert=require('node:assert/strict'),crypto=require('node:crypto'),x=require('@peculiar/x509');
+const forge=require('../metro-parent-experiment/consumer/node_modules/node-forge');
+function parse(pem){const native=new crypto.X509Certificate(pem),parsed=new x.X509Certificate(pem);return {subject:{getField(name){const value=parsed.subjectName.getField(name)[0];return value===undefined?null:{value}}},validity:{notBefore:new Date(native.validFrom),notAfter:new Date(native.validTo)},native,extensions:parsed.extensions};}
+const kp=forge.pki.rsa.generateKeyPair(2048);let cases=0;
+function cert(attrs,issuer=attrs,key=kp.privateKey,extensions=[]){const c=forge.pki.createCertificate();c.publicKey=kp.publicKey;c.serialNumber='1234';c.validity.notBefore=new Date('2026-01-01');c.validity.notAfter=new Date('2027-01-01');c.setSubject(attrs);c.setIssuer(issuer);c.setExtensions(extensions);c.sign(key,forge.md.sha256.create());return c;}
+for(const attrs of [[{name:'commonName',value:'Apple Development: Synthetic'},{name:'organizationName',value:'Studio, Inc + Test'},{name:'organizationalUnitName',value:'TEAM123'}],[{name:'commonName',value:'中文',valueTagClass:forge.asn1.Type.UTF8}],[{name:'commonName',value:'first'},{name:'commonName',value:'second'}],[]]){
+ const c=cert(attrs),p=parse(forge.pki.certificateToPem(c));for(const n of ['CN','O','OU'])assert.equal(p.subject.getField(n)?.value,c.subject.getField(n)?.value);assert.equal(+p.validity.notBefore,+c.validity.notBefore);assert.equal(+p.validity.notAfter,+c.validity.notAfter);assert(p.native.verify(p.native.publicKey));cases++;
+}
+const c=cert([{name:'commonName',value:'Leaf'}],[{name:'commonName',value:'Issuer'}],kp.privateKey,[{name:'keyUsage',critical:true,digitalSignature:true},{name:'extKeyUsage',critical:true,codeSigning:true},{id:'1.2.3.4',critical:true,value:'synthetic opaque'}]);const p=parse(forge.pki.certificateToPem(c));assert(p.native.verify(p.native.publicKey));assert.notEqual(p.native.subject,p.native.issuer);
+assert.equal(p.extensions.find(e=>e.type==='1.2.3.4').critical,true);assert.equal(Buffer.from(p.extensions.find(e=>e.type==='1.2.3.4').value).toString(),'synthetic opaque');
+for(const input of ['bad',Buffer.from([48,255,0]),Buffer.alloc(0)])assert.throws(()=>parse(input));
+console.log(JSON.stringify({status:'PASS',subjectDifferentialCases:cases,missingAndRepeatedFields:true,validityParity:true,signatureVerified:true,unknownCriticalPreserved:true,malformedRejected:3,limitations:'Signature verification is not trust-chain validation; no production adapter; unknown critical extension must be policy-rejected for trust use'}));

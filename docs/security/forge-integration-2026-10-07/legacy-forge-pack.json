@@ -1,0 +1,311 @@
+[
+  {
+    "id": "node-forge@1.4.0",
+    "name": "node-forge",
+    "version": "1.4.0",
+    "size": 435334,
+    "unpackedSize": 1647637,
+    "shasum": "1c7b7d8bdc2d078739f58287d589d903a11b2fc2",
+    "integrity": "sha512-LarFH0+6VfriEhqMMcLX2F7SwSXeWwnEAJEsYm5QKWchiVYVvJyV9v7UDvUv+w5HO23ZpQTXDv/GxdDdMyOuoQ==",
+    "filename": "node-forge-1.4.0.tgz",
+    "files": [
+      {
+        "path": "LICENSE",
+        "size": 17972,
+        "mode": 420
+      },
+      {
+        "path": "README.md",
+        "size": 59605,
+        "mode": 420
+      },
+      {
+        "path": "dist/forge.all.min.js",
+        "size": 304809,
+        "mode": 420
+      },
+      {
+        "path": "dist/forge.all.min.js.map",
+        "size": 121,
+        "mode": 420
+      },
+      {
+        "path": "dist/forge.min.js",
+        "size": 283279,
+        "mode": 420
+      },
+      {
+        "path": "dist/forge.min.js.map",
+        "size": 113,
+        "mode": 420
+      },
+      {
+        "path": "dist/prime.worker.min.js",
+        "size": 21461,
+        "mode": 420
+      },
+      {
+        "path": "dist/prime.worker.min.js.map",
+        "size": 121,
+        "mode": 420
+      },
+      {
+        "path": "flash/swf/SocketPool.swf",
+        "size": 21162,
+        "mode": 420
+      },
+      {
+        "path": "lib/aes.js",
+        "size": 39025,
+        "mode": 420
+      },
+      {
+        "path": "lib/aesCipherSuites.js",
+        "size": 9112,
+        "mode": 420
+      },
+      {
+        "path": "lib/asn1-validator.js",
+        "size": 2295,
+        "mode": 420
+      },
+      {
+        "path": "lib/asn1.js",
+        "size": 45406,
+        "mode": 420
+      },
+      {
+        "path": "lib/baseN.js",
+        "size": 5068,
+        "mode": 420
+      },
+      {
+        "path": "lib/cipher.js",
+        "size": 6668,
+        "mode": 420
+      },
+      {
+        "path": "lib/cipherModes.js",
+        "size": 28917,
+        "mode": 420
+      },
+      {
+        "path": "lib/des.js",
+        "size": 20445,
+        "mode": 420
+      },
+      {
+        "path": "lib/ed25519.js",
+        "size": 25349,
+        "mode": 420
+      },
+      {
+        "path": "lib/forge.js",
+        "size": 200,
+        "mode": 420
+      },
+      {
+        "path": "lib/form.js",
+        "size": 3880,
+        "mode": 420
+      },
+      {
+        "path": "lib/hmac.js",
+        "size": 3833,
+        "mode": 420
+      },
+      {
+        "path": "lib/http.js",
+        "size": 39070,
+        "mode": 420
+      },
+      {
+        "path": "lib/index.all.js",
+        "size": 366,
+        "mode": 420
+      },
+      {
+        "path": "lib/index.js",
+        "size": 640,
+        "mode": 420
+      },
+      {
+        "path": "lib/jsbn.js",
+        "size": 36893,
+        "mode": 420
+      },
+      {
+        "path": "lib/kem.js",
+        "size": 5217,
+        "mode": 420
+      },
+      {
+        "path": "lib/log.js",
+        "size": 9264,
+        "mode": 420
+      },
+      {
+        "path": "lib/md.all.js",
+        "size": 251,
+        "mode": 420
+      },
+      {
+        "path": "lib/md.js",
+        "size": 253,
+        "mode": 420
+      },
+      {
+        "path": "lib/md5.js",
+        "size": 7983,
+        "mode": 420
+      },
+      {
+        "path": "lib/mgf.js",
+        "size": 274,
+        "mode": 420
+      },
+      {
+        "path": "lib/mgf1.js",
+        "size": 1645,
+        "mode": 420
+      },
+      {
+        "path": "lib/oids.js",
+        "size": 6874,
+        "mode": 420
+      },
+      {
+        "path": "lib/pbe.js",
+        "size": 30999,
+        "mode": 420
+      },
+      {
+        "path": "lib/pbkdf2.js",
+        "size": 5809,
+        "mode": 420
+      },
+      {
+        "path": "lib/pem.js",
+        "size": 6693,
+        "mode": 420
+      },
+      {
+        "path": "lib/pkcs1.js",
+        "size": 8375,
+        "mode": 420
+      },
+      {
+        "path": "lib/pkcs7.js",
+        "size": 39869,
+        "mode": 420
+      },
+      {
+        "path": "lib/pkcs7asn1.js",
+        "size": 11484,
+        "mode": 420
+      },
+      {
+        "path": "lib/pkcs12.js",
+        "size": 33596,
+        "mode": 420
+      },
+      {
+        "path": "lib/pki.js",
+        "size": 2651,
+        "mode": 420
+      },
+      {
+        "path": "lib/prime.js",
+        "size": 8776,
+        "mode": 420
+      },
+      {
+        "path": "lib/prime.worker.js",
+        "size": 4805,
+        "mode": 420
+      },
+      {
+        "path": "lib/prng.js",
+        "size": 12326,
+        "mode": 420
+      },
+      {
+        "path": "lib/pss.js",
+        "size": 7854,
+        "mode": 420
+      },
+      {
+        "path": "lib/random.js",
+        "size": 5438,
+        "mode": 420
+      },
+      {
+        "path": "lib/rc2.js",
+        "size": 11949,
+        "mode": 420
+      },
+      {
+        "path": "lib/rsa.js",
+        "size": 60848,
+        "mode": 420
+      },
+      {
+        "path": "lib/sha1.js",
+        "size": 9089,
+        "mode": 420
+      },
+      {
+        "path": "lib/sha256.js",
+        "size": 9574,
+        "mode": 420
+      },
+      {
+        "path": "lib/sha512.js",
+        "size": 17133,
+        "mode": 420
+      },
+      {
+        "path": "lib/socket.js",
+        "size": 8329,
+        "mode": 420
+      },
+      {
+        "path": "lib/ssh.js",
+        "size": 7163,
+        "mode": 420
+      },
+      {
+        "path": "lib/tls.js",
+        "size": 132975,
+        "mode": 420
+      },
+      {
+        "path": "lib/tlssocket.js",
+        "size": 6967,
+        "mode": 420
+      },
+      {
+        "path": "lib/util.js",
+        "size": 69861,
+        "mode": 420
+      },
+      {
+        "path": "lib/x509.js",
+        "size": 102130,
+        "mode": 420
+      },
+      {
+        "path": "lib/xhr.js",
+        "size": 22117,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 3256,
+        "mode": 420
+      }
+    ],
+    "entryCount": 59,
+    "bundled": []
+  }
+]

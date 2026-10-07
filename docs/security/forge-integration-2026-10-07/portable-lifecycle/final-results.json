@@ -1,0 +1,23 @@
+[
+  {
+    "stage": "normal-ci",
+    "exit": 0
+  },
+  {
+    "stage": "npm-test",
+    "exit": 0
+  },
+  {
+    "stage": "typecheck",
+    "exit": 0
+  },
+  {
+    "stage": "audit",
+    "exit": 0
+  },
+  {
+    "stage": "complete-gate",
+    "exit": 0,
+    "runnerSHA256": "53c0817e576a69353f4dea8fbc6a4f1e29ac1830545b78beaf551551e2ac0487"
+  }
+]

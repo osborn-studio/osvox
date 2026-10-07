@@ -1,0 +1,8 @@
+{
+  "scripts/verify_mobile_canonical_ci.py": "c3a30895300772bc90511ab0912a363242c9bfa275a7b3597f7c6d29c27950db",
+  "scripts/test_mobile_canonical_ci.py": "da04d967307344278a0c8e770f7d92f03f44838dcc4d8b3341b09342d48a6723",
+  "security/mobile-candidate/delivery/inventory.json": "1ec88633c7cac8790257aa7206e800b31a43ff885ea8731a192a26ce8b1b5d89",
+  "security/mobile-candidate/delivery/package.template.json": "c05f96c9964da9ea7f9b2c22f1efc0bbf05159982de3be798d124f796f6d7273",
+  "security/mobile-candidate/delivery/ci-step-proposal.yml": "1d7201915987490376cf72b7d827adcd0f68b1f692e81926060e4e439175af87",
+  "package-lock.template.json": "8ed12bcada900570bb962d7b69dab341445878a9ddb7b4c50566c4aa544342b6"
+}

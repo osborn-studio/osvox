@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 40192,
+  "stop_reason": "end_turn",
+  "session_id": "f4067cfc-30b2-455a-adcf-6155aca2ab06",
+  "total_cost_usd": 0.11484979999999999,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 16158,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 4978,
+    "output_tokens_details": {
+      "thinking_tokens": 3770
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 16158,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 4978,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 16158,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 16158
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 4978,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 16158,
+      "webSearchRequests": 0,
+      "costUSD": 0.11484979999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 3770,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static verdict: no blocking defect found in the pasted excerpts.** This is a read-through only. I ran nothing, so the timing, the 41-row restart case and the other scenarios you listed are your reported results, not mine.\n\n**Confirmed by reading**\n- **Offset bounds:** the guard rejects negative and non-multiple-of-20 offsets. It also rejects `offset > 0` without a token and `offset >= count`. Offset 0 with a token is still compared, so a stale first page also raises a conflict.\n- **Snapshot token:** the HMAC covers `retained-review-v1`, the scope and the sorted-key JSON of all current rows. The scope is fixed-length hex, so the concatenation is unambiguous. The token exposes no plaintext.\n- **Copy guard:**\n  - It checks that the selected row's scope is the current or legacy scope.\n  - It reads the credential once and uses that one value for both scopes.\n  - It looks up only that row's pending item and receipt.\n  - It recomputes the digest and state, then compares the whole value (id, text, project, state, scope). The copied text is therefore the current stored text.\n  - This replaces the 5,000 HMACs per copy.\n- **Isolation:** `retainedSnapshot`, `retainedPage` and `canReview` all require `salt != nil` first, so `scopeKey` cannot create the salt file on these paths. No `persist*` call is reachable from them. I found no migration, archive or cleanup path in the excerpt.\n- **UI wiring:** `reviewKey` (scope:id) keeps the same event distinct across legacy and current scope. Previous and next pass the last snapshot. Any thrown error clears the rows and the page and asks for a manual reload. The error strings contain no text or ids.\n- **Owner change:** `retainedScopeKey` includes the account, endpoint, target and configuration revision. A mismatch clears everything.\n\n**Non-blocking residuals**\n1. **Duplicate resolution differs:** the snapshot builds its receipt index last-wins, but `canReview` uses `receipts.first`. With duplicate `(scope, eventID)` receipts the two can disagree. This fails closed because the full-value comparison includes state. Dedupe at load, or use one rule in both.\n2. **Duplicate ids in a page:** duplicate `(scope, id)` pending items on one page would still collide as `ForEach` keys.\n3. **Dead notice:** `onCopyRefused` clears the page, which fires `onChange(page?.snapshot)` and resets `copyRefused`. The user still sees the `retainedReviewError` text, so the inline `copyRefused` message is effectively redundant.\n4. **Silent clear:** the `guard restart || retainedReviewKey == owner` branch clears without setting a message, and the group disappears. This is acceptable but silent.\n5. **Receipt-less rows:** pending items with no receipt are silently excluded from review. Confirm that is intended.\n6. **Stale display:** if the credential changes without a `configurationRevision` bump, plaintext stays visible until the next action. Copy and paging still fail closed through the scope check.\n7. **`retainedInputs(limit:)`:** it still exists with the 20-row cap and swallows errors. Confirm no caller remains, or remove it.\n8. **Not reviewable from the excerpt:** actor isolation of `pending` and `receipts` (check-to-copy atomicity) and whether `retainedReview` is cleared on app lock or suspend.\n\n**Known limit (yours):** text already copied to the OS pasteboard or screenshots cannot be revoked.",
+  "ttft_ms": 32137,
+  "type": "result",
+  "duration_ms": 40590,
+  "uuid": "7e16da28-f040-4d79-ae4e-c282a2bc1163",
+  "ttft_stream_ms": 1787,
+  "time_to_request_ms": 212,
+  "first_content_frame_ms": 1788,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

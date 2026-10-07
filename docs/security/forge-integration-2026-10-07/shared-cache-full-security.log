@@ -1,0 +1,7 @@
+
+> voxagent-companion@0.1.0 security:regression
+> node ../../scripts/patch_mobile_dependencies.cjs --check && node ../../scripts/verify_mobile_dependency_defenses.cjs && node ../../scripts/verify_mobile_patch_installer.cjs && node ../../scripts/verify_mobile_xcode_uuid.cjs && node ../../scripts/verify_mobile_prebuild_parity_tests.cjs
+
+Legacy patch NOT_APPLICABLE only for this pinned isolated graph
+{"matcherChecks":15,"malformedCertificateSignaturesRejected":7,"canonicalNullPositive":true,"legacyOmittedNullPositive":false,"scope":"actual watcher and certificate consumer entrypoints; compatibility positive remains unresolved"}
+FAIL preserved Forge compatibility positive: omitted NULL

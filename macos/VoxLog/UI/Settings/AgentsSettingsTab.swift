@@ -36,8 +36,8 @@ struct AgentsSettingsTab: View, SettingsCardHelpers {
 
             Spacer().frame(height: 16)
 
-            // Add agent
-            addAgentCard
+            Text(L("当前保留五个 Agent；分别点击“绑定”配置对应的机器人。Open Context Flow 位于聊天侧栏的群组区域。", "Five agents are retained. Use Bind to configure each bot. Open Context Flow is in the chat sidebar's Groups section."))
+                .font(.caption).foregroundStyle(TF.settingsTextSecondary)
 
             Spacer().frame(height: 16)
 

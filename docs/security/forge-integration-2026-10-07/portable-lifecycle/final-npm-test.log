@@ -1,0 +1,23 @@
+
+> voxagent-companion@0.1.0 test
+> npm run security:provenance && vitest run && node ../../scripts/verify_mobile_asset_parser.cjs
+
+
+> voxagent-companion@0.1.0 security:provenance
+> node ../../scripts/verify_mobile_delivery_install.cjs --contract vox-canonical-signature-v1
+
+Legacy patch NOT_APPLICABLE only for this pinned isolated graph
+Canonical installation provenance verified; historical installer unchanged; security behavior requires the separate complete gate
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/qualified-mobile-delivery-v3/mobile/voxagent-companion
+
+
+ Test Files  22 passed (22)
+      Tests  152 passed (152)
+   Start at  03:10:38
+   Duration  526ms (transform 848ms, setup 0ms, import 1.40s, tests 401ms, environment 2ms)
+
+Metro PNG compatibility and malformed ICNS rejection passed for 4 installed copies

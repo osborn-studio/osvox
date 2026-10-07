@@ -21,3 +21,5 @@ export * from "./desktop.js";
 export * from "./streaming-speech.js";
 export * from "./translation.js";
 export * from "./conversation.js";
+export * from "./context-inputs.js";
+export * from './context-private.js';

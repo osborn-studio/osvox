@@ -1,0 +1,68 @@
+[
+  {
+    "stage": "typed-ci",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "ci"
+    ],
+    "exitCode": 0,
+    "log": "typed-ci.log"
+  },
+  {
+    "stage": "typed-typecheck",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "run",
+      "typecheck"
+    ],
+    "exitCode": 0,
+    "log": "typed-typecheck.log"
+  },
+  {
+    "stage": "typed-security",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "run",
+      "security:regression"
+    ],
+    "exitCode": 1,
+    "log": "typed-security.log"
+  },
+  {
+    "stage": "typed-vitest",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "./node_modules/.bin/vitest",
+      "run"
+    ],
+    "exitCode": 0,
+    "log": "typed-vitest.log"
+  },
+  {
+    "stage": "typed-audit",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "audit",
+      "--json"
+    ],
+    "exitCode": 0,
+    "log": "typed-audit.log"
+  },
+  {
+    "stage": "typed-prebuild",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "expo",
+      "prebuild",
+      "--no-install",
+      "--platform",
+      "ios"
+    ],
+    "exitCode": 0,
+    "log": "typed-prebuild.log"
+  }
+]

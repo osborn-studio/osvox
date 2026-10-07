@@ -1,0 +1,68 @@
+[
+  {
+    "stage": "cache_file",
+    "argv": [
+      "node",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_cache_file.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "exit": 0,
+    "logSHA256": "296fe0eced419a78408a235e332ab730e6e34067a9a11682fb252a26787367a6"
+  },
+  {
+    "stage": "cli",
+    "argv": [
+      "node",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_cli.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "exit": 0,
+    "logSHA256": "eebafc666ab96d1b00885b39029a62c1771665b293b1734168949adefe8b155a"
+  },
+  {
+    "stage": "online_csr",
+    "argv": [
+      "node",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_online_csr.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "exit": 0,
+    "logSHA256": "ddc283603189cb3fce8012e53c1e5eab918895f98abe64eb476ce44b738dcc4a"
+  },
+  {
+    "stage": "provenance_tests",
+    "argv": [
+      "node",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_provenance_tests.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "exit": 0,
+    "logSHA256": "e6ee83af48098b13265fe8aa18e6f5894487e447f5804c0ca6914c412cdd9f0a"
+  },
+  {
+    "stage": "gate_mutations",
+    "argv": [
+      "node",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_gate_mutations.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "exit": 0,
+    "logSHA256": "b735c4c11ded22b321ef0e50ba2ce30b5b6953b84ae4a86094f8dd4942403499"
+  },
+  {
+    "stage": "safety",
+    "argv": [
+      "node",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_safety.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "exit": 2,
+    "logSHA256": "39f146d174b980ae97fd183fdd68650398459ae9939e627b33aecec3f2d721b0"
+  }
+]

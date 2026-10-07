@@ -1,0 +1,26 @@
+Legacy patch NOT_APPLICABLE only for this pinned isolated graph
+{"matcherChecks":21,"malformedCertificateSignaturesRejected":7,"canonicalNullPositive":true,"legacyOmittedNullPositive":false,"scope":"actual watcher and certificate consumer entrypoints; compatibility positive remains unresolved"}
+FAIL preserved Forge compatibility positive: omitted NULL
+4 isolated patch installer scenarios passed
+Scoped xcode/uuid CommonJS, ID generation and synthetic project roundtrip passed
+Prebuild parity passed: 2 files; bijective Xcode ID/reference renaming only
+4 isolated prebuild parity acceptance/refusal scenarios passed
+{"status":"PASS","realJsonCacheRoundtrip":true,"corruptJsonPreserved":true,"recovery":true,"invalidProjectIdsRejected":4,"settingsStubHits":4,"networkAttempts":0,"scope":"owned synthetic files only; no real account/cache/Keychain"}
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest
+PASS actual forked getCodeSigningInfoAsync/signManifestString/Apple security stub and corrupted-cache miss; no real account/network/Keychain touched
+Offline and no cached development certificate found, unable to sign manifest
+{"stubHits":{"./env":1,"../api/getExpoGoIntermediateCertificate":1,"../api/getProjectDevelopmentCertificate":1,"../api/graphql/client":1,"../api/graphql/queries/AppQuery":1,"../api/user/UserSettings":1,"../api/user/actions":1},"networkAttempts":0,"authAttempts":0,"status":"PASS","actualCSRCalls":19,"cacheStubWrites":3,"actualCallerAwaitVerified":true,"validIssuedSignature":true,"invalidResponseRejectedBeforeCache":true,"cacheUnchanged":true,"corruptCacheRejected":true,"limitation":"Issuer signature pair only, not trusted chain/device qualification; API/account stubs only"}
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest
+There was an error fetching the Expo development certificate, falling back to cached certificate
+16 candidate provenance negative cases and unchanged baseline passed
+PASS actual literal pin drift rejection and canonical-regression/compatibility exit distinction
+PASS real builder baseline and SHA512/review-patch/artifact-pin mutation rejection
+{"checks":42,"mismatches":[],"scope":"real micromatch 4.0.8 oracle; bounded semantic cases only; no attack input sent to legacy oracle"}
+{"results":[{"name":"provenance","status":0},{"name":"attacks","status":2},{"name":"verify_mobile_patch_installer.cjs","status":0},{"name":"verify_mobile_xcode_uuid.cjs","status":0},{"name":"verify_mobile_prebuild_parity_tests.cjs","status":0},{"name":"cache_file","status":0},{"name":"cli","status":0},{"name":"online_csr","status":0},{"name":"provenance_tests","status":0},{"name":"gate_mutations","status":0},{"name":"builder","status":0},{"name":"matcher_parity","status":0}],"attackRegression":false,"unresolvedCompatibility":true}

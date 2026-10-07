@@ -1,0 +1,39 @@
+[
+  {
+    "stage": "validity-resolve",
+    "exitCode": 0
+  },
+  {
+    "stage": "validity-bootstrap",
+    "exitCode": 0
+  },
+  {
+    "stage": "validity-clean-ci",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "ci"
+    ],
+    "exitCode": 0
+  },
+  {
+    "stage": "validity-typecheck",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "run",
+      "typecheck"
+    ],
+    "exitCode": 0
+  },
+  {
+    "stage": "validity-audit",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "npm",
+      "audit",
+      "--json"
+    ],
+    "exitCode": 0
+  }
+]

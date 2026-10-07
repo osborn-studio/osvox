@@ -1,0 +1,2 @@
+PASS synthetic X509 subject/public-key/self-signature and RSA-SHA256 positive/tamper/message-mismatch subset
+NOT_VALIDATED: critical extensions, malformed ASN.1 exploit corpus, CSR generation/verification, Expo OID and chain semantics; no complete forge replacement

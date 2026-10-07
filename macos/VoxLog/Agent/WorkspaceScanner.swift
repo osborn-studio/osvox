@@ -38,7 +38,7 @@ actor WorkspaceScanner {
         }
 
         logger.info("Scanned \(agents.count) agents from workspace")
-        return agents
+        return AgentRosterPolicy.curated(agents)
     }
 
     // MARK: - Parse identity.md

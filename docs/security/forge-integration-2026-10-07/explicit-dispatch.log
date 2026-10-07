@@ -1,0 +1,3 @@
+Legacy patch NOT_APPLICABLE only for this pinned isolated graph
+{"matcherChecks":21,"malformedCertificateSignaturesRejected":7,"canonicalNullPositive":true,"legacyOmittedNullPositive":false,"scope":"actual watcher and certificate consumer entrypoints; compatibility positive remains unresolved"}
+FAIL preserved Forge compatibility positive: omitted NULL

@@ -1,0 +1,11 @@
+{
+  "exitCode": 0,
+  "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+  "argv": [
+    "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion/node_modules/.bin/expo",
+    "prebuild",
+    "--no-install",
+    "--platform",
+    "ios"
+  ]
+}

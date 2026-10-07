@@ -1,0 +1,688 @@
+{
+  "schema_version": 1,
+  "not_an_executable_queue": true,
+  "note": "Only enqueue tasks with satisfied dependencies. Do not treat implementation-only state as release acceptance.",
+  "tasks": [
+    {
+      "id": "C00",
+      "title": "Context主入口、可选Agent与本地历史清理",
+      "status": "IMPLEMENTED",
+      "depends_on": [],
+      "priority": 90,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "C01",
+      "title": "发布侧栏与#81错误提示",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "C00",
+        "S00"
+      ],
+      "priority": 85,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "R00",
+      "title": "修复worker.lock阻断一致SQLite灾备",
+      "status": "LIVE_VERIFIED",
+      "depends_on": [],
+      "priority": 100,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR #83; source 2a321d8 operational backup-only override; application release unchanged; 2026-10-04 encrypted snapshot and health passed"
+    },
+    {
+      "id": "R01",
+      "title": "恢复COS新快照上传与全量读回验证",
+      "status": "IMPLEMENTED",
+      "depends_on": [
+        "R00"
+      ],
+      "priority": 100,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "2026-10-04 manual COS upload and full hash readback passed; next scheduled 2026-10-05 04:30 Asia/Shanghai remains an acceptance gate"
+    },
+    {
+      "id": "R02",
+      "title": "隔离恢复演练，禁止真实消息重放",
+      "status": "IMPLEMENTED",
+      "depends_on": [
+        "R01"
+      ],
+      "priority": 90,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR #83 isolated COS download/decrypt/4-database integrity passed; complete session-revocation/no-replay/off-host key recovery rehearsal remains pending PR83 4e673f3/cdc6f71: synthetic copied-session revocation and no-replay rehearsal, strengthened for reopened queue with authorization reenabled. 44 related tests pass via task_b8bad31e. Actual off-host restore, key custody and measured RPO/RTO remain incomplete."
+    },
+    {
+      "id": "R03",
+      "title": "独立告警与COS保留策略",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "R01"
+      ],
+      "priority": 90,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR #85: read-only vox-team-status deployed b1e3bd9; 100 tests, Opus 5.5 source audit and 11 live probes passed. External alerts, worker heartbeat and COS retention still pending. Hardened status beb2c2c deployed 2026-10-04 20:46 UTC; 53 tests and 11 live probes pass; scheduled backup/COS successful exits observed at 2026-10-05 04:00:04/04:30:36 UTC+8. Deployment record PR85 75227df; no new COS read-back or restore claim."
+    },
+    {
+      "id": "T00",
+      "title": "显式成员和目标授权管理",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "R00",
+        "R01"
+      ],
+      "priority": 85,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "Independent admin CLI delivered in PR #85 and installed on server; preview/grant/revoke/disable with 76 tests and read-only live acceptance. No real membership changes. Full onboarding and organization lifecycle acceptance remain."
+    },
+    {
+      "id": "T01",
+      "title": "第二成员与第二台Mac登录、续期、撤销验收",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 85,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "T02",
+      "title": "旧scope待发送记录核对迁移",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 75,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "T03",
+      "title": "逐条Context投递回执与人工核对恢复",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 85,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR82 durable scoped receipt UI and bounded GET queries implemented. Swift client harness and full macOS debug build pass; 68 server fixture tests pass. Completed Sonnet5.5 static reviews prompted queue fairness, renewal pause, private persistence, batch rendering and poison-response repairs. HTTP409/digest conflict retains original with no POST/status-only automatic reconciliation. Final osstack evidence in docs/verification/input-backup-receipts.md. Installed GUI/VoiceOver, approved real canary and historical migration remain; cap/archival and polling age policy remain debt. Current-scope retained original review/copy UI added; identity revalidated at copy, no auto send/delete/migrate. Locked GUI NOT EXECUTED; old-target/unverified actor migration/archive cap remain. Scoped20-row retained review paging now implemented, HMAC snapshot/actor invalidation and exact selected-row copy; receipt-less.local originals included without send. See docs/verification/retained-context-pages.md. Final three native harnesses/full compile/Ruff pass; archive/reclamation/5000cap and live GUI remain pending.",
+      "voiceover_acceptance": "DEFERRED"
+    },
+    {
+      "id": "F00",
+      "title": "真实会话发现权限和目标映射",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 60,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "F01",
+      "title": "共享群可见性策略和撤销边界",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "F00"
+      ],
+      "priority": 60,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "F02",
+      "title": "完整会话收发和历史真实验收",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "F01"
+      ],
+      "priority": 60,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "F03",
+      "title": "飞书语音草稿真机验收",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "F02"
+      ],
+      "priority": 55,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "Q00",
+      "title": "翻译安装版GUI和VoiceOver验收",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "C01"
+      ],
+      "priority": 65,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "Isolated native GUI using production chat/translation components exercised success, collapse/cache, cancel, retry, missing-config settings route, code-only skip, long-scroll, light/dark. Copy original AX label fixed. Production regression/full macOS build passed via task_010a5d4f. 24 renders generated, 480pt dark long-text inspected. Not installed-App/VoiceOver/second-device acceptance; Opus review timed out at 45s. See docs/verification/message-translation/interactive-gui.md. Follow-up task_e6efe631: 24 English-component renders generated, two 480pt layouts inspected; keyboard Tab/Shift-Tab and Space cache toggle verified, settings restored. Installed bilingual/VoiceOver and keyboard retry/cancel still pending. Focused actual Opus 5.5 review completed; fixture lifetime issues fixed. task_de754474 passed GUI build/translation regression; production visibility probe exercised by slow request/minimize/restore with no late result. Installed App/VoiceOver remain pending.; 2026-10-05 native isolated GUI keyboard retry (call4→5), slow cancel (call6, no late result), missing-config Settings window and focus restoration verified; keyboard navigation restored off. Offline regression passed osstack task_02189c75. Audible VoiceOver/installed App/second Mac remain pending; system reports no microphone. 2026-10-06 user explicitly deferred specialist VoiceOver acceptance; NOT PASS, no longer current development blocker. Existing accessibility preserved; installed-GUI and second-device gates unchanged.",
+      "voiceover_acceptance": "DEFERRED"
+    },
+    {
+      "id": "Q01",
+      "title": "本地Qwen真实语音回归",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "C01"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR84 d1bb2bd: 5 real-helper synthetic TTS cases with 200ms frame pacing, partials and exactly one final before completed; 4 normalized-exact, Samantha group→groove unresolved origin while Daniel correct. Actual Claude Opus 5.5 challenge addressed; osstack task_fa226c27 verified strengthened evidence and cache integrity. No real microphone, user recording or installed-App quality pass."
+    },
+    {
+      "id": "P00",
+      "title": "项目catalog和明确的仓库归属",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "T00"
+      ],
+      "priority": 50,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR82 server catalog/manual immutable attribution, client picker/recent/frozen account+credential draft, v2 downgrade-safe queue and async composer guards. Read-only local Git/worktree/submodule hints wired to group picker, never auto-select/upload. Operator member/catalog preflight added, no permission/config writes.153 affected Python tests plus real synthetic Git/Swift queue harness and full macOS compile pass. Actual Sonnet5.5 split post-fix audits completed; final targeted review evidence in context-project-audits. IDE automatic roots, operator apply/live provisioning, receipt echo and installed GUI/team acceptance remain. See docs/verification/context-project-catalog.md and context-project-operator-guide.md. Receipt attribution echo implemented and strict POST/GET client validation added; invalid echo unknown/no repost. HMAC-bound old receipt reconstruction requires original.160 affected Python tests + Swift harness/build and native synthetic GUI fixture compile pass; actual Sonnet split/final diff reviews retained. GUI CUA execution blocked by lock screen; operator/IDE/live gates unchanged."
+    },
+    {
+      "id": "P01",
+      "title": "个人/团队Context可见性、标签和来源",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "P00"
+      ],
+      "priority": 50,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "Current PR82 implementation: owner/org/target/project-scoped original backup readback; default-off own-private journal with tags/body search, immutable revisions, withdrawal and fresh-reference gates; mounted native source/editor consumers. Dedicated encrypted stores now preserve submitted immutable requests, explicit archive/undo and unsubmitted input snapshots with GET-only original-scope/revision recovery and durable submission lineage. Volatile recovery also guards generation/input epoch and preserves original editor ID across suspend; tag-only selection retained. Synthetic Python API tests, production Swift harnesses/build and actual Sonnet5.5 static audit/dispositions recorded in context-private-{journal,native-inbox,requests,archive,inputs}.md. IN_PROGRESS: private new-input project picker, explicit team publication, corrupt/key-loss operator recovery, archive browsing/retention/reclamation, real signed Keychain/GUI/VoiceOver/second-device validation and release/production enablement remain. No automatic tenant calls/publication/deletion; CI mobile safety gate remains blocked. Input/request-bootstrap/archive directory enumeration now streams256 entries, typed capacity refusal, exact archive boundary and postrename temp ownership verified. Input inline capacity status retains editor. task_7a68bdb1/run_9d2e00d4-176d-41ca-b1a8-75d8187b31ee:1680 expect assertions/build/Ruff/diff pass. Actual Sonnet5.5 findings dispositioned; active request root quotas and operator/live gates remain. Active Request root quotas now implemented:64scope snapshots/64MB recognized active+decision bytes/256entries, explicit root/archive destination, descriptor metadata checks and strict filename anchors. Initial scope test caught real URL equality bypass, fixed. task_666adcc1/run_094646e3-025f-475b-b730-aa348f525876:2316 assertions/build/Ruff/diff pass; actual final Sonnet5.5 scoped source verdict no blocking ordering bug, remaining low recovery/retention limits documented. Signed/live/operator and product-completeness gates remain.; 2026-10-06 additive expectedRepositoryId guard implemented in Python/shared contract: rejects catalog remap before mutation, preserves legacy fingerprints and immutable replay. 86 Python checks and9 protocol checks pass via task_private_project_snapshot; Sonnet90s timeout NOT_PASS. Native picker/restoration still pending. Inventory review original JSON and nine-item disposition persisted under docs/verification/context-project-audits.; 2026-10-07 native picker implemented with scope-pinned catalog, first-input assigned/unassigned freeze, encrypted pair validation, GET-only recovery, remap/revocation refusal and typed changed-project diagnostic. Isolated production SwiftUI GUI verified freeze/reset/account switch; all unknown writes now reconcile GET-only. Actual bounded Sonnet5.5 protocol/native scoped reviews retained with limitations. Signed/real-Keychain/Chinese/second-device/operator/publication/release gates remain; historical pending-picker text above is superseded.; Follow-up after8bcfc6b: nil frozen accountScope rejected for all new mutations and offline saves (unassigned included), original encrypted bytes retained; contradictory observed receipts get inline invalid-receipt, local installed finalization uses separate durability; actual scoped Sonnet review B1 corrected and re-audited. Consolidated pending human acceptance in context-project-operator-guide.md; P01 stays IN_PROGRESS, no formal/live release claim.; Archive metadata browsing implemented: explicit scope-only bounded filenames/bytes, no vault keys/decryption/mutation, render-time scope pin and account-switch hiding; raw scoped audits/dispositions and synthetic native GUI documented in private-archive-browser.md. Full verified source recovery/reclamation/corrupt-key operator flows remain pending; metadata listing is not delivery proof. Current-account metadata browser delivered PR82 7e7d9e3/d111b56; final modern LAContext source audit and identity transition repairs 9c08983. Read-only metadata does not validate decrypted content or recovery. Follow-up staged-scope owner visibility hardening locally implemented/verified (task_bb01bb3a), not released; P01 stays IN_PROGRESS. Explicit per-file current-account ciphertext fingerprint diagnostic implemented locally: bounded SHA256-vs-filename only, no decryption/key access/network/replay/deletion. Local task_20689c43 verification passed; Sonnet scoped audit completed, conditional accessibility finding corrected and compiled, GUI/VO still pending; key-loss/authenticated-content recovery still incomplete. Explicit key diagnostic locally implemented: missing/invalid/present-format/unavailable distinguished without key replacement/decryption, frozen synthetic2744 assertions + native build pass; scoped actual Sonnet5.5 review with retained limits. Real Keychain/GUI and authenticated recovery remain.; 2026-10-07 local baee2abefb951b804f74f4bfe34cf5887f2edde9 and cbb5ab8845339518e2a2ff587cb3e00357a868cd: explicit current-account authenticated archive inspection now mounted with serialized utility background checks, original-scope AES-GCM/schema validation, no plaintext/restore/send/key replacement. osstack task_479c5962/run_d7ca47e4-0e64-47e2-b2c8-c4ca5c981a7d:2770 expect assertions/native SDK26.5 build/Ruff/diff pass. Actual Sonnet5.5 initial blockers repaired/final scoped no-blocker, full verdicts/manifests retained; post-review inline lease status separately compiled. GUI NOT_RUN, VoiceOver DEFERRED, strictSwift6/realKeychain/old-generation restoration and reclamation remain; P01 stays IN_PROGRESS. Local only.",
+      "voiceover_acceptance": "DEFERRED"
+    },
+    {
+      "id": "P02",
+      "title": "有来源引用的本人可审阅周报草稿",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "P01"
+      ],
+      "priority": 45,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "Current PR82 implementation: authenticated own-source pagination and deterministic Asia/Shanghai quoted weekly draft, shared v1 contracts and native volatile review/editor. Own-private sources can produce temporary revision-cited editable drafts; explicit AES-GCM local save, hidden offline stage and online current-revision reveal mounted. Revision/withdrawal/permission/offline failure invalidates visible derived draft; user-statement evidence never proves code outcomes. See context-own-sources.md, context-native-weekly-review.md, context-private-drafts.md and corresponding actual Loop/audit evidence. IN_PROGRESS: weekly coverage/product completeness, explicit share/publication, retention/reclamation, real GUI/VoiceOver/second-device and release acceptance remain. No production activation or automatic posting. Draft storage bootstrap/ancestor safety and streamed64-scope/64MB/256-entry caps now implemented, strict installed/capacity statuses and production fault regressions. See context-private-drafts.md; scoped Sonnet5.5 result and general timeout distinguished. Operator recovery/retention and live release gates remain. Weekly review foreground-loss clearing implemented locally and verified task_5bcc6955; no tenant/persistence/network. GUI/VoiceOver and Sonnet review pending (shared cost ledger unresolved); not released. 2026-10-07 local AppKit foreground clearing/guarded bounded editor and explicit authorized-query coverage implemented; osstack task_cb5a4ab0 and task_61ecb097 production regressions/full native build/Ruff/diff pass. Final lifecycle Sonnet audit120s timeout NOT_PASS; GUI NOT_RUN, VoiceOverDEFERRED, no release or publication claim. Local source coverage states, incremental300000-scalar draft construction, explicit project/repository counts and pre-generation source selection implemented; osstack production regression/full native build/Ruff/diff pass including oversized50→selected35, none-selected and lifecycle clearing. Scoped90s Sonnet retry also timeout NOT_PASS; no substantive final verdict/modelUsage captured, no GUI/release/explicit-share pass. Generated selected-source attribution summaries and deliberate discard/reselect delivered locally. Valid frozen-source Sonnet5.5 firstParty static verdict at weekly-final300-sonnet.json found no model/lifecycle/limit blockers; prior120/90timeouts retained. Nonblocking epoch/checkbox hardening independently tested, targeted repair reaudit pending. Weekly continuation43backend tests pass; cached earlier-page revocation remains unproven. Final targeted repair review weekly-editor-final-sonnet.json completed: soleactualclaude-sonnet-5-5 firstParty no blockers scoped static verdict, exact source manifest matches tested d169420. Prior timeouts retained; GUI NOT_RUN/VO DEFERRED/P02IN_PROGRESS and release gates unchanged. No-paging model invariant, cancellable owned read and explicit owner/epoch-checked clipboard output now implemented and tested. Actual final weekly-copy-final-sonnet.json no blockers scoped static, matching50420be; first cancel-before-start audit blocker retained and repaired. Installed GUI/real clipboard/VO/signing/release/publication remain pending.",
+      "voiceover_acceptance": "DEFERRED"
+    },
+    {
+      "id": "U00",
+      "title": "模型与更新专项任务 T00",
+      "status": "IMPLEMENTED",
+      "depends_on": [],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR #84: legacy feed generation removed, stale-feed guards, 26 targeted tests through osstack; merge/release pending"
+    },
+    {
+      "id": "U01",
+      "title": "模型与更新专项任务 T01",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "U00"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR #84: read-only installation inventory and actual published v4.2.3 DMG 11-file manifest verified; upstream provenance, signed embedding and wider fixtures pending"
+    },
+    {
+      "id": "U02",
+      "title": "模型与更新专项任务 T02",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U01"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U03",
+      "title": "模型与更新专项任务 T03",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "U01"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR #84 f6399f0: typed canonical manifest and descriptor-based staging verifier; osstack 32 harness checks and Swift build passed; Opus 5.5 audit addressed. ASR/settings resolver integration and model store not yet implemented.; osstack tasks task_1b4ad226/task_8595a700/task_61831a41 delivered pinned catalog, verified resolver and offline import CLI; 80 CLT checks, 12 Python tests and build passed. Real media mount blocked; ASR activation still pending. See PR84 offline-import.md. PR84 9c1f801: source/cache ownership boundaries separated; 89 checks and full macOS build passed via osstack task_c39e0272/task_11fc8a40. Focused actual Opus 5.5 audit completed; special-file precheck added. Real model mount and App activation still pending. PR84 ec36aa3: standard managed cache wired into ASR worker preparation, fail-closed selection and cooperative cancellation; 95 model checks, 11 subprocess checks, full macOS build passed via task_7aee8dcf/task_ef7144a6. Audit timed out at 60s, not passed; settings unification, actor interleavings and real-model acceptance pending. PR84 92dcac6: settings now uses managed resolver off UI actor, distinguishes unverified legacy state, retains Stop while checking, and startup preserves local provider. Two Loop tasks passed 95 model checks and macOS build. Actual Opus 5.5 focused audit findings addressed/triaged; GUI, runtime sandbox, leases and real model acceptance remain pending. PR84 40e250a: production status component extracted into isolated native GUI fixture; compiler/Ruff passed via two Loop tasks. Actual GUI and VoiceOver blocked by locked desktop; user unlock requested, no live pass claimed. PR84 62999be: user unlocked desktop; five ASR component GUI states and AX semantics observed, keyboard Start/Stop/Recheck paths passed with system keyboard-navigation restored afterward. Fixture appearance corrected to match production light-only settings. VoiceOver toggled on/off but no spoken/caption/navigation evidence; audible acceptance remains pending. Opus review timed out at 45s, no pass claimed. This does not cover translation Q00 or installed-App acceptance. PR84 dcc943b: real pinned Qwen source imported into isolated SSD store under sandbox network denial; nine files verified, source-free reuse preserved projection, real Session synthetic-silence inference passed with cache writes denied, post-runtime verification passed. task_e1080ef7. Real import/runtime component blocker cleared; installed/bundled runtime, spoken quality, leases/signing remain.; PR84 86370fd real quantized helper health + synthetic PCM16 WebSocket completion passed, localhost-only sandbox, post-run integrity pass; osstack task_d2fcd2da. Installed-App and real speech acceptance remain.; PR84 f84ef4e restricts developer Python discovery and fallback to DEBUG. Actual manager compiled in both modes; policy/lifecycle checks, macOS debug build and Ruff pass via osstack task_143d2228. Opus5.5 tool-call parsing failure, no audit pass. Legacy model fallback and packaged release acceptance remain.; PR84 eb14542 shares runtime discovery between settings and actual launch, rejects executable directories. Actual ModelManager/manager Debug+Release fixture tests, lifecycle and build pass. Opus5.5 supplied-diff audit completed; fixture ambiguity and directory findings fixed, osstack task_d89a00c7 reverified. Legacy model resolution remains incomplete.; PR84 e8c97ee shares legacy model lookup, pins HF revision and removes 1.7B fallback. Debug/Release fixtures and build pass; Opus managed-only preflight finding corrected and retested. Legacy bytes remain unverified; packaged installation acceptance still open.; PR84 b1cfe9f adds dual-mode runtime/model selection harness to macOS CI. Full local Release build SDK26.5 and harness passed via osstack task_c4ffc0e0; YAML parsed. New remote CI pending; no package/signing/GUI acceptance claim.",
+      "voiceover_acceptance": "DEFERRED"
+    },
+    {
+      "id": "U04",
+      "title": "模型与更新专项任务 T04",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "U03"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR #84 b8749ca: verified staging and append-only ModelStore, blob reuse, receipt recovery, cross-process writer lock; 60 CLT checks and macOS 26.5 build passed. Opus store audit timed out, not a pass. Legacy importer policy, persistent root selection, ASR wiring, crash recovery and real model acceptance pending.; osstack tasks task_1b4ad226/task_8595a700/task_61831a41 delivered pinned catalog, verified resolver and offline import CLI; 80 CLT checks, 12 Python tests and build passed. Real media mount blocked; ASR activation still pending. See PR84 offline-import.md. PR84 9c1f801: source/cache ownership boundaries separated; 89 checks and full macOS build passed via osstack task_c39e0272/task_11fc8a40. Focused actual Opus 5.5 audit completed; special-file precheck added. Real model mount and App activation still pending. PR84 dcc943b: real pinned Qwen source imported into isolated SSD store under sandbox network denial; nine files verified, source-free reuse preserved projection, real Session synthetic-silence inference passed with cache writes denied, post-runtime verification passed. task_e1080ef7. Real import/runtime component blocker cleared; installed/bundled runtime, spoken quality, leases/signing remain.; PR84 86370fd real quantized helper health + synthetic PCM16 WebSocket completion passed, localhost-only sandbox, post-run integrity pass; osstack task_d2fcd2da. Installed-App and real speech acceptance remain."
+    },
+    {
+      "id": "U05",
+      "title": "模型与更新专项任务 T05",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "U04"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "evidence": "PR84 87f774b: bounded continuous stdout, startup generation checks, owned Process registry replacing numeric PID killing, no hotword restart. osstack task_9a0b21d6/task_6ab6b8e7 passed; 11 subprocess checks and macOS build. Actor schedule tests, ASR leases and crash orphan identity recovery pending. PR84 ec36aa3: standard managed cache wired into ASR worker preparation, fail-closed selection and cooperative cancellation; 95 model checks, 11 subprocess checks, full macOS build passed via task_7aee8dcf/task_ef7144a6. Audit timed out at 60s, not passed; settings unification, actor interleavings and real-model acceptance pending. PR84 c19c701: raw helper stderr no longer persisted; shared null-sink configuration and sanitized numeric exit diagnostic. 12 subprocess checks/build passed via task_6b50eb18/task_37d4d84c; actual Opus 5.5 review addressed. Structured error categories remain pending. PR84 b1c0c75: child termination clears state only for matching generation and Process identity. Production-handler harness passed 1000 deterministic sequences/5000 assertions, 12 subprocess checks and build; added CI. This is not full actor scheduler/real-model crash acceptance. Opus audit timed out at 45s, not passed. PR84 548cbce: health requests use 2s request timeout and revalidate generation, identity, port, child liveness and cancellation. 12 independent health assertions plus existing 1000 exit sequences/build passed; Opus 5.5 review fixture gaps addressed. Client ready-port force unwrap removed. Real network timing and model tests pending.; PR84 9640b1b requires ready JSON model_loaded=true on HTTP200 for startup and ongoing checks. 14 payload boundaries, 12 stale-response assertions, 1000 lifecycle sequences pass; macOS build via osstack task_f43ed088. Opus audit boundary finding fixed, same-file private-access finding rejected with compilation evidence. Leases remain pending."
+    },
+    {
+      "id": "U06",
+      "title": "模型与更新专项任务 T06",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "U03",
+        "U04"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "implementation_note": "PR84 215c33eb7befdee01f7fdf1ae078c18dcdd0a209 opt-in HTTPS pinned downloader, bulk bounded transport, cancellation and persistent native job UI, cache/capacity preflight; synthetic HTTP/CLI/native bridge and compile passed. Scoped Sonnet5.5 disposition closed stated blockers; small asynchronous cancellation follow-up independently tested, not re-audited. Resume, real mirror/GUI/throughput, signing, disk interruption and release remain pending.; local c4b8217c402ed19b8165cca860e05a3ec2af3268 adds stable mirror/catalog complete-file checkpoints, rehashed reuse, exclusive job/admission leases,4 retained job/128 entry bounds and verified selective cleanup after importer success. Interrupted-file restart/zero completed-file redownload/corrupt preservation/partial-copy cleanup/cap fixtures+95model checks+SDK26.5build passed via task_4cc60b41/run_a4a38010-8323-4ea2-a7bd-d31a6cdbcf6b. Initial actualSonnet5.5 blockers repaired independently; complete postrepair review TIMEOUT_NOT_PASS120s, actual final modelUsage unknown. local final code HEAD b406b1ce43140be2620b107c68363b083712e8f1 adds received/reused/verified inline byte progress, per-job token and coalesced mailbox, invalid/regressive/dominating old-callback/1001burst fixtures. task_0c1087e4/run_a2f2087e-d469-452a-af61-28a0fd4c5f41 harness/nativebuild/Ruff/diff pass; actualSonnet5.5 firstParty final scoped mailbox/token verdict no blockers, exact final frozen source manifest retained. Scoped progress verdict does not approve checkpoint lifecycle timeout. Native backgroundURLSession installation identity/reconnect/resumeData/206/416/ETag/real slow mirror/forcequit and signedGUI remain pending; no release/production claim; U06 stays IN_PROGRESS."
+    },
+    {
+      "id": "U07",
+      "title": "模型与更新专项任务 T07",
+      "status": "IN_PROGRESS",
+      "depends_on": [
+        "U02",
+        "U04",
+        "U05",
+        "U06"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ],
+      "implementation_note": "PR84 c8d36b2 standalone pinned media directory CLI plus synthetic media/import/verify and native importer bridge passed. Production trusted catalog unchanged. Full runtime/media split, notice review, signing, installed acceptance and existing dependencies remain pending; not release-complete.",
+      "evidence": "; 2026-10-07 local PR84 e451d875c18c892ed0f0d0228a06c3d8c9e6aeeb: optional create-only manual model ZIP transport, eleven fixtures and actual fixture CLI stage/archive/extract/import chain passed. Sonnet5.5 firstParty initial B1 corrected, final scoped no-blocker; frozen full verdicts/manifests committed. T06 remains individual-file downloads, T07 signed identical-App DMG/real Finder/license acceptance incomplete.; local d468fb0850e181fed7e01ac329a1c937d677f880 adds independent App payload equivalence gate;26 combined packaging tests passed via osstack; actual Sonnet5.5 static no-blocker with frozen manifest, subsequent same-copy guard separately verified. DMG producer/signing/Finder acceptance remains incomplete.; local 2688ff338d01f58bc45845349e8ad6c128958d8f adds catalog-bound split staging producer and real tiny read-only DMG create/mount/verify/detach.42 packaging+23 release/runtime tests passed. Actual Sonnet5.5 two full reviews, original blockers repaired; final narrow verification field rename separately verified, no release claim. Common-App helper preparation/runtime/signing/real device remain incomplete.; local PR84 ba0c5797fe38e2ebfe70ce196a3e87f8fa13018a closes common-App staging dependency: bound helper/catalog/notices provenance, partial-output rejection, 62 packaging tests and compiled synthetic chain via task_f0efbe0f/run_74703776-d6b7-4aa4-82c5-8eb9bdeaed59. Both full actual Sonnet5.5 verdicts and frozen/final manifests preserved; post-review chmod/catalog guards independently tested, not re-audited. Tiny helper-first ad-hoc/outer-App signing mechanics passed without executing binaries; Developer ID/notarization/real runtime/model/device remain unverified. U07 IN_PROGRESS, local only."
+    },
+    {
+      "id": "U08a",
+      "title": "模型与更新专项任务 T08a",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U07"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U08b",
+      "title": "模型与更新专项任务 T08b",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U08a"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U09",
+      "title": "模型与更新专项任务 T09",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U02",
+        "U08a",
+        "U08b"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U10",
+      "title": "模型与更新专项任务 T10",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U09"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U11",
+      "title": "模型与更新专项任务 T11",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U10"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U12",
+      "title": "模型与更新专项任务 T12",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U07",
+        "U09"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U13",
+      "title": "模型与更新专项任务 T13",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U12"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "U14",
+      "title": "模型与更新专项任务 T14",
+      "status": "NOT_STARTED",
+      "depends_on": [
+        "U13"
+      ],
+      "priority": 70,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": "docs/plans/2026-10-01-component-updates-implementation.md",
+      "completion_requires": [
+        "local_verification",
+        "audit_disposition",
+        "applicable_live_acceptance",
+        "release_or_explicit_pending_gate"
+      ]
+    },
+    {
+      "id": "S00",
+      "title": "修复根与移动端CI高危依赖审计阻塞",
+      "status": "BLOCKED",
+      "depends_on": [],
+      "priority": 95,
+      "capability": "code.fix",
+      "spec": "docs/plans/2026-10-04-context-product-delivery-plan.md",
+      "update_subtask_spec": null,
+      "completion_requires": [
+        "clean_install",
+        "audit_high_pass",
+        "affected_tests",
+        "compatibility_review"
+      ],
+      "evidence": "PR #82: compatible mobile source-map-js1.2.2 and scoped xcode/uuid11.1.1; actual synthetic iOS prebuild parity and mobile152tests passed,0moderate;16high propagated from two official unpatched roots braces3.0.3/node-forge1.4.0 as of2026-10-06. Remains BLOCKED; docs/security/mobile-uuid-scoped-2026-10-06.md and mobile-security-next-steps-2026-10-06.md"
+    }
+  ],
+  "deferred_work": [
+    {
+      "id": "voiceover-specialist-acceptance",
+      "status": "DEFERRED",
+      "reason": "2026-10-06 user prioritizes other functions; preserve baseline accessibility. Deferred is not PASS and does not waive real GUI/Keychain/device or mobile security gates."
+    }
+  ]
+}

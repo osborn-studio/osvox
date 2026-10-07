@@ -8,7 +8,10 @@
   "targets": [],
   "feishu_login": {
     "public_base_url": "https://REPLACE.example",
-    "tenant_orgs": {"REPLACE_TENANT": "default-org"},
+    "tenant_orgs": {
+      "REPLACE_TENANT": "default-org"
+    },
     "backup_target_ids": []
-  }
+  },
+  "projects": []
 }

@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 171464,
+  "stop_reason": "end_turn",
+  "session_id": "aee62ca3-fa8f-4d3a-9fab-0fe758373fe9",
+  "total_cost_usd": 0.4084378,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 48850,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 21260,
+    "output_tokens_details": {
+      "thinking_tokens": 19441
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 48850,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 21260,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 48850,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 48850
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 21260,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 48850,
+      "webSearchRequests": 0,
+      "costUSD": 0.4084378,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 19441,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static audit only. Nothing was executed. Not release-ready.**\n\n**Blockers**\n\n1. **A definitive server rejection is indistinguishable from an unknown outcome, and locks the scope.**\n   - `privateContextRequest` collapses every non-200 to `.configuration`. A pre-commit 4xx such as `PRIVATE_CONTEXT_REVISION_LIMIT` 409, capacity 413, 422, disabled 503 or project 404 therefore leaves the pending ciphertext as unknown.\n   - `save` refuses to replace an unconfirmed record whose body differs. The hide button clears page memory only.\n   - Every new request in that scope is then blocked indefinitely.\n   - **Required:** surface the status and error code. Add a distinct, durable \"server-rejected, never committed\" outcome for an allow-listed set of pre-commit codes. Otherwise add a user-confirmed, non-destructive abandon that archives the ciphertext. Do not treat 200 `not-observed` as proof.\n\n2. **Create confirmation uses current state, not the historical revision.**\n   - The no-nonce `event_status` route and the idempotent `create` replay both return the current row.\n   - `matchesAcknowledgment` demands `revision == 1` and `createdAt == revisionChangedAt`.\n   - If a committed create was later edited, withdrawn or project-hidden (for example from another client), `readBack` throws \"invalid\" forever. A retry also cannot finalize.\n   - **Required:** reconstruct revision 1 for the event, as `mutation_source` does for nonces, or accept a later-revision descendant by an explicit rule.\n\n3. **Duplicate risk through `unsubmittedRecovery`.**\n   - `stageSavedRequest`, `restoreSavedRequest` and `acceptWrite` neither gate on nor clear it.\n   - The same plaintext can be restored and saved under a new `eventId` after the original request finalizes.\n   - `canStageSavedRequest` also ignores it.\n   - **Required:** clear or block it when a request is staged, restored or finalized.\n\n4. **Default `syncParent` can make every submission unsendable.**\n   - It requires `F_FULLFSYNC` to succeed on a directory descriptor, and that call can fail on some filesystems.\n   - Each save would then throw `.installed`, give zero HTTP and leave an unknown record.\n   - **Required:** an explicit fallback or capability policy, or a reported unsupported-volume state.\n\n5. **Keychain claims are not established by the shown code.**\n   - `keychainQuery` has no `kSecUseDataProtectionKeychain`, so on macOS the accessibility and `ThisDeviceOnly` semantics cannot be asserted from this source.\n   - **Required:** set it explicitly or narrow the claim.\n\n**Correctness and privacy issues**\n\n- **Withdrawn history is still readable.**\n  - Edit-nonce replay (`change`) and the nonce `event_status` route return the historical non-withdrawn revision text after the record is withdrawn. Only the project-visibility check applies.\n  - This is owner-only, but it conflicts with a terminal-withdraw expectation.\n  - **Required:** state this contract explicitly or gate it.\n\n- **Late-auth claim is read-only.**\n  - `create`, `change` and `check_references` call `authorize` without `identity_lock` or `auth_lock`.\n  - Only `private_principal` and `event_status` hold the locks, so a disabled account can race a write.\n  - Scope the documented claim to status reads.\n\n- **`reset()` hides unresolved state.**\n  - It sets `writeUncertain = false` while an unconfirmed record remains on disk.\n  - The next `mutate` fails with a generic `failed` and no \"blocked by pending request\" status.\n  - **Required:** derive that status from the store, not from memory.\n\n- **Misleading status string.** `requestRecoveryStatus = \"confirmed\"` is also set after ordinary `mutate` saves, and the UI then shows \"Original request verified and finalized\".\n\n- **Main-thread I/O.** `@MainActor` code calls synchronous `fsync`/`F_FULLFSYNC`, Keychain access and file I/O inside `mutate` and `acceptWrite`, which can freeze the UI.\n\n- **Multiple store instances.**\n  - `ContextPrivateInboxView.init` builds a new `ContextPrivateRequestStore` per view init.\n  - `NSLock` is per instance and `flock` is `LOCK_NB`, so cross-window overlap fails closed with `.unavailable` rather than waiting.\n  - That is safe, but it is spurious lockout noise to document.\n\n**Verified-consistent (static)**\n\n- The save-before-POST order is correct.\n- `.installed` yields unknown with zero POST.\n- Finalize failure preserves unknown.\n- `save` cannot overwrite an unconfirmed record whose body differs.\n- Edit and withdraw replay requires the nonce and goes through `readBack`.\n- The CAS and `not-observed` handling for edits is fail-closed.\n- AAD scope binding, the strict add-only key and the refusal to regenerate a missing key when files exist are sound.\n\n**Still open (acknowledged)**\n\n- Corrupt, key-loss and newer-conflict records have no non-destructive abandon or key-recovery path.\n- Confirmed ciphertext retention is unbounded.",
+  "ttft_ms": 159501,
+  "type": "result",
+  "duration_ms": 171918,
+  "uuid": "63c6a978-01b8-46dc-8e32-979c7564d14c",
+  "ttft_stream_ms": 2380,
+  "time_to_request_ms": 267,
+  "first_content_frame_ms": 2380,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

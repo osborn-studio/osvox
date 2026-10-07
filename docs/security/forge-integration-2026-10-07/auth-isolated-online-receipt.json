@@ -1,0 +1,12 @@
+{
+  "qualification": "Synthetic caller only; latest source cache-read patch not yet installed or release qualified",
+  "actualCSRCalls": 15,
+  "networkAttempts": 0,
+  "authAttempts": 0,
+  "inputs": {
+    "scripts/verify_mobile_candidate_online_csr.cjs": "7a9c67e8ffa4b005fce1a91a6581db00a8a0e970cf12066823af9e8d87cecd4b",
+    "docs/security/forge-integration-2026-10-07/auth-isolated-online.log": "de032f488bd616d37737b134a9dd81f3ab7c10774584e8c84fc4eba679afa90f",
+    "security/mobile-candidate/source-patches.json": "610f3909074f7e696f0f3f09457c520ae49b387793835cd676f05104bde6e273",
+    "build/forge-parent-integration/app/mobile/voxagent-companion/package-lock.json": "3dc1b8381faee3096a82252920d68597ae68791228a08dae7b85d3938ff11d8f"
+  }
+}

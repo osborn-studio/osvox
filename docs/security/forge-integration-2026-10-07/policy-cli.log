@@ -1,0 +1,2 @@
+Offline and no cached development certificate found, unable to sign manifest
+PASS actual forked getCodeSigningInfoAsync/signManifestString/Apple security stub and corrupted-cache miss; no real account/network/Keychain touched

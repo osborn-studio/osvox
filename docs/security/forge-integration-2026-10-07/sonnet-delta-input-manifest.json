@@ -1,0 +1,57 @@
+[
+  {
+    "path": "security/mobile-candidate/source-patches.json",
+    "sha256": "b7a0af2332e71a199df8cd4f3435c3ba233c2eca38492d991e70c45807a4b577",
+    "bytes": 55924
+  },
+  {
+    "path": "security/mobile-candidate/provenance.cjs",
+    "sha256": "439adaf66c9b0b5ae9d7eadd355661736a24c557823da3093987f3153cb17524",
+    "bytes": 2972
+  },
+  {
+    "path": "scripts/verify_mobile_candidate_provenance.cjs",
+    "sha256": "6056f4a31b8739db83059dde1ac682c0bf902713161553c94662118532a16822",
+    "bytes": 495
+  },
+  {
+    "path": "scripts/verify_mobile_candidate_provenance_tests.cjs",
+    "sha256": "59ee758169feb78e538e3f5932befe8970f58d79f5c22c97edd3013d4d426d68",
+    "bytes": 2385
+  },
+  {
+    "path": "scripts/verify_mobile_candidate_cli.cjs",
+    "sha256": "0a4b20dba52e8a1bc4a6d2ff6251dae75888b9411f6778d124f19a5cd9b586b8",
+    "bytes": 3114
+  },
+  {
+    "path": "scripts/verify_mobile_candidate_online_csr.cjs",
+    "sha256": "0a0d38a809ada1f8baaf94b59c6504fb7699c9f4af59df9bbd2e407fadede2e8",
+    "bytes": 4045
+  },
+  {
+    "path": "scripts/build_mobile_security_candidates.py",
+    "sha256": "436bdb9bc53cdc5e2bc945ddeec93e7830581c8cb4777188e5fbbf0a525f294b",
+    "bytes": 3178
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/sonnet-complete-review.md",
+    "sha256": "89ee8e25d83fed35f86dac6eb282d007a3ef8cdbbdc13c20e678fee76214b8a2",
+    "bytes": 8889
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/clean-clone-stage-receipts.json",
+    "sha256": "9d00f7163207f5e587ad5ebb8aab6a5482a817c0918f88fb0bee7cec42572cee",
+    "bytes": 277
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/boundary-stage-receipts.json",
+    "sha256": "bd1a59edcc3159d0dfc9dccb7bb72fed24a159d31ce0f0cc849445234f2425f4",
+    "bytes": 2460
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/README.md",
+    "sha256": "d44bcf575c1cccf8eb066c95ad5f95180459020bc6b95984754f81c5365d39ee",
+    "bytes": 22296
+  }
+]

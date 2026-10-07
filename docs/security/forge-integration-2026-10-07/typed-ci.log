@@ -1,0 +1,17 @@
+
+> voxagent-companion@0.1.0 postinstall
+> node ../../scripts/patch_mobile_dependencies.cjs
+
+Legacy patch NOT_APPLICABLE only for this pinned isolated graph
+
+added 591 packages, and audited 592 packages in 4s
+
+67 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn deprecated text-encoding@0.7.0: no longer maintained
+npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn allow-scripts   fsevents@2.3.3 (install: (install scripts present))
+npm warn allow-scripts
+npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to allow.

@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 72644,
+  "stop_reason": "end_turn",
+  "session_id": "d9eea556-ba16-4491-a0fa-30fd6bbb3fab",
+  "total_cost_usd": 0.1750618,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 22101,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 8622,
+    "output_tokens_details": {
+      "thinking_tokens": 7120
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 22101,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 8622,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 22101,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 22101
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 8622,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 22101,
+      "webSearchRequests": 0,
+      "costUSD": 0.1750618,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 7120,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict: no blocking defect in the wire-level logic. I found one likely privacy gap and several small correctness gaps.** This is a static read only. I ran no tests or GUI, and the earlier synthetic harness and build pass are not evidence for anything below.\n\n**Holds up on this read**\n- The strict owner-only v1 DTO (key sets, terminal withdrawn shape, project/repository pairing) fails closed.\n- Generation tokens, `draftEpoch`, and the scope check before and after each await cover the request races I could construct. The same scope is checked again in the client.\n- The original `eventId` and body are pinned before any I/O, and nothing auto-replays.\n- The ack checks are sound: id, `eventId`, revision+1, `createdAt` equality, monotonic `revisionChangedAt`, +5 min bound, and the preserved project fields.\n- Keeping the minimal withdrawal reference after revocation is consistent with your stated intent. CAS plus the original-snapshot label is the right guard.\n- I read the `send` caps and bound credentials as described. They are outside this diff.\n\n**Confirmed or likely defects (most important first)**\n1. **Editor undo history outlives \"clearing\" (privacy).** `suspend()`, `reset()` and `invalidateDraft()` only change the bound strings. The input `TextEditor` stays mounted, so its `NSTextView` undo stack can keep prior private bodies. Cmd-Z after returning to the foreground, or after a successful save, may restore plaintext. The draft editor is only rebuilt because it sits behind `if hasDraft`. Repair: add `@State inputEpoch`/`draftEpoch` in the view, bump it on suspend, reset, mutation success and draft invalidation, and apply `.id(epoch)` to both editors. The phase-clearing comment should also mention undo and system text services.\n2. **Draft overflow is reported as a service failure.** 100 sources of up to 8192 scalars exceeds the 300000 cap. `reviewDraft(create:)` throws only after the network gate passes. The catch then wipes `sources` and shows the \"service disabled / permission changed\" message. Repair: precompute the size before the request and show a dedicated \"too large, narrow the filter\" state without wiping sources.\n3. **Original request can race its own retry.** `suspend()` sets `busy = false` but does not cancel or track the in-flight write. The user can press retry while the original is still running. The original's late response is then discarded by the token check, so a success is never observed. Repair: add `writeInFlight`, cleared only when the original task settles, and disable retry while it is set. Alternatively, key `pendingWrite` with an id and let a late completion run `acceptWrite` when the id still matches. `acceptWrite` exposes no plaintext.\n4. **Tag comparison is order-sensitive.** `value.tags == pending.tags` would reject a correct ack if the backend ever sorts or normalizes tags. Tags are already validated unique, so compare as `Set`. Text equality has the same assumption. You say event IDs and bodies come back verbatim, so this is conditional.\n5. **Stale warnings after clear.** `suspend()` and `invalidateDraft()` leave `inputLimit`, `draftLimit` and `failed` set. `select()` and `newInput()` leave `inputLimit` set. Clear them in those paths.\n6. **Query is uncapped in the UI.** A query over 128 scalars throws in `load` and surfaces as the generic failure after `sources` is already cleared. Cap it in a setter, like `setInput`, or add a specific message.\n\n**Residual limits to state, not fix**\n- **Retry on a committed write:** if the original edit or withdrawal committed, a retry with the old `expectedRevision` will be rejected. The client maps non-200 to a generic error, so the state stays `writeUncertain` and discard is the only exit. This is safe, but the copy should say so.\n- **Scope failure before I/O:** a scope or identity failure before any request still marks the write uncertain. This is conservative and harmless.\n- **Focus loss clears input:** on macOS, `scenePhase != .active` may include `.inactive` on focus loss, so unsaved input clears. That matches the stated copy, but confirm it is intended.\n- **Reference-check gate:** it is a point-in-time check, as you said, and not publication proof.\n\n**Suggested order:** items 1 and 2 before merge, then 3. Items 4 to 6 are small and can ride along.",
+  "ttft_ms": 61296,
+  "type": "result",
+  "duration_ms": 73042,
+  "uuid": "5490fde3-2335-484c-bc55-3e450941b156",
+  "ttft_stream_ms": 2404,
+  "time_to_request_ms": 208,
+  "first_content_frame_ms": 2404,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

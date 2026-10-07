@@ -1,0 +1,66 @@
+[
+  {
+    "id": "braces@3.0.3",
+    "name": "braces",
+    "version": "3.0.3",
+    "size": 13972,
+    "unpackedSize": 44635,
+    "shasum": "490332f40919452272d55a8480adc0c441358789",
+    "integrity": "sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==",
+    "filename": "braces-3.0.3.tgz",
+    "files": [
+      {
+        "path": "LICENSE",
+        "size": 1091,
+        "mode": 420
+      },
+      {
+        "path": "README.md",
+        "size": 21505,
+        "mode": 420
+      },
+      {
+        "path": "index.js",
+        "size": 4380,
+        "mode": 420
+      },
+      {
+        "path": "lib/compile.js",
+        "size": 1501,
+        "mode": 420
+      },
+      {
+        "path": "lib/constants.js",
+        "size": 1589,
+        "mode": 420
+      },
+      {
+        "path": "lib/expand.js",
+        "size": 2797,
+        "mode": 420
+      },
+      {
+        "path": "lib/parse.js",
+        "size": 6899,
+        "mode": 420
+      },
+      {
+        "path": "lib/stringify.js",
+        "size": 708,
+        "mode": 420
+      },
+      {
+        "path": "lib/utils.js",
+        "size": 2518,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 1647,
+        "mode": 420
+      }
+    ],
+    "entryCount": 10,
+    "bundled": []
+  }
+]

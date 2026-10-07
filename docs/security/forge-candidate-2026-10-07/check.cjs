@@ -1,0 +1,23 @@
+require('reflect-metadata');
+const assert=require('node:assert/strict'),crypto=require('node:crypto'),x=require('@peculiar/x509');
+const forge=require('../metro-parent-experiment/consumer/node_modules/node-forge');
+const expo=require('../metro-parent-experiment/consumer/node_modules/@expo/code-signing-certificates');
+(async()=>{
+ const keys=await crypto.webcrypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+ const csr=await x.Pkcs10CertificateRequestGenerator.create({name:'CN=Vox synthetic',keys,signingAlgorithm:{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'}},crypto.webcrypto);
+ assert(await csr.verify(crypto.webcrypto)); const legacy=expo.convertCSRPEMToCSR(csr.toString('pem')); assert(legacy.verify());
+ const raw=Buffer.from(csr.rawData); raw[raw.length-1]^=1; assert.equal(await new x.Pkcs10CertificateRequest(raw).verify(crypto.webcrypto),false);
+ const value=Buffer.from('synthetic-app,synthetic-scope');
+ const cert=await x.X509CertificateGenerator.createSelfSigned({name:'CN=Vox synthetic',keys,serialNumber:'123456',notBefore:new Date('2026-01-01'),notAfter:new Date('2027-01-01'),extensions:[new x.KeyUsagesExtension(x.KeyUsageFlags.digitalSignature,true),new x.ExtendedKeyUsageExtension(['1.3.6.1.5.5.7.3.3'],true),new x.Extension(expo.expoProjectInformationOID,false,value)]},crypto.webcrypto);
+ const parsed=expo.convertCertificatePEMToCertificate(cert.toString('pem'));
+ assert.equal(parsed.getExtension({id:expo.expoProjectInformationOID}).value,value.toString());
+ assert.equal(parsed.getExtension('keyUsage').critical,true); assert.equal(parsed.getExtension('extKeyUsage').critical,true);
+ assert.equal(parsed.getExtension({id:expo.expoProjectInformationOID}).critical,false);
+ assert(parsed.publicKey); assert(parsed.validity.notBefore instanceof Date); assert(parsed.verify(parsed));
+ const pkcs8=Buffer.from(await crypto.webcrypto.subtle.exportKey('pkcs8',keys.privateKey));
+ const key=crypto.createPrivateKey({key:pkcs8,format:'der',type:'pkcs8'});
+ const privatePem=key.export({format:'pem',type:'pkcs8'});
+ const signature=expo.signBufferRSASHA256AndVerify(expo.convertPrivateKeyPEMToPrivateKey(privatePem),parsed,Buffer.from('synthetic manifest'));
+ assert(crypto.verify('sha256',Buffer.from('synthetic manifest'),new crypto.X509Certificate(cert.toString('pem')).publicKey,Buffer.from(signature,'base64')));
+ console.log(JSON.stringify({status:'PASS',csrCrossParse:true,tamperedCSRRejected:true,expoOIDBytes:true,criticalBits:true,legacyConsumerShapeViaPEM:true,manifestSignature:true,limitation:'Interop oracle still uses forge; not production replacement; async contract unresolved'}));
+})().catch(e=>{console.error(e.name+': '+e.message);process.exitCode=1});

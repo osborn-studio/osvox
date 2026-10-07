@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 35073,
+  "stop_reason": "end_turn",
+  "session_id": "461f3be3-0f33-4b43-b7f9-8241383c850e",
+  "total_cost_usd": 0.0920018,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 12306,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 4234,
+    "output_tokens_details": {
+      "thinking_tokens": 3625
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12306,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 4234,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 12306,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 12306
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 4234,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 12306,
+      "webSearchRequests": 0,
+      "costUSD": 0.0920018,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 3625,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Concrete bugs (static):**\n\n1. **Stale `.draft-XXXXXX` files are never reaped.** A crash or kill between `mkstemp` and the `defer` leaves them behind. They count toward the 256-entry cap, so enough of them cause a permanent `.capacity`, even though real snapshots are well under 64. If the key is missing, `key(create:)` filters only `.vault.lock`, so a single stale temp also blocks key creation with `.unavailable`. Reap or ignore owned, regular `.draft-*` files under the process lock, and ignore them in that emptiness check.\n\n2. **Foreign names (`.DS_Store`, etc.) count toward the 256 cap.** They produce the same misleading `.capacity`. Count only recognized names, or fail with a distinct error.\n\n3. **One bad snapshot blocks every save.** `fileData` throws inside the quota loop, so one non-regular, hardlinked or oversized snapshot prevents saving any other scope, including a new one. That fails closed, but the error looks like generic unavailability.\n\n4. **Minor: `unlink(temporary)` also runs after a successful rename.** It is harmless under the lock, but skip it once installed.\n\n5. **Minor: `F_FULLFSYNC` failure is fatal.** Some filesystems return an error for it, which makes saves permanently fail. `fsync` has already succeeded at that point.\n\n**Checked, no bug found:**\n- `readdir` entry is copied immediately.\n- `errno` is zeroed before each call, so end-of-directory is distinguished from error.\n- The 257th entry correctly throws.\n- `fdopendir` ownership and `closedir` are correct.\n- Non-UTF8 names only repair to U+FFFD, and the regex never matches them.\n- The idempotent branch reflushes the directory.",
+  "ttft_ms": 30793,
+  "type": "result",
+  "duration_ms": 35459,
+  "uuid": "d08585fe-549c-432f-83eb-f4f0938a17f8",
+  "ttft_stream_ms": 1269,
+  "time_to_request_ms": 196,
+  "first_content_frame_ms": 1270,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

@@ -1,0 +1,2 @@
+PASS scoped parent exports smoke, expiry and wrong key rejection; async contract changes remain
+10s bound,128MiB Node heap bound

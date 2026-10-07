@@ -1,0 +1,45 @@
+[
+  {
+    "name": "shared-cache-vitest",
+    "argv": [
+      "npx",
+      "--no-install",
+      "vitest",
+      "run"
+    ],
+    "exitCode": 0
+  },
+  {
+    "name": "shared-cache-full-security",
+    "argv": [
+      "npm",
+      "run",
+      "security:regression"
+    ],
+    "exitCode": 1
+  },
+  {
+    "name": "shared-cache-installer",
+    "argv": [
+      "node",
+      "../../scripts/verify_mobile_patch_installer.cjs"
+    ],
+    "exitCode": 0
+  },
+  {
+    "name": "shared-cache-uuid",
+    "argv": [
+      "node",
+      "../../scripts/verify_mobile_xcode_uuid.cjs"
+    ],
+    "exitCode": 0
+  },
+  {
+    "name": "shared-cache-prebuild",
+    "argv": [
+      "node",
+      "../../scripts/verify_mobile_prebuild_parity_tests.cjs"
+    ],
+    "exitCode": 0
+  }
+]

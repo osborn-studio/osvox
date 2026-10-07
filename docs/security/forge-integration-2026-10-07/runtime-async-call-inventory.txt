@@ -1,0 +1,4 @@
+node_modules/expo/node_modules/@expo/cli/build/src/utils/codesigning.js:26:const data = require("@expo/code-signing-certificates");
+node_modules/expo/node_modules/@expo/cli/build/src/utils/codesigning.js:370:const keyPair = (0, _codesigningcertificates().generateKeyPair)();
+node_modules/expo/node_modules/@expo/cli/build/src/utils/codesigning.js:372:const csr = await (0, _codesigningcertificates().generateCSR)(keyPair, `Development Certificate for ${easProjectId}`);
+node_modules/expo/node_modules/@expo/cli/build/src/run/ios/codeSigning/Security.js:42:const data = /*#__PURE__*/ _interop_require_default(require("@expo/code-signing-certificates"));

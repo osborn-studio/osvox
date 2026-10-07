@@ -1,0 +1,23 @@
+{
+  "review_type": "static, tools disabled; not executed tests",
+  "baseline_commit": "6a8d4cc",
+  "source_scope": "working receipt/review increment; see echo-disposition.md",
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 3322,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 19498,
+      "webSearchRequests": 0,
+      "costUSD": 0.1116498,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 2389,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result": "**Verdict: no confirmed blockers in this delta. It's conditionally clear, with the two operator gates still open.** This is a static read of the diff only. I ran no tools or tests and did not run the 49 backup, 98 auth/runtime or 13 admin tests. The GUI remains unexecuted, with only the fixture built.\n\n**Checked against the stated conditions**\n- **Immutable echo:** `status()` derives attribution from stored `raw_payload` only, and both the POST and replay paths go through it. Project, repository and version are re-validated by regex and length.\n- **Corrupted snapshot:** it returns `{\"version\":1,\"valid\":false}` with no raw text. `RecursionError` is caught in both `status()` and `backup_app`.\n- **Client exact echo:** `receiptReply` decodes strictly. A malformed or `valid:false` attribution makes the decode fail, so the result is `.unknown` and the client does not POST again.\n  - With a project, projectId and repositoryId must match exactly.\n  - Without one, any attribution is rejected, as is a project-v1 receipt that has no stored snapshot.\n- **Rehydration:** a snapshot is recovered only when the HMAC digest matches the local original. Conflict, rejected and blocked states are preserved, and everything else becomes `.unknown`.\n- **Review UI:** `retainedInputs` uses the same scope and legacy scope as submission and is capped at 20. It never retries or deletes. `canReview` re-derives the actor at click time, and `configurationRevision` plus the account key hide stale snapshots.\n\n**Not confirmable from this diff**\n- `status()` reads `resolvedRepository` from `raw_payload`. The write path that stores that key is outside the delta. If the key name differs, every project record would show `valid:false` and sit at `.unknown` forever. That would fail closed but never reconcile, so verify it against the submit code and the tests.\n- The new `repoSource != \"manual\"` rejection assumes no other legitimate project-bearing source exists. I can't see the other callers.\n\n**Non-blocking notes**\n- The raw text in the review view uses `.textSelection(.enabled)`, so selection and copy bypass the `mayCopy` revalidation. Exposure is limited to a snapshot the same scope key already admits. If you want strict parity, drop selection or revalidate on appear.\n- Receipts with a project-v1 digest, no recoverable original and a final state are downgraded to `.unknown`, and reconciliation can never match them because `project` is nil. That is the already-declared missing-snapshot gate, and it is correctly fail-closed.\n\n**Remaining gates, unchanged:** the missing original snapshot, and old-target or unverified-actor migration. Both need an operator, and there are no blind grants, sends or deletes."
+}

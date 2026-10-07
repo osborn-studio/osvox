@@ -44,6 +44,23 @@ struct ChatWindowView: View {
         nonmutating set { translationDataset.refresh(newValue) }
     }
     @State private var textInput = ""
+    @State private var localDrafts: [String: String] = [:]
+    @State private var draftProjects: [String: ContextProjectDraft] = [:]
+    @State private var contextDraft = ContextProjectDraft()
+    @State private var contextProjects: [InputBackupProject] = []
+    @State private var contextProjectsScope = ""
+    @State private var contextProjectsCredentialScope: String?
+    @State private var selectedProjectID = ""
+    @State private var projectCatalogMessage: String?
+    @State private var projectCatalogLoading = false
+    @State private var projectFetchID = UUID()
+    @State private var repositoryInspectionID = UUID()
+    @State private var repositoryInspectionMessage: String?
+    @State private var repositoryInspecting = false
+    @State private var retainedReview: [RetainedContextInput] = []
+    @State private var retainedReviewKey = ""
+    @State private var retainedPage: RetainedContextPage?
+    @State private var retainedReviewError = ""
     @State private var showAddAgent = false
     @State private var newAgentName = ""
     @State private var newAgentEmoji = "🤖"
@@ -72,7 +89,7 @@ struct ChatWindowView: View {
     private let historyStore = HistoryStore()
     let taskStore: TaskStore
 
-    var body: some View {
+    private var lifecycleView: some View {
         chatLayout
         .safeAreaInset(edge: .bottom) { FeishuDraftRecoveryView(outbox: appState.feishuOutbox, account: appState.feishuAccount) }
         .frame(minWidth: windowMinWidth, minHeight: 620)
@@ -101,11 +118,16 @@ struct ChatWindowView: View {
             while !Task.isCancelled {
                 if let configuration = appState.inputBackup.configuration {
                     await appState.inputBackup.flush(configuration: configuration)
+                    await appState.inputBackup.refreshReceipts(configuration: configuration)
                 }
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            retainedReview = []; retainedPage = nil; retainedReviewKey = ""; retainedReviewError = ""
+        }
         .onDisappear {
+            retainedReview = []; retainedPage = nil; retainedReviewKey = ""; retainedReviewError = ""
             engineMessageTimer?.invalidate()
             engineMessageTimer = nil
         }
@@ -114,7 +136,39 @@ struct ChatWindowView: View {
             // App stays alive in menu bar, so sync completes in background
             appState.performSync()
         }
-        .onChange(of: selection) {
+    }
+
+    var body: some View {
+        lifecycleView
+        .task(id: projectCatalogScope + "|" + String(selection.isBackupGroup)) { await refreshProjectCatalog() }
+        .onChange(of: textInput) { old, new in
+            if selection.isBackupGroup && old.isEmpty && !new.isEmpty { beginContextDraft() }
+            if new.isEmpty && !contextCaptureActive { contextDraft.reset() }
+        }
+        .onChange(of: appState.barPhase) {
+            if textInput.isEmpty && !contextCaptureActive { contextDraft.reset() }
+        }
+        .onChange(of: localDraftAccountKey) {
+            draftProjects.removeAll()
+            retainedReview = []
+            retainedReviewKey = ""
+            retainedPage = nil; retainedReviewError = ""
+            contextDraft.reset()
+            contextProjects = []
+            repositoryInspectionMessage = nil
+            repositoryInspectionID = UUID()
+            repositoryInspecting = false
+            selectedProjectID = ""
+            localDrafts.removeAll()
+            textInput = ""
+            backupSubmissionError = nil
+        }
+        .onChange(of: selection) { old, new in
+            backupSubmissionError = nil
+            if let id = old.localHistoryID { localDrafts[id] = textInput; draftProjects[id] = contextDraft }
+            contextDraft = new.localHistoryID.flatMap { draftProjects[$0] } ?? ContextProjectDraft()
+            if contextDraft.frozen { selectedProjectID = contextDraft.project?.id ?? "" }
+            textInput = new.localHistoryID.flatMap { localDrafts[$0] } ?? ""
             if approvalConversationAgentID != selectedAgent {
                 approvalConversationAgentID = nil
             }
@@ -139,6 +193,9 @@ struct ChatWindowView: View {
                 appState.feishuConversations.select(selection)
                 focusedApprovalID = nil
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .agentRosterDidChange)) { _ in
+            Task { await loadAgents() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .historyStoreDidChange)) { _ in
             Task {
@@ -190,7 +247,7 @@ struct ChatWindowView: View {
     }
 
     private var currentAgent: Agent? {
-        agents.first(where: { $0.id == selectedAgent })
+        return agents.first(where: { $0.id == selectedAgent })
     }
 
     private var windowMinWidth: CGFloat {
@@ -279,7 +336,21 @@ struct ChatWindowView: View {
     }
 
     private var rightColumn: some View {
-        inspectorPane
+        Group {
+            if selection.isBackupGroup {
+                VStack(alignment: .leading, spacing: TF.spacingMD) {
+                    Text("Open Context Flow").font(.headline)
+                    Text(L("飞书群投递", "Feishu group delivery"))
+                    Text(InputBackupConfiguration.teamTargetID).font(.caption.monospaced()).textSelection(.enabled)
+                    Text(L("当前备份目标：", "Configured destination: ") + (appState.inputBackup.configuration?.targetID ?? L("未启用", "Disabled")))
+                        .font(.caption).textSelection(.enabled)
+                    Text(appState.inputBackup.statusText).font(.caption)
+                    Text(L("仅在点击发送后投递；不会启动 Agent 或重新发送历史记录。", "Delivery occurs on Send. No agent execution or automatic replay of local history."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }.padding(TF.spacingMD)
+            } else { inspectorPane }
+        }
         .frame(
             minWidth: ChatLayoutMetrics.inspectorMinWidth,
             idealWidth: ChatLayoutMetrics.inspectorExpandedWidth,
@@ -330,7 +401,9 @@ struct ChatWindowView: View {
     }
 
     private var conversationPane: some View {
-        VStack(spacing: 0) {
+        let conversationID = selection.localHistoryID
+        let accountKey = localDraftAccountKey
+        return VStack(spacing: 0) {
             if let notification = engine?.eventHandler.latestNotification {
                 NotificationToast(notification: notification) {
                     engine?.eventHandler.latestNotification = nil
@@ -341,10 +414,10 @@ struct ChatWindowView: View {
             HStack(spacing: 8) {
                 leftSidebarControl
 
-                Text(currentAgent?.emoji ?? "🤖")
+                Text(selection.isBackupGroup ? "👥" : currentAgent?.emoji ?? "🤖")
                     .font(.system(size: 19))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(currentAgent?.name ?? selectedAgent)
+                    Text(selection.isBackupGroup ? "Open Context Flow" : currentAgent?.name ?? selectedAgent)
                         .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
                     Text(L("\(messages.count) 条上下文消息", "\(messages.count) context messages"))
@@ -362,15 +435,22 @@ struct ChatWindowView: View {
             .padding(.horizontal, 10)
             .background(TF.surface)
 
-            AgentStatusStrip(snapshot: agentStatusStore.snapshot)
+            if selection.isBackupGroup {
+                Text(L("飞书群投递 · 这里显示本机输入与原编程大师历史，不是群成员的完整聊天记录。", "Feishu group delivery · Local submissions and former Code Master history, not the group's full timeline."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(TF.spacingSM)
+            } else {
+                AgentStatusStrip(snapshot: agentStatusStore.snapshot)
+            }
 
             Divider()
 
-            if !activeTasks.isEmpty {
+            if !selection.isBackupGroup && !activeTasks.isEmpty {
                 taskBar
             }
 
             ScrollViewReader { proxy in
+                let deliveryStates = selection.isBackupGroup ? appState.inputBackup.deliveryStates() : [:]
                 ScrollView {
                     LazyVStack(spacing: ChatLayoutMetrics.timelineTurnSpacing / 2) {
                         if conversationTimelineItems.isEmpty {
@@ -378,7 +458,7 @@ struct ChatWindowView: View {
                         } else {
                             ForEach(conversationTimelineItems) { item in
                                 VStack(spacing: ChatLayoutMetrics.timelineTurnSpacing / 2) {
-                                    conversationTimelineTurn(item)
+                                    conversationTimelineTurn(item, deliveryStates: deliveryStates)
                                     Divider()
                                         .opacity(0.55)
                                 }
@@ -386,7 +466,7 @@ struct ChatWindowView: View {
                             }
                         }
 
-                        if let engine = engine {
+                        if !selection.isBackupGroup, let engine = engine {
                             ForEach(Array(engine.eventHandler.taskProgress), id: \.key) { _, progress in
                                 TaskProgressBar(progress: progress)
                                     .padding(.horizontal, 12)
@@ -436,7 +516,7 @@ struct ChatWindowView: View {
 
             Divider()
 
-            if appState.inputBackup.configuration != nil || backupSubmissionError != nil {
+            if selection.isBackupGroup || backupSubmissionError != nil {
                 Text(backupSubmissionError ?? appState.inputBackup.statusText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -444,13 +524,38 @@ struct ChatWindowView: View {
                     .padding(.vertical, TF.spacingXS)
             }
 
+            if selection.isBackupGroup {
+                contextProjectPicker
+                ContextPrivateInboxView(store: appState.privateDraftStore, scope: appState.inputBackup.attributionScope, request: appState.inputBackup.privateContextRequest, currentScope: appState.inputBackup.attributionScopeForDisplay)
+                    .id("private|" + retainedScopeKey)
+                ContextWeeklyReviewView(scope: appState.inputBackup.attributionScope, fetch: appState.inputBackup.fetchWeeklySources)
+                    .id(retainedScopeKey)
+                Button(L("核对保留原文", "Review retained originals")) {
+                    loadRetainedPage(offset: 0, restart: true)
+                }
+                .padding(.horizontal, TF.spacingMD)
+                RetainedContextInputsView(inputs: retainedReviewKey == retainedScopeKey ? retainedReview : [],
+                    page: retainedReviewKey == retainedScopeKey ? retainedPage : nil,
+                    error: retainedReviewKey == retainedScopeKey ? retainedReviewError : "",
+                    previous: { if let page = retainedPage { loadRetainedPage(offset: max(0, page.offset - 20)) } },
+                    next: { if let offset = retainedPage?.nextOffset { loadRetainedPage(offset: offset) } },
+                    onCopyRefused: {
+                        retainedReview = []; retainedPage = nil; retainedReviewKey = retainedScopeKey
+                        retainedReviewError = L("复制未执行，原剪贴板未改变；身份或记录已变化，请重新核对保留原文。", "Copy refused; clipboard unchanged. Identity or record changed; review originals again.")
+                    },
+                    mayCopy: appState.inputBackup.canReview)
+            }
+
             ChatInputBar(
                 textInput: $textInput,
-                selectedAgent: selectedAgent,
+                selectedAgent: selection.localHistoryID ?? "",
                 onSend: { text in
-                    saveTextMessage(text)
-                }
+                    guard selection.localHistoryID == conversationID, localDraftAccountKey == accountKey else { return false }
+                    return saveTextMessage(text)
+                },
+                onDraftStart: beginContextDraft
             )
+            .id((selection.localHistoryID ?? "") + "|" + localDraftAccountKey)
             .background(TF.surface)
         }
         .frame(minWidth: ChatLayoutMetrics.conversationMinWidth, maxWidth: .infinity)
@@ -489,8 +594,8 @@ struct ChatWindowView: View {
 
     private var conversationTimelineItems: [ConversationTimelineItem] {
         var items = messages.map(ConversationTimelineItem.voice)
-        items.append(contentsOf: agentMessages.map(ConversationTimelineItem.agent))
-        if let engine {
+        if !selection.isBackupGroup { items.append(contentsOf: agentMessages.filter { $0.agentId == selectedAgent }.map(ConversationTimelineItem.agent)) }
+        if !selection.isBackupGroup, let engine {
             items.append(contentsOf: engine.eventHandler.permissionRequests
                 .filter { $0.agentId == selectedAgent }
                 .map(ConversationTimelineItem.permission))
@@ -504,13 +609,13 @@ struct ChatWindowView: View {
     }
 
     @ViewBuilder
-    private func conversationTimelineTurn(_ item: ConversationTimelineItem) -> some View {
+    private func conversationTimelineTurn(_ item: ConversationTimelineItem, deliveryStates: [String: InputBackupDeliveryState]) -> some View {
         switch item {
         case .voice(let message):
             ChatArea(
-                agent: selectedAgent,
+                agent: selection.localHistoryID ?? "",
                 message: message,
-                agents: agents,
+                agents: selection.isBackupGroup ? [] : agents,
                 onForward: { message, targetAgent in
                     forwardMessage(message, to: targetAgent)
                 },
@@ -521,6 +626,29 @@ struct ChatWindowView: View {
                 translationContent: AnyView(localTranslationActions(message.id).resultBlock),
                 translationActions: AnyView(localTranslationActions(message.id))
             )
+            if selection.isBackupGroup, let state = deliveryStates[message.id] {
+                HStack(spacing: TF.spacingSM) {
+                    Label(state.label, systemImage: state == .delivered ? "checkmark.circle" : "clock")
+                    if state != .local && state != .delivered && state != .conflict {
+                        Button(L("核对状态", "Check status")) {
+                            Task {
+                                if let config = appState.inputBackup.configuration {
+                                    await appState.inputBackup.refreshReceipts(configuration: config, eventID: message.id)
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(appState.inputBackup.refreshing)
+                        .help(appState.inputBackup.refreshing ? L("正在核对投递状态，请稍候", "Checking delivery status; please wait") : state.label)
+                        .accessibilityLabel(L("核对这条输入的飞书投递状态", "Check Feishu delivery status for this input"))
+                    }
+                }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, TF.spacingMD)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(state.label)
+            }
         case .agent(let message):
             let agentInfo = agents.first(where: { $0.id == message.agentId })
             AgentTimelineTurn(
@@ -669,7 +797,7 @@ struct ChatWindowView: View {
             // This wire schema has no explicit archived/deleted state. Omission is
             // not a tombstone; keep previously observed agents during reconnects.
             engineAgents = SidebarRoster.merge(local: engineAgents, engine: snapshot.agents.map(\.agent), id: \.id)
-            agents = SidebarRoster.merge(local: localAgents, engine: engineAgents, id: \.id)
+            agents = AgentRosterPolicy.curated(engineAgents, local: localAgents)
             if approvalConversationAgentID != selectedAgent {
                 let reconciled = SidebarRoster.reconcile(selection, ids: agents.map(\.id))
                 if reconciled != selection { appState.feishuConversations.select(reconciled) }
@@ -709,8 +837,11 @@ struct ChatWindowView: View {
     private func loadAgents() async {
         let scannedAgents = await WorkspaceScanner.shared.scanAgents()
         let storedAgents = await agentStore.allAgents()
-        localAgents = SidebarRoster.merge(local: storedAgents, engine: scannedAgents, id: \.id)
-        agents = SidebarRoster.merge(local: localAgents, engine: engineAgents, id: \.id)
+        localAgents = AgentRosterPolicy.curated(scannedAgents, local: storedAgents)
+        agents = AgentRosterPolicy.curated(engineAgents, local: localAgents)
+        if selection == .agent("general") || selection == .agent("coding") {
+            appState.feishuConversations.select(.backupGroup)
+        }
     }
 
     private func loadCounts() async {
@@ -718,10 +849,10 @@ struct ChatWindowView: View {
     }
 
     private func loadMessages() async {
-        guard selection.agentID != nil else { return }
-        let requestedAgent = selectedAgent
+        guard selection.localHistoryID != nil else { return }
+        let requestedAgent = selection.localHistoryID!
         let records = await historyStore.fetchByAgent(requestedAgent, limit: 200).reversed()
-        guard requestedAgent == selectedAgent, !Task.isCancelled else { return }
+        guard requestedAgent == selection.localHistoryID, !Task.isCancelled else { return }
         messages = records.map { record in
             VoiceMessage(
                 id: record.id,
@@ -774,6 +905,7 @@ struct ChatWindowView: View {
     // MARK: - Task Creation
 
     private func createTask(from msg: VoiceMessage, assignTo agentId: String) {
+        guard !selection.isBackupGroup, Agent.defaults.contains(where: { $0.id == agentId }) else { return }
         Task {
             let intent = await IntentRecognizer.shared.parseIntent(
                 message: msg.text, targetAgent: agentId
@@ -867,10 +999,189 @@ struct ChatWindowView: View {
         }
     }
 
+    private var contextCaptureActive: Bool {
+        switch appState.barPhase {
+        case .preparing, .recording, .processing: return true
+        default: return false
+        }
+    }
+
+    private func loadRetainedPage(offset: Int, restart: Bool = false) {
+        let owner = retainedScopeKey
+        guard restart || retainedReviewKey == owner else { retainedReview = []; retainedPage = nil; return }
+        do {
+            let page = try appState.inputBackup.retainedPage(offset: offset, snapshot: restart ? nil : retainedPage?.snapshot)
+            guard retainedScopeKey == owner else { retainedReview = []; retainedPage = nil; return }
+            retainedReview = page.items; retainedPage = page; retainedReviewKey = owner; retainedReviewError = ""
+        } catch {
+            retainedReview = []; retainedPage = nil; retainedReviewKey = owner
+            retainedReviewError = L("保留记录已变化或身份不可用；请重新点击核对保留原文。未重发或删除记录。", "Retained records changed or identity unavailable; review originals again. Nothing resent or deleted.")
+        }
+    }
+
+    private var retainedScopeKey: String {
+        localDraftAccountKey + "|" + (appState.inputBackup.configuration?.endpoint.absoluteString ?? "") + "|" + (appState.inputBackup.configuration?.targetID ?? "") + "|" + String(appState.inputBackup.configurationRevision)
+    }
+
+    private var projectCatalogScope: String {
+        localDraftAccountKey + "|" + (appState.inputBackup.configuration?.endpoint.absoluteString ?? "")
+    }
+
+    private var projectPreferenceKey: String { "vox_context_recent_project|" + projectCatalogScope }
+
+    private func beginContextDraft() {
+        guard selection.isBackupGroup else { return }
+let scope = try? appState.inputBackup.attributionScope()
+        contextDraft.begin(project: scope != nil && scope == contextProjectsCredentialScope ? authorizedContextProjects.first(where: { $0.id == selectedProjectID })?.snapshot : nil, accountScope: localDraftAccountKey, credentialScope: scope)
+        selectedProjectID = contextDraft.project?.id ?? ""
+    }
+
+    private var authorizedContextProjects: [InputBackupProject] {
+        contextProjectsScope == projectCatalogScope ? contextProjects : []
+    }
+
+    private var contextProjectPicker: some View {
+        VStack(alignment: .leading, spacing: TF.spacingXS) {
+            HStack(spacing: TF.spacingSM) {
+                Picker(L("项目", "Project"), selection: Binding(get: { selectedProjectID }, set: selectContextProject)) {
+                    Text(L("未指定项目", "No project selected")).tag("")
+                    ForEach(authorizedContextProjects) { project in Text(project.name + " · " + project.repositoryId + " · " + project.id).tag(project.id) }
+                    if let frozen = contextDraft.project, contextDraft.accountScope == localDraftAccountKey, !authorizedContextProjects.contains(where: { $0.id == frozen.id }) {
+                        Text(frozen.repositoryID + L("（原项目）", " (original project)")).tag(frozen.id)
+                    }
+                }
+                .disabled(contextDraft.frozen || contextCaptureActive || projectCatalogLoading)
+                .accessibilityLabel(L("输入归属项目", "Project for this input"))
+                Button(L("刷新目录", "Refresh projects")) { Task { await refreshProjectCatalog() } }
+                    .disabled(projectCatalogLoading || contextCaptureActive)
+                Button(L("核对本机仓库", "Inspect local repository")) { inspectContextRepository() }
+                    .disabled(contextDraft.frozen || contextCaptureActive || repositoryInspecting)
+                    .accessibilityLabel(L("只读核对本机代码仓库，不更改输入归属", "Inspect local repository read-only; attribution stays unchanged"))
+                if projectCatalogLoading || repositoryInspecting { ProgressView().controlSize(.small) }
+            }
+            if contextDraft.frozen && contextDraft.accountScope == localDraftAccountKey {
+                Text(L("本次输入归属已固定：", "Attribution fixed for this input: ") + (contextDraft.project?.repositoryID ?? L("未指定", "Unspecified")))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text(L("先选择项目再输入；清空草稿后可切换。目录加载前输入会固定为未指定项目。", "Select a project before typing; clear the draft to switch. Input started before loading stays unattributed."))
+                .font(.caption).foregroundStyle(.secondary)
+            if let projectCatalogMessage { Text(projectCatalogMessage).font(.caption).foregroundStyle(.secondary) }
+            if let repositoryInspectionMessage { Text(repositoryInspectionMessage).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(.horizontal, TF.spacingMD).padding(.vertical, TF.spacingXS)
+    }
+
+    private func inspectContextRepository() {
+        guard selection.isBackupGroup, !contextDraft.frozen, !contextCaptureActive, !repositoryInspecting else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = L("只读核对", "Inspect read-only")
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        let requestID = UUID()
+        let scope = projectCatalogScope
+        repositoryInspectionID = requestID
+        repositoryInspecting = true
+        Task { @MainActor in
+            defer { if repositoryInspectionID == requestID { repositoryInspecting = false } }
+            do {
+                let inspection = try await ContextRepositoryResolver.inspect(directory: directory)
+                guard repositoryInspectionID == requestID, projectCatalogScope == scope, selection.isBackupGroup else { return }
+                let matches = authorizedContextProjects.filter { inspection.repositories.contains($0.repositoryId) }
+                repositoryInspectionMessage = matches.isEmpty
+                    ? L("未找到可核对的授权项目；归属保持不变。", "No matching authorized project; attribution unchanged.")
+                    : L("可核对项目：", "Matching projects: ") + matches.map { $0.name + " · " + $0.repositoryId }.joined(separator: "; ") + L("。请在项目菜单中明确选择；归属未自动修改。", ". Choose explicitly in the project menu; attribution was not changed automatically.")
+            } catch {
+                guard repositoryInspectionID == requestID, projectCatalogScope == scope, selection.isBackupGroup else { return }
+                repositoryInspectionMessage = L("无法只读解析此目录；请手动选择项目。", "Cannot inspect this directory read-only; select a project manually.")
+            }
+        }
+    }
+
+    private func selectContextProject(_ value: String) {
+        guard value != selectedProjectID, !contextDraft.frozen, textInput.isEmpty, !contextCaptureActive, !projectCatalogLoading,
+              authorizedContextProjects.contains(where: { $0.id == value }) || value.isEmpty else { return }
+        selectedProjectID = value
+        UserDefaults.standard.set(value, forKey: projectPreferenceKey)
+    }
+
+    @MainActor private func refreshProjectCatalog() async {
+        let scope = projectCatalogScope
+        let fetchID = UUID()
+        projectFetchID = fetchID
+        guard selection.isBackupGroup, appState.feishuAccount.profile != nil, !appState.feishuAccount.loginBlocked,
+              appState.inputBackup.configuration != nil else {
+            contextProjects = []
+            if !contextDraft.frozen { selectedProjectID = "" }
+            projectCatalogMessage = nil; projectCatalogLoading = false
+            return
+        }
+        projectCatalogLoading = true
+        defer { if projectFetchID == fetchID { projectCatalogLoading = false } }
+        do {
+            let credentialScope = try appState.inputBackup.attributionScope()
+            let projects = try await appState.inputBackup.fetchProjects()
+            guard projectFetchID == fetchID, projectCatalogScope == scope,
+                  try appState.inputBackup.attributionScope() == credentialScope else { return }
+            contextProjects = projects
+            contextProjectsCredentialScope = credentialScope
+            contextProjectsScope = scope
+            if !contextDraft.frozen {
+                let recent = UserDefaults.standard.string(forKey: projectPreferenceKey) ?? ""
+                selectedProjectID = projects.contains(where: { $0.id == recent }) ? recent : ""
+            }
+            projectCatalogMessage = projects.isEmpty ? L("管理员尚未授权项目；可以先记录未指定项目的输入。", "No authorized projects yet; you can record unattributed input.") : nil
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled, projectFetchID == fetchID, projectCatalogScope == scope else { return }
+            contextProjects = []
+            if !contextDraft.frozen { selectedProjectID = "" }
+            projectCatalogMessage = L("项目目录暂不可用；原输入保留，未选项目仍可记录。", "Project catalog unavailable; draft retained. Unattributed input can still be recorded.")
+        }
+    }
+
+    private var localDraftAccountKey: String {
+        let profile = appState.feishuAccount.profile
+        return [appState.feishuAccount.endpoint, profile?.tenantKey ?? "", profile?.openId ?? ""].joined(separator: "|")
+    }
+
     private func saveTextMessage(_ text: String) -> Bool {
-        guard selection.agentID != nil else { return false }
+        guard !contextDraft.frozen || contextDraft.accountScope == localDraftAccountKey else {
+            backupSubmissionError = L("账号已变更，原草稿不能跨账号发送。", "Account changed; this draft cannot be sent by another account.")
+            return false
+        }
+        beginContextDraft()
+        guard !selection.isBackupGroup || contextDraft.credentialScope != nil else {
+            backupSubmissionError = L("请重新登录后清空并重新开始本次输入；原草稿仍保留。", "Sign in, then clear and restart this input; original draft retained.")
+            return false
+        }
+        guard let historyID = selection.localHistoryID else { return false }
+        guard selection.isBackupGroup || Agent.defaults.contains(where: { $0.id == selectedAgent }) else { return false }
         let repository: String?
-        do { repository = try ChatSubmissionSettings.repository() }
+        do {
+            if selection.isBackupGroup {
+                guard appState.feishuAccount.profile != nil, !appState.feishuAccount.loginBlocked else {
+                    backupSubmissionError = L("请先登录团队飞书账号。", "Sign in to your team Feishu account first.")
+                    return false
+                }
+                guard let config = appState.inputBackup.configuration else {
+                    backupSubmissionError = L("请在同步设置中启用备份并保存有效配置。", "Enable backup and save a valid configuration in Sync settings.")
+                    return false
+                }
+                guard config.endpoint.absoluteString == InputBackupConfiguration.teamEndpoint,
+                      (try? InputBackupConfiguration(endpoint: appState.feishuAccount.endpoint, targetID: "login").endpoint.absoluteString) == InputBackupConfiguration.teamEndpoint else {
+                    backupSubmissionError = L("登录与备份服务地址必须使用团队云地址。", "Login and backup must use the team cloud address.")
+                    return false
+                }
+                guard config.targetID == InputBackupConfiguration.teamTargetID else {
+                    backupSubmissionError = L("备份目标必须为 Open Context Flow，请检查同步设置。", "Set the backup target to Open Context Flow in Sync settings.")
+                    return false
+                }
+                repository = selection.executionRepository { nil }
+            } else { repository = try selection.executionRepository { try ChatSubmissionSettings.repository() } }
+        }
         catch {
             backupSubmissionError = error.localizedDescription
             return false
@@ -893,11 +1204,11 @@ struct ChatWindowView: View {
             status: "completed",
             characterCount: text.count,
             asrProvider: nil,
-            agent: selectedAgent
+            agent: historyID
         )
-        if let configuration = appState.inputBackup.configuration {
+        if selection.usesInputBackup, let configuration = appState.inputBackup.configuration {
             do {
-                try appState.inputBackup.enqueue(eventID: record.id, text: text, configuration: configuration)
+                try appState.inputBackup.enqueue(eventID: record.id, text: text, configuration: configuration, project: selection.isBackupGroup ? contextDraft.project : nil, expectedScope: selection.isBackupGroup ? contextDraft.credentialScope : nil)
                 backupSubmissionError = nil
                 Task { await appState.inputBackup.flush(configuration: configuration) }
             } catch {
@@ -933,7 +1244,7 @@ struct ChatWindowView: View {
                 } catch {
                     agentMessages.append(AgentChatMessage(
                         taskId: "",
-                        agentId: "system",
+                        agentId: targetAgent,
                         type: .error,
                         content: error.localizedDescription,
                         seq: 0,

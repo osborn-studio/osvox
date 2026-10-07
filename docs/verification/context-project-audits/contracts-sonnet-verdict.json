@@ -1,0 +1,23 @@
+{
+  "review_type": "completed tools-disabled static review; tests not run by model",
+  "baseline_commit": "5700b2e",
+  "accepted_final_audit": true,
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 2448,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 14781,
+      "webSearchRequests": 0,
+      "costUSD": 0.0840418,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 1616,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result": "**Verdict: no confirmed blockers.** The schemas and tests you pasted hold up on static review.\n\n- **Identity and cursor helper:** `^[A-Za-z0-9_-]+$` plus the `\\s` refine rejects LF, CRLF and any embedded whitespace. `cursorSchema.unwrap()` returns the refined schema, so the query and weekly-draft cursors get the same check.\n- **Timestamps:** `datetime({offset:true})` plus `value === value.trim()` is sound. Naive and date-only values fail.\n- **Microsecond window:**\n  - Negative epochs are correct. For `1969-12-31T23:59:59.999998Z`, `Date.parse` gives -1 ms, so `-1000n + 998n = -2µs`.\n  - The year-0 and year-10000 boundaries (UTC after offset) and the exact 31-day cap are handled, and the fixtures cover them.\n- **Week:** Monday-only, with a representable end date. The `0000-01-03` and `9999-12-27` cases are rejected.\n- **Page and draft:** `hasMore` must match `nextCursor`, duplicate `eventId`s are rejected, and the literal scope, coverage, kind and `requiresUserReview` fields are pinned. Strict objects reject actor selectors and extra fields.\n- **Repository:** the shape regex and the whitespace and dot-segment refine are redundant but harmless, and the path and credential tests cover them.\n\n**Correction to the stated premise (not a blocker):** in JavaScript, `$` without the `m` flag matches only at end of input. The \"trailing newline\" behavior belongs to Python and PCRE, so the original regexes were not vulnerable in the way described. The whitespace refines and the trim check are harmless defense in depth, and the LF/CRLF tests are valid regression guards. I would not describe this in the docs as a fix for a JS regex quirk.\n\n**Non-blocking notes (unverified, no action required for this verdict):**\n- The cursor alphabet `[A-Za-z0-9_-]` must match what Python emits. A padded base64 cursor with `=` would be rejected. The golden fixtures only prove this if they contain a non-null cursor.\n- `text.max(8192)` counts UTF-16 units, while Python counts code points, so astral-heavy text near the limit could be stricter in TS than in Python.\n\nSince no private, model, report or UI consumer is mounted, nothing downstream can be affected by either note today."
+}

@@ -1,0 +1,18 @@
+{
+  "currentCodeCommit": "52f2297346b9cb28b04e3aa15ae031514dc976db",
+  "finalInputs": "policy-final-inputs.json",
+  "finalReproduction": "policy-clean-clone-receipt.json",
+  "finalStaticAudit": "policy-review.md",
+  "superseded": [
+    "policy-frozen-inputs.json",
+    "policy-full-safety.log",
+    "policy-online_csr.log"
+  ],
+  "notes": [
+    "Historical raw receipts are preserved, not relabeled as current passes.",
+    "Runner hash is bound externally in final inputs; no impossible circular self-hash guarantee. Trusted repository and owned fixture only.",
+    "Matcher shim is scoped to actual Metro caller shapes, not replacement of all micromatch public APIs.",
+    "CSR scenario counter is an assertion, not independent evidence.",
+    "Max modelUsage list pricing is not measured Actions spend or demonstrated savings."
+  ]
+}

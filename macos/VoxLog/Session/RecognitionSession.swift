@@ -15,6 +15,8 @@ enum RecognitionOutputDestination: Sendable, Equatable {
     case composer
     case feishuDraft(UUID)
 
+    var persistsGenericHistory: Bool { self == .systemInput }
+
     var isFeishuDraft: Bool { if case .feishuDraft = self { return true }; return false }
 }
 
@@ -53,7 +55,7 @@ actor RecognitionSession {
     private var asrClient: (any SpeechRecognizer)?
 
     /// VoxLog: current agent for message attribution
-    var currentAgent: String = "general"
+    var currentAgent: String = "osborn_pa"
 
     func setAgent(_ agent: String) {
         currentAgent = agent
@@ -778,27 +780,29 @@ actor RecognitionSession {
                     }
                 }
 
-                // Save to history
-                let recordId = UUID().uuidString
-                let status: String
-                if destination == .composer { status = "composer" }
-                else if aborted { status = "aborted" }
-                else if llmFailed { status = "llm_error" }
-                else if needsBatchFallback { status = "stream_recovered" }
-                else { status = "completed" }
-                await historyStore.insert(HistoryRecord(
-                    id: recordId,
-                    createdAt: Date(),
-                    durationSeconds: duration,
-                    rawText: rawText,
-                    processingMode: frozenMode == .direct ? nil : frozenMode.name,
-                    processedText: processedText,
-                    finalText: finalText,
-                    status: status,
-                    characterCount: finalText.count,
-                    asrProvider: frozenProvider.displayName,
-                    agent: frozenAgent
-                ))
+                // Composer text is a draft; the Send action persists the final input.
+                // Do not duplicate/export an unsubmitted group or Agent draft.
+                if destination.persistsGenericHistory {
+                    let recordId = UUID().uuidString
+                    let status: String
+                    if aborted { status = "aborted" }
+                    else if llmFailed { status = "llm_error" }
+                    else if needsBatchFallback { status = "stream_recovered" }
+                    else { status = "completed" }
+                    await historyStore.insert(HistoryRecord(
+                        id: recordId,
+                        createdAt: Date(),
+                        durationSeconds: duration,
+                        rawText: rawText,
+                        processingMode: frozenMode == .direct ? nil : frozenMode.name,
+                        processedText: processedText,
+                        finalText: finalText,
+                        status: status,
+                        characterCount: finalText.count,
+                        asrProvider: frozenProvider.displayName,
+                        agent: frozenAgent
+                    ))
+                }
             }
 
             // Note: injectionAborted and llmFailed info is already conveyed

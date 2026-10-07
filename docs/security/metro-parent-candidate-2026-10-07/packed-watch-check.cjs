@@ -1,0 +1,14 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),Module=require('node:module'),{createRequire}=Module;
+const root=path.resolve('build/metro-parent-experiment/consumer/node_modules');
+const families=['metro/node_modules/metro-file-map/src','@expo/metro-file-map/build','metro-file-map/src'];
+let calls=0;
+function boundedSome(pm,list,patterns,opts){const globs=[].concat(patterns),items=[].concat(list);if(globs.length>256||items.length>4096)throw Error('candidate input bound');for(const p of globs){const s=String(p);if(s.length>8192)throw Error('candidate pattern bound');let depth=0,escaped=false;for(const c of s){if(escaped){escaped=false;continue;}if(c==='\\'){escaped=true;continue;}if(c==='{'){if(++depth>64)throw Error('candidate nesting bound');}else if(c==='}')depth=Math.max(0,depth-1);}calls++;if(items.some(pm(s,opts)))return true;}return false;}
+const original=Module._load;
+Module._load=function(n,parent,...rest){if(n==='picomatch'&&parent&&families.some(f=>parent.filename===path.join(root,f,'watchers/common.js'))){const pm=original.call(this,n,parent,...rest);return (...args)=>{calls++;return pm(...args);};}if(n==='micromatch'&&parent&&families.some(f=>parent.filename===path.join(root,f,'watchers/common.js'))){const pm=createRequire(parent.filename)('picomatch');return {some:(...a)=>boundedSome(pm,...a)};}return original.call(this,n,parent,...rest);};
+(async()=>{
+ for(const family of families){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vox-synthetic-watch-'));const {default:Watcher}=require(path.join(root,family,'watchers/FallbackWatcher.js'));const watcher=new Watcher(dir,{globs:['**/*.{js,ts}'],dot:false});const events=[];let timer;
+ try{const received=new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('watch event timeout')),5000);watcher.onError(reject);watcher.onFileEvent(e=>{events.push(e);if(e.relativePath==='accepted.ts')resolve();});});await watcher.startWatching();fs.writeFileSync(path.join(dir,'ignored.txt'),'synthetic');fs.writeFileSync(path.join(dir,'.hidden.js'),'synthetic');fs.writeFileSync(path.join(dir,'accepted.ts'),'synthetic');await received;await new Promise(r=>setTimeout(r,350));assert(!events.some(e=>e.relativePath==='ignored.txt'||e.relativePath==='.hidden.js'));assert(events.some(e=>e.relativePath==='accepted.ts'));console.log('PASS real fs watcher',family);}finally{clearTimeout(timer);await watcher.stopWatching();fs.rmSync(dir,{recursive:true,force:true});}}
+ assert(calls>0);console.log('PASS actual installed parent picomatch factory calls',calls);
+ console.log('EXPERIMENT ONLY: no pattern limits adopted in parent adapters, negative-event350ms finite window, no native/Watchman/Windows acceptance');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{Module._load=original;});

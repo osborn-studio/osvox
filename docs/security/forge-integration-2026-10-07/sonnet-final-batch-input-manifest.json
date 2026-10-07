@@ -1,0 +1,130 @@
+{
+  "sourceCommit": "e4fc454",
+  "files": [
+    {
+      "path": "security/mobile-candidate/cert.patch",
+      "sha256": "a4b9bfd91f208d32813471dadc8a41f0de0049985b29116c61ddbe9177882109"
+    },
+    {
+      "path": "security/mobile-candidate/cli.patch",
+      "sha256": "ca8a8c86db3d6329bece69973a0954968aba68172280dbf93662267d0ead64db"
+    },
+    {
+      "path": "security/mobile-candidate/expected-artifacts.json",
+      "sha256": "e52448181b78e39f57e350d1af18ba73c307ad7d875fc546794af3ba2f2f959c"
+    },
+    {
+      "path": "security/mobile-candidate/expo5703.patch",
+      "sha256": "964e8edca5c343f25133174738e2e5acf5753693f95fda2a1294cc813aa9abcc"
+    },
+    {
+      "path": "security/mobile-candidate/frozen-manifest.json",
+      "sha256": "4dbf8afcd9c41f538b575a0f80aff283e9fcf209d478ef4a5eaaf73c78ff6ba1"
+    },
+    {
+      "path": "security/mobile-candidate/legacy-oracle-dispatch.patch",
+      "sha256": "bc0ca094d350136bb54985c6ec9a2426fb2c0647522e7de8720dbe48e7a4fe0c"
+    },
+    {
+      "path": "security/mobile-candidate/metro0844.patch",
+      "sha256": "b76422be89270e74f01517842b7d2b31aa427cae3f099b32157b911bda7e3d87"
+    },
+    {
+      "path": "security/mobile-candidate/metro0845.patch",
+      "sha256": "0c7e4444e61470885372b923ad63c35b339b9fcea42d1874bdb958604e9e7994"
+    },
+    {
+      "path": "security/mobile-candidate/provenance.cjs",
+      "sha256": "0ab496bd8063a2160da3935e6e726bb9d946accf89b7373864eb5ac244c8c53a"
+    },
+    {
+      "path": "security/mobile-candidate/source-patches.json",
+      "sha256": "a6e4b4834ff4df8ede9a70b9f057af7c26be5a1a8631a278f15410cd2cd16fdb"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_attacks.cjs",
+      "sha256": "728e43d4145c0ad3edae0a2f8049d9b040e6df808b395a6ed0e00b40795851ec"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_builder.py",
+      "sha256": "2f6009481b6d6a8ee2039a43fe9caa265868c9035f607b5a5142f9ec90fd79a8"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_cli.cjs",
+      "sha256": "7316be27901b439e0f6b7de485020af6bf29dd4aeacf359b144da0114b3c0cdd"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_gate_mutations.cjs",
+      "sha256": "6d775288760b5b99f85e595933177761e3dcbd05cc2094d61fc6393eff9fc95a"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_online_csr.cjs",
+      "sha256": "f9af79390f0384a08d9cb8471bccdb1a1189c935a3755e49efe4763415ec496d"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_provenance.cjs",
+      "sha256": "fdc2b153ac9a6022f5087844fea10dc0fbdee238b684431a61ae772ef744dfa1"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_provenance_tests.cjs",
+      "sha256": "5bbb2ada5992b84adf3e82b3cdd4c61f9568cf1be14ebeea408eeebe808ab1dd"
+    },
+    {
+      "path": "scripts/verify_mobile_candidate_safety.cjs",
+      "sha256": "096460c676e716a47924931828389bacff8733eafa4f613b74360155f1316743"
+    },
+    {
+      "path": "scripts/build_mobile_security_candidates.py",
+      "sha256": "216d4c36cfc23576b0561e9a8533c56ba71b8e3913c52c9017bd4bdc62087777"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/README.md",
+      "sha256": "a85e745f99e988fa4f4e135b11d4b6946c8381f9ba5cf7ad1091aa2b57f03619"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/sonnet-shared-cache-review.md",
+      "sha256": "f6915c071431503eae319731cc104dca5079ed27ca88417a5ab104b57cfdb60d"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-stage-receipts.json",
+      "sha256": "fda9382997e573d448a0d64be7a1871f0a1c7f76b194fb94c342d687b5e7fe1a"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-final-receipts.json",
+      "sha256": "0f98f671e2dc39b2d9e1059eee4681307860b0a2a50e14acf18396ce6d54dbcb"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-online.log",
+      "sha256": "79acd50723863b34d24b4631becf5caa50145f088b6e1b452839102993467050"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-cli.log",
+      "sha256": "eebafc666ab96d1b00885b39029a62c1771665b293b1734168949adefe8b155a"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-safety.log",
+      "sha256": "39f146d174b980ae97fd183fdd68650398459ae9939e627b33aecec3f2d721b0"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-audit.log",
+      "sha256": "a56f12808c4b49ed6c46f4b02977736d082b7a5be74e512f179bfef02f18da9a"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-vitest.log",
+      "sha256": "80619aff3d64c143896f5fb103dbfbfdc92045630393902d1f8d8759d06f0aa8"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-final-provenance.log",
+      "sha256": "1c16221b32ddf2e5278c214f42de23b4795e1d48f3c0f108dd26300cfae40e74"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-final-builder.log",
+      "sha256": "a587b63552d56834dddac58641544d6b395096fa0b2ffc3a20f962edfc22b813"
+    },
+    {
+      "path": "docs/security/forge-integration-2026-10-07/batch-final-mutations.log",
+      "sha256": "b735c4c11ded22b321ef0e50ba2ce30b5b6953b84ae4a86094f8dd4942403499"
+    }
+  ],
+  "inputSHA256": "c83334638598579275a36e99069e3d8d094adc0639259533d1e8fbf2a2115ecc"
+}

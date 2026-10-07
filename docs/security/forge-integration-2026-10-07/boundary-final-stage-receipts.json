@@ -1,0 +1,168 @@
+{
+  "binding": {
+    "baseCommit": "e4fc45494323509ed89fe3156f77c4a803f2f74c",
+    "sourcePatchesSHA256": "09c0eaca025b7ad7610a1c274e5ed27715f5226f3f678c2481ce0e2e840e7955",
+    "manifestSHA256": "fed19de60134130c58258a838ed9e6d890206e6c6c2c8f6de447e93fef641b0c",
+    "lockSHA256": "3dc1b8381faee3096a82252920d68597ae68791228a08dae7b85d3938ff11d8f",
+    "artifacts": {
+      "metro0844": {
+        "filename": "metro-file-map-0.84.4.tgz",
+        "integrity": "sha512-7Mkume9V3layLV+HaFKaYYAzzLYLeUIcUetXqB64yx7LMDbHdMLuP04utc2m9ZHmIjjsq75HjV8iUaN1r/N8XA==",
+        "sha256": "87bd43211e125ff0f1f6e3153692ad1dec20e5d919b6b68d83a0294ec7e2f530"
+      },
+      "metro0845": {
+        "filename": "metro-file-map-0.84.5.tgz",
+        "integrity": "sha512-S65SIqMCiflS7LFeJzT+wQJTZpd7NluWLtZif6+BME9u1ac2GLkaNkSskhINCWvmWFT/GjYUtTpOGWC7TCY60w==",
+        "sha256": "c3efaf64047ae51842b9c93c10d64d9387226f0836677fc4f4092265f9e956b6"
+      },
+      "expo5703": {
+        "filename": "expo-metro-file-map-57.0.3.tgz",
+        "integrity": "sha512-ODmkm4y01ub/Zp8bjRm7pRmh4SnK6bs4ADsDZUeUN+qlFaETUjtanS+7HfFEY7Q5x+I3XDnYiUqDLqqyjLbasA==",
+        "sha256": "c3c7339c41de5943da5e3c020d65da2773cb82984965365ab9525738d661a7b2"
+      },
+      "cert": {
+        "filename": "expo-code-signing-certificates-0.0.6.tgz",
+        "integrity": "sha512-MGwmXRJk3bzsoGd9t3UiOtaAESVK41QiWIvCNAokzCis0SNpBrJj50d4+dF3Kj468kUlsUv0bYSgjBIk+6d/QA==",
+        "sha256": "247db990368577d7a6263e945b4085fc338dca79c25cb74760c31398f5d53be5"
+      },
+      "cli": {
+        "filename": "expo-cli-57.0.27.tgz",
+        "integrity": "sha512-6Yz7AzVRFm2Hf04bHAD6/4Bo578fkaYqKO9rxMV5l5phivacYf41La0w2QXrdhLb/18CIwapOMg+PZ75y2msxA==",
+        "sha256": "66d9e57b47ec4839997b5998fc75fd44a0a1830b0695cfb2c977abd59b91c75a"
+      }
+    },
+    "toolchain": {
+      "python": "3.14.5",
+      "node": "v26.5.0",
+      "npm": "11.17.0"
+    }
+  },
+  "stages": [
+    {
+      "name": "boundary-final-cli",
+      "argv": [
+        "node",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_cli.cjs",
+        "--app-root",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 0,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-cli.log",
+      "logSHA256": "eebafc666ab96d1b00885b39029a62c1771665b293b1734168949adefe8b155a"
+    },
+    {
+      "name": "boundary-final-online",
+      "argv": [
+        "node",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_online_csr.cjs",
+        "--app-root",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 0,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-online.log",
+      "logSHA256": "e75e40be0eab00d53c3d31f7ec791e9760f17d39193521a37a14b0402ccc8670"
+    },
+    {
+      "name": "boundary-final-provenance",
+      "argv": [
+        "node",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_provenance_tests.cjs",
+        "--app-root",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 0,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-provenance.log",
+      "logSHA256": "1c16221b32ddf2e5278c214f42de23b4795e1d48f3c0f108dd26300cfae40e74"
+    },
+    {
+      "name": "boundary-final-mutations",
+      "argv": [
+        "node",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_gate_mutations.cjs",
+        "--app-root",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 0,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-mutations.log",
+      "logSHA256": "b735c4c11ded22b321ef0e50ba2ce30b5b6953b84ae4a86094f8dd4942403499"
+    },
+    {
+      "name": "boundary-final-builder",
+      "argv": [
+        "python3",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_builder.py",
+        "--upstream-dir",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/offline-materials"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 0,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-builder.log",
+      "logSHA256": "a587b63552d56834dddac58641544d6b395096fa0b2ffc3a20f962edfc22b813"
+    },
+    {
+      "name": "boundary-final-dispatch",
+      "argv": [
+        "node",
+        "../../scripts/verify_mobile_dependency_defenses.cjs"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 2,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-dispatch.log",
+      "logSHA256": "af76f0b666d7509910c5e49cdc0ab886718cfc0c3130848ae6c1336f27c17254"
+    },
+    {
+      "name": "boundary-final-safety",
+      "argv": [
+        "node",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_safety.cjs",
+        "--app-root",
+        "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 2,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-safety.log",
+      "logSHA256": "39f146d174b980ae97fd183fdd68650398459ae9939e627b33aecec3f2d721b0"
+    },
+    {
+      "name": "boundary-final-types",
+      "argv": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 0,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-types.log",
+      "logSHA256": "35a774fefe37c2bd5bfff99cc959ccd52df6c43a148d8f5b6305ec7b864058bf"
+    },
+    {
+      "name": "boundary-final-vitest",
+      "argv": [
+        "npx",
+        "--no-install",
+        "vitest",
+        "run"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 0,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-vitest.log",
+      "logSHA256": "0320d0d8c37538b88f1a4ffe81c8ac1eda56a9bc49c4f7561bd57775ced84c3d"
+    },
+    {
+      "name": "boundary-final-audit",
+      "argv": [
+        "npm",
+        "audit",
+        "--json"
+      ],
+      "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+      "exitCode": 0,
+      "log": "docs/security/forge-integration-2026-10-07/boundary-final-audit.log",
+      "logSHA256": "a56f12808c4b49ed6c46f4b02977736d082b7a5be74e512f179bfef02f18da9a"
+    }
+  ]
+}

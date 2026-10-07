@@ -3,6 +3,15 @@ import Foundation
 enum SidebarSelection: Equatable, Sendable {
     case agent(String)
     case feishu(String)
+    case backupGroup
+
+    var isBackupGroup: Bool { self == .backupGroup }
+    // This gate is shared by the composer and tested independently of SwiftUI.
+    var usesInputBackup: Bool { isBackupGroup }
+    func executionRepository(_ resolve: () throws -> String?) rethrows -> String? {
+        isBackupGroup ? nil : try resolve()
+    }
+    var localHistoryID: String? { isBackupGroup ? "coding" : agentID }
 
     var agentID: String? {
         if case .agent(let id) = self { return id }
@@ -44,22 +53,20 @@ struct FeishuConversationNavigation {
     }
     private(set) var identity: FeishuConversationIdentity?
     private(set) var conversations: [FeishuConversation] = []
-    private(set) var selection: SidebarSelection = .agent("general")
+    private(set) var selection: SidebarSelection = .backupGroup
     private var generation: UInt64 = 0
-    private var initialSelectionEligible = true
 
     mutating func bind(_ value: FeishuConversationIdentity?) {
         guard value != identity else { return }
         identity = value
         conversations = []
         generation &+= 1
-        if case .feishu = selection { selection = .agent("general") }
+        if case .feishu = selection { selection = .backupGroup }
         // An explicit agent/approval choice is never displaced by a later login.
     }
 
     mutating func select(_ value: SidebarSelection) {
-        initialSelectionEligible = false
-        selection = value
+        selection = value == .agent("coding") ? .backupGroup : value
         generation &+= 1
     }
 
@@ -75,11 +82,8 @@ struct FeishuConversationNavigation {
     mutating func accept(_ values: [FeishuConversation], ticket: Ticket) -> Bool {
         guard identity != nil, isCurrent(ticket) else { return false }
         conversations = values
-        if initialSelectionEligible, let personal = values.first(where: { $0.kind == "personal" }) {
-            selection = .feishu(personal.id)
-            initialSelectionEligible = false
-        } else if case .feishu(let id) = selection, !values.contains(where: { $0.id == id }) {
-            selection = .agent("general")
+        if case .feishu(let id) = selection, !values.contains(where: { $0.id == id }) {
+            selection = .backupGroup
         }
         return true
     }
@@ -87,7 +91,7 @@ struct FeishuConversationNavigation {
     mutating func revoke(_ id: String) {
         conversations.removeAll { $0.id == id }
         generation &+= 1
-        if selection == .feishu(id) { selection = .agent("general") }
+        if selection == .feishu(id) { selection = .backupGroup }
     }
 }
 
@@ -103,7 +107,7 @@ enum SidebarRoster {
     }
 
     static func reconcile(_ selection: SidebarSelection, ids: [String]) -> SidebarSelection {
-        guard case .agent(let id) = selection, !ids.contains(id), let first = ids.first else { return selection }
-        return .agent(first)
+        guard case .agent(let id) = selection, !ids.contains(id) else { return selection }
+        return .backupGroup
     }
 }

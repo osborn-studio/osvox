@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 30756,
+  "stop_reason": "end_turn",
+  "session_id": "9f0bdfcf-53b0-41bf-a63a-2010c7f9bae5",
+  "total_cost_usd": 0.104071,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 16570,
+    "cache_read_input_tokens": 535,
+    "output_tokens": 3768,
+    "output_tokens_details": {
+      "thinking_tokens": 2892
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 16570,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3768,
+        "cache_read_input_tokens": 535,
+        "cache_creation_input_tokens": 16570,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 16570
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 3768,
+      "cacheReadInputTokens": 535,
+      "cacheCreationInputTokens": 16570,
+      "webSearchRequests": 0,
+      "costUSD": 0.104071,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 2892,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Review of the `recoverUnsubmitted` delta (from the pasted code only, nothing run)**\n\n1. **Lineage reuse (highest risk).** `reviewDraft` captures `editorId: inputLineage`, then clears the input without rotating the lineage. If the user types and submits new text before recovering, it goes out under that same lineage. The later `recoverUnsubmitted` still passes every guard, because the input is empty again and `unsubmittedRecovery == recovery`. It then restores the old text under the already-used editorId. That risks the duplicate-create block, or request binding to the wrong text. Fix: rotate the lineage when `reviewDraft` clears. Also drop `unsubmittedRecovery` on any new input submission or save that uses the captured lineage. Alternatively, have the recovery check that the editorId is unbound in `requestStore`.\n\n2. **Plaintext survives `suspend()`.** `suspend()` never clears `unsubmittedRecovery`, so the private text and tag stay in memory. That conflicts with the B5 rule of clearing lifecycle plaintext when `requestStore != nil`. If this is intentional, document it. Otherwise clear it, or restrict recovery to the encrypted `stagedInput`.\n\n3. **Weaker frame guard.** The entry guard uses `input.isEmpty`, `inputTag.isEmpty` and `editing == nil` instead of `emptyInputFrame`, which `restoreInput` uses. It also ignores `stagedInput`. After recovery, an existing snapshot has a different lineage and is now stale. Use `emptyInputFrame`, and decide explicitly whether to discard or keep `stagedInput`.\n\n4. **Tag-only input is lost.** `reviewDraft` captures only when `!input.isEmpty`, so a tag with empty text is dropped. The recovery code treats a tag-only state as a blocking non-empty frame.\n\n5. **Cancellation and permanent failures.** `CancellationError` sets `failed = true`. A `nil` `recovery.scope`, or a permanent mismatch, leaves the recovery stuck with no discard path. Transient and permanent failures are indistinguishable.\n\n6. **Dropped `load`.** The no-reference branch used to populate `sources` through `load`; now it does not. Confirm nothing downstream, such as `reviewDraft(create:)` which requires `!sources.isEmpty`, depends on that.\n\n7. **Ordering (verify).** If `input`'s `didSet` regenerates the lineage or bumps the epochs, assign `inputLineage` after `input` and `inputTag`.",
+  "ttft_ms": 25180,
+  "type": "result",
+  "duration_ms": 31151,
+  "uuid": "f225ab20-b7dd-4fc2-9ff3-c7082d675483",
+  "ttft_stream_ms": 3208,
+  "time_to_request_ms": 203,
+  "first_content_frame_ms": 3209,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

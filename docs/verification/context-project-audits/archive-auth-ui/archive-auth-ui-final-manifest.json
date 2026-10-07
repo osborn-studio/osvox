@@ -1,0 +1,5 @@
+{
+  "macos/VoxLog/Services/ContextPrivateInbox.swift": "52d30836c0a6607572db974522edf49b154f2d1efc6674375fa738a1e681a3ed",
+  "macos/VoxLog/UI/Chat/ContextPrivateInboxView.swift": "1c036c8e561385bdf68a223bf76cf816161662e33e37f365f61058669cd327fc",
+  "scripts/verify_context_private_inbox.py": "c3ec0e04a21d1e43355eaf04821a821a36026a8ff03681b6c1025ed573e30d4f"
+}

@@ -1,0 +1,29 @@
+[
+  {
+    "name": "metro-file-map",
+    "version": "0.84.4",
+    "registryIntegrity": "sha512-KSVDi/u60hKPx++NLu3MTIvyjzNoJnFAF8PQFxaj1jiSka/wjw+Ua6sNuJ0TDHQv+7AAoFQxeMgaRAe8Yic5wQ==",
+    "tarballSha256": "df0b582c576e505cb51224c8a5467a318bb065b37e6a40b84686b49262840885",
+    "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/metro-parent-experiment/metro0844/package",
+    "patchedFileSha256": "e60114d388ac475b5c8ee2fb6298b1f70a9555727a4352db13306b29ce581002",
+    "originalFileSha256": "fd54d0713d2066eb474652dcdf3f88ff67f66d84600d1d8013ecbf6c7fdc3c47"
+  },
+  {
+    "name": "metro-file-map",
+    "version": "0.84.5",
+    "registryIntegrity": "sha512-mlm/JL8toSbSc2akpKIGmzvrVRSCgZ5vkbycI34oMLoOnLGuLyC8WTyVJ6P0hZG/usDaGwZSl/s9BCRriqjGJA==",
+    "tarballSha256": "87714d2120cc45b250c2ef2a560fead966a6e18ad432ace06e8f63da8c06b364",
+    "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/metro-parent-experiment/metro0845/package",
+    "patchedFileSha256": "e60114d388ac475b5c8ee2fb6298b1f70a9555727a4352db13306b29ce581002",
+    "originalFileSha256": "fd54d0713d2066eb474652dcdf3f88ff67f66d84600d1d8013ecbf6c7fdc3c47"
+  },
+  {
+    "name": "@expo/metro-file-map",
+    "version": "57.0.3",
+    "registryIntegrity": "sha512-1OXy+uPYY5uc7Tm4VBsd2NRn+3wHhqeqNuEO/Xo4kmYgv8FjYgUAc+bUXON9FpC2ikcLn4EVlGM9ce2exx9Mlg==",
+    "tarballSha256": "58dad2665887d1931759bf7489b65949495687365624bf29da6917aef56df1ec",
+    "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/metro-parent-experiment/expo5703/package",
+    "patchedFileSha256": "55c7ebc62e3ac023a4cc3b9e78b786bf3d081d1b1ab2b072f7b3e7f8750ae11f",
+    "originalFileSha256": "d84d9441db0dceb5207d320ba2a2265bed436a91ae14b9d45eb135cf0f6faba2"
+  }
+]

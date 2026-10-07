@@ -1,0 +1,7 @@
+{
+  "requestedModel": "claude-sonnet-5-5",
+  "exitCode": 143,
+  "timedOut": true,
+  "modelUsage": null,
+  "canonicalModel": null
+}

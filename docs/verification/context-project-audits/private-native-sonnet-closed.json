@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 63419,
+  "stop_reason": "end_turn",
+  "session_id": "3293ecaa-dd4b-439d-b0d1-0afa1d98c462",
+  "total_cost_usd": 0.1605538,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 20264,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 7906,
+    "output_tokens_details": {
+      "thinking_tokens": 7112
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 20264,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 7906,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 20264,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 20264
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 7906,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 20264,
+      "webSearchRequests": 0,
+      "costUSD": 0.1605538,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 7112,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict: no blockers in the scoped repair. Two lifecycle inconsistencies remain, and neither is a regression.**\n\n**Sound**\n- `writeInFlight` survives `reset()` and `suspend()`. Together with the per-generation `token`, it blocks retry, discard and new writes until the original request returns, and stale completions are dropped without touching state.\n- `suspend()` retains `pendingWrite` and sets `writeUncertain`, which matches the UI copy.\n- The oversize guard runs before `busy` is set and sets `draftTooLarge` without side effects. The 300000 cap matches `setDraft`.\n- `acceptWrite` pins event, revision, createdAt, text and tag set. Set-compare on tags is fine given the server preserves order.\n\n**Findings**\n1. **Medium:** the `mutate` catch and the `reviewDraft` catch clear `sources` but leave `hasMore`, `pages`, `cursor`, `visited` and `omitted`. \"Read next page\" then appears over an empty list, and `load(more:)` would show page N+1 alone as if it were the full list. `load`'s catch and `suspend` reset these correctly. Route all of them through one `clearList()`.\n2. **Low/medium:** a `reviewDraft` failure, including a transient 30-second recheck, also wipes unsaved `input`, `editing` and `inputTag`. The UI says only the draft is invalidated. Narrow it to the draft and list, or disclose it.\n3. **Low:**\n   - `queryLimit` is not cleared on reload, so the \"rejected\" warning can outlive the edit.\n   - `retryUncertain` doesn't clear `failed` on entry.\n4. **Low:** `timestamp(...)!` in `acceptWrite` and `load` relies on `decode` having validated those fields. Confirm that, or use `guard let`.\n5. **Cosmetic:** the draft header interpolates Swift `true`/`false` into Chinese text.\n\n**Semantic scope:** the reference check proves only that the listed revisions are current. It does not cover edited draft text, and the UI copy already says so. A committed-PUT retry returning 409 leaves discard as the only exit. The current warning covers the duplicate risk. Optionally name 409 explicitly in the copy.\n\nNo GUI, undo or VoiceOver behavior is verified, and none is claimed.",
+  "ttft_ms": 58261,
+  "type": "result",
+  "duration_ms": 63812,
+  "uuid": "47c7ed19-371a-4b90-9a7d-3a8e5a9a2ddd",
+  "ttft_stream_ms": 1793,
+  "time_to_request_ms": 201,
+  "first_content_frame_ms": 1793,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

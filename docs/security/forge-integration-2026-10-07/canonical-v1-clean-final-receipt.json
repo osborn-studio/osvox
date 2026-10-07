@@ -1,0 +1,26 @@
+{
+  "sourceFreeze": "ed23d3f",
+  "npmCiIgnoreScriptsExit": 0,
+  "portableRelativeFileOverrides": true,
+  "lockSHA256": "d4d06a975610867fc8e83aefc1ebcbd943070fd5c7706defd5811295b115278a",
+  "packageSHA256": "fa31fd3f8751edc687173ca69fb928ce9541df1655109fe98aaff2f725b2c59a",
+  "fullGateExit": 0,
+  "canonicalStages": 13,
+  "historicalStageExit": 2,
+  "knownBreakingChange": true,
+  "installedParentCopies": 8,
+  "distinctArtifacts": 5,
+  "criticalDependencyCopies": 27,
+  "actualMatcherParityChecks": 84,
+  "vitestTests": 152,
+  "typecheckExit": 0,
+  "auditVulnerabilities": 0,
+  "offlineIOSPrebuildExit": 0,
+  "realServiceCalls": 0,
+  "realDeviceAcceptance": false,
+  "limitations": [
+    "portable PR artifact delivery not integrated",
+    "no trusted root/real Expo acceptance",
+    "npm test umbrella not claimed passing; complete explicit gates and business suite run separately"
+  ]
+}

@@ -1,0 +1,1 @@
+{"status":"PASS","actualCSRCalls":5,"cacheStubWrites":2,"actualCallerAwaitVerified":true,"validIssuedSignature":true,"invalidResponseRejectedBeforeCache":true,"cacheUnchanged":true,"corruptCacheRejected":true,"limitation":"Issuer signature pair only, not trusted chain/device qualification; API/account stubs only"}

@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 39856,
+  "stop_reason": "end_turn",
+  "session_id": "cfe4624d-84da-47fa-9649-1610510e6090",
+  "total_cost_usd": 0.1430458,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 24222,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 4572,
+    "output_tokens_details": {
+      "thinking_tokens": 4110
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 24222,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 4572,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 24222,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 24222
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 4572,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 24222,
+      "webSearchRequests": 0,
+      "costUSD": 0.1430458,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 4110,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static review of `checkRootAllocation`/`install`/`fileSize`/`save`/`archive` ordering only. No tools run, so this is not live or test evidence.**\n\nNo blocking ordering bug found. Quota runs under the flock before `mkstemp`, the target-parent check runs before the quota check, and `fileSize` uses `fstat` on the descriptor. Remaining concrete issues:\n\n1. **Archive release path is quota-gated (low).** `archive()` and `holdArchived()` call `writeDecision`, which calls `install` and then `checkRootAllocation`. A new decision file needs one more root entry and a few hundred more bytes. If the root is at 256 entries or exactly 64MB (reachable only through orphan or foreign files), the explicit release can't write its decision. The archive copy is left behind, and the active slot stays blocked. Consider exempting the decision write from the byte and entry check, or reserving headroom for it.\n\n2. **Archive quota ignores unrecognized files (low).** `archive()` sums bytes only for names matching the snapshot regex. Stale `.request-*` temp files in `Archived/` count toward the 256-entry limit but not the 64MB budget.\n\n3. **Doc comment overstates (nit).** \"Atomically release its slot\" on `archive()` is inaccurate. Nothing is removed, and the decision file is what allows the later overwrite.",
+  "ttft_ms": 36685,
+  "type": "result",
+  "duration_ms": 40389,
+  "uuid": "0b64a0f9-0e49-4317-bb47-a51e43271688",
+  "ttft_stream_ms": 1826,
+  "time_to_request_ms": 277,
+  "first_content_frame_ms": 1826,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

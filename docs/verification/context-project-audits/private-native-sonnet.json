@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 89984,
+  "stop_reason": "end_turn",
+  "session_id": "1e2071cc-78c9-4fab-a598-1652cf36b909",
+  "total_cost_usd": 0.1761258,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 18942,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 9992,
+    "output_tokens_details": {
+      "thinking_tokens": 8131
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 18942,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 9992,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 18942,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 18942
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 9992,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 18942,
+      "webSearchRequests": 0,
+      "costUSD": 0.1761258,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 8131,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict:** this is a static read of the two files and the client method, with no code run, no GUI, and no VoiceOver. I found no confirmed owner-only or DTO-strictness break. Key-set equality, withdrawn-terminal shape, tag/repo/ID validation, cursor loop checks, search-snapshot pinning, identity pinning, and the client's path/method allowlist and bound credentials all look sound. I do find these confirmed state and semantic defects.\n\n**Priority repairs**\n\n1. **In-flight recheck repopulates after invalidation.** `invalidateDraft()` doesn't bump `generation`. A scene-phase invalidation during `reviewDraft` therefore passes `token == generation` on return. `create:false` re-sets `refs` and `draftValid`, and `create:true` can set `hasDraft` and write draft text into a scene that already went inactive.\n   - **Repair:** add a `draftEpoch` that `invalidateDraft()` increments, capture it before the await, and compare it after the await next to the generation check.\n\n2. **`writeUncertain` is cleared too cheaply.** Any successful first-page `load` clears it, even though the reload is filtered by query and tag, limited to seven days, capped at five pages, and uses a client-clock window.\n   - **Repair:** keep a `pendingEventId`, or a pending (id, revision+1) for edits. Clear the uncertainty only when a reload returns that match, or after an explicit user acknowledgement, and tell the user which one happened.\n\n3. **The client-clock window can hide a just-written record.** `end = now+1s` uses the client clock. If it lags the server, a fresh record is excluded, or the `createdAt < end` check fails the whole page. Combined with item 2, the user can't confirm their own write.\n   - **Repair:** pad `end` generously (for example +5 minutes). If the server allows it, use a server-supplied bound.\n\n4. **The mutation ack is incomplete.**\n   - Edit and withdraw don't check that `createdAt` is unchanged, or that `revisionChangedAt >= selected.revisionChangedAt`.\n   - Create doesn't check `revisionChangedAt == createdAt`.\n   - `UUID().uuidString` is uppercase, and the ack compares `eventId` exactly. A server that canonicalizes to lowercase would turn every successful create into \"uncertain\".\n   - **Repair:** add the metadata checks and send the lowercased UUID.\n\n5. **Failure paths leave stale private state.** A failed `load` keeps `editing` (with its old revision) and `input`, and Save stays enabled. A failed `reviewDraft` clears `editing` but not `input`, and a failed `mutate` also leaves `input`.\n   - **Repair:** use one `clearOnFailure()` that clears sources, editing, input, and draft, except where unsent user text must survive. In that case keep it but disable Save until a reload succeeds.\n\n6. **Scene lifecycle only protects the draft.** On a non-active phase the draft is cleared, but the source list, editor text, and tag stay visible. With no draft, the 30-second timer never revalidates, so permission loss or withdrawal elsewhere isn't noticed until the next action.\n   - **Repair:** call `reset()` on `.background`, and clear at least sources, editing, and input on `.inactive` as well. Alternatively mark them stale and disable actions until reload.\n\n7. **Changing the query between pages wipes the list.** The snapshot guard throws `.invalid`, which clears the list and shows the \"service disabled/permission\" message.\n   - **Repair:** disable \"next page\" when `(query, filterTag) != searchSnapshot` and show a \"reload to apply search\" hint.\n\n**Lower severity**\n\n- **Memory limits:**\n  - `items.count <= 20` is checked only after all items are parsed. Check it before mapping. The 4 MB cap bounds the damage, but parsing is roughly 3× per item.\n  - `TextEditor` input is unbounded, and `validText` runs O(n) twice on every render.\n  - **Repair:** truncate `input` to 8192 scalars in an `onChange`, and cache validity.\n- **Reset during an in-flight write:** collapsing or `.id` change discards the outcome and clears `writeUncertain`, because there is no persistence. That's an acceptable limit, but document it. The create path's `eventId` isn't kept anywhere, so a retype after collapse can duplicate.\n- **PUT retries:** I couldn't see `send`'s session configuration. Confirm the session is ephemeral with no transparent retry of idempotent PUT. A replay would surface as a 409 and be treated as uncertain, which is safe but misleading.\n- **Wire contract:** I can't confirm that the server emits explicit `null` for `projectId`/`repositoryId` on unassigned records. `validateKeys` requires those keys, so if the server omits them, every unassigned record fails the page.\n- **Client allowlist:** `PUT v1/context-private/withdraw` passes as an \"identifier\". That's harmless, but tighten it by rejecting reserved words.\n\n**Confirmed non-defects**\n\n- The reference gate is correctly framed as a snapshot of current authorized revisions, not publication proof.\n- The 30-second timer and the foreground path both fail closed.\n- The generation tokens correctly discard stale loads and mutations.\n- The `.id` key on the mounted group covers account, origin, and config generation.\n\nEverything above was checked statically. The existing synthetic harness and build passing doesn't exercise items 1–7.",
+  "ttft_ms": 76724,
+  "type": "result",
+  "duration_ms": 90413,
+  "uuid": "e102b9cb-e25c-4912-ab5c-20ff152724fc",
+  "ttft_stream_ms": 7831,
+  "time_to_request_ms": 221,
+  "first_content_frame_ms": 7832,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

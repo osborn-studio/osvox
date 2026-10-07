@@ -1,0 +1,24 @@
+{
+  "exit": 0,
+  "timeout": false,
+  "requestedModel": "claude-sonnet-5-5",
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 16286,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 275437,
+      "webSearchRequests": 0,
+      "costUSD": 1.2650458,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 15546,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "canonicalModelVerified": true,
+  "usableAuditVerdict": false,
+  "limitation": "Output contains textual tool invocations despite tools disabled; no delivered verdict, no commands executed. Not an accepted audit."
+}

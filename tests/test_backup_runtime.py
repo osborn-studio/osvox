@@ -396,3 +396,45 @@ def test_policy_audit_identifiers_are_printable_and_unambiguous(tmp_path, value)
         candidate["shared_read_chat_ids"][0][field] = value
         with pytest.raises(ValidationError):
             settings(tmp_path, conversation_policy=candidate)
+
+
+def test_private_context_runtime_optin_without_delivery_or_feishu_secret(tmp_path):
+    calls = []
+
+    def reader(reference):
+        calls.append(reference)
+        return secret(reference)
+
+    app = create_runtime_app(settings(tmp_path, private_context_enabled=True),read_secret=reader)
+    with TestClient(app) as client:
+        auth = app.state.context.auth_service
+        user = auth.create_user(org_id='default-org',email='private@example.test',display_name='Private')
+        _, token = auth.issue_credential(user_id=user['id'],name='synthetic')
+        result = client.post('/v1/context-private',headers={'Authorization':'Bearer '+token},
+                             json={'eventId':'private-runtime','text':'personal intent'})
+        assert result.status_code == 200 and result.json()['visibility'] == 'private'
+        assert calls == ['bootstrap']
+        assert app.state.context.backup_store.count() == 0
+        assert client.get('/healthz').json()['private_context_enabled'] is True
+    assert app.state.context is None and not app.state.runtime.worker_alive
+
+
+def test_private_context_runtime_default_off_no_routes(tmp_path):
+    app = create_runtime_app(settings(tmp_path),read_secret=secret)
+    with TestClient(app) as client:
+        assert client.post('/v1/context-private',json={}).status_code == 404
+        assert not app.state.context.backup_store.db.execute("SELECT 1 FROM sqlite_master WHERE name='private_context_v1'").fetchone()
+
+
+def test_private_migration_failure_refuses_runtime_start(tmp_path, monkeypatch):
+    from engine.context_private import PrivateContextJournal
+
+    def broken(self, path):
+        raise RuntimeError('synthetic migration failure')
+
+    monkeypatch.setattr(PrivateContextJournal,'__init__',broken)
+    app = create_runtime_app(settings(tmp_path,private_context_enabled=True),read_secret=secret)
+    with pytest.raises(RuntimeError,match='synthetic migration'):
+        with TestClient(app):
+            pytest.fail('migration failure must not publish a healthy server')
+    assert not app.state.runtime.worker_alive

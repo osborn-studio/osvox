@@ -6,6 +6,7 @@ Only the committed synthetic fixture is accepted. Never prints credentials or ra
 
 import argparse
 import hashlib
+import plistlib
 import sys
 from pathlib import Path
 import subprocess
@@ -16,11 +17,15 @@ p.add_argument("--output", type=Path, required=True)
 mode = p.add_mutually_exclusive_group(required=True)
 mode.add_argument("--live", action="store_true")
 mode.add_argument("--render", action="store_true")
+mode.add_argument("--gui", action="store_true", help="Build an isolated interactive GUI; never auto-launch")
+p.add_argument("--ui-language", choices=("zh", "en"), default="zh", help="Language of isolated GUI/render components")
 p.add_argument("--preferences-domain", default="com.osborn.voxagent")
 p.add_argument(
     "--compile-only", action="store_true", help="Build without running or reading credentials"
 )
 a = p.parse_args()
+if a.live and a.ui_language != "zh":
+    p.error("--ui-language applies only to --gui and --render")
 root = Path(__file__).resolve().parents[1]
 fixture = root / "tests/fixtures/message_translation_quality.json"
 if (
@@ -39,7 +44,9 @@ enum ASRProviderRegistry {
  static func configType(for provider: ASRProvider) -> (any ASRProviderConfig.Type)? { fatalError("ASR is outside acceptance scope") }
 }
 """
-if a.render:
+if a.ui_language == "en":
+    stubs = stubs.replace("-> String { zh }", "-> String { en }")
+if a.render or a.gui:
     progress = (root / "macos/VoxLog/Services/EngineEventHandler.swift").read_text()
     stubs += progress[
         progress.index("struct TaskProgressInfo {") : progress.index("struct PermissionApproval:")
@@ -67,7 +74,7 @@ sources = [
     "Translation/TranslationTransport.swift",
     "Translation/MessageTranslationStore.swift",
 ]
-if a.render:
+if a.render or a.gui:
     sources.remove("Services/KeychainService.swift")
     sources += [
         "UI/DesignSystem.swift",
@@ -79,8 +86,16 @@ if a.render:
         "Services/AgentChatMessage.swift",
         "Agent/AgentModels.swift",
     ]
-runner = "TranslationLiveAcceptance.swift" if a.live else "TranslationRenderAcceptance.swift"
+runner = "TranslationGUIAcceptance.swift" if a.gui else ("TranslationLiveAcceptance.swift" if a.live else "TranslationRenderAcceptance.swift")
 exe = out / ("live-acceptance" if a.live else "render-acceptance")
+if a.gui:
+    contents = out / "Vox Translation GUI.app/Contents"
+    (contents / "MacOS").mkdir(parents=True, exist_ok=True)
+    exe = contents / "MacOS/Fixture"
+    with (contents / "Info.plist").open("wb") as stream:
+        plistlib.dump({"CFBundleIdentifier": "com.osborn.voxagent.translation-gui",
+                      "CFBundleName": "Vox Translation GUI", "CFBundleExecutable": "Fixture",
+                      "CFBundlePackageType": "APPL", "NSHighResolutionCapable": True}, stream)
 subprocess.run(
     [
         "swiftc",
@@ -100,7 +115,7 @@ subprocess.run(
     check=True,
     timeout=180,
 )
-if a.compile_only:
+if a.compile_only or a.gui:
     print("PASS: acceptance runner compiled; execution not requested")
     sys.exit(0)
 args = [str(exe), str(out)]

@@ -1,0 +1,20 @@
+
+> voxagent-companion@0.1.0 postinstall
+> node ../../scripts/patch_mobile_dependencies.cjs
+
+/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/portable-sync-fixture/scripts/candidate-provenance.cjs:5
+ const m=JSON.parse(bytes);const found=[],criticalFound=[];function scan(dir){if(!fs.existsSync(dir))return;for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.name.startsWith('.')){if(e.name==='.bin')continue;const hidden=path.join(dir,e.name);if(fs.existsSync(path.join(hidden,'package.json')))throw new Error('hidden dependency directory');continue;}if(['braces','micromatch','node-forge'].includes(e.name))throw new Error('installed legacy dependency regression');const f=path.join(dir,e.name);if(e.name.startsWith('@')){if(fs.lstatSync(f).isSymbolicLink())throw new Error('symlink scope');scan(f);continue;}if(!e.isDirectory()&&!e.isSymbolicLink())continue;if(fs.lstatSync(f).isSymbolicLink())throw new Error('symlink dependency');const pkg=path.join(f,'package.json');if(fs.existsSync(pkg)){const name=JSON.parse(fs.readFileSync(pkg)).name;if(['braces','micromatch','node-forge'].includes(name))throw new Error('installed legacy dependency regression');if((m.criticalDependencies||[]).some(p=>p.name===name))criticalFound.push(path.relative(root,f));if(['metro-file-map','@expo/metro-file-map','@expo/cli','@expo/code-signing-certificates'].includes(name))found.push(path.relative(root,f));}scan(path.join(f,'node_modules'));}}scan(path.join(root,'node_modules'));if(JSON.stringify(found.sort())!==JSON.stringify(m.parents.map(p=>p.path).sort()))throw new Error('installed parent inventory mismatch');if(JSON.stringify(criticalFound.sort())!==JSON.stringify((m.criticalDependencies||[]).map(p=>p.path).sort()))throw new Error('critical dependency inventory mismatch');const lockBytes=read(path.join(root,'package-lock.json'));const lock=JSON.parse(lockBytes);
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
+
+Error: installed parent inventory mismatch
+    at verify (/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/portable-sync-fixture/scripts/candidate-provenance.cjs:5:1369)
+    at Object.<anonymous> (/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/portable-sync-fixture/scripts/patch_mobile_dependencies.cjs:11:14)
+    at Module._compile (node:internal/modules/cjs/loader:1934:14)
+    at Object..js (node:internal/modules/cjs/loader:2074:10)
+    at Module.load (node:internal/modules/cjs/loader:1656:32)
+    at Module._load (node:internal/modules/cjs/loader:1448:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v26.5.0

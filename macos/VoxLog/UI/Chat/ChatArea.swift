@@ -90,6 +90,8 @@ struct ChatArea: View {
             }
             .buttonStyle(.plain)
             .help(L("复制全文", "Copy full text"))
+            .accessibilityLabel(L("复制原文", "Copy original"))
+            .accessibilityIdentifier("message.copyOriginal")
             if message.isMe { translationActions }
         }
     }

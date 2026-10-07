@@ -1,0 +1,17 @@
+'use strict';
+const crypto=require('node:crypto'),assert=require('node:assert/strict');
+const forge=require(process.cwd()+'/mobile/voxagent-companion/node_modules/node-forge');
+const api=require(process.cwd()+'/mobile/voxagent-companion/node_modules/@expo/code-signing-certificates');
+const keys=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
+const priv=keys.privateKey.export({type:'pkcs1',format:'pem'}),pub=keys.publicKey.export({type:'spki',format:'pem'});
+const pair=api.convertKeyPairPEMToKeyPair({privateKeyPEM:priv,publicKeyPEM:pub});
+const cert=api.generateSelfSignedCodeSigningCertificate({keyPair:pair,validityNotBefore:new Date(Date.now()-60000),validityNotAfter:new Date(Date.now()+3600000),commonName:'Vox synthetic compatibility fixture'});
+const pem=api.convertCertificateToCertificatePEM(cert),node=new crypto.X509Certificate(pem);
+assert(node.verify(keys.publicKey));assert.equal(node.subject,'CN=Vox synthetic compatibility fixture');
+assert.deepEqual(node.publicKey.export({type:'spki',format:'der'}),keys.publicKey.export({type:'spki',format:'der'}));
+const message=Buffer.from('synthetic manifest, no user content');const md=forge.md.sha256.create();md.update(message.toString('binary'));
+const signature=Buffer.from(pair.privateKey.sign(md),'binary');assert(crypto.verify('sha256',message,keys.publicKey,signature));
+const changed=Buffer.from(signature);changed[0]^=1;assert(!crypto.verify('sha256',message,keys.publicKey,changed));
+assert(!crypto.verify('sha256',Buffer.from('other synthetic manifest'),keys.publicKey,signature));
+console.log('PASS synthetic X509 subject/public-key/self-signature and RSA-SHA256 positive/tamper/message-mismatch subset');
+console.log('NOT_VALIDATED: critical extensions, malformed ASN.1 exploit corpus, CSR generation/verification, Expo OID and chain semantics; no complete forge replacement');

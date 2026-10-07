@@ -1,0 +1,4 @@
+FILEMAP_ROOTS ["/private/var/folders/97/wmwg4qzx02j74c3n73nh438w0000gn/T/vox-synthetic-bundle-tAycJY","/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/mobile/voxagent-companion/node_modules"]
+PASS same-config baseline/candidate bundle code equality; candidate some calls 0
+PASS real Metro baseline synthetic two-module iOS bundle
+COVERAGE LIMIT: zero some calls means non-watching bundle does not cover candidate matcher; actual watcher test is separate. Production unchanged.

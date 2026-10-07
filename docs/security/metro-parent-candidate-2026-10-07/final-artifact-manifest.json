@@ -1,0 +1,2250 @@
+[
+  {
+    "parent": "metro0844",
+    "receipt": {
+      "id": "metro-file-map@0.84.4",
+      "name": "metro-file-map",
+      "version": "0.84.4",
+      "size": 115583,
+      "unpackedSize": 476003,
+      "shasum": "665b141b5b4949ae9fa97a6acf54210dffef3174",
+      "integrity": "sha512-8SRKuhEH0to2sbn1hXAce05w8fkVQTP/6vMuhiifkTEQreLZnwVSZp7NTDRYpuMobR54glfNmNhZ7aY9H/iH2g==",
+      "filename": "metro-file-map-0.84.4.tgz",
+      "files": [
+        {
+          "path": "README.md",
+          "size": 534,
+          "mode": 420
+        },
+        {
+          "path": "package.json",
+          "size": 1051,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.d.ts",
+          "size": 1482,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.js",
+          "size": 3307,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.js.flow",
+          "size": 4423,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.d.ts",
+          "size": 745,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.js",
+          "size": 329,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.js.flow",
+          "size": 937,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/bar.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/bar.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/other.file",
+          "size": 0,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/foo.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/foo.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/ignored/hidden.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/ignored/hidden.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/bar.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/bar.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/other.file",
+          "size": 0,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-foo.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-foo.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.d.ts",
+          "size": 661,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.js",
+          "size": 721,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.js.flow",
+          "size": 925,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.d.ts",
+          "size": 719,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.js",
+          "size": 5953,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.js.flow",
+          "size": 5794,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.d.ts",
+          "size": 740,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.js",
+          "size": 9884,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.js.flow",
+          "size": 11627,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.d.ts",
+          "size": 578,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.js",
+          "size": 1450,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.js.flow",
+          "size": 4436,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.d.ts",
+          "size": 14444,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.js.flow",
+          "size": 15494,
+          "mode": 420
+        },
+        {
+          "path": "src/index.d.ts",
+          "size": 6696,
+          "mode": 420
+        },
+        {
+          "path": "src/index.js",
+          "size": 26869,
+          "mode": 420
+        },
+        {
+          "path": "src/index.js.flow",
+          "size": 36718,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.d.ts",
+          "size": 700,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.js",
+          "size": 1625,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.js.flow",
+          "size": 1924,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/dependencyExtractor.d.ts",
+          "size": 319,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.d.ts",
+          "size": 1739,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.js",
+          "size": 5682,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.js.flow",
+          "size": 7984,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.d.ts",
+          "size": 1311,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.js",
+          "size": 2690,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.js.flow",
+          "size": 4912,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.d.ts",
+          "size": 751,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.js",
+          "size": 1201,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.js.flow",
+          "size": 578,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.d.ts",
+          "size": 752,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.js",
+          "size": 1214,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.js.flow",
+          "size": 587,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.d.ts",
+          "size": 1072,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.js",
+          "size": 7204,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.js.flow",
+          "size": 11767,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.d.ts",
+          "size": 779,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.js",
+          "size": 1746,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.js.flow",
+          "size": 1993,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.d.ts",
+          "size": 729,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.js",
+          "size": 553,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.js.flow",
+          "size": 775,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.d.ts",
+          "size": 5852,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.js",
+          "size": 27290,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.js.flow",
+          "size": 42299,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.d.ts",
+          "size": 370,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.js",
+          "size": 1784,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.js.flow",
+          "size": 2322,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.d.ts",
+          "size": 622,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.js",
+          "size": 736,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.js.flow",
+          "size": 1474,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.d.ts",
+          "size": 1148,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.js",
+          "size": 1562,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.js.flow",
+          "size": 1948,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.d.ts",
+          "size": 1740,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.js",
+          "size": 804,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.js.flow",
+          "size": 1865,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.d.ts",
+          "size": 984,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.js",
+          "size": 2349,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.js.flow",
+          "size": 3096,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.d.ts",
+          "size": 943,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.js",
+          "size": 1706,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.js.flow",
+          "size": 1840,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.d.ts",
+          "size": 697,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.js",
+          "size": 427,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.js.flow",
+          "size": 639,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.d.ts",
+          "size": 811,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.js",
+          "size": 1856,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.js.flow",
+          "size": 1965,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.d.ts",
+          "size": 561,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.js",
+          "size": 1065,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.js.flow",
+          "size": 1909,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.d.ts",
+          "size": 2103,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.js",
+          "size": 12386,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.js.flow",
+          "size": 15250,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.d.ts",
+          "size": 1538,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.js",
+          "size": 5524,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.js.flow",
+          "size": 6408,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.d.ts",
+          "size": 742,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.js",
+          "size": 1207,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.js.flow",
+          "size": 524,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.d.ts",
+          "size": 2049,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.js",
+          "size": 9481,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.js.flow",
+          "size": 10685,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.d.ts",
+          "size": 1441,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.js",
+          "size": 2159,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.js.flow",
+          "size": 2030,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.d.ts",
+          "size": 2325,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.js",
+          "size": 1551,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.js.flow",
+          "size": 2455,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.d.ts",
+          "size": 842,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.js",
+          "size": 10581,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.js.flow",
+          "size": 12837,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.d.ts",
+          "size": 2056,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.js",
+          "size": 3434,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.js.flow",
+          "size": 4653,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.d.ts",
+          "size": 1058,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.js",
+          "size": 1190,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.js.flow",
+          "size": 1759,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.d.ts",
+          "size": 1007,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.js",
+          "size": 8982,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.js.flow",
+          "size": 9582,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.d.ts",
+          "size": 863,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.js",
+          "size": 1537,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.js.flow",
+          "size": 2575,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.d.ts",
+          "size": 281,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.js",
+          "size": 407,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.js.flow",
+          "size": 1424,
+          "mode": 420
+        }
+      ],
+      "entryCount": 129,
+      "bundled": []
+    },
+    "packedTarballSha256": "a3f89b897877b5c1b6e686966216765973d73c35bf4fa2bd7691647333d6c18f",
+    "modifiedPackage": {
+      "name": "metro-file-map",
+      "version": "0.84.4",
+      "description": "[Experimental] - \ud83d\ude87 File crawling, watching and mapping for Metro",
+      "main": "src/index.js",
+      "exports": {
+        ".": "./src/index.js",
+        "./package.json": "./package.json",
+        "./private/*": "./src/*.js"
+      },
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/facebook/metro.git",
+        "directory": "packages/metro-file-map"
+      },
+      "scripts": {
+        "prepare-release": "test -d build && rm -rf src.real && mv src src.real && mv build src",
+        "cleanup-release": "test ! -e build && mv src build && mv src.real src"
+      },
+      "license": "MIT",
+      "dependencies": {
+        "debug": "^4.4.0",
+        "fb-watchman": "^2.0.0",
+        "flow-enums-runtime": "^0.0.6",
+        "graceful-fs": "^4.2.4",
+        "invariant": "^2.2.4",
+        "jest-worker": "^29.7.0",
+        "nullthrows": "^1.1.1",
+        "walker": "^1.0.7",
+        "picomatch": "2.3.2"
+      },
+      "devDependencies": {
+        "slash": "^3.0.0"
+      },
+      "engines": {
+        "node": "^20.19.4 || ^22.13.0 || ^24.3.0 || >= 25.0.0"
+      }
+    },
+    "sourceFiles": {
+      "README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
+      "package.json": "0ec6daa37f05a486539318fcee07d032213921f0a115c28582d7c5cb913058e8",
+      "src/constants.js": "f42cb4a43fcfcdb65b0ca32f0c4b170ea1a74d84462d55a34687ffdf053027cb",
+      "src/worker.js.flow": "4aabb38f8614718986b1c5f58c28f5089bfc91653e089535e0f6770efcd51bf2",
+      "src/constants.d.ts": "f34ce4ebc9280c3c2389e36b55b7a6a3e9437064ed6270400eb7be3f102238e8",
+      "src/constants.js.flow": "1107b5ff77dae0715e37dcb80575f8b5612281378d2857022e41469a785a3ba5",
+      "src/flow-types.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/flow-types.js.flow": "9fde5704213d962f934e97fa68647a08bdd6d2400216daaa72583aac13ffe138",
+      "src/workerExclusionList.js.flow": "054e4f03e1df095848a86bdb1d967837b990be9b9addb4f23798eaca6fc1a867",
+      "src/worker.js": "4a0ffcbdf7ed068b6ca70f5b494b46ad70fea8ce5abbea73cf624f8b0a943311",
+      "src/flow-types.d.ts": "512bd2b7822259418cd6eaab973f4d3903c47d35e19013d63a529c66ae6a32d3",
+      "src/index.js": "3e19b6f5ea5a203d520dc9e7477c3849f1d7bef9b733d68247917c7081d5b9bc",
+      "src/Watcher.d.ts": "e75bbe93dfac59c0ab711f46cd0ca1e3ccc246aa8ca20a14f1f2b3e3aebcf7e5",
+      "src/worker.d.ts": "e99a83c76c7f4979ca58dce3da7b3b32110a1bf5c21ff5643fd9bbd2433468b8",
+      "src/index.js.flow": "056f71e495ef48f9a1af9fc09b746351e3fabaeaa62dd946e8f80b3d55d62558",
+      "src/Watcher.js": "96b780406d915a9f2c573d3cbb13ed6f3cf401701819c619eb95bf8602fad80f",
+      "src/workerExclusionList.d.ts": "e22b0abbe9c0a5020e31bb7405ece57291594d458a5726dccc3e17fdc8c22bf5",
+      "src/workerExclusionList.js": "d20164434e7b248ec334fefc2c6d83ecd69b66503d2c4b93b45ffb5b564f9d21",
+      "src/index.d.ts": "e0eaf36798b3206479b3279b5eb3d5841110ea6d9972588fda95ec8a8fd82870",
+      "src/Watcher.js.flow": "8aa51f6909ad342157323e3963e49be7efb6a293187daf8755f07d54e1fe1240",
+      "src/cache/DiskCacheManager.d.ts": "57b72c6c9c42e6ec86d6eab3cbbb223dc16025da4557d50e57ad3b331e859a02",
+      "src/cache/DiskCacheManager.js": "821828a42668b07051ebd9675d6f8711c2a03a677b1b9d09497a52b3b7098538",
+      "src/cache/DiskCacheManager.js.flow": "434bfd8e7db0554ae6a4031838d5c3bf05cfc77343edc7249daf827a6e0b1e8f",
+      "src/plugins/HastePlugin.d.ts": "af95c10515bff7e0cbd635354ca29e916c3c5693ea80a0acfd02a26c0dbf35ea",
+      "src/plugins/MockPlugin.js.flow": "bb35aa4c90d644d1e73e3fde0f12083209601eccae2f19cd826e2f1606105852",
+      "src/plugins/DependencyPlugin.js.flow": "b19c53c3b506ef649e06828c367d17d58b10960b3b45570ad354b6bd6add6889",
+      "src/plugins/MockPlugin.d.ts": "cf22c12077c42bd0539adaddcf39ba7f4e6d1b42b53c5df762f715cdccf41465",
+      "src/plugins/FileDataPlugin.d.ts": "e4f9bc92929a95675398bc2000e8d28d8f2e4b82597331cffed18b9bcfb445b6",
+      "src/plugins/HastePlugin.js.flow": "6a620aa299120d85831fa96cbc1937171cccd9edb5a9c56b55d2e3ce80657711",
+      "src/plugins/DependencyPlugin.js": "bec1a98bba518e5d75c60e3dff4b06a71f76d17120cb2f6b95b0dbd150acf221",
+      "src/plugins/HastePlugin.js": "b9592b0fab1677701264e6b36fd16887858662857fc6e308ea68262535ade76f",
+      "src/plugins/FileDataPlugin.js.flow": "cf45a77af99272cbb6dead8b1b15978e80b1b3d9a6a0aba18bce8b340dd6e729",
+      "src/plugins/DependencyPlugin.d.ts": "4af0a60fd38b4d6a63674cd4c57e05f35907776a9d0a46abd92445d35e341978",
+      "src/plugins/FileDataPlugin.js": "2d4494315823e7ee0bdd455cd5132725cc251d460368518b1f30e157dd3b30e1",
+      "src/plugins/MockPlugin.js": "75ae6e71ece20df22b5a28474bf57032c246bb1190022b157efa162b678f33e7",
+      "src/lib/rootRelativeCacheKeys.js": "2f48f2533a13fb6d901c960d61bb1fe2893165a2e0291c48964fb0d148e40a9e",
+      "src/lib/dependencyExtractor.d.ts": "17b89a7acd4a701e298d298c6dc2a29904bdb2f68f015d70cd555ac80dc92f88",
+      "src/lib/TreeFS.d.ts": "2d564ff90174930ecc13e874893917ef49bc6b4359ab9a0be08c050d7e68b020",
+      "src/lib/normalizePathSeparatorsToPosix.js": "35eb9b467861acb48eaacd3c88b0a61b07fe7eddbcd7c2c0085cf5791941f4ab",
+      "src/lib/sorting.d.ts": "f021c0f29c89351cfa03491e949b37dada41419eb8c3ed099c028a3e06b52887",
+      "src/lib/sorting.js": "52a3b8b45a7c68c23f09ed5636c241f1e604cd79a89a437c6d4383273c014b2e",
+      "src/lib/checkWatchmanCapabilities.d.ts": "d26aa9a7387ac007d2173e5416f4c37f220f6271abf14caad1bf760811b04301",
+      "src/lib/RootPathUtils.d.ts": "6984fc6009dcc6d399585a1d8dab9970e291376d67a2594893e6abcf5efd6f10",
+      "src/lib/FileProcessor.d.ts": "83a6a0f7fcb8adea326c4855066538081bf91c73283c97604a233d19ca190c0a",
+      "src/lib/RootPathUtils.js.flow": "46385bc11ce97dff94a0bd15b35ba0d4e2bf75d857eb9eab6ca125ee8f9ef525",
+      "src/lib/normalizePathSeparatorsToSystem.js": "ba8e5e696a917b66e370f11c3074c015cad9c7eb77ad5eeeecd38a11f29fead4",
+      "src/lib/normalizePathSeparatorsToSystem.js.flow": "2216dfb287ba73274c5ecc8f25de5a426b2743ed33e3d5f7ef52d97f09bb5f6e",
+      "src/lib/checkWatchmanCapabilities.js.flow": "23cc9d7b5d3262ab99b4e024f933f414a32be5d321f576407a549a63004f1728",
+      "src/lib/rootRelativeCacheKeys.js.flow": "474b8d4c43bb57a8f004b6db6de30d792a722d5d99db853dc4f345149a3f7d7d",
+      "src/lib/normalizePathSeparatorsToPosix.js.flow": "04c4f99ee5bb51b5373a2e5d35e0b12b898eefa9f23e0f5585e1d4a883e3e8e0",
+      "src/lib/normalizePathSeparatorsToSystem.d.ts": "c1fff76c310dcb8ed5ad2a49de2d6d5294a83f449996cf8eb2a4498b2eab0821",
+      "src/lib/normalizePathSeparatorsToPosix.d.ts": "6f5cbf3e5a55bf472643f9439d71aa0e9dbf873cbacd99d2b821f2565c411c78",
+      "src/lib/FileSystemChangeAggregator.js": "35e2ac3287eabf4e31acdf5ec9a9f89afee2308aec093f19fc3ae658826bd633",
+      "src/lib/RootPathUtils.js": "834198846ab6a6134750f3cbd631bbcabb8eb2e7c27e933e990d33ecca9eb430",
+      "src/lib/checkWatchmanCapabilities.js": "2b60b92c387a1a5111e87fd7a6298a9cd219d35c93de18eaf323096f2325a3ee",
+      "src/lib/FileProcessor.js": "796ff5fd93c7c10afbd08e9b2e64f84e4d4c55fc5cfb8696ed8d1adef29fde72",
+      "src/lib/FileSystemChangeAggregator.js.flow": "970a7172a883e339396ecf995c7977522e6c91094d02d2fcd5a243472ba243c2",
+      "src/lib/TreeFS.js.flow": "ab81529c8a72c17fa8e863f9c74585b65862ddbd3112f80d56b278479cfaf8d1",
+      "src/lib/FileProcessor.js.flow": "508519c24135d0a5e352b88fe16610457c922cc470dc6fd47d0e8bd60bc423db",
+      "src/lib/sorting.js.flow": "b01b430f08af878261710379b142f6cff11dfb914b7871ab817e7468900374a0",
+      "src/lib/rootRelativeCacheKeys.d.ts": "b9de6c4b77e365a49bb5e7265a3aba9a805077a950ca69e8411aa01087e3f45b",
+      "src/lib/FileSystemChangeAggregator.d.ts": "3ee5daa257234d2b67d994df5a71949941b1c1ec4b38a5ffc69629025addfd1c",
+      "src/lib/TreeFS.js": "47715c4e6b831293354cd4e62c15a888736664a468c7a40f6f969e0020b60ccb",
+      "src/watchers/RecrawlWarning.js.flow": "c2b2dab3af859001615ca9f7ef5adfd2f9e7c329657cac87e463dc24d3b74dce",
+      "src/watchers/NativeWatcher.d.ts": "63fdd52323031a1375e92cd985a78155acd8184f7df70512ce3f740cf781211d",
+      "src/watchers/FallbackWatcher.js": "244b61ed85ca54eaa4ccce2cb27d09f7a21729a9cdd4a5bdfb792924635f2f91",
+      "src/watchers/NativeWatcher.js": "bbfccc3ad7844bd51004e4f6e2cc03ff1259c1b9be74128e7e4dfd7b2f6e0672",
+      "src/watchers/AbstractWatcher.d.ts": "fc13f81ca48da3ecc2d4ee0cab8e68ed898872f965a981f9475976c94fb60132",
+      "src/watchers/WatchmanWatcher.d.ts": "e8dc4bb27d5020101ef0b224712ed8b93ae9165e889e34c8c69f3bb93765bd4a",
+      "src/watchers/common.d.ts": "e82129b2c4f300ba28702c762e6f499071714f61a7f9de56e1552a2c5c538e15",
+      "src/watchers/AbstractWatcher.js.flow": "c89f30248938802e0fafebddea84d06e0717b19b0493db36141f51bc42e45cda",
+      "src/watchers/AbstractWatcher.js": "a87a9993cd74ba40500877f069589b9a83507cc18340ce171a9b7e698b714948",
+      "src/watchers/WatchmanWatcher.js": "88a049cf95a2be89946042e7751f5789793a55360cad2eff2ff11a61bab22478",
+      "src/watchers/RecrawlWarning.js": "9a6a4dfea015f406fb8adf11e560d0ca7d0b5abd36e5b42b0ae2c38cb207ca0a",
+      "src/watchers/WatchmanWatcher.js.flow": "bfdc213f2d6c68a2ebc84826fe656d1d2100a67b7d94788ac61ba9bf98aadf08",
+      "src/watchers/common.js.flow": "700521219a4c419255e8468ec457878f121d8e5c62d31a0e086c6b07db6372db",
+      "src/watchers/common.js": "e60114d388ac475b5c8ee2fb6298b1f70a9555727a4352db13306b29ce581002",
+      "src/watchers/RecrawlWarning.d.ts": "246e5f562f0515795472c6a07bba1ac605aef9bacda6f9484e2bcf37d8160eb3",
+      "src/watchers/NativeWatcher.js.flow": "3c71a5d0be21a9f380546a55d6dfe3ab50c231b8eedbf3a9dcb4618e5be300d6",
+      "src/watchers/FallbackWatcher.d.ts": "86e60bfb1efb52a6ce1f18bb02599f3cfab59544d7ce29abcba9571a14dab5c0",
+      "src/watchers/FallbackWatcher.js.flow": "bc61433b208d1bdb7f6008873971a3dedd6f58040cacf9ce710d471218f48a75",
+      "src/plugins/mocks/getMockName.js.flow": "f478b93b4df46e211e294127f2d3e6b27609853889540cb9fbcd52c18dea5c50",
+      "src/plugins/mocks/getMockName.js": "f2ea104042ad8df2dbaad8c01b54046b88515144d436681d07e09fab387c75ba",
+      "src/plugins/mocks/getMockName.d.ts": "3eb4ece9bc2f8c4ef9957294b87a89e31e091ce12b662ee143ab5ff5a305ca0b",
+      "src/plugins/haste/computeConflicts.js": "de235c6c928d824c1790762a5d3122f3732d7ebb2e42b39abb12ae8403de27f5",
+      "src/plugins/haste/worker.js.flow": "c68d0ffb40bd8940b98589c8bbcee4c6160c8295f9e363d327e8b537b0ddf094",
+      "src/plugins/haste/HasteConflictsError.js": "49af970a07cc5a3ac8746a83c898baa218a59009113eb3ad5b04bb141a902c95",
+      "src/plugins/haste/HasteConflictsError.d.ts": "765824bcd8acecd487f259ba3b8651a9a8cb88560c12e439cc467350e3e3b3ac",
+      "src/plugins/haste/computeConflicts.js.flow": "eae79dbd43e882eac11e127fbb1f2929b6da394da860fda1deae53d94f92ea18",
+      "src/plugins/haste/DuplicateHasteCandidatesError.d.ts": "4c3e7551f0f2e79ab5d839e593ad6cc8aa9ed0a8921419a801afa80d7e62408a",
+      "src/plugins/haste/DuplicateHasteCandidatesError.js.flow": "13beb87bbe952251dde21e8480dca5c5f086a5f48988e8952d736a1f79dcddf8",
+      "src/plugins/haste/computeConflicts.d.ts": "0f1d79c4c01f8140eab5bccb55cac031c3b6ae3ab33ae6350e2805e2f5687ac5",
+      "src/plugins/haste/DuplicateHasteCandidatesError.js": "c085f4c37fd9f5ee36efccbcf9b2cec19d89aa135324b7d32c0631a2c76d1237",
+      "src/plugins/haste/worker.js": "424ba4e4c339d57d7449b04ab5117f8e1ee2d317ad6bcdbe6a7aa8eb03b82038",
+      "src/plugins/haste/HasteConflictsError.js.flow": "f50d5461eca4ea21a3bac4f2a82861c0ef1cee7a81d7b5921a5c052fbd04c68b",
+      "src/plugins/haste/worker.d.ts": "8586ec38c2ad87dd2db136ba77d857f998447ed3fe8eade991fe50ffb9c12f22",
+      "src/plugins/haste/getPlatformExtension.js.flow": "c62e7e2efc0b22e94008f4407c50a3df55e3e2ecd747d840133f6a3f3ef14c69",
+      "src/plugins/haste/getPlatformExtension.js": "cd52c1c6ce00b827ff8543dee8b0b5d832f1504503c8cc3eab9f2ffc85d0f1c0",
+      "src/plugins/haste/getPlatformExtension.d.ts": "f022c296e8693b9505fd422af3f5d62fcea0a8c897f44db35a646cc162040838",
+      "src/plugins/dependencies/worker.js.flow": "c0fa62932e972a1876785f57bd21ae6e3b19754c5c81874a1e14252130526921",
+      "src/plugins/dependencies/dependencyExtractor.d.ts": "1cec9111f7e2434546d38b3ad91e169f616d5156309a89159fb70e40f7ec799d",
+      "src/plugins/dependencies/dependencyExtractor.js": "99fe0d909d814d974af375b996a5f15f8d0138327726b752a87d97c57166be25",
+      "src/plugins/dependencies/worker.js": "7f805d6145bb7f193bea0e54ba1acbfc721563406ccf1ef3aa3c6e405440bbc3",
+      "src/plugins/dependencies/worker.d.ts": "c62505e4051cf2ece6dd91bccdc443a0a4be8a5b09235b2c2702d5f938f399f8",
+      "src/plugins/dependencies/dependencyExtractor.js.flow": "2e587341ac065e0f8c921bef3120e9f4bb2613652814f87c430b329d3314d989",
+      "src/crawlers/__fixtures__/link-to-foo.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/foo.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/foo.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/crawlers/__fixtures__/link-to-foo.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/crawlers/watchman/planQuery.js.flow": "2a6458c9a9955803bd839b91de2759606f69e9ded7d0607991811490fedadb9e",
+      "src/crawlers/watchman/planQuery.js": "243f83b8b0c107e9bea1e139d94b64d996dadbdd25f30ed48faf6d03244aa02d",
+      "src/crawlers/watchman/index.js": "c2f7665752734419ac8833a7e011197a75c9e7877ff11022d7f39dea02d4988d",
+      "src/crawlers/watchman/index.js.flow": "35410a074af68c5d855d4babc7788f507a06cf5bb5ecc5f5242bf64e4036edaf",
+      "src/crawlers/watchman/index.d.ts": "9a4b8fb8fe798f84c6f7c5a01cd61470eba83c93cbf9cd7aabc72a477a60db04",
+      "src/crawlers/watchman/planQuery.d.ts": "64926c453c34af2ba343b8744fad77b576d77907b879c3edb27de049bc7549f9",
+      "src/crawlers/node/hasNativeFindSupport.js.flow": "0d14ba88fc8cc82c074614e89efc199996f0465696f12dc825395dbe2c77be66",
+      "src/crawlers/node/index.js": "28f77512c975e827f6becec4f58e2152979bf268bf7d7ff694c1824078e91fc2",
+      "src/crawlers/node/index.js.flow": "9a0b0500717f9ef87ed93764d9603f1a2f2bc734bad793578693dd23061ecea9",
+      "src/crawlers/node/hasNativeFindSupport.d.ts": "08129e45a90d7d18251fab81ba5a328a7de92f773dc2bc72da52df2966d0049d",
+      "src/crawlers/node/index.d.ts": "b0aced1e6b6fcf85e279f05483f1b33d8c5b446af47eb978649709d1d8cfb420",
+      "src/crawlers/node/hasNativeFindSupport.js": "5f95a5779549827c09a59b67163dbbd2da7bd73266b25f02e48f645b2fb9cd21",
+      "src/crawlers/__fixtures__/ignored/hidden.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/crawlers/__fixtures__/ignored/hidden.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/link-to-directory/other.file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/crawlers/__fixtures__/link-to-directory/bar.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/link-to-directory/bar.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/crawlers/__fixtures__/directory/other.file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/crawlers/__fixtures__/directory/bar.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/directory/bar.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17"
+    }
+  },
+  {
+    "parent": "metro0845",
+    "receipt": {
+      "id": "metro-file-map@0.84.5",
+      "name": "metro-file-map",
+      "version": "0.84.5",
+      "size": 115587,
+      "unpackedSize": 476000,
+      "shasum": "b925a0800cc9a22e1a8eb06d7d0c02a1e86c5d9e",
+      "integrity": "sha512-nDtpBpoOUgDJwGv1iVGuC/S6/wVaF4LuFB97CAqHXijAqMu2GGFlnA8CwDEhQgSZ4Mb+cBHD/mRfjcbmmGtYfA==",
+      "filename": "metro-file-map-0.84.5.tgz",
+      "files": [
+        {
+          "path": "README.md",
+          "size": 534,
+          "mode": 420
+        },
+        {
+          "path": "package.json",
+          "size": 1048,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.d.ts",
+          "size": 1482,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.js",
+          "size": 3307,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.js.flow",
+          "size": 4423,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.d.ts",
+          "size": 745,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.js",
+          "size": 329,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.js.flow",
+          "size": 937,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/bar.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/bar.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/other.file",
+          "size": 0,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/foo.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/foo.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/ignored/hidden.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/ignored/hidden.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/bar.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/bar.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/other.file",
+          "size": 0,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-foo.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-foo.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.d.ts",
+          "size": 661,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.js",
+          "size": 721,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.js.flow",
+          "size": 925,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.d.ts",
+          "size": 719,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.js",
+          "size": 5953,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.js.flow",
+          "size": 5794,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.d.ts",
+          "size": 740,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.js",
+          "size": 9884,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.js.flow",
+          "size": 11627,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.d.ts",
+          "size": 578,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.js",
+          "size": 1450,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.js.flow",
+          "size": 4436,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.d.ts",
+          "size": 14444,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.js.flow",
+          "size": 15494,
+          "mode": 420
+        },
+        {
+          "path": "src/index.d.ts",
+          "size": 6696,
+          "mode": 420
+        },
+        {
+          "path": "src/index.js",
+          "size": 26869,
+          "mode": 420
+        },
+        {
+          "path": "src/index.js.flow",
+          "size": 36718,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.d.ts",
+          "size": 700,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.js",
+          "size": 1625,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.js.flow",
+          "size": 1924,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/dependencyExtractor.d.ts",
+          "size": 319,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.d.ts",
+          "size": 1739,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.js",
+          "size": 5682,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.js.flow",
+          "size": 7984,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.d.ts",
+          "size": 1311,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.js",
+          "size": 2690,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.js.flow",
+          "size": 4912,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.d.ts",
+          "size": 751,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.js",
+          "size": 1201,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.js.flow",
+          "size": 578,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.d.ts",
+          "size": 752,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.js",
+          "size": 1214,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.js.flow",
+          "size": 587,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.d.ts",
+          "size": 1072,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.js",
+          "size": 7204,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.js.flow",
+          "size": 11767,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.d.ts",
+          "size": 779,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.js",
+          "size": 1746,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.js.flow",
+          "size": 1993,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.d.ts",
+          "size": 729,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.js",
+          "size": 553,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.js.flow",
+          "size": 775,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.d.ts",
+          "size": 5852,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.js",
+          "size": 27290,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.js.flow",
+          "size": 42299,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.d.ts",
+          "size": 370,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.js",
+          "size": 1784,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.js.flow",
+          "size": 2322,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.d.ts",
+          "size": 622,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.js",
+          "size": 736,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.js.flow",
+          "size": 1474,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.d.ts",
+          "size": 1148,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.js",
+          "size": 1562,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.js.flow",
+          "size": 1948,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.d.ts",
+          "size": 1740,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.js",
+          "size": 804,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.js.flow",
+          "size": 1865,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.d.ts",
+          "size": 984,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.js",
+          "size": 2349,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.js.flow",
+          "size": 3096,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.d.ts",
+          "size": 943,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.js",
+          "size": 1706,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.js.flow",
+          "size": 1840,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.d.ts",
+          "size": 697,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.js",
+          "size": 427,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.js.flow",
+          "size": 639,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.d.ts",
+          "size": 811,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.js",
+          "size": 1856,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.js.flow",
+          "size": 1965,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.d.ts",
+          "size": 561,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.js",
+          "size": 1065,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.js.flow",
+          "size": 1909,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.d.ts",
+          "size": 2103,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.js",
+          "size": 12386,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.js.flow",
+          "size": 15250,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.d.ts",
+          "size": 1538,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.js",
+          "size": 5524,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.js.flow",
+          "size": 6408,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.d.ts",
+          "size": 742,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.js",
+          "size": 1207,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.js.flow",
+          "size": 524,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.d.ts",
+          "size": 2049,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.js",
+          "size": 9481,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.js.flow",
+          "size": 10685,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.d.ts",
+          "size": 1441,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.js",
+          "size": 2159,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.js.flow",
+          "size": 2030,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.d.ts",
+          "size": 2325,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.js",
+          "size": 1551,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.js.flow",
+          "size": 2455,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.d.ts",
+          "size": 842,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.js",
+          "size": 10581,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.js.flow",
+          "size": 12837,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.d.ts",
+          "size": 2056,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.js",
+          "size": 3434,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.js.flow",
+          "size": 4653,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.d.ts",
+          "size": 1058,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.js",
+          "size": 1190,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.js.flow",
+          "size": 1759,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.d.ts",
+          "size": 1007,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.js",
+          "size": 8982,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.js.flow",
+          "size": 9582,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.d.ts",
+          "size": 863,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.js",
+          "size": 1537,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.js.flow",
+          "size": 2575,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.d.ts",
+          "size": 281,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.js",
+          "size": 407,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.js.flow",
+          "size": 1424,
+          "mode": 420
+        }
+      ],
+      "entryCount": 129,
+      "bundled": []
+    },
+    "packedTarballSha256": "f78ba78eb26ff37151ddfaf06276b2f2101a02ce69ba0df5f87dc2726b4edfc6",
+    "modifiedPackage": {
+      "name": "metro-file-map",
+      "version": "0.84.5",
+      "description": "[Experimental] - \ud83d\ude87 File crawling, watching and mapping for Metro",
+      "main": "src/index.js",
+      "exports": {
+        ".": "./src/index.js",
+        "./package.json": "./package.json",
+        "./private/*": "./src/*.js"
+      },
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/react/metro.git",
+        "directory": "packages/metro-file-map"
+      },
+      "scripts": {
+        "prepare-release": "test -d build && rm -rf src.real && mv src src.real && mv build src",
+        "cleanup-release": "test ! -e build && mv src build && mv src.real src"
+      },
+      "license": "MIT",
+      "dependencies": {
+        "debug": "^4.4.0",
+        "fb-watchman": "^2.0.0",
+        "flow-enums-runtime": "^0.0.6",
+        "graceful-fs": "^4.2.4",
+        "invariant": "^2.2.4",
+        "jest-worker": "^29.7.0",
+        "nullthrows": "^1.1.1",
+        "walker": "^1.0.7",
+        "picomatch": "2.3.2"
+      },
+      "devDependencies": {
+        "slash": "^3.0.0"
+      },
+      "engines": {
+        "node": "^20.19.4 || ^22.13.0 || ^24.3.0 || >= 25.0.0"
+      }
+    },
+    "sourceFiles": {
+      "README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
+      "package.json": "71763f0131e76ac6f4ef749368c5dfeae1c789c92695c374861ea5721115283d",
+      "src/constants.js": "f42cb4a43fcfcdb65b0ca32f0c4b170ea1a74d84462d55a34687ffdf053027cb",
+      "src/worker.js.flow": "4aabb38f8614718986b1c5f58c28f5089bfc91653e089535e0f6770efcd51bf2",
+      "src/constants.d.ts": "f34ce4ebc9280c3c2389e36b55b7a6a3e9437064ed6270400eb7be3f102238e8",
+      "src/constants.js.flow": "1107b5ff77dae0715e37dcb80575f8b5612281378d2857022e41469a785a3ba5",
+      "src/flow-types.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/flow-types.js.flow": "9fde5704213d962f934e97fa68647a08bdd6d2400216daaa72583aac13ffe138",
+      "src/workerExclusionList.js.flow": "054e4f03e1df095848a86bdb1d967837b990be9b9addb4f23798eaca6fc1a867",
+      "src/worker.js": "4a0ffcbdf7ed068b6ca70f5b494b46ad70fea8ce5abbea73cf624f8b0a943311",
+      "src/flow-types.d.ts": "512bd2b7822259418cd6eaab973f4d3903c47d35e19013d63a529c66ae6a32d3",
+      "src/index.js": "3e19b6f5ea5a203d520dc9e7477c3849f1d7bef9b733d68247917c7081d5b9bc",
+      "src/Watcher.d.ts": "e75bbe93dfac59c0ab711f46cd0ca1e3ccc246aa8ca20a14f1f2b3e3aebcf7e5",
+      "src/worker.d.ts": "e99a83c76c7f4979ca58dce3da7b3b32110a1bf5c21ff5643fd9bbd2433468b8",
+      "src/index.js.flow": "056f71e495ef48f9a1af9fc09b746351e3fabaeaa62dd946e8f80b3d55d62558",
+      "src/Watcher.js": "96b780406d915a9f2c573d3cbb13ed6f3cf401701819c619eb95bf8602fad80f",
+      "src/workerExclusionList.d.ts": "e22b0abbe9c0a5020e31bb7405ece57291594d458a5726dccc3e17fdc8c22bf5",
+      "src/workerExclusionList.js": "d20164434e7b248ec334fefc2c6d83ecd69b66503d2c4b93b45ffb5b564f9d21",
+      "src/index.d.ts": "e0eaf36798b3206479b3279b5eb3d5841110ea6d9972588fda95ec8a8fd82870",
+      "src/Watcher.js.flow": "8aa51f6909ad342157323e3963e49be7efb6a293187daf8755f07d54e1fe1240",
+      "src/cache/DiskCacheManager.d.ts": "57b72c6c9c42e6ec86d6eab3cbbb223dc16025da4557d50e57ad3b331e859a02",
+      "src/cache/DiskCacheManager.js": "821828a42668b07051ebd9675d6f8711c2a03a677b1b9d09497a52b3b7098538",
+      "src/cache/DiskCacheManager.js.flow": "434bfd8e7db0554ae6a4031838d5c3bf05cfc77343edc7249daf827a6e0b1e8f",
+      "src/plugins/HastePlugin.d.ts": "af95c10515bff7e0cbd635354ca29e916c3c5693ea80a0acfd02a26c0dbf35ea",
+      "src/plugins/MockPlugin.js.flow": "bb35aa4c90d644d1e73e3fde0f12083209601eccae2f19cd826e2f1606105852",
+      "src/plugins/DependencyPlugin.js.flow": "b19c53c3b506ef649e06828c367d17d58b10960b3b45570ad354b6bd6add6889",
+      "src/plugins/MockPlugin.d.ts": "cf22c12077c42bd0539adaddcf39ba7f4e6d1b42b53c5df762f715cdccf41465",
+      "src/plugins/FileDataPlugin.d.ts": "e4f9bc92929a95675398bc2000e8d28d8f2e4b82597331cffed18b9bcfb445b6",
+      "src/plugins/HastePlugin.js.flow": "6a620aa299120d85831fa96cbc1937171cccd9edb5a9c56b55d2e3ce80657711",
+      "src/plugins/DependencyPlugin.js": "bec1a98bba518e5d75c60e3dff4b06a71f76d17120cb2f6b95b0dbd150acf221",
+      "src/plugins/HastePlugin.js": "b9592b0fab1677701264e6b36fd16887858662857fc6e308ea68262535ade76f",
+      "src/plugins/FileDataPlugin.js.flow": "cf45a77af99272cbb6dead8b1b15978e80b1b3d9a6a0aba18bce8b340dd6e729",
+      "src/plugins/DependencyPlugin.d.ts": "4af0a60fd38b4d6a63674cd4c57e05f35907776a9d0a46abd92445d35e341978",
+      "src/plugins/FileDataPlugin.js": "2d4494315823e7ee0bdd455cd5132725cc251d460368518b1f30e157dd3b30e1",
+      "src/plugins/MockPlugin.js": "75ae6e71ece20df22b5a28474bf57032c246bb1190022b157efa162b678f33e7",
+      "src/lib/rootRelativeCacheKeys.js": "2f48f2533a13fb6d901c960d61bb1fe2893165a2e0291c48964fb0d148e40a9e",
+      "src/lib/dependencyExtractor.d.ts": "17b89a7acd4a701e298d298c6dc2a29904bdb2f68f015d70cd555ac80dc92f88",
+      "src/lib/TreeFS.d.ts": "2d564ff90174930ecc13e874893917ef49bc6b4359ab9a0be08c050d7e68b020",
+      "src/lib/normalizePathSeparatorsToPosix.js": "35eb9b467861acb48eaacd3c88b0a61b07fe7eddbcd7c2c0085cf5791941f4ab",
+      "src/lib/sorting.d.ts": "f021c0f29c89351cfa03491e949b37dada41419eb8c3ed099c028a3e06b52887",
+      "src/lib/sorting.js": "52a3b8b45a7c68c23f09ed5636c241f1e604cd79a89a437c6d4383273c014b2e",
+      "src/lib/checkWatchmanCapabilities.d.ts": "d26aa9a7387ac007d2173e5416f4c37f220f6271abf14caad1bf760811b04301",
+      "src/lib/RootPathUtils.d.ts": "6984fc6009dcc6d399585a1d8dab9970e291376d67a2594893e6abcf5efd6f10",
+      "src/lib/FileProcessor.d.ts": "83a6a0f7fcb8adea326c4855066538081bf91c73283c97604a233d19ca190c0a",
+      "src/lib/RootPathUtils.js.flow": "46385bc11ce97dff94a0bd15b35ba0d4e2bf75d857eb9eab6ca125ee8f9ef525",
+      "src/lib/normalizePathSeparatorsToSystem.js": "ba8e5e696a917b66e370f11c3074c015cad9c7eb77ad5eeeecd38a11f29fead4",
+      "src/lib/normalizePathSeparatorsToSystem.js.flow": "2216dfb287ba73274c5ecc8f25de5a426b2743ed33e3d5f7ef52d97f09bb5f6e",
+      "src/lib/checkWatchmanCapabilities.js.flow": "23cc9d7b5d3262ab99b4e024f933f414a32be5d321f576407a549a63004f1728",
+      "src/lib/rootRelativeCacheKeys.js.flow": "474b8d4c43bb57a8f004b6db6de30d792a722d5d99db853dc4f345149a3f7d7d",
+      "src/lib/normalizePathSeparatorsToPosix.js.flow": "04c4f99ee5bb51b5373a2e5d35e0b12b898eefa9f23e0f5585e1d4a883e3e8e0",
+      "src/lib/normalizePathSeparatorsToSystem.d.ts": "c1fff76c310dcb8ed5ad2a49de2d6d5294a83f449996cf8eb2a4498b2eab0821",
+      "src/lib/normalizePathSeparatorsToPosix.d.ts": "6f5cbf3e5a55bf472643f9439d71aa0e9dbf873cbacd99d2b821f2565c411c78",
+      "src/lib/FileSystemChangeAggregator.js": "35e2ac3287eabf4e31acdf5ec9a9f89afee2308aec093f19fc3ae658826bd633",
+      "src/lib/RootPathUtils.js": "834198846ab6a6134750f3cbd631bbcabb8eb2e7c27e933e990d33ecca9eb430",
+      "src/lib/checkWatchmanCapabilities.js": "2b60b92c387a1a5111e87fd7a6298a9cd219d35c93de18eaf323096f2325a3ee",
+      "src/lib/FileProcessor.js": "796ff5fd93c7c10afbd08e9b2e64f84e4d4c55fc5cfb8696ed8d1adef29fde72",
+      "src/lib/FileSystemChangeAggregator.js.flow": "970a7172a883e339396ecf995c7977522e6c91094d02d2fcd5a243472ba243c2",
+      "src/lib/TreeFS.js.flow": "ab81529c8a72c17fa8e863f9c74585b65862ddbd3112f80d56b278479cfaf8d1",
+      "src/lib/FileProcessor.js.flow": "508519c24135d0a5e352b88fe16610457c922cc470dc6fd47d0e8bd60bc423db",
+      "src/lib/sorting.js.flow": "b01b430f08af878261710379b142f6cff11dfb914b7871ab817e7468900374a0",
+      "src/lib/rootRelativeCacheKeys.d.ts": "b9de6c4b77e365a49bb5e7265a3aba9a805077a950ca69e8411aa01087e3f45b",
+      "src/lib/FileSystemChangeAggregator.d.ts": "3ee5daa257234d2b67d994df5a71949941b1c1ec4b38a5ffc69629025addfd1c",
+      "src/lib/TreeFS.js": "47715c4e6b831293354cd4e62c15a888736664a468c7a40f6f969e0020b60ccb",
+      "src/watchers/RecrawlWarning.js.flow": "c2b2dab3af859001615ca9f7ef5adfd2f9e7c329657cac87e463dc24d3b74dce",
+      "src/watchers/NativeWatcher.d.ts": "63fdd52323031a1375e92cd985a78155acd8184f7df70512ce3f740cf781211d",
+      "src/watchers/FallbackWatcher.js": "244b61ed85ca54eaa4ccce2cb27d09f7a21729a9cdd4a5bdfb792924635f2f91",
+      "src/watchers/NativeWatcher.js": "bbfccc3ad7844bd51004e4f6e2cc03ff1259c1b9be74128e7e4dfd7b2f6e0672",
+      "src/watchers/AbstractWatcher.d.ts": "fc13f81ca48da3ecc2d4ee0cab8e68ed898872f965a981f9475976c94fb60132",
+      "src/watchers/WatchmanWatcher.d.ts": "e8dc4bb27d5020101ef0b224712ed8b93ae9165e889e34c8c69f3bb93765bd4a",
+      "src/watchers/common.d.ts": "e82129b2c4f300ba28702c762e6f499071714f61a7f9de56e1552a2c5c538e15",
+      "src/watchers/AbstractWatcher.js.flow": "c89f30248938802e0fafebddea84d06e0717b19b0493db36141f51bc42e45cda",
+      "src/watchers/AbstractWatcher.js": "a87a9993cd74ba40500877f069589b9a83507cc18340ce171a9b7e698b714948",
+      "src/watchers/WatchmanWatcher.js": "88a049cf95a2be89946042e7751f5789793a55360cad2eff2ff11a61bab22478",
+      "src/watchers/RecrawlWarning.js": "9a6a4dfea015f406fb8adf11e560d0ca7d0b5abd36e5b42b0ae2c38cb207ca0a",
+      "src/watchers/WatchmanWatcher.js.flow": "bfdc213f2d6c68a2ebc84826fe656d1d2100a67b7d94788ac61ba9bf98aadf08",
+      "src/watchers/common.js.flow": "700521219a4c419255e8468ec457878f121d8e5c62d31a0e086c6b07db6372db",
+      "src/watchers/common.js": "e60114d388ac475b5c8ee2fb6298b1f70a9555727a4352db13306b29ce581002",
+      "src/watchers/RecrawlWarning.d.ts": "246e5f562f0515795472c6a07bba1ac605aef9bacda6f9484e2bcf37d8160eb3",
+      "src/watchers/NativeWatcher.js.flow": "3c71a5d0be21a9f380546a55d6dfe3ab50c231b8eedbf3a9dcb4618e5be300d6",
+      "src/watchers/FallbackWatcher.d.ts": "86e60bfb1efb52a6ce1f18bb02599f3cfab59544d7ce29abcba9571a14dab5c0",
+      "src/watchers/FallbackWatcher.js.flow": "bc61433b208d1bdb7f6008873971a3dedd6f58040cacf9ce710d471218f48a75",
+      "src/plugins/mocks/getMockName.js.flow": "f478b93b4df46e211e294127f2d3e6b27609853889540cb9fbcd52c18dea5c50",
+      "src/plugins/mocks/getMockName.js": "f2ea104042ad8df2dbaad8c01b54046b88515144d436681d07e09fab387c75ba",
+      "src/plugins/mocks/getMockName.d.ts": "3eb4ece9bc2f8c4ef9957294b87a89e31e091ce12b662ee143ab5ff5a305ca0b",
+      "src/plugins/haste/computeConflicts.js": "de235c6c928d824c1790762a5d3122f3732d7ebb2e42b39abb12ae8403de27f5",
+      "src/plugins/haste/worker.js.flow": "c68d0ffb40bd8940b98589c8bbcee4c6160c8295f9e363d327e8b537b0ddf094",
+      "src/plugins/haste/HasteConflictsError.js": "49af970a07cc5a3ac8746a83c898baa218a59009113eb3ad5b04bb141a902c95",
+      "src/plugins/haste/HasteConflictsError.d.ts": "765824bcd8acecd487f259ba3b8651a9a8cb88560c12e439cc467350e3e3b3ac",
+      "src/plugins/haste/computeConflicts.js.flow": "eae79dbd43e882eac11e127fbb1f2929b6da394da860fda1deae53d94f92ea18",
+      "src/plugins/haste/DuplicateHasteCandidatesError.d.ts": "4c3e7551f0f2e79ab5d839e593ad6cc8aa9ed0a8921419a801afa80d7e62408a",
+      "src/plugins/haste/DuplicateHasteCandidatesError.js.flow": "13beb87bbe952251dde21e8480dca5c5f086a5f48988e8952d736a1f79dcddf8",
+      "src/plugins/haste/computeConflicts.d.ts": "0f1d79c4c01f8140eab5bccb55cac031c3b6ae3ab33ae6350e2805e2f5687ac5",
+      "src/plugins/haste/DuplicateHasteCandidatesError.js": "c085f4c37fd9f5ee36efccbcf9b2cec19d89aa135324b7d32c0631a2c76d1237",
+      "src/plugins/haste/worker.js": "424ba4e4c339d57d7449b04ab5117f8e1ee2d317ad6bcdbe6a7aa8eb03b82038",
+      "src/plugins/haste/HasteConflictsError.js.flow": "f50d5461eca4ea21a3bac4f2a82861c0ef1cee7a81d7b5921a5c052fbd04c68b",
+      "src/plugins/haste/worker.d.ts": "8586ec38c2ad87dd2db136ba77d857f998447ed3fe8eade991fe50ffb9c12f22",
+      "src/plugins/haste/getPlatformExtension.js.flow": "c62e7e2efc0b22e94008f4407c50a3df55e3e2ecd747d840133f6a3f3ef14c69",
+      "src/plugins/haste/getPlatformExtension.js": "cd52c1c6ce00b827ff8543dee8b0b5d832f1504503c8cc3eab9f2ffc85d0f1c0",
+      "src/plugins/haste/getPlatformExtension.d.ts": "f022c296e8693b9505fd422af3f5d62fcea0a8c897f44db35a646cc162040838",
+      "src/plugins/dependencies/worker.js.flow": "c0fa62932e972a1876785f57bd21ae6e3b19754c5c81874a1e14252130526921",
+      "src/plugins/dependencies/dependencyExtractor.d.ts": "1cec9111f7e2434546d38b3ad91e169f616d5156309a89159fb70e40f7ec799d",
+      "src/plugins/dependencies/dependencyExtractor.js": "99fe0d909d814d974af375b996a5f15f8d0138327726b752a87d97c57166be25",
+      "src/plugins/dependencies/worker.js": "7f805d6145bb7f193bea0e54ba1acbfc721563406ccf1ef3aa3c6e405440bbc3",
+      "src/plugins/dependencies/worker.d.ts": "c62505e4051cf2ece6dd91bccdc443a0a4be8a5b09235b2c2702d5f938f399f8",
+      "src/plugins/dependencies/dependencyExtractor.js.flow": "2e587341ac065e0f8c921bef3120e9f4bb2613652814f87c430b329d3314d989",
+      "src/crawlers/__fixtures__/link-to-foo.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/foo.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/foo.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/crawlers/__fixtures__/link-to-foo.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/crawlers/watchman/planQuery.js.flow": "2a6458c9a9955803bd839b91de2759606f69e9ded7d0607991811490fedadb9e",
+      "src/crawlers/watchman/planQuery.js": "243f83b8b0c107e9bea1e139d94b64d996dadbdd25f30ed48faf6d03244aa02d",
+      "src/crawlers/watchman/index.js": "c2f7665752734419ac8833a7e011197a75c9e7877ff11022d7f39dea02d4988d",
+      "src/crawlers/watchman/index.js.flow": "35410a074af68c5d855d4babc7788f507a06cf5bb5ecc5f5242bf64e4036edaf",
+      "src/crawlers/watchman/index.d.ts": "9a4b8fb8fe798f84c6f7c5a01cd61470eba83c93cbf9cd7aabc72a477a60db04",
+      "src/crawlers/watchman/planQuery.d.ts": "64926c453c34af2ba343b8744fad77b576d77907b879c3edb27de049bc7549f9",
+      "src/crawlers/node/hasNativeFindSupport.js.flow": "0d14ba88fc8cc82c074614e89efc199996f0465696f12dc825395dbe2c77be66",
+      "src/crawlers/node/index.js": "28f77512c975e827f6becec4f58e2152979bf268bf7d7ff694c1824078e91fc2",
+      "src/crawlers/node/index.js.flow": "9a0b0500717f9ef87ed93764d9603f1a2f2bc734bad793578693dd23061ecea9",
+      "src/crawlers/node/hasNativeFindSupport.d.ts": "08129e45a90d7d18251fab81ba5a328a7de92f773dc2bc72da52df2966d0049d",
+      "src/crawlers/node/index.d.ts": "b0aced1e6b6fcf85e279f05483f1b33d8c5b446af47eb978649709d1d8cfb420",
+      "src/crawlers/node/hasNativeFindSupport.js": "5f95a5779549827c09a59b67163dbbd2da7bd73266b25f02e48f645b2fb9cd21",
+      "src/crawlers/__fixtures__/ignored/hidden.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/crawlers/__fixtures__/ignored/hidden.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/link-to-directory/other.file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/crawlers/__fixtures__/link-to-directory/bar.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/link-to-directory/bar.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17",
+      "src/crawlers/__fixtures__/directory/other.file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/crawlers/__fixtures__/directory/bar.js.flow": "2b93814bfc97cb1b6b66480716caf2b9755bb7c6a5ede37cea84eb3e7752e59f",
+      "src/crawlers/__fixtures__/directory/bar.js": "77f5eec38c5ef075e11892244ccf9e249d82937e07401398df98319568775a17"
+    }
+  },
+  {
+    "parent": "expo5703",
+    "receipt": {
+      "id": "@expo/metro-file-map@57.0.3",
+      "name": "@expo/metro-file-map",
+      "version": "57.0.3",
+      "size": 79371,
+      "unpackedSize": 340328,
+      "shasum": "284b4bdf8c5dc2fe55e70afe20f5384426a6dffc",
+      "integrity": "sha512-MZxjdDjkTPZdezrKwmkv2PcNjm5CwnIFCDx4+AHpYXdP1sdmCn2xHYoljJvQiRy/V7nbuNRvz7MZS5WE4um4TA==",
+      "filename": "expo-metro-file-map-57.0.3.tgz",
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 1106,
+          "mode": 420
+        },
+        {
+          "path": "README.md",
+          "size": 25,
+          "mode": 420
+        },
+        {
+          "path": "build/cache/DiskCacheManager.d.ts",
+          "size": 1316,
+          "mode": 420
+        },
+        {
+          "path": "build/cache/DiskCacheManager.js",
+          "size": 4614,
+          "mode": 420
+        },
+        {
+          "path": "build/constants.d.ts",
+          "size": 639,
+          "mode": 420
+        },
+        {
+          "path": "build/constants.js",
+          "size": 615,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/node/fallback.d.ts",
+          "size": 1182,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/node/fallback.js",
+          "size": 6814,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/node/index.d.ts",
+          "size": 351,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/node/index.js",
+          "size": 7316,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/watchman/index.d.ts",
+          "size": 453,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/watchman/index.js",
+          "size": 13358,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/watchman/planQuery.d.ts",
+          "size": 976,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/watchman/planQuery.js",
+          "size": 4220,
+          "mode": 420
+        },
+        {
+          "path": "build/index.d.ts",
+          "size": 6733,
+          "mode": 420
+        },
+        {
+          "path": "build/index.js",
+          "size": 40310,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/checkWatchmanCapabilities.d.ts",
+          "size": 318,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/checkWatchmanCapabilities.js",
+          "size": 1949,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/FileProcessor.d.ts",
+          "size": 1423,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/FileProcessor.js",
+          "size": 7203,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/FileSystemChangeAggregator.d.ts",
+          "size": 930,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/FileSystemChangeAggregator.js",
+          "size": 4637,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/isWatcherExcluded.d.ts",
+          "size": 70,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/isWatcherExcluded.js",
+          "size": 268,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/normalizePathSeparatorsToPosix.d.ts",
+          "size": 312,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/normalizePathSeparatorsToPosix.js",
+          "size": 729,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/normalizePathSeparatorsToSystem.d.ts",
+          "size": 314,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/normalizePathSeparatorsToSystem.js",
+          "size": 748,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/removeOverlappingRoots.d.ts",
+          "size": 314,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/removeOverlappingRoots.js",
+          "size": 1213,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/RootPathUtils.d.ts",
+          "size": 1033,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/RootPathUtils.js",
+          "size": 16052,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/rootRelativeCacheKeys.d.ts",
+          "size": 383,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/rootRelativeCacheKeys.js",
+          "size": 2281,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/sorting.d.ts",
+          "size": 388,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/sorting.js",
+          "size": 851,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/TreeFS.d.ts",
+          "size": 6222,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/TreeFS.js",
+          "size": 69706,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/dependencies/dependencyExtractor.d.ts",
+          "size": 251,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/dependencies/dependencyExtractor.js",
+          "size": 2061,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/dependencies/worker.d.ts",
+          "size": 614,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/dependencies/worker.js",
+          "size": 1162,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/DependencyPlugin.d.ts",
+          "size": 979,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/DependencyPlugin.js",
+          "size": 2337,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/FileDataPlugin.d.ts",
+          "size": 1343,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/FileDataPlugin.js",
+          "size": 1271,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/computeConflicts.d.ts",
+          "size": 637,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/computeConflicts.js",
+          "size": 3384,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/DuplicateHasteCandidatesError.d.ts",
+          "size": 545,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/DuplicateHasteCandidatesError.js",
+          "size": 2069,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/getPlatformExtension.d.ts",
+          "size": 298,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/getPlatformExtension.js",
+          "size": 681,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/HasteConflictsError.d.ts",
+          "size": 436,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/HasteConflictsError.js",
+          "size": 2172,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/worker.d.ts",
+          "size": 581,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/worker.js",
+          "size": 1925,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/HastePlugin.d.ts",
+          "size": 1711,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/HastePlugin.js",
+          "size": 15804,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/MockPlugin.d.ts",
+          "size": 1232,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/MockPlugin.js",
+          "size": 6576,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/mocks/getMockName.d.ts",
+          "size": 270,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/mocks/getMockName.js",
+          "size": 737,
+          "mode": 420
+        },
+        {
+          "path": "build/ts-declarations/fb-watchman.d.ts",
+          "size": 477,
+          "mode": 420
+        },
+        {
+          "path": "build/ts-declarations/fb-watchman.js",
+          "size": 77,
+          "mode": 420
+        },
+        {
+          "path": "build/types.d.ts",
+          "size": 15290,
+          "mode": 420
+        },
+        {
+          "path": "build/types.js",
+          "size": 268,
+          "mode": 420
+        },
+        {
+          "path": "build/Watcher.d.ts",
+          "size": 1766,
+          "mode": 420
+        },
+        {
+          "path": "build/Watcher.js",
+          "size": 11567,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/AbstractWatcher.d.ts",
+          "size": 1292,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/AbstractWatcher.js",
+          "size": 3370,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/common.d.ts",
+          "size": 1659,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/common.js",
+          "size": 2498,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/FallbackWatcher.d.ts",
+          "size": 494,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/FallbackWatcher.js",
+          "size": 16114,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/NativeWatcher.d.ts",
+          "size": 1691,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/NativeWatcher.js",
+          "size": 6235,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/RecrawlWarning.d.ts",
+          "size": 667,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/RecrawlWarning.js",
+          "size": 1893,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/WatchmanWatcher.d.ts",
+          "size": 651,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/WatchmanWatcher.js",
+          "size": 11152,
+          "mode": 420
+        },
+        {
+          "path": "build/worker.d.ts",
+          "size": 851,
+          "mode": 420
+        },
+        {
+          "path": "build/worker.js",
+          "size": 2785,
+          "mode": 420
+        },
+        {
+          "path": "build/workerExclusionList.d.ts",
+          "size": 265,
+          "mode": 420
+        },
+        {
+          "path": "build/workerExclusionList.js",
+          "size": 1401,
+          "mode": 420
+        },
+        {
+          "path": "package.json",
+          "size": 1417,
+          "mode": 420
+        }
+      ],
+      "entryCount": 85,
+      "bundled": []
+    },
+    "packedTarballSha256": "1cce0fa32c0017fa273ec3672dffc9b6e6044d1064dfeed935fb4f57c8097d1a",
+    "modifiedPackage": {
+      "name": "@expo/metro-file-map",
+      "version": "57.0.3",
+      "description": "A metro-file-map fork for Expo used with the Metro bundler",
+      "main": "build/index.js",
+      "types": "build/index.d.ts",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/expo/expo.git",
+        "directory": "packages/@expo/metro-file-map"
+      },
+      "keywords": [
+        "expo",
+        "metro"
+      ],
+      "license": "MIT",
+      "bugs": {
+        "url": "https://github.com/expo/expo/issues"
+      },
+      "homepage": "https://github.com/expo/expo/tree/main/packages/@expo/metro-file-map#readme",
+      "files": [
+        "build"
+      ],
+      "dependencies": {
+        "debug": "^4.3.4",
+        "fb-watchman": "^2.0.2",
+        "invariant": "^2.2.4",
+        "jest-worker": "^29.7.0",
+        "walker": "^1.0.8",
+        "picomatch": "2.3.2"
+      },
+      "devDependencies": {
+        "@expo/metro": "~56.0.2",
+        "@types/debug": "^4.1.7",
+        "@types/fb-watchman": "^2.0.6",
+        "@types/invariant": "^2.2.37",
+        "@types/micromatch": "^4.0.10",
+        "@types/node": "^22.14.0",
+        "memfs": "^3.6.0",
+        "expo-module-scripts": "56.0.3"
+      },
+      "publishConfig": {
+        "access": "public"
+      },
+      "gitHead": "ee89f7c31877f111cb1705c8e5c2c8078fa80a03",
+      "scripts": {
+        "build": "expo-module tsc",
+        "clean": "expo-module clean",
+        "lint": "expo-module lint",
+        "test": "expo-module test",
+        "typecheck": "expo-module typecheck",
+        "watch": "expo-module tsc --watch --preserveWatchOutput"
+      }
+    },
+    "sourceFiles": {
+      "LICENSE": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
+      "README.md": "d017beb5d403367945ebb22ec384c49b54f3967e8515998951faf4716ba6c39c",
+      "package.json": "6e43931f02db87587781fdc28843a37067e622de236b98c77826e285b64d7a83",
+      "build/constants.js": "226786922b7ee9ba1058f7d0bd3c4b8302f58d1c5e0621449c978b9197c183e3",
+      "build/constants.d.ts": "69e90c60c1a07cf92cc7ef31ca44990b74277bcdf27794ecab8a3f34dc530069",
+      "build/types.js": "f0b5aeefd723e3c1041a0b8f57c7271dd9e75fc290cb29719ccb4bde49ab9e17",
+      "build/types.d.ts": "def4aad4ccd2ba367b1960968a668d3c757840ecc05c54b4f9e2a8099802cb6f",
+      "build/worker.js": "9a7ffd55c61ec1815a565aeec72fa6e4ef8fcfc46ab0a26095bb64fbfba59b46",
+      "build/index.js": "8daf3a8170b2d181a8d57c5d95e08d85b8c0a2bd80ad03594192cfd3e0ae7999",
+      "build/Watcher.d.ts": "e7e35d23ebcb4ca9fa4c9e231bfd7c1564d1288d573f2115274be6ed31097ef2",
+      "build/worker.d.ts": "a4197ad854bdd45540b8e8e7629119a0f9df3ff365d8f4d0a3f8b1c1b0153d85",
+      "build/Watcher.js": "6c22900afa59ac4a35d53bdaff79f2b93d49463616f25f9791739c5a2c2851a4",
+      "build/workerExclusionList.d.ts": "16a12f50e0aa13573f526e68c220ede9a40825d7c2379b3f33dbd88e67f9e7cc",
+      "build/workerExclusionList.js": "924a8ba78fb68493913881547a52b082d44347b3e80eb4159c90e799efb16f06",
+      "build/index.d.ts": "a4b407bd7f76d4ef9f4aa9c750b99f9622b4ce56a8a08072a870d00cc5c32757",
+      "build/ts-declarations/fb-watchman.js": "d43aa81f5bc89faa359e0f97c814ba25155591ff078fbb9bfd40f8c7c9683230",
+      "build/ts-declarations/fb-watchman.d.ts": "7ac4dea54e1a6e3c2b9d8f8d5e5376b098ce78f7f07a056a76c8ad71021339aa",
+      "build/cache/DiskCacheManager.d.ts": "797c37e5038dff1a1d9c3988503201ab493556eec134cd429b91fafbacc6c2aa",
+      "build/cache/DiskCacheManager.js": "6c2b1032ed6cde523b0771d7b0be6ea6829f100ec17ea97c661d297d26a2af93",
+      "build/plugins/HastePlugin.d.ts": "8401f02841012a26d87c9959fd59ce351a3972906392e93109cbca97605b4cad",
+      "build/plugins/MockPlugin.d.ts": "3072cc601879c966f85825f264fa7b8031990c508347e664bb4cf0a24bbf1dcf",
+      "build/plugins/FileDataPlugin.d.ts": "1542d40bb90d92ab6f0d0c0d4db426244ed426cbb380bf27b6e8549f1dfb3d76",
+      "build/plugins/DependencyPlugin.js": "0cff1fa04c60320aed823c7e95c720b1b2390778e644556b817bd6f48e09c0cf",
+      "build/plugins/HastePlugin.js": "3ca6e16654051ba4451195f8977e727b039a6febe34def6dbf158ca404292007",
+      "build/plugins/DependencyPlugin.d.ts": "3ef8529310d047b4fb5bf5eff9d01ca00b627a12ed7323e2c1d204206e0167b5",
+      "build/plugins/FileDataPlugin.js": "b644211f303185c259e0255f19db6bdcc0ece010dee3fc9b51de26957e8f894d",
+      "build/plugins/MockPlugin.js": "7cf63e29e9bacadaccbb055e5172ff79a00acb449f601b0c1949714c986167e1",
+      "build/lib/rootRelativeCacheKeys.js": "cfcc44e7004e895636c2c56f64e9cb46a3d10ddac89fe48dc770a65d4471f410",
+      "build/lib/TreeFS.d.ts": "e62aa1c12bbd446b4a6f888a9d61de8a254187bcbf89c72cad1ee0411e3ec7a4",
+      "build/lib/normalizePathSeparatorsToPosix.js": "44b6ded6bb4c6f00de777d247a12b4d699a134bc67a5db3b931ed546bdd1550d",
+      "build/lib/sorting.d.ts": "dbe4eda37956f472fb3491dc1d4a29ea83325f2c3c170984bdd399fcdb861d1d",
+      "build/lib/removeOverlappingRoots.d.ts": "66014ff74b372b147ba54aabfbdf832788ccedee24b8e8b25b07db0e7e6411ce",
+      "build/lib/sorting.js": "f0df7f13c1afaa7dfc3fb841f2869520c67c44702a83580211484f9743ad5cc1",
+      "build/lib/isWatcherExcluded.d.ts": "55c9f3ebb9918afab8c0bb97c772afd970aca9d36c7c4099ed19dfa983d92178",
+      "build/lib/checkWatchmanCapabilities.d.ts": "04a821275325c1a35a131ff25d86e408e330ab52697aa24db3ac23b4c8140b8b",
+      "build/lib/removeOverlappingRoots.js": "591d20c25456ac7410a68dedad7fd8fadbd7856f973d9589f987436e28368474",
+      "build/lib/RootPathUtils.d.ts": "32cfe2c35fbfddc9b22fe561ee78574ea8ccfb0e6cdedad1e9c996a2a271faa8",
+      "build/lib/FileProcessor.d.ts": "0d0e82138c8dc3ef2b89e19a8ad4becf4f63e7d7529e37a5fd45485baee7fb15",
+      "build/lib/normalizePathSeparatorsToSystem.js": "e87f6ea1e8858d17eafd197f631e6f6a132b39bc43fad99ef46efa41145a382c",
+      "build/lib/isWatcherExcluded.js": "97df71a442154f56b756111d24b5ccfc43ac65acba8fa31efaf71b64d04bb911",
+      "build/lib/normalizePathSeparatorsToSystem.d.ts": "6cf78bc627a541b464f6d6e52ea76440343936858e128fef0cf6d3a478e21961",
+      "build/lib/normalizePathSeparatorsToPosix.d.ts": "d3c7ec2bf14cdb648fdf5987adad5e3535f8154b4163fbb0ed2df3f068b54dbd",
+      "build/lib/FileSystemChangeAggregator.js": "56168f41fff930d4ffa187bdba949665b78150df3ac3471e7346de469ab01556",
+      "build/lib/RootPathUtils.js": "bc3a22513b1e0465c1cd8bb228c7ba881450c913d6ebc2b5a42d3df2c1fb3365",
+      "build/lib/checkWatchmanCapabilities.js": "cb2d381e1f9d3c579b2fd6db706c2e05fd1df0f36b5af3c98b23284393778ac9",
+      "build/lib/FileProcessor.js": "7cf65fb90622bfce700479f9dadc0e7bc7b5544ec8728282374cd2be6484cd12",
+      "build/lib/rootRelativeCacheKeys.d.ts": "1ed798057f20097d12193296594077254edb004e8827adb9f58ddbd19165917c",
+      "build/lib/FileSystemChangeAggregator.d.ts": "be7aa2f60c5613d1332001a27f852cfdee15d73f85c25f8bb0164c1f341a9377",
+      "build/lib/TreeFS.js": "80c141b62559be3ea1ac5deb0e8fa94746173f89f8389f61b9afe16a689c8af6",
+      "build/watchers/NativeWatcher.d.ts": "785d990209ef18998e5669766bf35a5644827c86cc2e8cf3a38feeb71612f60d",
+      "build/watchers/FallbackWatcher.js": "93e8a8586c19c1731d7460722daf4f2ae10ec2d9106a10c3a296bf020a7493f1",
+      "build/watchers/NativeWatcher.js": "5ab25cbcb39e0c553497a1fd5ce46bfc5863ab8dc8968610ca94d1069e5c3501",
+      "build/watchers/AbstractWatcher.d.ts": "aac5c4e4c2f57429d6d8921a95ce9a296324f88d8560e8d911e92eead2ccc454",
+      "build/watchers/WatchmanWatcher.d.ts": "d2ab3e88b14f6d2ca8139aaf26af86b3d055e0e870d36c6f025623dc56f08b1c",
+      "build/watchers/common.d.ts": "7f1cf34f411150b3e854347fa461f9cb4cdb5b50c600623de72b4e9672d21164",
+      "build/watchers/AbstractWatcher.js": "1dff6c83e2420db6d656f0b426e88429ad9de3b1b3fb7bd9397d11ee67b07bb6",
+      "build/watchers/WatchmanWatcher.js": "7f2643ae173eb7ccd29dfb4edd69ff6ad0a17ee9d473d6a15d37ea9d34f2a6c3",
+      "build/watchers/RecrawlWarning.js": "6f42543335c70c922f19bb01c14f9f81437106094caf908e9fdfcf210e8deb40",
+      "build/watchers/common.js": "55c7ebc62e3ac023a4cc3b9e78b786bf3d081d1b1ab2b072f7b3e7f8750ae11f",
+      "build/watchers/RecrawlWarning.d.ts": "70a2ad14a71113843fcc0aee7635dee932f8865e5f605b83d0a938e2a165e7b3",
+      "build/watchers/FallbackWatcher.d.ts": "123d3e5e454638a8366e300821650bb37a95faa0901bb3c531b90b8f13c38981",
+      "build/plugins/mocks/getMockName.js": "9ae304b9f854a1bc881faedadc16bc1adc3a9aa0da096db187d9af2807577646",
+      "build/plugins/mocks/getMockName.d.ts": "0a1d81702552047fb0ba94d42c187da071062410df22e478ecf4af0e3d0a5e72",
+      "build/plugins/haste/computeConflicts.js": "31e5ed38b9ff1c736625299b1f1d68dfd54cf34c74b4c43a02b174bcb033872e",
+      "build/plugins/haste/HasteConflictsError.js": "83aa00ae8cf42e8ad78ac58616c2af8678b36a7b92708c6350a7f0f5498ed2d5",
+      "build/plugins/haste/HasteConflictsError.d.ts": "7b5fcdd84565ed0e8e37e95eb4f9cefe0c3b4c2438415180dd767a02a535954b",
+      "build/plugins/haste/DuplicateHasteCandidatesError.d.ts": "eadd601182b09f1445719d0c6da3f26ef4f31aa5cb7784abc59273e273b6b47e",
+      "build/plugins/haste/computeConflicts.d.ts": "1e4e91047463ac541a9385bc7b048d4d194b3dbec0fb2e11db5c790a7c5bc015",
+      "build/plugins/haste/DuplicateHasteCandidatesError.js": "55a700f6b144172a17a69c9a4781ac5a710acae5cb6793e9121844adafd03280",
+      "build/plugins/haste/worker.js": "f743f410032f44e8e9742ca724e24e3a982c190128838e85a2e365b3476cf986",
+      "build/plugins/haste/worker.d.ts": "53bf8e2f8b99fa7800cd5ac5f4ec9a933dde506adfce0ca9fa1ff2e7f23f4e30",
+      "build/plugins/haste/getPlatformExtension.js": "8a8684fb157645575169021c800fab51c76aa8dfbe749768831b653c2ee45c3c",
+      "build/plugins/haste/getPlatformExtension.d.ts": "6fc2f1a34074438a1724fd5f192eb991d36853656073d13fbc28a6f5a4262c3e",
+      "build/plugins/dependencies/dependencyExtractor.d.ts": "bba1ca3ec541b8e356a396cc55acc02cc44420874d859fc26dd8a1e03a9fa58e",
+      "build/plugins/dependencies/dependencyExtractor.js": "6932483c2f05ffaff2efe79e67bdc49ceaa7a81e9b9d52e6b688640a17cd9eb6",
+      "build/plugins/dependencies/worker.js": "7467b6eaf5446602e46e03c02e3afdddb4af30482f203f796a4618950855714b",
+      "build/plugins/dependencies/worker.d.ts": "aeffe9acb4efe06f88957e6719704a714777d4d03c06141c3c4e4ea54c5e292d",
+      "build/crawlers/watchman/planQuery.js": "1399c3cb6f0a879666394ba64024ad6baa693829255c01e1bad661c57ccaf814",
+      "build/crawlers/watchman/index.js": "9a2d01ab1229284037af6950ce4369ebbe2a0f90199bcdd666145c1bca661332",
+      "build/crawlers/watchman/index.d.ts": "1c569ecd0d185379d21323bcbd231bf09a4ef74820c3867f41f64e7e9259f93b",
+      "build/crawlers/watchman/planQuery.d.ts": "f134a617c4e8637023bd6e74ef53232096c482bfa3e1e357f1b2c11bc8531e53",
+      "build/crawlers/node/fallback.d.ts": "a992a7c0286d951a260bb33b193abc698cca3410f52bff7c7ebec91655d2ae69",
+      "build/crawlers/node/index.js": "51fef6415862d67114a4fa2b968eec0af6a07b47fcec414340a3a9bb77737a43",
+      "build/crawlers/node/fallback.js": "c6b777e10edd86947181430f2c6bcbc2cf191ceed326565e70a274670e578407",
+      "build/crawlers/node/index.d.ts": "6d76584e73905bd42b89b404d84b40f431b9caf2b3e1f74494ce29a037c3687e"
+    }
+  }
+]

@@ -1,0 +1,30 @@
+{
+  "codeFreeze": "ed23d3f",
+  "exit": 0,
+  "timeout": false,
+  "requestedModel": "claude-sonnet-5-5",
+  "canonicalModelVerified": true,
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 11624,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 343444,
+      "webSearchRequests": 0,
+      "costUSD": 1.4900200000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 9878,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "verdict": "PRIVATE_CANDIDATE_ACCEPTANCE_WITH_CONDITIONS_NOT_PRODUCTION",
+  "conditions": [
+    "private isolation",
+    "fresh review for changed bytes",
+    "actual re-signing separately authorized"
+  ],
+  "supersedes": "1add1e2 initial review; old candidate artifacts/logs retained as history"
+}

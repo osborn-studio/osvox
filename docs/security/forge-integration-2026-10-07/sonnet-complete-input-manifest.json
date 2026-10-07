@@ -1,0 +1,82 @@
+[
+  {
+    "path": "build/forge-parent-integration/app/mobile/voxagent-companion/node_modules/metro/node_modules/metro-file-map/src/watchers/common.js",
+    "sha256": "e60114d388ac475b5c8ee2fb6298b1f70a9555727a4352db13306b29ce581002",
+    "bytes": 1551
+  },
+  {
+    "path": "build/forge-parent-integration/app/mobile/voxagent-companion/node_modules/metro-file-map/src/watchers/common.js",
+    "sha256": "e60114d388ac475b5c8ee2fb6298b1f70a9555727a4352db13306b29ce581002",
+    "bytes": 1551
+  },
+  {
+    "path": "build/forge-parent-integration/app/mobile/voxagent-companion/node_modules/@expo/metro-file-map/build/watchers/common.js",
+    "sha256": "55c7ebc62e3ac023a4cc3b9e78b786bf3d081d1b1ab2b072f7b3e7f8750ae11f",
+    "bytes": 2498
+  },
+  {
+    "path": "build/forge-parent-integration/app/mobile/voxagent-companion/node_modules/@expo/code-signing-certificates/build/main.js",
+    "sha256": "56e70bcab63b723278552d9d09cf5a575848dba0124ff2760506d3598f4f7b9f",
+    "bytes": 5125
+  },
+  {
+    "path": "build/forge-parent-integration/app/mobile/voxagent-companion/node_modules/@expo/code-signing-certificates/build/main.d.ts",
+    "sha256": "10bd9431d27817d8c02030c89c1bc10eabbc1aa5ec7e2c608a09296e2d4b2f1d",
+    "bytes": 2143
+  },
+  {
+    "path": "build/forge-parent-integration/app/mobile/voxagent-companion/node_modules/expo/node_modules/@expo/cli/build/src/utils/codesigning.js",
+    "sha256": "6093fcea07578bc47ce62e1d6db63de9f117b8c14176319c67ee11e9a124f71b",
+    "bytes": 18094
+  },
+  {
+    "path": "build/forge-parent-integration/app/mobile/voxagent-companion/node_modules/expo/node_modules/@expo/cli/build/src/run/ios/codeSigning/Security.js",
+    "sha256": "159bdf2f177a89fce5481b955eede2ebfa47ac050daba57fde0f7b1edf3bb7d8",
+    "bytes": 4620
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/candidate-guard.cjs",
+    "sha256": "8a61af36c66bd4959895839e65c18107bc08b5f90ec741ca2cb862134b679c0b",
+    "bytes": 1968
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/isolated-installer.diff",
+    "sha256": "741beced1108ec91fa0574653dd691871e95e10ced45ecbf3c43d3fe74defe4a",
+    "bytes": 1189
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/legacy-installer-fixture.diff",
+    "sha256": "8f7497d28e9adecc8ee833adbb1f6f5499d9d53661e828bfbee3b80297ad2262",
+    "bytes": 897
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/replacement-attacks.cjs",
+    "sha256": "ca0b45a533264649c7e3bc3efd7e6202f392a045faa32bc56ea6615ff397e018",
+    "bytes": 1810
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/pki-check.log",
+    "sha256": "cf7e81574f389f6992597e49ab66d40edab7b1521a0cba27d1d7a692a124c496",
+    "bytes": 287
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/typed-stage-receipts.json",
+    "sha256": "f9134a7a9ef8ec34faeba782dea9c9b05689b41e511da90297aa581edaa09f6e",
+    "bytes": 1818
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/additional-stage-receipts.json",
+    "sha256": "e3b4673c372f2a1034bc9498e373e515dbba1be01d29be41f0c9ee97de02709a",
+    "bytes": 949
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/README.md",
+    "sha256": "998cbb78e6a087a8f4b2fb53717ba3cbf7c5793d1518fb3c4990632e758802fd",
+    "bytes": 13096
+  },
+  {
+    "path": "docs/security/forge-integration-2026-10-07/typed-five-parent-manifest.json",
+    "sha256": "b99682f42b46a894c25e5cbe611231aa309c9e12450da770194afd11c46c220c",
+    "bytes": 138857
+  }
+]

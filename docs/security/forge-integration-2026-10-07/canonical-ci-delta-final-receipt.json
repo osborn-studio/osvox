@@ -1,0 +1,29 @@
+{
+  "requestedModel": "claude-sonnet-5-5",
+  "canonicalModelVerified": true,
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 2227,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 10035,
+      "webSearchRequests": 0,
+      "costUSD": 0.062414,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 1167,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "staticOnly": true,
+  "verdict": "ACCEPT_PRIVATE_UNWIRED_ONLY",
+  "tests": "5 unittest cases, refusal vectors, external hash tamper and pin equality",
+  "actualRecordedFullReportAccepted": true,
+  "portableNpmCiIgnoreScriptsExit": 0,
+  "portableAuditVulnerabilities": 0,
+  "portableOriginalPostinstallExit": 1,
+  "postinstallFailure": "old installer uses prior graph provenance; target-layout guard not yet integrated",
+  "notCIReady": true
+}

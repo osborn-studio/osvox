@@ -1,0 +1,86 @@
+[
+  {
+    "id": "@expo/code-signing-certificates@0.0.6",
+    "name": "@expo/code-signing-certificates",
+    "version": "0.0.6",
+    "size": 8138,
+    "unpackedSize": 37023,
+    "shasum": "ea69e37ae8932fc1d162fc8f71e54c07b1a8c98b",
+    "integrity": "sha512-5kNKQcTZjsurrtXResbP0i2hM8DUAF6RYtRtVP8N2lN+Nmsjwanom8G43PL2w+9kHNQPmnUIKNq2Kz99HXPSpg==",
+    "filename": "expo-code-signing-certificates-0.0.6.tgz",
+    "files": [
+      {
+        "path": "LICENSE",
+        "size": 1106,
+        "mode": 420
+      },
+      {
+        "path": "README.md",
+        "size": 878,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/main-test.d.ts",
+        "size": 11,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/main-test.js",
+        "size": 12685,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/main-test.js.map",
+        "size": 9915,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/utils-test.d.ts",
+        "size": 11,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/utils-test.js",
+        "size": 575,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/utils-test.js.map",
+        "size": 547,
+        "mode": 420
+      },
+      {
+        "path": "build/main.d.ts",
+        "size": 2143,
+        "mode": 420
+      },
+      {
+        "path": "build/main.js",
+        "size": 5125,
+        "mode": 420
+      },
+      {
+        "path": "build/utils.d.ts",
+        "size": 66,
+        "mode": 420
+      },
+      {
+        "path": "build/utils.js",
+        "size": 968,
+        "mode": 420
+      },
+      {
+        "path": "build/utils.js.map",
+        "size": 561,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 2432,
+        "mode": 420
+      }
+    ],
+    "entryCount": 14,
+    "bundled": []
+  }
+]

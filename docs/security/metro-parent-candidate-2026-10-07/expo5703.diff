@@ -1,0 +1,12 @@
+--- build/watchers/common.js
++++ build/watchers/common.js
+@@ -15,7 +15,8 @@
+ exports.posixPathMatchesPattern = exports.ALL_EVENT = exports.RECRAWL_EVENT = exports.TOUCH_EVENT = exports.DELETE_EVENT = void 0;
+ exports.includedByGlob = includedByGlob;
+ exports.typeFromStat = typeFromStat;
+-const micromatch_1 = __importDefault(require("micromatch"));
++const picomatch = require("picomatch");
++const micromatch_1 = { default: { some: (list, patterns, options) => [].concat(patterns).some(pattern => [].concat(list).some(picomatch(String(pattern), options))) } };
+ const path_1 = __importDefault(require("path"));
+ exports.DELETE_EVENT = 'delete';
+ exports.TOUCH_EVENT = 'touch';

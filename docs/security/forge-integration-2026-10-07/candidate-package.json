@@ -1,0 +1,39 @@
+{
+  "name": "voxagent-companion",
+  "version": "0.1.0",
+  "private": true,
+  "main": "node_modules/expo/AppEntry.js",
+  "dependencies": {
+    "expo": "~57.0.2",
+    "expo-asset": "~57.0.7",
+    "expo-audio": "~57.0.3",
+    "expo-camera": "~57.0.3",
+    "expo-constants": "~57.0.7",
+    "expo-linking": "~57.0.4",
+    "expo-secure-store": "~57.0.1",
+    "expo-status-bar": "~57.0.1",
+    "react": "19.2.3",
+    "react-native": "0.86.0",
+    "react-native-qrcode-svg": "^6.3.21",
+    "react-native-svg": "15.15.4"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.0",
+    "test-renderer": "^1.2.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.10"
+  },
+  "overrides": {
+    "metro": {
+      "image-size": "2.0.4"
+    },
+    "xcode": {
+      "uuid": "11.1.1"
+    },
+    "metro-file-map@0.84.4": "file:/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/metro-parent-experiment/patched232-metro0844/metro-file-map-0.84.4.tgz",
+    "metro-file-map@0.84.5": "file:/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/metro-parent-experiment/patched232-metro0845/metro-file-map-0.84.5.tgz",
+    "@expo/metro-file-map@57.0.3": "file:/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/metro-parent-experiment/patched232-expo5703/expo-metro-file-map-57.0.3.tgz",
+    "@expo/code-signing-certificates@0.0.6": "file:/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/expo-code-signing-certificates-0.0.6.tgz",
+    "@expo/cli@57.0.27": "file:/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/expo-cli-57.0.27.tgz"
+  }
+}

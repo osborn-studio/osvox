@@ -1,0 +1,2 @@
+{"status":"PASS","subjectDifferentialCases":4,"missingAndRepeatedFields":true,"validityParity":true,"signatureVerified":true,"unknownCriticalPreserved":true,"malformedRejected":3,"limitations":"Signature verification is not trust-chain validation; no production adapter; unknown critical extension must be policy-rejected for trust use"}
+Time limit: 10s; Node heap limit: 64MiB.

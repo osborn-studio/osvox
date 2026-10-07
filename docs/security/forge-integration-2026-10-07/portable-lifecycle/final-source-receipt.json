@@ -1,0 +1,64 @@
+{
+  "sourceRef": "0aa3bf5671a4855928b51f962336d115b5dad1be",
+  "runtimeSourceRef": "1b01635",
+  "toolchain": {
+    "node": "26.5.0",
+    "npm": "11.17.0",
+    "python": "3.14.5"
+  },
+  "sourceFiles": {
+    "scripts/prepare_mobile_delivery_fixture.py": "fab29d9087fe65797b13ad7f904bcaaca8d7d511c0429a5aff2c03144c4aeffa",
+    "scripts/test_mobile_delivery_install.cjs": "b91e74ce3b82448fce097232f8b110b9348fbdcfd2fb9c0afa373424cdaa0c2c",
+    "scripts/verify_mobile_delivery_install.cjs": "aef9e911b35d601b473abc494861ad63d316aba5d251adcb865e79003ed08e94",
+    "scripts/verify_mobile_candidate_safety.cjs": "53c0817e576a69353f4dea8fbc6a4f1e29ac1830545b78beaf551551e2ac0487",
+    "scripts/verify_mobile_canonical_ci.py": "05fdbf710d235143229ec4afabaa912d5580fcd5ca0c27a89f1cc3d30a692a3a",
+    "security/mobile-candidate/provenance.cjs": "e3e0e6cdecbbc3e9e4b56d5f910e7867cea56f629f895772aa8370952e24438a",
+    "security/mobile-candidate/safety-verifiers.json": "824ff8b85cfda4d7dac2569fff32d67b7cc71010205308e2189f6e7bb8087730",
+    "security/mobile-candidate/frozen-manifest.json": "fc1d7329d444f79c899eaeb3abd2fca25bd26cf678f3e86f89ed5b3752703a0c",
+    "security/mobile-candidate/delivery/package.template.json": "a28f1dcbd81940311a56be3b0ba9cfaa1bb8ce8a1be95b2c0f3a620ef475ba11",
+    "security/mobile-candidate/delivery/package-lock.template.json": "8ed12bcada900570bb962d7b69dab341445878a9ddb7b4c50566c4aa544342b6"
+  },
+  "runtimeResults": [
+    {
+      "stage": "normal-ci",
+      "exit": 0
+    },
+    {
+      "stage": "npm-test",
+      "exit": 0
+    },
+    {
+      "stage": "typecheck",
+      "exit": 0
+    },
+    {
+      "stage": "audit",
+      "exit": 0
+    },
+    {
+      "stage": "complete-gate",
+      "exit": 0,
+      "runnerSHA256": "53c0817e576a69353f4dea8fbc6a4f1e29ac1830545b78beaf551551e2ac0487"
+    }
+  ],
+  "preparer": {
+    "sourceRef": "0aa3bf5671a4855928b51f962336d115b5dad1be",
+    "runtimeBytesEqualQualifiedFixture": true,
+    "comparedFiles": 156,
+    "intentionalNonRuntimeDifferences": [
+      "scripts/prepare_mobile_delivery_fixture.py",
+      "security/mobile-candidate/delivery/inventory.json"
+    ],
+    "corruptLegacyInputRejectedBeforeWrites": true,
+    "existingOutputRejected": true
+  },
+  "scope": "local owned fixtures; no remote push/CI/deploy, account calls, real certificates or user data operations",
+  "audit": {
+    "actualCanonicalModel": "claude-sonnet-5-5",
+    "provider": "firstParty",
+    "auditInputSHA256": "ce711a6b27e0dd7ae54589f90914890717489d29a219186ac1a4d00bcb105ebc",
+    "localCandidateNoConcreteBlocker": true,
+    "staticOnly": true,
+    "mergeOrProductionApproval": false
+  }
+}

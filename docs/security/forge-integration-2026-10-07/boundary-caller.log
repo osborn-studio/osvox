@@ -1,0 +1,1 @@
+PASS actual forked getCodeSigningInfoAsync/signManifestString/Apple security stub and corrupted-cache rejection; no real account/network/Keychain touched

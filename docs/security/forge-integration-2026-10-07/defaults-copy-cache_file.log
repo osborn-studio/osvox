@@ -1,0 +1,3 @@
+{"status":"PASS","realJsonCacheRoundtrip":true,"corruptJsonPreserved":true,"recovery":true,"invalidProjectIdsRejected":4,"settingsStubHits":4,"networkAttempts":0,"scope":"owned synthetic files only; no real account/cache/Keychain"}
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest

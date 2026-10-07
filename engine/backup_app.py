@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .context_projects import ContextProject
 from .auth import AuthService, Edition, Principal, require_principal
 from .input_backup import (
     BackupConflict,
@@ -92,6 +93,10 @@ class BackupAppContext:
     conversations_enabled: bool = False
     conversation_policy: ConversationPolicy = field(default_factory=ConversationPolicy)
 
+    projects: tuple[ContextProject, ...] = ()
+    private_context_enabled: bool = False
+    private_context_store: object | None = field(default=None, init=False)
+
     conversation_discovery: object | None = None
     conversation_store: object | None = None
     conversation_reading: object | None = None
@@ -101,12 +106,29 @@ class BackupAppContext:
             raise ValueError("backup service requires enterprise authentication")
         if len({(t.org_id, t.id) for t in self.targets}) != len(self.targets):
             raise ValueError("duplicate target configuration")
+        if len({(p.org_id, p.id) for p in self.projects}) != len(self.projects):
+            raise ValueError("duplicate project configuration")
+
+        if self.private_context_enabled:
+            from .context_private import PrivateContextJournal
+
+            self.private_context_store = PrivateContextJournal(self.backup_store.path)
 
     def authorize_delivery(self, job: dict) -> bool:
         if not self.enabled:
             raise DeliveryPaused()
         user = self.auth_service.org_store.get_user(job["actor"])
         if not user or user["status"] != "active" or user["org_id"] != job["org"]:
+            return False
+        try:
+            project_id, repository_id = self.backup_store.project_attribution(job["id"])
+        except (LookupError, ValueError, TypeError, RecursionError):
+            return False
+        if project_id is not None and not any(
+            p.id == project_id and p.org_id == job["org"]
+            and job["actor"] in p.allowed_users and p.repository_id == repository_id
+            for p in self.projects
+        ):
             return False
         return any(
             t.org_id == job["org"]
@@ -150,10 +172,17 @@ def require_feishu_principal(
 
 def create_backup_app(
     context: BackupAppContext | None = None, *, lifespan=None, enable_feishu_login=False,
-    enable_conversations=False
+    enable_conversations=False, enable_private_context=False
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.context = context
+    from .context_inputs import register_context_input_routes
+
+    register_context_input_routes(app)
+    if enable_private_context or (context is not None and context.private_context_enabled):
+        from .context_private import register_private_context_routes
+
+        register_private_context_routes(app)
     from .feishu_login import login_router
 
     from .feishu_conversations import conversation_router
@@ -180,8 +209,10 @@ def create_backup_app(
             ):
                 return JSONResponse(status_code=403, content={"detail": "NATIVE_CLIENT_REQUIRED"})
         response = await call_next(request)
-        if request.url.path.startswith("/v1/conversations"):
+        if request.url.path.startswith(("/v1/conversations", "/v1/context-inputs", "/v1/context-weekly-draft", "/v1/context-private")):
             response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["X-Content-Type-Options"] = "nosniff"
         if request.url.path.startswith("/v1/auth/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
@@ -211,7 +242,22 @@ def create_backup_app(
             return JSONResponse(
                 status_code=503, content={"status": "worker_failed", "enabled": False}
             )
-        return {"status": "ok", "enabled": context.enabled}
+        value = {"status": "ok", "enabled": context.enabled}
+        if context.private_context_enabled:
+            value["private_context_enabled"] = context.private_context_store is not None
+        return value
+
+    @app.get("/v1/context-projects")
+    def projects(principal: Principal = Depends(require_principal),
+                 context: BackupAppContext = Depends(current_context)):
+        user = context.auth_service.org_store.get_user(principal.user_id)
+        if not user or user["status"] != "active" or user["org_id"] != principal.org_id:
+            raise HTTPException(403, "ACCOUNT_DISABLED")
+        return JSONResponse(content={"version": 1, "projects": [
+            {"id": p.id, "name": p.name, "repositoryId": p.repository_id}
+            for p in context.projects
+            if p.org_id == principal.org_id and principal.user_id in p.allowed_users
+        ]}, headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/input-backups", status_code=202)
     def submit(
@@ -227,6 +273,27 @@ def create_backup_app(
         )
         if target is None or not context.allowed_user(target, principal.user_id):
             raise HTTPException(403, "TARGET_DENIED")
+        user = context.auth_service.org_store.get_user(principal.user_id)
+        if not user or user["org_id"] != principal.org_id or user["status"] != "active":
+            raise HTTPException(403, "ACCOUNT_DISABLED")
+        try:
+            existing = context.backup_store.replay(principal.org_id, principal.user_id, value)
+        except BackupConflict:
+            raise HTTPException(409, "EVENT_PAYLOAD_CONFLICT") from None
+        if existing is not None:
+            return existing
+        repository_snapshot = None
+        if value.projectId is not None:
+            project = next((p for p in context.projects if p.id == value.projectId
+                            and p.org_id == principal.org_id
+                            and principal.user_id in p.allowed_users), None)
+            if project is None:
+                raise HTTPException(403, "PROJECT_DENIED")
+            if value.repoSource != "manual" or value.repository not in {None, project.repository_id}:
+                raise HTTPException(422, "INVALID_PROJECT_ATTRIBUTION")
+            repository_snapshot = project.repository_id
+        elif value.repoSource is not None:
+            raise HTTPException(422, "INVALID_PROJECT_ATTRIBUTION")
         # Store keeps its own explicit principal/target guard.
         if principal.user_id not in target.allowed_users:
             from dataclasses import replace
@@ -238,7 +305,7 @@ def create_backup_app(
         try:
             return context.backup_store.accept(
                 principal.org_id, principal.user_id, value, target,
-                sender_name=user["display_name"],
+                sender_name=user["display_name"], repository_snapshot=repository_snapshot,
             )
         except BackupConflict:
             raise HTTPException(409, "EVENT_PAYLOAD_CONFLICT") from None

@@ -1,0 +1,23 @@
+{
+  "review_type": "completed tools-disabled static review; tests not run by model",
+  "baseline_commit": "5700b2e",
+  "accepted_final_audit": false,
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 12288,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 18632,
+      "webSearchRequests": 0,
+      "costUSD": 0.19784580000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 10871,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result": "# Static review verdict: no blocking defects confirmed\n\nI checked the Zod contracts against `engine/context_inputs.py`, the golden fixture and the TS tests. No tools were run, and nothing here was executed.\n\n## Protocol match (confirmed consistent)\n\n- **Field sets and literals:** page, draft and source keys match the Python output exactly, including `scope` on the page only and `sources` vs `items`. All literals match (`version`, `coverage`, `evidenceKind`, `shareIntent`, `timezone`, `kind`, `requiresUserReview`).\n- **Delivery status:** the enum equals the Python allow-list.\n- **Identifiers and cursor:** the `eventId`, `projectId` and repository regexes plus the `.`/`..` path-part rejection match Python. The cursor shape (`[A-Za-z0-9_-]{1,256}`) matches the base64url encoding Python emits.\n- **Timestamps:** `datetime({ offset: true })` accepts the `+00:00` that Python's `isoformat()` emits, including fractional seconds.\n- **Notices:** the draft notice count (5) and lengths fit the `min(1).max(10)` and 1024-character bounds, and the fixture strings equal `PAGE_NOTICES`.\n- **Weeks:** the TS `weekSchema` and Python agree on all the rejected cases:\n  - non-Monday dates\n  - invalid dates\n  - year 0000\n  - 9999-12-27, whose end date overflows\n- **Windows:** both sides require the window to be positive and at most 31 days.\n\n## Security and date behavior\n\n- The strict objects reject actor, member, tenant and requester selectors, and stray fields in queries and responses.\n- `hasMore` and `nextCursor` consistency and unique `eventId` are enforced. Empty or short pages that still have `hasMore: true` are accepted, as Python can emit them.\n- The Python side is actor-scoped, target-scoped and project-scoped in SQL. It reads through a read-only connection with a scan budget and a payload cap, validates the fingerprint, and fails closed into `omittedRecords`. Nothing found broadens permission.\n\n## Minor defects (confirmed from the source shown)\n\n1. **Typo in the schema message.** `contextInputQuerySchema` says `\"at most31days\"` (`packages/contracts/src/context-inputs.ts`). The message is cosmetic and the behavior is correct.\n2. **Cursor not bound to the window.** The cursor carries only `(created, id)`, and neither Python nor the schema ties it to the week or window. A cursor reused with a different week or window can silently return an empty page with `hasMore: false`. It cannot leak data, because the actor, target and window filters still apply, but the client needs to pin the cursor to its query. Document that for the future gateway.\n3. **Sub-millisecond boundary mismatch.** TS measures the window with `Date.parse`, which truncates to milliseconds, while Python uses microseconds. A window of 31 days plus under 1 ms passes TS and gets a 422 from Python. A positive sub-millisecond window is rejected by TS. Both cases fail closed and are practically irrelevant.\n4. **`nosniff` not set.** The memory log says nosniff was added to the context routes, but this file sets only `Cache-Control` and `Referrer-Policy`. Confirm it comes from a global middleware, or add it.\n\n## Golden fixture coverage gap (not a defect)\n\nThe fixture exercises only `pending`, `attribution: null`, no cursor, and a whole-second timestamp. It does not prove that a real encoded `nextCursor`, a non-null attribution, or a fractional-second `submittedAt` parse. Adding a second golden page with `hasMore: true` and an attributed item would close this.\n\n## Not verifiable from the supplied files\n\n`BackupInput` was not shown. If its `text` limit exceeds 8192 characters, or its `targetId` limit exceeds 80, valid Python payloads would be rejected by the TS schema. Confirm those bounds match. This is the only legitimate-payload-rejection risk I could not rule out.\n\nThe foundation remains partial: no gateway route or client exists, so none of this is wired end to end."
+}

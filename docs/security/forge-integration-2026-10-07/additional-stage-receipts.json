@@ -1,0 +1,33 @@
+[
+  {
+    "stage": "typed-uuid",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "node",
+      "../../scripts/verify_mobile_xcode_uuid.cjs"
+    ],
+    "exitCode": 0
+  },
+  {
+    "stage": "typed-prebuild-parity",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "node",
+      "../../scripts/verify_mobile_prebuild_parity_tests.cjs"
+    ],
+    "exitCode": 0
+  },
+  {
+    "stage": "typed-installer-legacy",
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "argv": [
+      "node",
+      "../../scripts/verify_mobile_patch_installer.cjs"
+    ],
+    "exitCode": 1
+  },
+  {
+    "stage": "typed-watch",
+    "exitCode": 0
+  }
+]

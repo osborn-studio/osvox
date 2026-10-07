@@ -1,0 +1,16 @@
+npm warn deprecated text-encoding@0.7.0: no longer maintained
+
+added 571 packages, and audited 572 packages in 4s
+
+67 packages are looking for funding
+  run `npm fund` for details
+
+4 high severity vulnerabilities
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.

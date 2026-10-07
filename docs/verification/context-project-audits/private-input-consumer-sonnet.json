@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 94288,
+  "stop_reason": "end_turn",
+  "session_id": "245871b9-e43d-45c6-acd7-f1a27769192d",
+  "total_cost_usd": 0.3658918,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 62611,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 11501,
+    "output_tokens_details": {
+      "thinking_tokens": 9994
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 62611,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 11501,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 62611,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 62611
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 11501,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 62611,
+      "webSearchRequests": 0,
+      "costUSD": 0.3658918,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 9994,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Static review only. Nothing was executed, and no GUI or Keychain behavior was observed.**\n\n## Findings\n\n1. **Medium: idempotent save skips the directory flush.** In `ContextPrivateInputStore.save`, the `previous == draft` path returns without `flushDirectory`. `ContextPrivateRequestStore.save` does flush there and throws `.installed`.\n   - If `bindInput` hit `.installed` after the rename, `retryUncertain` re-binds, sees the marker, returns success, and goes on to HTTP.\n   - After confirmation, `hasUnconfirmed` is false. A power loss could then lose the unflushed marker, leaving the snapshot restorable as a new event, which is a possible duplicate. The window is narrow.\n   - Mirror RequestStore's flush in that path.\n\n2. **Medium: one unreadable snapshot wedges submissions.** `bindSubmission` and `save` call `read()`. A replaced or missing key, or corruption, throws.\n   - Every `mutate` for that scope then fails after the request is saved and before HTTP, ending in `writeUncertain`. Offline save also fails.\n   - In the quota loop, any non-conforming sibling file makes `fileData` throw and blocks saves for all scopes.\n   - This is fail-closed, as intended, but there is no in-app exit, since deletion is out of scope.\n\n3. **Low/Medium: clock skew blocks saving edit snapshots.** `saveInputOffline` stamps `savedAt` with `Date()`, not the injected clock, and `valid` requires `changedAt <= savedAt`.\n   - If the server's `revisionChangedAt` is ahead of the local clock, the save fails with \"unavailable\" and the text stays only in memory.\n   - The read path is clock-free, so the date-read correction holds. `now` gates only the 300s future bound on write.\n\n4. **Low: archive leaves restore blocked.** After explicit archive, the active request file stays `confirmed:false`. `hasUnconfirmed` ignores the decision file, so stage and restore stay blocked until a new request overwrites it. The status reads \"unavailable\", which is misleading.\n\n5. **Low: misleading status on `.installed`.** `saveInputOffline` collapses `.installed` to \"unavailable\", and the UI text says \"old ciphertext retained\". After the rename that claim can be false, because the new ciphertext may already have replaced the old.\n\n6. **Config gap: nil request store passes the gate.** `try requestStore?.hasUnconfirmed(...) != true` is true when the store is nil. The production view injects both stores, but nothing enforces the pairing.\n\n## Verified by reading\n\n- **Zero HTTP offline:** save and stage do no HTTP; they only read or write local stores.\n- **Restore requests are GET-only:** `GET /v1/context-private-authorization` for new input, and `GET /v1/context-private/{id}` for edits. Edits are frozen to id, eventId, revision, timestamps and project/repo, and withdrawn sources are rejected.\n- **No overwrite after await:** post-await checks cover generation, `inputValueEpoch`, `emptyInputFrame`, the scope re-read, a `hasUnconfirmed` recheck, and a reloaded record equal to the staged one. A concurrent bind therefore fails the equality check.\n- **Ordering in `mutate`:** `requestStore.save`, then `bindInput`, then HTTP. A save failure or `.installed` means zero HTTP.\n- **Bound or pending requests block restore:** a bound fingerprint blocks restore, and a pending unconfirmed request blocks stage and restore.\n- **`editorId` stays local:** it is not in the payload or path. `ContextPrivateSavedRequest.valid` byte-compares the body against the exact expected keys, and the binding fingerprint hashes eventId and mutationId only.\n- **Quota:** snapshot matching uses a strict basename regex, with 64 snapshots, 256 entries and 4 MB retained.\n- **Path checks:** both stores run lstat ancestor checks up to the boundary (directory, owner, no group/other write). These are static checks only.\n- **Authorization:** it is a point-in-time check, not a write lease.\n\n## Limits\n\nI make no claim of anti-rollback, same-OS-user dynamic path defense, or zeroization. A plaintext `stagedInput` stays in memory while \"hidden\". No release GUI or real-Keychain acceptance is evidenced.",
+  "ttft_ms": 84918,
+  "type": "result",
+  "duration_ms": 94724,
+  "uuid": "67cf8c83-338b-4d1a-a3ab-c524858b9237",
+  "ttft_stream_ms": 1950,
+  "time_to_request_ms": 246,
+  "first_content_frame_ms": 1950,
+  "queued_turn_count": 0,
+  "result_index": 0
+}
