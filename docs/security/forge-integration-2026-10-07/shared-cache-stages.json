@@ -1,0 +1,66 @@
+[
+  {
+    "name": "shared-cache-cli",
+    "argv": [
+      "node",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_cli.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "exitCode": 0
+  },
+  {
+    "name": "shared-cache-online",
+    "argv": [
+      "node",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_online_csr.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "exitCode": 0
+  },
+  {
+    "name": "shared-cache-types",
+    "argv": [
+      "npm",
+      "run",
+      "typecheck"
+    ],
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "exitCode": 0
+  },
+  {
+    "name": "shared-cache-business",
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "--run"
+    ],
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "exitCode": 1
+  },
+  {
+    "name": "shared-cache-audit",
+    "argv": [
+      "npm",
+      "audit",
+      "--json"
+    ],
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "exitCode": 0
+  },
+  {
+    "name": "shared-cache-attacks",
+    "argv": [
+      "node",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/scripts/verify_mobile_candidate_attacks.cjs",
+      "--app-root",
+      "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion"
+    ],
+    "cwd": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/forge-parent-integration/app/mobile/voxagent-companion",
+    "exitCode": 1
+  }
+]

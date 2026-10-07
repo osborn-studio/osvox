@@ -10,8 +10,15 @@ assert.throws(()=>verify(root,manifest,'0'.repeat(64)),/provenance/);count++;
 const lockPath=path.join(root,'package-lock.json');
 for(const name of ['braces','micromatch','node-forge']){const lock=JSON.parse(fs.readFileSync(lockPath));lock.packages['node_modules/'+name]={version:'unsafe'};assert.throws(()=>run(f=>f===lockPath?Buffer.from(JSON.stringify(lock)):fs.readFileSync(f)),/regression/);count++;}
 const source=path.resolve(root,Object.keys(m.parents[0].files)[0]);assert.throws(()=>run(f=>f===source?Buffer.from('unapplied or drift'):fs.readFileSync(f)),/source mismatch/);count++;
-const lock=JSON.parse(fs.readFileSync(lockPath));lock.packages[m.parents[0].path].version='999';assert.throws(()=>run(f=>f===lockPath?Buffer.from(JSON.stringify(lock)):fs.readFileSync(f)),/provenance/);count++;
+const lock=JSON.parse(fs.readFileSync(lockPath));lock.packages[m.parents[0].path].version='999';
+const changedLock=Buffer.from(JSON.stringify(lock)),changedManifest=Buffer.from(JSON.stringify({...m,lockSHA256:sha(changedLock)}));
+assert.throws(()=>verify(root,manifest,sha(changedManifest),f=>f===manifest?changedManifest:f===lockPath?changedLock:fs.readFileSync(f)),/^Error: parent provenance mismatch$/);count++;
+const criticalSource=path.resolve(root,Object.keys(m.criticalDependencies[0].files)[0]);assert.throws(()=>run(f=>f===criticalSource?Buffer.from('critical drift'):fs.readFileSync(f)),/^Error: parent source mismatch$/);count++;
+
 const nonce=require('node:crypto').randomUUID();const extra=path.join(root,m.parents[0].path,'__owned_candidate_probe__'+nonce);
-for(const kind of ['extra','symlink','hardlink']){try{if(kind==='extra')fs.writeFileSync(extra,'fixture',{flag:'wx'});if(kind==='symlink')fs.symlinkSync(source,extra);if(kind==='hardlink')fs.linkSync(source,extra);assert.throws(()=>run(),/parent file/);count++;}finally{fs.unlinkSync(extra)}}
+for(const kind of ['extra','symlink']){try{if(kind==='extra')fs.writeFileSync(extra,'fixture',{flag:'wx'});if(kind==='symlink')fs.symlinkSync(source,extra);assert.throws(()=>run(),kind==='extra'?/^Error: extra or missing parent file$/:/^Error: unsafe parent file$/);count++;}finally{fs.unlinkSync(extra)}}
+// Link outside the package inventory: only nlink can distinguish this mutation.
+const outside=path.join(root,'__owned_hardlink_probe__'+nonce);
+try{fs.linkSync(source,outside);assert.throws(()=>run(),/^Error: hardlinked parent file$/);count++;}finally{fs.unlinkSync(outside)}
 for(const name of ['node-forge','@expo/cli']){const dir=path.join(root,'node_modules/__owned_candidate_probe__'+nonce);fs.mkdirSync(dir);try{fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({name,version:'unsafe'}));assert.throws(()=>run(),/regression|inventory mismatch/);count++;}finally{fs.rmSync(dir,{recursive:true})}}
 run();console.log(`${count} candidate provenance negative cases and unchanged baseline passed`);

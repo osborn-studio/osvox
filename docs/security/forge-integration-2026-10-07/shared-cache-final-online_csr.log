@@ -1,0 +1,5 @@
+{"stubHits":{"./env":1,"../api/getExpoGoIntermediateCertificate":1,"../api/getProjectDevelopmentCertificate":1,"../api/graphql/queries/AppQuery":1,"../api/user/actions":1},"networkAttempts":0,"status":"PASS","actualCSRCalls":10,"cacheStubWrites":2,"actualCallerAwaitVerified":true,"validIssuedSignature":true,"invalidResponseRejectedBeforeCache":true,"cacheUnchanged":true,"corruptCacheRejected":true,"limitation":"Issuer signature pair only, not trusted chain/device qualification; API/account stubs only"}
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest
+Offline and no cached development certificate found, unable to sign manifest

@@ -1,0 +1,27 @@
+{
+  "metro0844": {
+    "filename": "metro-file-map-0.84.4.tgz",
+    "sha256": "a3f89b897877b5c1b6e686966216765973d73c35bf4fa2bd7691647333d6c18f",
+    "integrity": "sha512-8SRKuhEH0to2sbn1hXAce05w8fkVQTP/6vMuhiifkTEQreLZnwVSZp7NTDRYpuMobR54glfNmNhZ7aY9H/iH2g=="
+  },
+  "metro0845": {
+    "filename": "metro-file-map-0.84.5.tgz",
+    "sha256": "f78ba78eb26ff37151ddfaf06276b2f2101a02ce69ba0df5f87dc2726b4edfc6",
+    "integrity": "sha512-nDtpBpoOUgDJwGv1iVGuC/S6/wVaF4LuFB97CAqHXijAqMu2GGFlnA8CwDEhQgSZ4Mb+cBHD/mRfjcbmmGtYfA=="
+  },
+  "expo5703": {
+    "filename": "expo-metro-file-map-57.0.3.tgz",
+    "sha256": "1cce0fa32c0017fa273ec3672dffc9b6e6044d1064dfeed935fb4f57c8097d1a",
+    "integrity": "sha512-MZxjdDjkTPZdezrKwmkv2PcNjm5CwnIFCDx4+AHpYXdP1sdmCn2xHYoljJvQiRy/V7nbuNRvz7MZS5WE4um4TA=="
+  },
+  "cert": {
+    "filename": "expo-code-signing-certificates-0.0.6.tgz",
+    "sha256": "b2a24e23674c371f9412fa998c1a352d7c9065644de0371e9fae88c834af298f",
+    "integrity": "sha512-+yxXw2+9d+cSqrk+y1xvR3EjE6QR2eCIMJcnR6mBgkuVJXKQoftr4Ri6DBx9+l7vchhxYo9CGbLTv30rHe5DIw=="
+  },
+  "cli": {
+    "filename": "expo-cli-57.0.27.tgz",
+    "integrity": "sha512-rUFs3ATpc1RJ4fKhTFtjQdnPg7tBHrVgTk7jHyzfEbUpGLada9YHBJvNVspbAQLYdcxeU6XBLEyZVj4CycNYRw==",
+    "sha256": "ae8651af5fc2c44c890297d6a20b552f6ce8ba832d7a100289c690c49655aa7d"
+  }
+}

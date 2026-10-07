@@ -2,6 +2,8 @@
 No network, dependency install, registry publish, or production manifest edits.
 """
 import argparse
+import base64
+import platform
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -21,11 +23,15 @@ def build():
     args = parser.parse_args()
     repo = Path(__file__).resolve().parent.parent
     records = json.loads((repo / 'security/mobile-candidate/source-patches.json').read_text())
+    expected = json.loads((repo / 'security/mobile-candidate/expected-artifacts.json').read_text())
+    versions = {'python': platform.python_version(), 'node': subprocess.check_output(['node', '--version'], text=True).strip(), 'npm': subprocess.check_output(['npm', '--version'], text=True).strip()}
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
     receipts = []
     for record in records:
         source = Path(args.upstream_dir) / record['upstreamFilename']
+        if 'sha512-' + base64.b64encode(hashlib.sha512(source.read_bytes()).digest()).decode() != record['upstreamIntegrity']:
+            raise ValueError('Upstream SHA512 integrity mismatch')
         if sha(source.read_bytes()) != record['upstreamSHA256']:
             raise ValueError('Upstream archive identity mismatch: ' + record['id'])
         with tempfile.TemporaryDirectory(prefix='vox-owned-candidate-') as temp:
@@ -58,7 +64,10 @@ def build():
                 raise RuntimeError(run.stderr)
             packed = json.loads(run.stdout)[0]
             artifact = output / packed['filename']
-            receipts.append({'id': record['id'], 'pack': packed, 'sha256': sha(artifact.read_bytes())})
+            identity = expected[record['id']]
+            if packed['filename'] != identity['filename'] or packed['integrity'] != identity['integrity'] or sha(artifact.read_bytes()) != identity['sha256']:
+                raise ValueError('Frozen artifact identity mismatch; review tool versions and unpacked source before updating pins')
+            receipts.append({'id': record['id'], 'pack': packed, 'sha256': sha(artifact.read_bytes()), 'toolVersions': versions})
     (output / 'build-receipts.json').write_text(json.dumps(receipts, indent=2) + '\n')
     print('Built', len(receipts), 'private candidates; production adoption NOT qualified')
 
