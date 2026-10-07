@@ -43,7 +43,7 @@ struct ContextWeeklyReviewView: View {
                         }
                     }
                     if review.foregroundCleared {
-                        Text(L("已因离开前台或关闭视图清空临时来源与草稿；请重新加载。", "Temporary sources and draft cleared after foreground or view loss; reload to continue."))
+                        Text(L("读取已取消，或因离开前台／关闭视图清空临时来源与草稿；请重新加载。", "Read cancelled or temporary sources and draft cleared after foreground or view loss; reload to continue."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     if review.loading {
@@ -94,9 +94,23 @@ struct ContextWeeklyReviewView: View {
                         Text(L("草稿超过300000字元，此次编辑或生成未应用；原草稿与来源保留。", "Draft exceeds 300000 scalar values; edit or generation rejected, prior draft and sources retained."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    switch review.draftCopyStatus {
+                    case .none: EmptyView()
+                    case .copied: Text(L("已复制核对草稿；不会自动发送或备份。", "Review draft copied; no automatic send or backup."))
+                    case .failed: Text(L("剪贴板写入失败；草稿保留，可重试。", "Clipboard write failed; draft retained, retry available."))
+                    case .denied: Text(L("账号归属已变或无法核验，未复制；请重新加载。", "Identity changed or could not be verified; nothing copied. Reload sources."))
+                    }
                     if review.hasDraft {
                         let editorEpoch = review.draftEpoch
                         Text(L("本机临时草稿：可编辑，不自动保存或发送。离开此页面或前台、切换账号、服务、周次或读取失败会清空。编辑期间暂停分页，重新加载会清空草稿。", "Temporary local draft: editable, never saved or sent automatically. Leaving this page or foreground, account, service or week changes and read failures clear it. Paging pauses while editing; reload clears the draft."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button(L("复制核对草稿", "Copy review draft")) {
+                            review.copyDraft(scope: scope) { text in
+                                NSPasteboard.general.clearContents()
+                                return NSPasteboard.general.setString(text, forType: .string)
+                            }
+                        }.disabled(review.loading || review.failed || review.draft.isEmpty)
+                        Text(L("主动复制到系统剪贴板，供你自行使用；不代表成果已验证，也不会自动发布。", "Explicitly copies to the system clipboard for your use; outcomes remain unverified and nothing is published automatically."))
                             .font(.caption).foregroundStyle(.secondary)
                         Button(L("清空临时草稿，保留来源并重新选择", "Clear temporary draft, keep sources and reselect")) {
                             review.discardDraft()

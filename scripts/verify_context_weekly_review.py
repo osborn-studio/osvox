@@ -176,6 +176,16 @@ import Foundation
   model.createDraft(); precondition(!model.hasDraft && model.draft.isEmpty)
   precondition(model.coverageDescription.contains("不等于完整工作周记录"))
   model.reset(week: week)
+  var prestartReads = 0
+  model.startLoad(fetch: { _, _ in prestartReads += 1; return original }, scope: { "synthetic" })
+  model.suspend() // Deliberately no yield: cancelled task has not begun yet.
+  model.startLoad(fetch: { _, _ in prestartReads += 10; return original }, scope: { "synthetic" })
+  for _ in 0..<10000 {
+   if model.sources.count == 1 { break }
+   await Task.yield()
+  }
+  precondition(prestartReads == 10 && model.sources.count == 1 && !model.failed && !model.loading)
+  model.reset(week: week)
   var cancellationStarted = false
   var cancellationObserved = false
   model.startLoad(fetch: { _, _ in
@@ -194,6 +204,22 @@ import Foundation
   }
   precondition(cancellationObserved && model.sources.count == 1 && !model.failed)
   model.suspend(); precondition(model.sources.isEmpty)
+  model.reset(week: week); await model.load { _, _ in original }; model.createDraft()
+  model.editDraft("本人核对后的正文", epoch: model.draftEpoch)
+  var copiedText = ""
+  model.copyDraft(scope: { "synthetic" }, write: { copiedText = $0; return false })
+  precondition(model.draftCopyStatus == .failed && model.draft == "本人核对后的正文")
+  model.copyDraft(scope: { "synthetic" }, write: { copiedText = $0; return true })
+  precondition(model.draftCopyStatus == .copied && copiedText == "本人核对后的正文")
+  model.editDraft("修改后正文", epoch: model.draftEpoch); precondition(model.draftCopyStatus == .none)
+  model.copyDraft(scope: { "another-actor" }, write: { _ in preconditionFailure("foreign actor copied") })
+  precondition(model.draftCopyStatus == .denied && model.draft.isEmpty && model.sources.isEmpty)
+  model.reset(week: week); await model.load { _, _ in original }; model.createDraft()
+  model.copyDraft(scope: { throw ContextWeeklyReview.Failure.invalidResponse }, write: { _ in preconditionFailure("unverified actor copied") })
+  precondition(model.draftCopyStatus == .denied && model.draft.isEmpty)
+  model.reset(week: week); await model.load { _, _ in original }; model.createDraft()
+  model.copyDraft(scope: { model.discardDraft(); return "synthetic" }, write: { _ in preconditionFailure("stale epoch copied") })
+  precondition(model.draftCopyStatus == .denied && model.draft.isEmpty)
   let format = ISO8601DateFormatter()
   precondition(ContextWeeklyReview.monday(containing: format.date(from: "2026-10-04T15:59:59Z")!) == "2026-09-28")
   precondition(ContextWeeklyReview.monday(containing: format.date(from: "2026-10-04T16:00:00Z")!) == week)

@@ -99,6 +99,8 @@ struct ContextWeeklyPage: Decodable {
     static let maximumDraftScalars = 300_000
     private(set) var hasDraft = false
     private(set) var draftEpoch = 0
+    enum DraftCopyStatus { case none, copied, failed, denied }
+    private(set) var draftCopyStatus: DraftCopyStatus = .none
     private(set) var foregroundCleared = false
     private var sessionScope: String?
     private(set) var notices: [String] = []
@@ -160,6 +162,7 @@ struct ContextWeeklyPage: Decodable {
         readTask?.cancel(); readTask = nil; readID = nil
         generation += 1
         draftEpoch += 1
+        draftCopyStatus = .none
         foregroundCleared = false
         self.week = week
         sources = []; excludedSourceIDs = []; draft = ""; draftLimit = false; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []
@@ -178,14 +181,14 @@ struct ContextWeeklyPage: Decodable {
         let id = UUID()
         readID = id
         readTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.readID == id else { return }
             await self.load(fetch: fetch, scope: scope)
             if self.readID == id { self.readTask = nil; self.readID = nil }
         }
     }
 
     func load(fetch: (String, String?) async throws -> Data, scope: () throws -> String = { "synthetic" }) async {
-        guard !loading, !hasDraft, !week.isEmpty, pages == 0 || (hasMore && pages < Self.maximumPages) else { return }
+        guard !Task.isCancelled, !loading, !hasDraft, !week.isEmpty, pages == 0 || (hasMore && pages < Self.maximumPages) else { return }
         let revision = generation
         let selectedWeek = week
         let cursor = nextCursor
@@ -195,6 +198,8 @@ struct ContextWeeklyPage: Decodable {
             let currentScope = try scope()
             guard sessionScope == nil || sessionScope == currentScope else { throw Failure.invalidResponse }
             sessionScope = currentScope
+            try Task.checkCancellation()
+            guard revision == generation else { return }
             let data = try await fetch(selectedWeek, cursor)
             try Task.checkCancellation()
             guard revision == generation else { return }
@@ -219,12 +224,31 @@ struct ContextWeeklyPage: Decodable {
     func editDraft(_ value: String, epoch: Int) {
         guard epoch == draftEpoch, hasDraft, !loading, !failed else { return }
         guard value.unicodeScalars.prefix(Self.maximumDraftScalars + 1).count <= Self.maximumDraftScalars else { draftLimit = true; return }
+        draftCopyStatus = .none
         draftLimit = false; draft = value
+    }
+
+    func copyDraft(scope: () throws -> String, write: (String) -> Bool) {
+        guard hasDraft, !draft.isEmpty, !loading, !failed, let owner = sessionScope else { return }
+        let epoch = draftEpoch
+        let text = draft
+        do {
+            guard try scope() == owner, epoch == draftEpoch, hasDraft, !loading, !failed,
+                  sessionScope == owner, draft == text else { throw Failure.invalidResponse }
+            let copied = write(text)
+            if epoch == draftEpoch, hasDraft, sessionScope == owner {
+                draftCopyStatus = copied ? .copied : .failed
+            }
+        } catch {
+            suspend()
+            draftCopyStatus = .denied
+        }
     }
 
     func discardDraft() {
         guard !loading, !failed else { return }
         draftEpoch += 1
+        draftCopyStatus = .none
         draft = ""; hasDraft = false; draftLimit = false
     }
 
@@ -257,6 +281,7 @@ struct ContextWeeklyPage: Decodable {
             scalarCount += sectionCount
         }
         draftEpoch += 1
+        draftCopyStatus = .none
         draftLimit = false; draft = candidate; hasDraft = true
     }
 }
