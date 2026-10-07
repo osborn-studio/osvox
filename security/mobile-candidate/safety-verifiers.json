@@ -1,5 +1,5 @@
 {
-  "scripts/verify_mobile_candidate_provenance.cjs": "bf2ba0351bb5d859252bec4ce1b1d51cad727d2dbc0854f1530eed6b115e718f",
+  "scripts/verify_mobile_candidate_provenance.cjs": "31ec9ce1dd6e198ed7f8dd629ee9d18359dba618603062d2a8a4cae2373490b0",
   "scripts/verify_mobile_candidate_builder.py": "9889b638ba5d1180ba5c27a388a87f854f81ce542f4177bdc073b734e539b277",
   "scripts/verify_mobile_candidate_cli.cjs": "fbebaf0abab55d8ed059cd7be53c682f7dbfb68bab8511cf4d88f8a31c6c3a36",
   "scripts/verify_mobile_candidate_provenance_tests.cjs": "907bb3c49d282c8f99eb65ffffcd8b7d3c5fe14adf686002717a613c7a2effd3",
@@ -15,7 +15,7 @@
   "security/mobile-candidate/metro0844.patch": "ed4126a970cbbc770e2968f78eb7dc86844b9c560d88a69d93963d46991427ab",
   "security/mobile-candidate/cert.patch": "bf5b6cf04ab0eb78c597e2d72a209d7069dbe5fcc78e107b895b6f07fb726036",
   "security/mobile-candidate/fixture-verifiers.json": "a07d31349de62c15ac6e4fc383db02b0c44a1a0c548cbd39a466a584d9d1245e",
-  "security/mobile-candidate/frozen-manifest.json": "765782f47760b1a9b26bbeeba740c160fa2d3113a04000649e9ae9e782b0994c",
+  "security/mobile-candidate/frozen-manifest.json": "fc1d7329d444f79c899eaeb3abd2fca25bd26cf678f3e86f89ed5b3752703a0c",
   "security/mobile-candidate/legacy-oracle-dispatch.patch": "b9d7248689fd4857dd5bb6604a633da8a1e3b2943d4f4ba8b462628e01eea5ca",
   "security/mobile-candidate/metro0845.patch": "e3f8978faa1150538ccd3c038073e377b35ca593a3ebe0415bbb7262432cec62",
   "security/mobile-candidate/expected-artifacts.json": "e7bfba078951271e926306e9d8e0fc184f8adde4cadf4dcd7438e5b31ff011ef",
@@ -24,5 +24,12 @@
   "security/mobile-candidate/cli.patch": "9501c5b62b60c04e54c84a4e02228a476ba0f6a714e6384a019664b14bebe338",
   "scripts/verify_mobile_canonical_signature_contract.cjs": "654e6897810a1b83cda4527dbf2d670578d04f004c1912a6c28679fac90c2b96",
   "security/mobile-candidate/canonical-contract.json": "8dace77e63dc6948ab0b0062fd8ae0d1308c053edf9913b8c7c8348d5672ae71",
-  "security/mobile-candidate/MAINTENANCE.md": "e1619c13b94def49b66bf5ec3b18f11f88b3ffd52435d37e4fee21aa7b2051a8"
+  "security/mobile-candidate/MAINTENANCE.md": "e1619c13b94def49b66bf5ec3b18f11f88b3ffd52435d37e4fee21aa7b2051a8",
+  "scripts/verify_mobile_delivery_install.cjs": "02d1aedf0a063d8297f169039d8701efdcc5e11cbb7dfb3c530c371f359ffa0d",
+  "scripts/test_mobile_delivery_install.cjs": "a481b6c465cb5a7d314b6b8478c3f7ce25337b6e5f44e2b8dd29240882d8645a",
+  "scripts/verify_mobile_canonical_ci.py": "05fdbf710d235143229ec4afabaa912d5580fcd5ca0c27a89f1cc3d30a692a3a",
+  "scripts/test_mobile_canonical_ci.py": "da04d967307344278a0c8e770f7d92f03f44838dcc4d8b3341b09342d48a6723",
+  "security/mobile-candidate/delivery/package.template.json": "d734d4e6eb469854af2d83732e17eea289fcd1495215407406d5b32f8923cbf0",
+  "security/mobile-candidate/delivery/package-lock.template.json": "8ed12bcada900570bb962d7b69dab341445878a9ddb7b4c50566c4aa544342b6",
+  "scripts/verify_mobile_asset_parser.cjs": "0d2af36ce7cd342336f561cb2d78cb1ee7185de852a5e4655ec03aeb8ac1f53c"
 }

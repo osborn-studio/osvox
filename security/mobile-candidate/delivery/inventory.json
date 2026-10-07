@@ -28,15 +28,14 @@
       "bytes": 1285133
     }
   },
-  "runnerSHA256": "a384eed6adccee4a1fb0304eb190557178130880de45a4129d10eda7dbd3b759",
+  "runnerSHA256": "1ade1407bc55a0b01016451bf7dc1735f28432cf4577c07df2af40ed7fca3f8b",
   "targets": {
     "package.template.json": "mobile/voxagent-companion/package.json",
     "package-lock.template.json": "mobile/voxagent-companion/package-lock.json"
   },
   "requires": [
-    "target-layout lock clean install verification",
-    "target-layout frozen provenance pins",
-    "qualified upstream/oracle fixture preparation in CI",
+    "qualified CI upstream/oracle preparation",
+    "protected workflow review",
     "branch-specific review and budget-eligible final CI"
   ]
 }

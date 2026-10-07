@@ -11,8 +11,8 @@
     "fixtures:check": "node ../../scripts/mobile_contract_fixtures.mjs --check",
     "typecheck": "tsc --noEmit",
     "test": "npm run security:regression && vitest run && node ../../scripts/verify_mobile_asset_parser.cjs",
-    "postinstall": "node ../../scripts/patch_mobile_dependencies.cjs",
-    "security:regression": "node ../../scripts/patch_mobile_dependencies.cjs --check && node ../../scripts/verify_mobile_dependency_defenses.cjs && node ../../scripts/verify_mobile_patch_installer.cjs && node ../../scripts/verify_mobile_xcode_uuid.cjs && node ../../scripts/verify_mobile_prebuild_parity_tests.cjs"
+    "postinstall": "node ../../scripts/verify_mobile_delivery_install.cjs --contract vox-canonical-signature-v1",
+    "security:regression": "node ../../scripts/verify_mobile_delivery_install.cjs --contract vox-canonical-signature-v1"
   },
   "dependencies": {
     "expo": "57.0.25",

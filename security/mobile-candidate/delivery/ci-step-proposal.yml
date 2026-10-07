@@ -5,7 +5,7 @@
 - name: Verify explicit canonical contract and retained historical break
   run: >-
     python3 scripts/verify_mobile_canonical_ci.py
-    --runner-sha256 a384eed6adccee4a1fb0304eb190557178130880de45a4129d10eda7dbd3b759
+    --runner-sha256 1ade1407bc55a0b01016451bf7dc1735f28432cf4577c07df2af40ed7fca3f8b
     --node-bin "$(command -v node)"
     --app-root build/qualified-mobile-delivery/mobile/voxagent-companion
     --upstream-dir build/qualified-upstream-materials

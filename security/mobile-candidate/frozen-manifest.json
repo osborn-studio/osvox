@@ -3,7 +3,7 @@
     {
       "path": "node_modules/@expo/code-signing-certificates",
       "version": "0.0.6-vox.1",
-      "resolved": "file:../../../canonical-v1-identity-packs/expo-code-signing-certificates-0.0.6-vox.1.tgz",
+      "resolved": "file:../../security/mobile-candidate/delivery/artifacts/expo-code-signing-certificates-0.0.6-vox.1.tgz",
       "integrity": "sha512-4kVAo1HWH4j3tg/NMg7hdIc8bhU7qWLRWMA6jv5wn7fEk1/SkZePPn2IhaL885lsIdx8jesoqqtwrPHQNQdSng==",
       "files": {
         "node_modules/@expo/code-signing-certificates/LICENSE": "41f2eef190265a6ea435951170947e35461707f91631821b3a67421bea5b2a7c",
@@ -16,7 +16,7 @@
     {
       "path": "node_modules/@expo/metro/node_modules/metro/node_modules/metro-file-map",
       "version": "0.84.4-vox.1",
-      "resolved": "file:../../../canonical-v1-identity-packs/metro-file-map-0.84.4-vox.1.tgz",
+      "resolved": "file:../../security/mobile-candidate/delivery/artifacts/metro-file-map-0.84.4-vox.1.tgz",
       "integrity": "sha512-6qcZUHtNcv8pWJlzSwlTUWm2nHYRWf/Y6Bo5LP3PH9P3Im7KMty88JDO+YwWXrc1NP+eKjCJJ94abQhBQLAauA==",
       "files": {
         "node_modules/@expo/metro/node_modules/metro/node_modules/metro-file-map/README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
@@ -153,7 +153,7 @@
     {
       "path": "node_modules/@react-native/community-cli-plugin/node_modules/metro-file-map",
       "version": "0.84.4-vox.1",
-      "resolved": "file:../../../canonical-v1-identity-packs/metro-file-map-0.84.4-vox.1.tgz",
+      "resolved": "file:../../security/mobile-candidate/delivery/artifacts/metro-file-map-0.84.4-vox.1.tgz",
       "integrity": "sha512-6qcZUHtNcv8pWJlzSwlTUWm2nHYRWf/Y6Bo5LP3PH9P3Im7KMty88JDO+YwWXrc1NP+eKjCJJ94abQhBQLAauA==",
       "files": {
         "node_modules/@react-native/community-cli-plugin/node_modules/metro-file-map/README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
@@ -290,7 +290,7 @@
     {
       "path": "node_modules/expo/node_modules/@expo/cli",
       "version": "57.0.27-vox.1",
-      "resolved": "file:../../../canonical-v1-identity-packs/expo-cli-57.0.27-vox.1.tgz",
+      "resolved": "file:../../security/mobile-candidate/delivery/artifacts/expo-cli-57.0.27-vox.1.tgz",
       "integrity": "sha512-Kltlv8iqS5LSfVNyw837BotZWoeZEkg3LrPDowB5eCYkxNJau/ZGxBSTqym+hhXoEhG/9bSAb0k3zI49TiS+2Q==",
       "files": {
         "node_modules/expo/node_modules/@expo/cli/LICENSE": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
@@ -1094,7 +1094,7 @@
     {
       "path": "node_modules/expo/node_modules/@expo/metro-file-map",
       "version": "57.0.3-vox.1",
-      "resolved": "file:../../../canonical-v1-identity-packs/expo-metro-file-map-57.0.3-vox.1.tgz",
+      "resolved": "file:../../security/mobile-candidate/delivery/artifacts/expo-metro-file-map-57.0.3-vox.1.tgz",
       "integrity": "sha512-hanUejQbh9aVARD3grPjq4IbAyzhGDOjYuf53TaTJy1FrkeFQ1gej4oaA5OHtfWn3Py47xaZPV2MVbyJQDiD1A==",
       "files": {
         "node_modules/expo/node_modules/@expo/metro-file-map/LICENSE": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
@@ -1187,7 +1187,7 @@
     {
       "path": "node_modules/metro-config/node_modules/metro-file-map",
       "version": "0.84.4-vox.1",
-      "resolved": "file:../../../canonical-v1-identity-packs/metro-file-map-0.84.4-vox.1.tgz",
+      "resolved": "file:../../security/mobile-candidate/delivery/artifacts/metro-file-map-0.84.4-vox.1.tgz",
       "integrity": "sha512-6qcZUHtNcv8pWJlzSwlTUWm2nHYRWf/Y6Bo5LP3PH9P3Im7KMty88JDO+YwWXrc1NP+eKjCJJ94abQhBQLAauA==",
       "files": {
         "node_modules/metro-config/node_modules/metro-file-map/README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
@@ -1324,7 +1324,7 @@
     {
       "path": "node_modules/metro-file-map",
       "version": "0.84.5-vox.1",
-      "resolved": "file:../../../canonical-v1-identity-packs/metro-file-map-0.84.5-vox.1.tgz",
+      "resolved": "file:../../security/mobile-candidate/delivery/artifacts/metro-file-map-0.84.5-vox.1.tgz",
       "integrity": "sha512-vjIrq68GaQjoU84ihiuYQmYKoOsQUpEe1gX9yID/1Rk3XK3EMhh0R6sz+v3mxE3pdjMzmGvpBQA4QP6On71ZkQ==",
       "files": {
         "node_modules/metro-file-map/README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
@@ -1461,7 +1461,7 @@
     {
       "path": "node_modules/metro-transform-worker/node_modules/metro-file-map",
       "version": "0.84.4-vox.1",
-      "resolved": "file:../../../canonical-v1-identity-packs/metro-file-map-0.84.4-vox.1.tgz",
+      "resolved": "file:../../security/mobile-candidate/delivery/artifacts/metro-file-map-0.84.4-vox.1.tgz",
       "integrity": "sha512-6qcZUHtNcv8pWJlzSwlTUWm2nHYRWf/Y6Bo5LP3PH9P3Im7KMty88JDO+YwWXrc1NP+eKjCJJ94abQhBQLAauA==",
       "files": {
         "node_modules/metro-transform-worker/node_modules/metro-file-map/README.md": "1dff668ed2d77e798395d76424351b35bb88b7b24f89dcbe78882da523fcf1de",
@@ -1596,7 +1596,7 @@
       }
     }
   ],
-  "lockSHA256": "d4d06a975610867fc8e83aefc1ebcbd943070fd5c7706defd5811295b115278a",
+  "lockSHA256": "8ed12bcada900570bb962d7b69dab341445878a9ddb7b4c50566c4aa544342b6",
   "criticalDependencies": [
     {
       "path": "node_modules/@peculiar/asn1-asym-key",

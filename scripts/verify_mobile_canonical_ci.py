@@ -10,7 +10,7 @@ STAGES = (
     "provenance", "canonical_contract", "verify_mobile_patch_installer.cjs",
     "verify_mobile_xcode_uuid.cjs", "verify_mobile_prebuild_parity_tests.cjs",
     "cache_file", "cli", "online_csr", "provenance_tests", "gate_mutations",
-    "dispatch", "builder", "matcher_parity", "historical_compatibility",
+    "dispatch", "builder", "matcher_parity", "delivery_install", "historical_compatibility",
 )
 
 
