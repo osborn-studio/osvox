@@ -1,0 +1,11 @@
+{
+  "sourceRef": "0aa3bf5671a4855928b51f962336d115b5dad1be",
+  "runtimeBytesEqualQualifiedFixture": true,
+  "comparedFiles": 156,
+  "intentionalNonRuntimeDifferences": [
+    "scripts/prepare_mobile_delivery_fixture.py",
+    "security/mobile-candidate/delivery/inventory.json"
+  ],
+  "corruptLegacyInputRejectedBeforeWrites": true,
+  "existingOutputRejected": true
+}

@@ -55,3 +55,12 @@ No four-branch push, remote CI, deployment or merge is authorized by this propos
 Current remote-run authorization and budget must be verified separately; do not
 trigger workflows by pushing before eligibility. Real certificate inventory,
 reissue/re-sign/revocation and production adoption remain separately scoped.
+
+## Local lifecycle closure
+
+The fixed committed-source preparer, normal install, 152 tests, typecheck, zero
+audit and complete 15-stage adapter are now locally qualified. Sonnet 5.5 final
+static review reports no concrete blocker for local candidate adoption. See
+`docs/security/forge-integration-2026-10-07/portable-lifecycle/status.md` for exact
+source/runtime identities, byte-equivalence proof and residual integration gates.
+This does not authorize remote CI, branch synchronization or production use.

@@ -1,9 +1,14 @@
-# Local portable lifecycle checkpoint
+# Local portable lifecycle closure
 
-Normal npm ci with postinstall: exit 0 in newly prepared target fixture.
-Portable npm test: 152 tests / 22 files, plus real PNG/ICNS checks for four installed Metro copies, exit 0. CI adapter unit tests: 5 passing.
-The complete adapter ran all 15 stages: 14 passed, historical compatibility returned the expected 2, adapter exit 0. This fixes the initially missing pinned legacy fixture input; no historical security check was disabled.
+Source snapshot: `0aa3bf5671a4855928b51f962336d115b5dad1be`.
+Qualified runtime snapshot: `1b01635`. Exact comparison verified 156 tracked runtime files identical; only the preparer and its inventory hash changed after runtime qualification. New preparer ran successfully from fixed committed blobs and rejected corrupted legacy inputs before writes and pre-existing output. This is a byte-equivalence qualification, not a repeated suite on the latest snapshot.
 
-Sonnet audit actual canonicalModel claude-sonnet-5-5, firstParty. Blocking findings remain open: pin the fixture installer before invocation, restore/rename security:regression semantics, isolate mutation vectors against interrupted restoration. Audit inventory prerequisite criticism is resolved only to the extent represented by actual local results. Current preparer now copies committed bytes and pins its verifier table; its latest bytes require re-execution and follow-up audit.
+Actual commands independently returned zero: normal npm ci (with postinstall), npm test (152 tests / 22 files and PNG/ICNS tests on four installed Metro copies), typecheck, audit (zero vulnerabilities), complete canonical safety adapter. The adapter executed 15 stages: 14 passed, historical compatibility returned exactly the expected 2. No old-signature failure is hidden. Five adapter unit tests passed. Nine install argument/provenance mutation vectors passed on independent ordinary copies; the original installed graph is never mutated.
 
-Do not publish or claim final qualification. No push, remote CI, production deployment or real service access occurred. Optional fsevents lifecycle remains skipped by existing npm policy. Four PR branches have not been synchronized. Upstream materials and bounded legacy oracle remain explicit external local inputs.
+Whole-module pins, contract, manifest and exact dependency closure remain checked. Fixture installer/modules are checked before execution. The misleading security:regression script name is replaced by security:provenance; that name does not claim behavioral coverage. Complete behavioral safety still requires the explicit canonical adapter. Original legacy installer is unchanged.
+
+Sonnet final review actual canonicalModel `claude-sonnet-5-5`, firstParty: no concrete blocker for LOCAL candidate adoption. Static audit did not itself recompute hashes or execute tests; independent recorded checks did. This is not merge/production approval. Earlier blocking audits are preserved for traceability and superseded by the final audit for this scope.
+
+osstack Loop task `task_d5f72316` completed one execute/verify cycle, checking actual exit receipts, all current safety hashes and preparation evidence. Its changed-files report includes pre-existing parent-repository dirty files; the task did not edit them.
+
+Remaining integration gates: pinned external upstream/oracle preparation, protected workflow wiring/review and four-PR integration. Add legacy patch-manifest pin before CI wiring. Failed disposable fixtures may remain under build and must not be reused as a successful preparation. Optional fsevents lifecycle remains skipped by existing npm policy. Native watcher, real certificates/accounts/services and physical device qualification are outside this closure. No push, remote CI, deploy, merge, credentials, production certificate or user-data operation occurred.
