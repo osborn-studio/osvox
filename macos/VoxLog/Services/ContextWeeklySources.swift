@@ -98,6 +98,7 @@ struct ContextWeeklyPage: Decodable {
     private(set) var draftLimit = false
     static let maximumDraftScalars = 300_000
     private(set) var hasDraft = false
+    private(set) var draftEpoch = 0
     private(set) var foregroundCleared = false
     private var sessionScope: String?
     private(set) var notices: [String] = []
@@ -155,6 +156,7 @@ struct ContextWeeklyPage: Decodable {
 
     func reset(week: String) {
         generation += 1
+        draftEpoch += 1
         foregroundCleared = false
         self.week = week
         sources = []; excludedSourceIDs = []; draft = ""; draftLimit = false; hasDraft = false; sessionScope = nil; notices = []; nextCursor = nil; visited = []
@@ -199,14 +201,15 @@ struct ContextWeeklyPage: Decodable {
         }
     }
 
-    func editDraft(_ value: String) {
-        guard hasDraft, !loading, !failed else { return }
+    func editDraft(_ value: String, epoch: Int) {
+        guard epoch == draftEpoch, hasDraft, !loading, !failed else { return }
         guard value.unicodeScalars.prefix(Self.maximumDraftScalars + 1).count <= Self.maximumDraftScalars else { draftLimit = true; return }
         draftLimit = false; draft = value
     }
 
     func discardDraft() {
         guard !loading, !failed else { return }
+        draftEpoch += 1
         draft = ""; hasDraft = false; draftLimit = false
     }
 
@@ -238,6 +241,7 @@ struct ContextWeeklyPage: Decodable {
             candidate += section
             scalarCount += sectionCount
         }
+        draftEpoch += 1
         draftLimit = false; draft = candidate; hasDraft = true
     }
 }

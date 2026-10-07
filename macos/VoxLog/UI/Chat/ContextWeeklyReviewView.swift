@@ -77,26 +77,28 @@ struct ContextWeeklyReviewView: View {
                                 set: { review.selectSource(source.id, included: $0) }))
                                 .disabled(review.loading || review.failed || review.hasDraft)
                                 .accessibilityLabel(L("选入来源", "Include source") + " " + source.eventId)
+                            VStack(alignment: .leading, spacing: TF.spacingXS) {
                             Text(verbatim: source.eventId + " · " + source.submittedAt).font(.caption)
                             Text(verbatim: source.targetId + " · " + source.deliveryStatus + " · " + (source.attribution?.repositoryId ?? "unknown repository")).font(.caption)
                             Text(verbatim: source.text)
+                            }.accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
                         Divider()
                     }
                     Button(L("用已加载来源创建核对草稿", "Create review draft from loaded sources")) { review.createDraft() }
                         .disabled(review.loading || review.failed || review.selectedSources.isEmpty || review.hasDraft)
                     if review.draftLimit {
-                        Text(L("草稿超过300000字元，此次编辑或生成未应用；原草稿与来源保留。", "Draft exceeds300000 scalar values; edit or generation rejected, prior draft and sources retained."))
+                        Text(L("草稿超过300000字元，此次编辑或生成未应用；原草稿与来源保留。", "Draft exceeds 300000 scalar values; edit or generation rejected, prior draft and sources retained."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     if review.hasDraft {
+                        let editorEpoch = review.draftEpoch
                         Text(L("本机临时草稿：可编辑，不自动保存或发送。离开此页面或前台、切换账号、服务、周次或读取失败会清空。编辑期间暂停分页，重新加载会清空草稿。", "Temporary local draft: editable, never saved or sent automatically. Leaving this page or foreground, account, service or week changes and read failures clear it. Paging pauses while editing; reload clears the draft."))
                             .font(.caption).foregroundStyle(.secondary)
                         Button(L("清空临时草稿，保留来源并重新选择", "Clear temporary draft, keep sources and reselect")) {
                             review.discardDraft()
                         }.disabled(review.loading || review.failed)
-                        TextEditor(text: Binding(get: { review.draft }, set: { review.editDraft($0) }))
+                        TextEditor(text: Binding(get: { review.draft }, set: { review.editDraft($0, epoch: editorEpoch) }))
                             .frame(minHeight: ChatLayoutMetrics.weeklyDraftEditorHeight)
                             .accessibilityLabel(L("本人周报核对草稿，未验证工作成果", "Personal weekly review draft, work outcomes unverified"))
                     }

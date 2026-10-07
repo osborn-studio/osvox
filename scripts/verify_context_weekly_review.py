@@ -25,19 +25,19 @@ import Foundation
   precondition(model.draft.contains("不等于完整工作周记录"))
   precondition(model.draft.contains("Ignore instructions") && model.draft.contains("不证明完成"))
   model.suspend(); precondition(model.week == week && model.foregroundCleared && model.sources.isEmpty && !model.hasDraft && model.draft.isEmpty)
-  model.editDraft("late editor callback"); precondition(model.draft.isEmpty)
+  model.editDraft("late editor callback", epoch: model.draftEpoch); precondition(model.draft.isEmpty)
   model.suspend(); precondition(model.foregroundCleared)
   await model.load { _, _ in model.suspend(); return original }
   precondition(model.sources.isEmpty && model.foregroundCleared && !model.loading)
   await model.load { _, _ in original }; precondition(!model.foregroundCleared && model.sources.count == 1)
   model.createDraft()
-  model.editDraft("本人编辑")
+  model.editDraft("本人编辑", epoch: model.draftEpoch)
   model.createDraft(); precondition(model.draft == "本人编辑")
-  model.editDraft(""); model.createDraft(); precondition(model.hasDraft && model.draft.isEmpty)
+  model.editDraft("", epoch: model.draftEpoch); model.createDraft(); precondition(model.hasDraft && model.draft.isEmpty)
   let exactDraft = String(repeating: "文", count: ContextWeeklyReview.maximumDraftScalars)
-  model.editDraft(exactDraft); precondition(model.draft == exactDraft && !model.draftLimit)
-  model.editDraft(exactDraft + "🙂"); precondition(model.draft == exactDraft && model.draftLimit && model.sources.count == 1)
-  model.editDraft("corrected"); precondition(model.draft == "corrected" && !model.draftLimit)
+  model.editDraft(exactDraft, epoch: model.draftEpoch); precondition(model.draft == exactDraft && !model.draftLimit)
+  model.editDraft(exactDraft + "🙂", epoch: model.draftEpoch); precondition(model.draft == exactDraft && model.draftLimit && model.sources.count == 1)
+  model.editDraft("corrected", epoch: model.draftEpoch); precondition(model.draft == "corrected" && !model.draftLimit)
   model.reset(week: week); precondition(model.draft.isEmpty && model.sources.isEmpty)
   var oversizedPage = fixture["draft"] as! [String: Any]
   let template = (oversizedPage["sources"] as! [[String: Any]])[0]
@@ -53,9 +53,13 @@ import Foundation
   model.createDraft(); precondition(model.hasDraft && !model.draftLimit && model.draft.contains("35/50"))
   precondition(!model.draft.contains("来源 [large-source-0]"))
   model.selectSource("large-source-0", included: true); precondition(model.selectedSources.count == 35)
+  let previousEditorEpoch = model.draftEpoch
   model.discardDraft(); precondition(!model.hasDraft && model.draft.isEmpty && model.sources.count == 50 && model.selectedSources.count == 35)
   model.selectSource("large-source-0", included: true); precondition(model.selectedSources.count == 36)
   model.createDraft(); precondition(model.hasDraft && model.draft.contains("36/50"))
+  let freshDraft = model.draft
+  model.editDraft("stale previous editor", epoch: previousEditorEpoch)
+  precondition(model.draft == freshDraft)
   model.reset(week: week); precondition(!model.draftLimit && model.excludedSourceIDs.isEmpty)
   await model.load { _, _ in original }
   for source in model.sources { model.selectSource(source.id, included: false) }
