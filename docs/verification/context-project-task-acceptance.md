@@ -298,3 +298,8 @@ P02 next delivery completed locally: explicit five-state coverage (notLoaded/loa
 
 
 Coverage functional full SHA: `189331a0269655436bcb3a0aa7f71d3125a64ee1`, local-only. Subsequent incremental draft construction checks each bounded source section against remaining scalar capacity before appending, avoiding a complete oversized joined derivative; source records remain untouched on rejection. osstack task_87f55615/run_71bf4198-74ce-4e49-8a2a-d7b143b1b75d production valid/oversized draft regressions and native build execution0/diff0. No new CLI audit or paid CI; same audit/GUI/release gates remain. Next local item: weekly source coverage regression for page-cap and zero-visible-source query exhaustion, then product review of per-project grouping without inferring code outcomes.
+
+
+2026-10-07 host-entry correction: production `VoxLogApp.swift` declares the chat as SwiftUI `Window(id: "chat")`, not an AppKit-only NSHosting window. Earlier audit host claim lacked entrypoint context and is superseded; AppKit notifications are conservative additional lifecycle coverage, not proof the original scenePhase would fail. Focused one-time bounded reaudit includes full model/view/app entrypoint/regression harness and actual mounted owner-id excerpt. Prior120s timeout NOT_PASS retained. Historical Actions report source supplied by supervisor: read17:11UTC/latestitem16:18:31UTC, date UNKNOWN; this is not a live budget reconciliation.
+
+Empty authorized query and page-cap coverage regressions: task_083e42f2/run_f5750240-df35-4cc6-b619-35d253ac0a08 isolated production harness/Ruff execution0/diff0. Empty exhausted query does not manufacture a draft; page cap still partial. Incremental generation functional SHA pending following commit.

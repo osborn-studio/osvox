@@ -120,8 +120,15 @@ import Foundation
    empty["sources"] = []; empty["hasMore"] = true; empty["nextCursor"] = "page-\(number)"
    await model.load { _, _ in try JSONSerialization.data(withJSONObject: empty) }
   }
-  precondition(model.hasMore && model.pages == ContextWeeklyReview.maximumPages)
+  precondition(model.hasMore && model.pages == ContextWeeklyReview.maximumPages && model.coverage == .partial)
   await model.load { _, _ in preconditionFailure("page cap bypassed") }
+  model.reset(week: week)
+  var exhaustedEmpty = fixture["draft"] as! [String: Any]
+  exhaustedEmpty["sources"] = []
+  await model.load { _, _ in try JSONSerialization.data(withJSONObject: exhaustedEmpty) }
+  precondition(model.coverage == .exhausted && model.sources.isEmpty)
+  model.createDraft(); precondition(!model.hasDraft && model.draft.isEmpty)
+  precondition(model.coverageDescription.contains("不等于完整工作周记录"))
   let format = ISO8601DateFormatter()
   precondition(ContextWeeklyReview.monday(containing: format.date(from: "2026-10-04T15:59:59Z")!) == "2026-09-28")
   precondition(ContextWeeklyReview.monday(containing: format.date(from: "2026-10-04T16:00:00Z")!) == week)
