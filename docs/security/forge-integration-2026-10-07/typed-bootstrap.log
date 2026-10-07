@@ -1,0 +1,8 @@
+
+added 591 packages, and audited 592 packages in 4s
+
+67 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn deprecated text-encoding@0.7.0: no longer maintained
