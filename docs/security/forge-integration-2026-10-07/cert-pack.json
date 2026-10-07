@@ -1,0 +1,91 @@
+[
+  {
+    "id": "@expo/code-signing-certificates@0.0.6",
+    "name": "@expo/code-signing-certificates",
+    "version": "0.0.6",
+    "size": 10812,
+    "unpackedSize": 47543,
+    "shasum": "0efb0424e201bbfcffe1acba7a87f04c72ed5329",
+    "integrity": "sha512-FxsF+FuIk+Xt+uWEenKY2+NCXF2sbHrvel6j03Y12Nv6Aj7FeNrNzMI9jWutw19XrprsEQScTASVCF9P5er8ng==",
+    "filename": "expo-code-signing-certificates-0.0.6.tgz",
+    "files": [
+      {
+        "path": "LICENSE",
+        "size": 1106,
+        "mode": 420
+      },
+      {
+        "path": "README.md",
+        "size": 878,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/main-test.d.ts",
+        "size": 11,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/main-test.js",
+        "size": 12685,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/main-test.js.map",
+        "size": 9915,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/utils-test.d.ts",
+        "size": 11,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/utils-test.js",
+        "size": 575,
+        "mode": 420
+      },
+      {
+        "path": "build/__tests__/utils-test.js.map",
+        "size": 547,
+        "mode": 420
+      },
+      {
+        "path": "build/main.d.ts",
+        "size": 6317,
+        "mode": 420
+      },
+      {
+        "path": "build/main.js",
+        "size": 5125,
+        "mode": 420
+      },
+      {
+        "path": "build/main.js.map",
+        "size": 6346,
+        "mode": 420
+      },
+      {
+        "path": "build/utils.d.ts",
+        "size": 66,
+        "mode": 420
+      },
+      {
+        "path": "build/utils.js",
+        "size": 968,
+        "mode": 420
+      },
+      {
+        "path": "build/utils.js.map",
+        "size": 561,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 2432,
+        "mode": 420
+      }
+    ],
+    "entryCount": 15,
+    "bundled": []
+  }
+]
