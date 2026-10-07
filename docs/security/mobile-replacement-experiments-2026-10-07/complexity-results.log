@@ -1,0 +1,5 @@
+{"name":"huge-range","status":"RETURNED","match":false}
+{"name":"nested64","status":"RETURNED","match":false}
+{"name":"alternatives","status":"RETURNED","match":false}
+{"name":"extglob","status":"RETURNED","match":false}
+PASS four bounded child complexity probes, not exhaustive ReDoS/range semantic equivalence; no expansion performed

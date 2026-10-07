@@ -1,0 +1,3 @@
+FILEMAP_ROOTS ["/private/var/folders/97/wmwg4qzx02j74c3n73nh438w0000gn/T/vox-synthetic-bundle-mTuaZB","/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/mobile/voxagent-companion/node_modules"]
+PASS real Metro baseline synthetic two-module iOS bundle
+NOT candidate bundle proof: baseline crawler may not invoke watcher some; production Expo/native app untouched
