@@ -1,0 +1,5 @@
+PASS real fs watcher metro-file-map/src
+PASS real fs watcher @expo/metro-file-map/build
+PASS real fs watcher @expo/metro/node_modules/metro-file-map/src
+PASS candidate hostile input bounds; injected some calls 10
+EXPERIMENT ONLY: pattern limits change previously unbounded acceptance; dependency remains installed, negative-event350ms finite window, no native/device or full expansion equivalence
