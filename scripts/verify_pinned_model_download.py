@@ -2,6 +2,8 @@
 import argparse
 from pathlib import Path
 import subprocess
+import select
+import signal
 import tempfile
 
 HARNESS = r'''
@@ -46,6 +48,29 @@ final class ProgressCapture: @unchecked Sendable {
   let canonical = "[{\"path\":\"config.json\",\"sha256\":\"\(hash)\",\"size\":3}]"
   let manifest = try ModelManifest(files: [.init(path: "config.json", size: 3, sha256: hash)], expectedDigest: ModelManifest.hash(Data(canonical.utf8)))
   let mirror = URL(string: "https://fixture.invalid/pinned")!
+  if CommandLine.arguments.count > 2 {
+   let mode = CommandLine.arguments[2]
+   if mode == "busy" {
+    do { _ = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest); preconditionFailure("cross-process lease accepted") }
+    catch VerifiedModelDownloadCache.Failure.busy { print("BUSY"); return }
+   }
+   let cache = try VerifiedModelDownloadCache(parent: parent, mirror: mirror, manifest: manifest)
+   if mode == "hold" {
+    let source = parent.appendingPathComponent("synthetic-source")
+    try fm.createDirectory(at: source, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    try data.write(to: source.appendingPathComponent("config.json"))
+    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: source.appendingPathComponent("config.json").path)
+    try cache.retain(manifest.files[0], from: source)
+    print("READY"); fflush(stdout)
+    _ = readLine()
+    withExtendedLifetime(cache) {}
+    return
+   }
+   let retained = try cache.contains(manifest.files[0])
+   precondition(mode == "reopen" && retained)
+   print("REOPENED_VERIFIED"); return
+  }
+
   let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [Fixture.self]
   let http: PinnedModelDownload.Transport = { url, size, emit in
    try await PinnedModelDownload.stream(url: url, maximum: size, emit: emit, configuration: config)
@@ -313,6 +338,31 @@ def main():
                         *[str(repo / f'macos/VoxLog/Services/{name}.swift') for name in files],
                         str(harness), '-o', str(root / 'check')], check=True, timeout=90)
         subprocess.run([str(root / 'check'), str(parent)], check=True, timeout=30)
+        crash_parent = root / 'crash-parent'
+        crash_parent.mkdir(mode=0o700)
+        command = [str(root / 'check'), str(crash_parent)]
+        holder = subprocess.Popen(command + ['hold'], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            ready, _, _ = select.select([holder.stdout], [], [], 10)
+            if not ready or holder.stdout.readline().strip() != 'READY':
+                raise AssertionError('checkpoint holder did not become ready')
+            busy = subprocess.run(command + ['busy'], check=True, capture_output=True,
+                                  text=True, timeout=10)
+            assert busy.stdout.strip() == 'BUSY'
+            holder.send_signal(signal.SIGKILL)
+            holder.communicate(timeout=10)
+            assert holder.returncode == -signal.SIGKILL
+            reopened = subprocess.run(command + ['reopen'], check=True, capture_output=True,
+                                      text=True, timeout=10)
+            assert reopened.stdout.strip() == 'REOPENED_VERIFIED'
+            print('PASS: independent-process lease exclusion, SIGKILL lease release, '
+                  'complete synthetic checkpoint rehash after process restart')
+        finally:
+            if holder.poll() is None:
+                holder.kill()
+            holder.communicate(timeout=10)
+
 
 
 if __name__ == '__main__':
