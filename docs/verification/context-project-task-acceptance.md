@@ -318,3 +318,5 @@ Project-count full SHA: `cd0c80028b59efeb528ac63a44a76f2f28e132da`. Explicit wee
 
 
 Selection full SHA: `4913f1c4058f1ab03a5d98cb98b44df9b58901c1`. Explicit discard/reselect continuation: discard only volatile draft, keep loaded original sources and previous selections, allow deliberate source reselection then regeneration; no reload, save, send or history deletion. task_8071240c/run_d40e1502-a4af-43d5-9774-69d5e1b4c49d production preserve/reselect/regenerate regression + full native build/Ruff execution0/diff0. No final audit or installed GUI pass asserted. P02 remains IN_PROGRESS. Next independent local task: project/repository counts for explicitly selected sources in generated draft, including unknown attribution, within existing scalar bound.
+
+Final verified local feature batch head: `6e3f58cad3de3a2a3e00530cfefc0be40b83b5e3`; subsequent documentation-only commit does not change tested source. Working tree clean after owned queue archival; no local tasks or auditors left running by this batch. Local implementation is reviewable but final audit NOT_PASS, installed GUI NOT_RUN, VoiceOverDEFERRED and mobile safety gate still block release/merge.
