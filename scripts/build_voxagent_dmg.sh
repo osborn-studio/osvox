@@ -124,6 +124,9 @@ if [ -f "$MACOS_DIR/VoxLog/Resources/THIRD_PARTY_LICENSES.txt" ]; then
   cp "$MACOS_DIR/VoxLog/Resources/THIRD_PARTY_LICENSES.txt" "$APP_BUNDLE/Contents/Resources/"
 fi
 
+# Standard updates retain external model caches; fail rather than silently strip weights.
+"$PYTHON_BIN" "$ROOT_DIR/scripts/verify_small_app_bundle.py" --app "$APP_BUNDLE"
+
 codesign --force --deep --sign "${CODESIGN_IDENTITY:--}" "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
 
