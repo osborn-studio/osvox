@@ -93,6 +93,9 @@ struct ContextWeeklyReviewView: View {
                     if review.hasDraft {
                         Text(L("本机临时草稿：可编辑，不自动保存或发送。离开此页面或前台、切换账号、服务、周次或读取失败会清空。编辑期间暂停分页，重新加载会清空草稿。", "Temporary local draft: editable, never saved or sent automatically. Leaving this page or foreground, account, service or week changes and read failures clear it. Paging pauses while editing; reload clears the draft."))
                             .font(.caption).foregroundStyle(.secondary)
+                        Button(L("清空临时草稿，保留来源并重新选择", "Clear temporary draft, keep sources and reselect")) {
+                            review.discardDraft()
+                        }.disabled(review.loading || review.failed)
                         TextEditor(text: Binding(get: { review.draft }, set: { review.editDraft($0) }))
                             .frame(minHeight: ChatLayoutMetrics.weeklyDraftEditorHeight)
                             .accessibilityLabel(L("本人周报核对草稿，未验证工作成果", "Personal weekly review draft, work outcomes unverified"))

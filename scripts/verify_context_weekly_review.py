@@ -53,6 +53,9 @@ import Foundation
   model.createDraft(); precondition(model.hasDraft && !model.draftLimit && model.draft.contains("35/50"))
   precondition(!model.draft.contains("来源 [large-source-0]"))
   model.selectSource("large-source-0", included: true); precondition(model.selectedSources.count == 35)
+  model.discardDraft(); precondition(!model.hasDraft && model.draft.isEmpty && model.sources.count == 50 && model.selectedSources.count == 35)
+  model.selectSource("large-source-0", included: true); precondition(model.selectedSources.count == 36)
+  model.createDraft(); precondition(model.hasDraft && model.draft.contains("36/50"))
   model.reset(week: week); precondition(!model.draftLimit && model.excludedSourceIDs.isEmpty)
   await model.load { _, _ in original }
   for source in model.sources { model.selectSource(source.id, included: false) }

@@ -204,6 +204,11 @@ struct ContextWeeklyPage: Decodable {
         draftLimit = false; draft = value
     }
 
+    func discardDraft() {
+        guard !loading, !failed else { return }
+        draft = ""; hasDraft = false; draftLimit = false
+    }
+
     func selectSource(_ id: String, included: Bool) {
         guard !loading, !failed, !hasDraft, sources.contains(where: { $0.id == id }) else { return }
         if included { excludedSourceIDs.remove(id) } else { excludedSourceIDs.insert(id) }
