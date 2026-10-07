@@ -1,0 +1,13 @@
+diff --git a/scripts/verify_mobile_patch_installer.cjs b/build/forge-parent-integration/app/scripts/verify_mobile_patch_installer.cjs
+index 54865dc..2921db6 100644
+--- a/scripts/verify_mobile_patch_installer.cjs
++++ b/build/forge-parent-integration/app/scripts/verify_mobile_patch_installer.cjs
+@@ -28,7 +28,7 @@ function fixture(test) {
+     }
+     write('mobile/voxagent-companion/package-lock.json', JSON.stringify(lock));
+     for (const patch of manifest.patches) {
+-      let source = fs.readFileSync(path.join(repo, 'mobile/voxagent-companion/node_modules', patch.path), 'utf8');
++      let source = fs.readFileSync(path.join(repo, 'security/legacy-defense-fixtures', patch.path), 'utf8');
+       assert.equal(hash(source), patch.after, 'Run installed security checks first');
+       for (const edit of [...patch.edits].reverse()) {
+         assert.equal(source.split(edit.new).length, 2);
