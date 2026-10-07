@@ -1,0 +1,98 @@
+{
+  "duration_api_ms": 26501,
+  "stop_reason": "end_turn",
+  "session_id": "53f41fbb-77dc-4afc-83d8-003a80e87567",
+  "total_cost_usd": 0.08007979999999999,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 12088,
+    "cache_read_input_tokens": 2169,
+    "output_tokens": 3129,
+    "output_tokens_details": {
+      "thinking_tokens": 2103
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12088,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "not_available",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3129,
+        "cache_read_input_tokens": 2169,
+        "cache_creation_input_tokens": 12088,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 12088
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 3129,
+      "cacheReadInputTokens": 2169,
+      "cacheCreationInputTokens": 12088,
+      "webSearchRequests": 0,
+      "costUSD": 0.08007979999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 2103,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "sdk_opt_in_required",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "is_error": false,
+  "num_turns": 1,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "**Verdict: approve the scoped change. No confirmed blocker.** Residual gaps are below, mostly in the test.\n\n**Confirmed from the diff and script**\n- The lockfile moves `uuid` 7.0.3 to 11.1.1 with a matching integrity hash and the `bin` path change. That matches a CJS-supporting v11 and the override scoped to `xcode`.\n- The override is an exact pin (`\"11.1.1\"`) and not global, which is the right shape.\n- With `xcode` calling only argument-less `v4()`, the advisory path (buffer/offset handling in other versions) was not reachable. The upgrade is audit hygiene, not exploit mitigation. Your notes should say so, so the 7→0 moderate count isn't read as risk removed.\n\n**Issues and false-confidence risks**\n1. **Description vs. test mismatch.** A non-global `.replace('-', '')` on a v4 string leaves hyphens at indices 12 and 17 of the first 24 characters. Your `/^[A-F0-9]{24}$/` assertion would reject that output. So either the real call uses `/-/g` and the note is a paraphrase, or the test would fail. Fix the wording to match the source.\n2. **Hoisting is unverified.** The lockfile shows one top-level `node_modules/uuid` and no nested copy. If any other package depends on `uuid`, it now silently gets 11.1.1 despite the \"not global\" claim. The diff doesn't show other dependents. Make the script assert that `xcode` is the only parent in the lockfile, or fail on any other `uuid` consumer.\n3. **Weak behavioral coverage.**\n   - 1000-ID uniqueness over 24 hex characters (version and variant nibbles fixed) says little about uuid quality.\n   - The roundtrip checks only that the added group exists, not that the rest of the project survived.\n   - It builds `project.hash` by hand and skips `parseSync`, so the parse path of real projects isn't exercised.\n   - The Expo prebuild comparison does cover real output. Normalizing all 24-hex tokens could hide ID collisions or ordering changes, as you already noted.\n4. **`uuid/package.json` resolution is untested.** `xcodeRequire('uuid/package.json')` depends on v11's exports map exposing that subpath. I couldn't confirm that statically, but the script passing would settle it.\n5. **Future-upgrade drift.** The pin passes now but nothing forces re-verification when `xcode` or Expo changes. Have the script also assert `xcode`'s declared `uuid` range, so a parent bump fails loudly.\n6. **Maintenance.** The removed deprecation text says v11 will likely be deprecated in 2028. Record that as a revisit date.\n7. **Staging.** The script is untracked and `package.json` already references it, so CI breaks if it isn't committed. Stage the script explicitly and leave `tasks/` out.\n\n**Not claimed:** native compile, device behavior, or the 16 remaining high-severity audit entries, which stay blocked.",
+  "ttft_ms": 19222,
+  "type": "result",
+  "duration_ms": 27532,
+  "uuid": "6f91a663-1a48-4341-bea4-912c777e8526",
+  "ttft_stream_ms": 1990,
+  "time_to_request_ms": 849,
+  "first_content_frame_ms": 1991,
+  "queued_turn_count": 0,
+  "result_index": 0
+}
