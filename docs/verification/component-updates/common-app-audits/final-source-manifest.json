@@ -1,0 +1,11 @@
+{
+  "scripts/prepare_common_asr_app.py": "82711f41a62221ab99bd8570bb5df37d080242bc870ffb8db2651cc470f0360b",
+  "scripts/test_prepare_common_asr_app.py": "6de5c3e368e7d445dcfcca38c974d6b30ed7e18a67e7e1704c721f3f51d60700",
+  "scripts/verify_model_import_cli.py": "7a3171d41aa64e7edd9ede4f84e96acd68546334a68058eb5d13b2cdc0598fce",
+  "scripts/build_split_model_media.py": "226122ea69972e5d6e6288cc35205d26dab217478ce002914102d44083db8735",
+  "scripts/split_media_manifest.py": "64dbe20f378af74964f6fe28c5855bb6d704d0540b8d06caa7495c3391c34beb",
+  "scripts/test_split_model_media.py": "ede5e1a6d80e78719edbf0f00ff873456cf5941de3e171958aa191b84b8a1c3b",
+  "scripts/verify_app_equivalence.py": "929f5cf6619883bc68d07a8721ffe666e54049acc2d3085d87670cb37901663f",
+  "scripts/verify_small_app_bundle.py": "7ea769d7588d8519b77ad0614da7d67c637c4a698eefa240cc282576c7dd4abf",
+  "scripts/verify_common_app_signing_fixture.py": "8206ccb6297a079965dc474b8dcf08e448c787ed0f76ed42454b9821bbc4628b"
+}

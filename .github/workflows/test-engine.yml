@@ -59,6 +59,9 @@ jobs:
           -W error::DeprecationWarning
           -q --tb=short
 
+      - name: Verify standalone model archive and small App boundaries
+        run: python -m pytest scripts/test_package_model_media.py scripts/test_small_app_bundle.py scripts/test_app_equivalence.py scripts/test_split_model_media.py scripts/test_render_split_media_dmg.py scripts/test_write_app_model_catalog.py scripts/test_prepare_common_asr_app.py -q --tb=short
+
   typescript-test:
     runs-on: ubuntu-latest
     steps:
@@ -249,6 +252,21 @@ jobs:
         run: |
           swift test -Xswiftc -warnings-as-errors
           swift build -c release -Xswiftc -warnings-as-errors
+
+      - name: Verify model manifest and file boundaries
+        run: python3 scripts/verify_model_manifest.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+      - name: Verify bounded ASR stdout reader
+        run: python3 scripts/verify_asr_port_reader.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+      - name: Verify Debug and Release ASR runtime and model selection
+        run: python3 scripts/verify_asr_exit.py --launch-policy --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+      - name: Verify ASR actor exit generations
+        run: python3 scripts/verify_asr_exit.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+      - name: Verify offline model media and import bridge
+        run: |
+          python3 scripts/build_model_import_cli.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+          python3 scripts/verify_model_import_cli.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+          python3 scripts/verify_offline_model_import.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+          python3 scripts/verify_pinned_model_download.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
 
       - name: Verify input backup receipt recovery and identity isolation
         run: python3 scripts/verify_input_backup_client.py --sdk "$(xcrun --show-sdk-path)"

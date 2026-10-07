@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "scripts/render_split_media_dmg.py": "ec413abdf103dc5a0e9932bd089f77448cbe3399da19167efecb99575d81de33",
+    "scripts/test_render_split_media_dmg.py": "f29ffc1b0faf113e924670f838fbe489a0e63ec5cd87de735f7cf2938027bd7c"
+  },
+  "reason": "Scope output key renamed per final audit alternative; independently verified, not re-audited."
+}

@@ -1,0 +1,10 @@
+{
+  "scripts/prepare_common_asr_app.py": "5ceb7d67cbbbb65c7f13967d4a3e72058b1609a67d37fc2c1b6f26620f8009cf",
+  "scripts/test_prepare_common_asr_app.py": "4dcd849072aa168b5c4f1370435afafa5ec33356885e9dd1e585435917106183",
+  "scripts/verify_model_import_cli.py": "7a3171d41aa64e7edd9ede4f84e96acd68546334a68058eb5d13b2cdc0598fce",
+  "scripts/build_split_model_media.py": "569b42a4c6485d811c437fd973e4eea34964bf495c61e4e9ece05b5b51683249",
+  "scripts/split_media_manifest.py": "64dbe20f378af74964f6fe28c5855bb6d704d0540b8d06caa7495c3391c34beb",
+  "scripts/test_split_model_media.py": "3cd31b81e29df00d03569fddd1caef5e8dc88834014a94c462c3cd12c2c5d64f",
+  "scripts/verify_app_equivalence.py": "929f5cf6619883bc68d07a8721ffe666e54049acc2d3085d87670cb37901663f",
+  "scripts/verify_small_app_bundle.py": "7ea769d7588d8519b77ad0614da7d67c637c4a698eefa240cc282576c7dd4abf"
+}

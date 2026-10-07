@@ -1,0 +1,24 @@
+# Standalone pinned model directory — 2026-10-07
+
+The offline utility now has a `media` command. It makes a model-only directory from an existing local source; it never downloads files, executes source code, copies an App/runtime, or accepts a manifest supplied alongside the model. Catalog bytes and revision remain compiled into the utility and App.
+
+```sh
+python3 scripts/build_model_import_cli.py --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+build/model-import/model-import media /absolute/existing/private/output-parent /absolute/local/model-source
+```
+
+The parent must already exist, be canonical, owned and private. Output JSON identifies `operation`, pinned ID/revision/digest and `verified_path`. Select that exact generated `vox-model-stage-*` directory in the native settings import picker. Both stages independently verify the pinned bytes. Sources and existing directories are retained. The command is explicit and opt-in; it is not wired into GitHub release publication.
+
+The resulting folder can be transferred through a separately managed mirror or removable medium. The receiving App does not trust the transport or output JSON: it rehashes its compiled catalog. Do not overwrite the original source or publish the utility as if it were signed. A failed normal stage removes only the newly created temporary directory; crashes can leave staging residue. No power-loss durability, compressed archive, DMG, runtime delivery or update-feed signature guarantee is provided here. Upstream licensing/notices must be separately reviewed before distribution; the catalog's nine selected upstream files are not a complete third-party notice bundle.
+
+osstack task_8d9d479b/run_d4d2a174-ebc7-4f3d-a4fd-bd1e0643a4d7 passed: CLI compilation, eight failure/argument/lock cases with preservation checks, actual production tiny-fixture stage -> native importer -> verified projection bridge, existing manifest harness, Ruff and diff check. No real source/model copied or installed. Real-media and installed GUI acceptance are NOT_RUN. U07 remains IN_PROGRESS for directory bridge; full release-qualified media separation remains incomplete.
+
+Bounded complete-dependency Sonnet5.5 firstParty audit completed, actual canonicalModel/modelUsage matched, is_error false. USD0.2141058 list estimate, not paid receipt. Follow-up actual Sonnet5.5 result USD0.0930898 list estimate closed ownership/canonical-path findings, narrowed CLI coverage to verify success and missing recorded green evidence. Final verify assertion is subsequently implemented and independently executed; not re-audited. Dates use user timezone Asia/Shanghai, not reviewer host timezone. Raw results/source hashes retained under ignored build/.
+
+## Operator responsibilities and audit disposition
+
+Successful media is an intentional independent distribution copy. Its creator owns it and must retain it until transfer/import is confirmed, then decide whether to archive or remove it. The command never automatically deletes media. Interruptions/crashes may retain partial directories; inspect them manually rather than sweeping by filename. Budget space for media plus importer staging, blob and projection (roughly four copies when on the same volume). Paths must use their physical canonical spelling (`realpath` can reveal it); symlinked home aliases and Hugging Face symlink snapshot trees are rejected. Supply ordinary copied files, not a symlink snapshot. All ancestors must be under trusted operator control; no hostile same-user race guarantee is made.
+
+Complete-dependency Sonnet5.5 audit returned no trust/safety blocker but three delivery blockers: CLI success was untested, cleanup ownership unclear, canonical-path instructions incomplete. The latter two are now explicitly documented. A temporary fixture-only catalog binary now executes actual CLI media dispatch, parses JSON, feeds verified_path into CLI import and verifies nonempty bytes/source/media preservation. Production catalog is neither modified nor injectable. A Ruff failure for three new test semicolons was corrected; no product guard was relaxed. The tiny direct production native-importer bridge remains separately tested. No real catalog success run is claimed.
+
+Final evidence: osstack task_a25ec173/run_9faf9f31-1341-4512-aae1-a4da84260ce4 executed the new fixture CLI successfully plus native importer bridge and Ruff/diff. Subsequent final direct run additionally exercises verify success and exact import/verify path equality, inside-store location, and nonempty data. CI command now passes the SDK argument and includes the bridge harness; workflow parsed with Ruby YAML after Python PyYAML was unavailable. No CI triggered. Full-directory trust review and scoped test/doc follow-up are distinct; neither claims real model, GUI or release acceptance.

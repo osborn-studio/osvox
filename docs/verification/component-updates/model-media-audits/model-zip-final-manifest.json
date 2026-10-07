@@ -1,0 +1,5 @@
+{
+  "scripts/package_model_media.py": "013df98d94285e728e7648c81cfb30347962b5f636ef9501ebec9ef00de34faf",
+  "scripts/test_package_model_media.py": "45cc71146ec7a00b7b2ff70f61f9d0336ec59c420b3c24b85072799cd78ea6fd",
+  "scripts/ModelImportCLI.swift": "d41e13ebb5b36a6da56dc2979fbc7a6561bb13db1f5b91686698a92ac4607e63"
+}

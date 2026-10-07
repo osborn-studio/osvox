@@ -6,17 +6,12 @@ import os
 actor SenseVoiceServerManager {
     static let shared = SenseVoiceServerManager()
 
-    /// Synchronous kill of all server processes. Safe to call from applicationWillTerminate.
-    /// Reads PIDs from disk file, only kills processes we spawned.
+    private static let processRegistry = ASRProcessRegistry()
+
+    /// Synchronous termination of this App instance's actual child processes only.
+    /// Legacy PID files are not authority: their PIDs may have been reused.
     nonisolated static func killAllServerProcesses() {
-        if let content = try? String(contentsOf: pidFileURL, encoding: .utf8) {
-            for line in content.split(separator: "\n") {
-                if let pid = Int32(line.trimmingCharacters(in: .whitespaces)), pid > 0 {
-                    kill(pid, SIGTERM)
-                }
-            }
-        }
-        clearPidFile()
+        processRegistry.terminateAll()
         currentQwen3Port = nil
     }
 
@@ -32,18 +27,10 @@ actor SenseVoiceServerManager {
         DebugFileLogger.log("Synced \(words.count) hotwords to hotwords.txt")
     }
 
-    /// Sync hotwords and restart Qwen3 server to pick up changes.
+    /// Persist vocabulary for other consumers. Local Qwen ignores vocabulary prompts,
+    /// so restarting its helper here would only interrupt an active recording.
     nonisolated static func syncHotwordsAndRestart() {
         syncHotwordsFile()
-        Task {
-            let mgr = shared
-            let q3WasRunning = await mgr.qwen3Port != nil
-            if q3WasRunning {
-                await mgr.stop()
-                try? await mgr.start()
-                DebugFileLogger.log("Qwen3 server restarted for hotword update")
-            }
-        }
     }
 
     /// Port of the running Qwen3-ASR server.
@@ -58,6 +45,9 @@ actor SenseVoiceServerManager {
     private var qwen3Process: Process?
     private(set) var qwen3Port: Int?
     private var qwen3StdoutPipe: Pipe?
+    private var qwen3PortReader: ASRPortReader?
+    private var launchGeneration: UInt64 = 0
+    private var modelPreparation: Task<URL?, Error>?
 
     var isRunning: Bool { qwen3Process?.isRunning ?? false }
 
@@ -66,9 +56,9 @@ actor SenseVoiceServerManager {
         return URL(string: "ws://127.0.0.1:\(qwen3Port)/ws")
     }
 
-    /// Called once at app launch. Kills orphans, then starts Qwen3 server.
+    /// Called at app launch; never kills processes based on persisted PID numbers.
     func start() async throws {
-        killOrphanedServers()
+        guard qwen3Process == nil else { return }
         Self.syncHotwordsFile()
 
         let qwen3Enabled = UserDefaults.standard.object(forKey: "tf_qwen3FinalEnabled") as? Bool ?? true
@@ -90,25 +80,65 @@ actor SenseVoiceServerManager {
 
     /// Launch the Qwen3-ASR server (final calibration + LLM).
     private func launchQwen3Server() async throws {
+        launchGeneration &+= 1
+        let generation = launchGeneration
         let proc = Process()
+        var completed = false
+        defer {
+            if !completed, generation == launchGeneration, qwen3Process === proc || qwen3Process == nil {
+                if proc.isRunning { proc.terminate() }
+                Self.processRegistry.remove(proc)
+                modelPreparation?.cancel()
+                modelPreparation = nil
+                qwen3Process = nil
+                qwen3Port = nil
+                Self.currentQwen3Port = nil
+                qwen3PortReader?.cancel()
+                qwen3PortReader = nil
+                qwen3StdoutPipe = nil
+            }
+        }
         var args: [String] = []
 
-        try configureQwen3Server(proc: proc, args: &args)
+        // Reserve this generation before model hashing suspends the actor.
+        qwen3Process = proc
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let components = ASRComponentResolver.defaultRoot(applicationSupport: support)
+        let preparation = Task.detached(priority: .userInitiated) {
+            try ASRComponentResolver.managedModelIfPresent(in: components,
+                modelID: QwenModelCatalog.modelID, manifest: QwenModelCatalog.manifest())
+        }
+        modelPreparation = preparation
+        let managedModel = try await withTaskCancellationHandler {
+            try await preparation.value
+        } onCancel: { preparation.cancel() }
+        guard generation == launchGeneration, qwen3Process === proc, !Task.isCancelled else {
+            throw CancellationError()
+        }
+        modelPreparation = nil
+        try configureQwen3Server(proc: proc, args: &args, managedModel: managedModel)
+        if managedModel != nil {
+            var environment = ProcessInfo.processInfo.environment
+            environment["HF_HUB_OFFLINE"] = "1"
+            environment["TRANSFORMERS_OFFLINE"] = "1"
+            proc.environment = environment
+        }
 
         proc.arguments = args
 
         let pipe = Pipe()
         proc.standardOutput = pipe
-        let errPipe = Pipe()
-        proc.standardError = errPipe
-        errPipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let msg = String(data: data, encoding: .utf8) else { return }
-            for line in msg.split(separator: "\n") where !line.isEmpty {
-                DebugFileLogger.log("qwen3-asr-server: \(line)")
-            }
-        }
+        // Third-party diagnostics can contain paths or input-derived content.
+        // Keep native lifecycle diagnostics, but never persist raw helper stderr.
+        // A null sink also avoids pipe backpressure without an orphaned handler.
+        ASRProcessOutputPolicy.suppressRawDiagnostics(of: proc)
         self.qwen3StdoutPipe = pipe
+        let portReader = ASRPortReader(pipe: pipe)
+        self.qwen3PortReader = portReader
+
+        proc.terminationHandler = { [weak self] exited in
+            Task { await self?.handleProcessExit(exited, generation: generation) }
+        }
 
         logger.info("Starting Qwen3-ASR server: \(proc.executableURL?.path ?? "?")")
 
@@ -118,41 +148,70 @@ actor SenseVoiceServerManager {
             logger.error("Failed to start Qwen3-ASR server: \(error)")
             throw ServerError.launchFailed(error)
         }
+        guard Self.processRegistry.insert(proc) else {
+            if proc.isRunning { proc.terminate() }
+            throw CancellationError()
+        }
         self.qwen3Process = proc
 
-        let portResult = await readPortFromStdout(pipe: pipe, timeout: 120)
+        let portResult = await portReader.waitForPort(timeout: 120)
+        if portResult == nil && !proc.isRunning {
+            DebugFileLogger.log("Qwen3-ASR exited before port: status=\(proc.terminationStatus), reason=\(proc.terminationReason.rawValue); stderr suppressed")
+        }
+        guard generation == launchGeneration, qwen3Process === proc, proc.isRunning, !Task.isCancelled else {
+            throw CancellationError()
+        }
         guard let discoveredPort = portResult else {
-            proc.terminate()
-            self.qwen3Process = nil
             throw ServerError.portDiscoveryFailed
         }
-        self.qwen3Port = discoveredPort
-        Self.currentQwen3Port = discoveredPort
         logger.info("Qwen3-ASR server started on port \(discoveredPort)")
 
         // Health check for Qwen3
         let qwen3HealthURL = URL(string: "http://127.0.0.1:\(discoveredPort)/health")!
         var healthy = false
-        for _ in 0..<30 {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+        while ContinuousClock.now < deadline {
+            guard generation == launchGeneration, qwen3Process === proc, proc.isRunning, !Task.isCancelled else { throw CancellationError() }
             do {
-                let (_, response) = try await URLSession.shared.data(from: qwen3HealthURL)
-                if (response as? HTTPURLResponse)?.statusCode == 200 { healthy = true; break }
-            } catch {}
-            try? await Task.sleep(for: .seconds(1))
+                var request = URLRequest(url: qwen3HealthURL)
+                request.timeoutInterval = 2
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard generation == launchGeneration, qwen3Process === proc, proc.isRunning, !Task.isCancelled else { throw CancellationError() }
+                if Self.isReadyHealth(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data) {
+                    healthy = true
+                    break
+                }
+            } catch is CancellationError { throw CancellationError() }
+            catch {}
+            try await Task.sleep(for: .milliseconds(200))
         }
         if !healthy {
             logger.error("Qwen3-ASR server started but health check failed after 30s")
             DebugFileLogger.log("Qwen3-ASR health check failed — server may be non-functional")
-            proc.terminate()
-            self.qwen3Process = nil
-            self.qwen3Port = nil
-            Self.currentQwen3Port = nil
             throw ServerError.launchFailed(
                 NSError(domain: "SenseVoiceServerManager", code: -1,
                         userInfo: [NSLocalizedDescriptionKey: "Health check failed after server start"])
             )
         }
-        savePidsToFile()
+        self.qwen3Port = discoveredPort
+        Self.currentQwen3Port = discoveredPort
+        completed = true
+    }
+
+    /// An old child's delayed exit must never clear a newer startup generation.
+    private func handleProcessExit(_ exited: Process, generation: UInt64) {
+        Self.processRegistry.remove(exited)
+        guard generation == launchGeneration, qwen3Process === exited else { return }
+        launchGeneration &+= 1
+        modelPreparation?.cancel()
+        modelPreparation = nil
+        qwen3Process = nil
+        qwen3Port = nil
+        Self.currentQwen3Port = nil
+        qwen3PortReader?.cancel()
+        qwen3PortReader = nil
+        qwen3StdoutPipe = nil
+        DebugFileLogger.log("Qwen3-ASR process exited: status=\(exited.terminationStatus), reason=\(exited.terminationReason.rawValue); stderr suppressed")
     }
 
     /// Start the Qwen3-ASR server independently.
@@ -163,72 +222,72 @@ actor SenseVoiceServerManager {
 
     /// Stop the Qwen3-ASR server independently (e.g. when user disables verification).
     func stopQwen3() {
-        if let proc = qwen3Process, proc.isRunning {
-            proc.terminate()
+        launchGeneration &+= 1
+        modelPreparation?.cancel()
+        modelPreparation = nil
+        if let proc = qwen3Process {
+            if proc.isRunning { proc.terminate() }
+            Self.processRegistry.remove(proc)
         }
         qwen3Process = nil
         qwen3Port = nil
         Self.currentQwen3Port = nil
+        qwen3PortReader?.cancel()
+        qwen3PortReader = nil
         qwen3StdoutPipe = nil
         logger.info("Qwen3-ASR server stopped")
         DebugFileLogger.log("Qwen3-ASR server stopped (user toggle)")
-        savePidsToFile()
     }
 
     /// Stop the server.
     func stop() {
-        if let proc = qwen3Process, proc.isRunning {
-            proc.terminate()
+        launchGeneration &+= 1
+        modelPreparation?.cancel()
+        modelPreparation = nil
+        if let proc = qwen3Process {
+            if proc.isRunning { proc.terminate() }
+            Self.processRegistry.remove(proc)
         }
         qwen3Process = nil
         qwen3Port = nil
         Self.currentQwen3Port = nil
+        qwen3PortReader?.cancel()
+        qwen3PortReader = nil
         qwen3StdoutPipe = nil
 
         logger.info("Qwen3-ASR server stopped")
-        savePidsToFile()
     }
 
-    // MARK: - PID File Management
-
-    private static var pidFileURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return dir.appendingPathComponent("VoxLog/server-pids.txt")
-    }
-
-    /// Save current managed PIDs to disk so we can clean up after a crash.
-    private func savePidsToFile() {
-        var pids: [String] = []
-        if let p = qwen3Process, p.isRunning { pids.append(String(p.processIdentifier)) }
-        try? pids.joined(separator: "\n").write(to: Self.pidFileURL, atomically: true, encoding: .utf8)
-    }
-
-    private static func clearPidFile() {
-        try? FileManager.default.removeItem(at: pidFileURL)
-    }
-
-    /// Kill orphaned server processes from previous app runs using saved PID file.
-    /// Only kills PIDs we previously spawned, never touches other users' processes.
-    private func killOrphanedServers() {
-        guard let content = try? String(contentsOf: Self.pidFileURL, encoding: .utf8) else { return }
-        for line in content.split(separator: "\n") {
-            guard let pid = Int32(line.trimmingCharacters(in: .whitespaces)), pid > 0 else { continue }
-            // Verify process is still alive before killing
-            if kill(pid, 0) == 0 {
-                kill(pid, SIGTERM)
-                DebugFileLogger.log("Killed orphaned server PID \(pid)")
-            }
+    /// Check only the current generation; an old response cannot validate a restarted child.
+    func isHealthy() async -> Bool {
+        await probeHealth { request in
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            return Self.isReadyHealth(status: status, data: data) ? 200 : 503
         }
-        Self.clearPidFile()
     }
 
-    /// Check if the Qwen3 server is healthy.
-    nonisolated func isHealthy() async -> Bool {
-        guard let port = await qwen3Port else { return false }
-        let url = URL(string: "http://127.0.0.1:\(port)/health")!
+    /// HTTP success alone is not readiness: require the helper's loaded-model contract.
+    nonisolated private static func isReadyHealth(status: Int, data: Data) -> Bool {
+        struct Health: Decodable {
+            let status: String
+            let model_loaded: Bool
+        }
+        guard status == 200, data.count <= 4096,
+              let health = try? JSONDecoder().decode(Health.self, from: data) else { return false }
+        return health.status == "ok" && health.model_loaded
+    }
+
+    private func probeHealth(using probe: @Sendable (URLRequest) async throws -> Int) async -> Bool {
+        guard let port = qwen3Port, let process = qwen3Process else { return false }
+        let generation = launchGeneration
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/health")!)
+        request.timeoutInterval = 2
         do {
-            let (_, response) = try await URLSession.shared.data(from: url)
-            return (response as? HTTPURLResponse)?.statusCode == 200
+            let status = try await probe(request)
+            guard !Task.isCancelled, generation == launchGeneration,
+                  qwen3Process === process, process.isRunning, qwen3Port == port else { return false }
+            return status == 200
         } catch {
             return false
         }
@@ -236,18 +295,11 @@ actor SenseVoiceServerManager {
 
     // MARK: - Qwen3-ASR
 
-    private func configureQwen3Server(proc: Process, args: inout [String]) throws {
-        let devDir = findDevServerDir(name: "qwen3-asr-server")
-        let bundled = Bundle.main.executableURL?.deletingLastPathComponent()
-            .appendingPathComponent("qwen3-asr-server").path
-        let candidates = devDir.map { [$0 + "/.venv/bin/python"] } ?? []
-        let (executable, serverScript) = try Self.resolveServerLaunch(
-            bundledBinary: bundled, devDirectory: devDir,
-            pythonCandidates: candidates + ModelManager.qwen3PythonPaths(home: NSHomeDirectory())
-        )
+    private func configureQwen3Server(proc: Process, args: inout [String], managedModel: URL?) throws {
+        let (executable, serverScript) = try Self.resolveCurrentServerLaunch()
 
         // Model path: bundled or ModelScope cache
-        guard let modelPath = resolveQwen3ModelPath() else {
+        guard let modelPath = managedModel?.path ?? resolveQwen3ModelPath() else {
             throw ServerError.modelNotFound
         }
         logger.info("Qwen3-ASR model: \(modelPath)")
@@ -271,63 +323,61 @@ actor SenseVoiceServerManager {
         logger.info("Starting Qwen3-ASR server")
     }
 
+    /// Shared by settings availability and launch; release cannot discover developer runtimes.
+    nonisolated static func resolveCurrentServerLaunch(home: String = NSHomeDirectory()) throws
+        -> (executable: String, script: String) {
+        #if DEBUG
+        let devDir = findDevServerDir(name: "qwen3-asr-server", home: home)
+        #else
+        let devDir: String? = nil
+        #endif
+        let bundled = Bundle.main.executableURL?.deletingLastPathComponent()
+            .appendingPathComponent("qwen3-asr-server").path
+        #if DEBUG
+        let candidates = (devDir.map { [$0 + "/.venv/bin/python"] } ?? [])
+            + ModelManager.qwen3PythonPaths(home: home)
+        #else
+        let candidates: [String] = []
+        #endif
+        return try resolveServerLaunch(
+            bundledBinary: bundled, devDirectory: devDir,
+            pythonCandidates: candidates
+        )
+    }
+
     nonisolated static func resolveServerLaunch(
         bundledBinary: String?, devDirectory: String?, pythonCandidates: [String]
     ) throws -> (executable: String, script: String) {
         let fm = FileManager.default
+        func isExecutableFile(_ path: String) -> Bool {
+            var directory: ObjCBool = false
+            return fm.fileExists(atPath: path, isDirectory: &directory)
+                && !directory.boolValue && fm.isExecutableFile(atPath: path)
+        }
         // Installed offline apps must use their bundled runtime, even when an
         // older developer checkout happens to exist on this machine.
-        if let bundledBinary, fm.isExecutableFile(atPath: bundledBinary) {
+        if let bundledBinary, isExecutableFile(bundledBinary) {
             return (bundledBinary, "")
         }
+        // Release builds must fail closed if the packaged helper is missing.
+        #if DEBUG
         if let devDirectory {
-            guard let python = pythonCandidates.first(where: { fm.isExecutableFile(atPath: $0) }) else {
+            guard let python = pythonCandidates.first(where: isExecutableFile) else {
                 throw ServerError.venvNotFound
             }
             return (python, devDirectory + "/server.py")
         }
+        #endif
         throw ServerError.serverNotFound
     }
 
     private func resolveQwen3ModelPath() -> String? {
-        // 1. Bundled in app (production DMG)
-        let bundled = Bundle.main.resourceURL?
-            .appendingPathComponent("Models")
-            .appendingPathComponent("Qwen3-ASR")
-        if let b = bundled, FileManager.default.fileExists(atPath: b.path) {
-            return b.path
-        }
-        // 2. App Support (user-downloaded)
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let userModel = appSupport
-            .appendingPathComponent("VoxLog")
-            .appendingPathComponent("Models/Qwen3-ASR")
-        if FileManager.default.fileExists(atPath: userModel.path) {
-            return userModel.path
-        }
-        // 3. HuggingFace cache (VoxLog default)
-        let hfCache = NSHomeDirectory() + "/.cache/huggingface/hub/models--Qwen--Qwen3-ASR-0.6B/snapshots"
-        if FileManager.default.fileExists(atPath: hfCache) {
-            // Find the latest snapshot
-            if let snapshots = try? FileManager.default.contentsOfDirectory(atPath: hfCache),
-               let latest = snapshots.sorted().last {
-                let path = hfCache + "/" + latest
-                if FileManager.default.fileExists(atPath: path + "/model.safetensors") {
-                    return path
-                }
-            }
-        }
-        // 4. ModelScope cache (dev fallback)
-        let cache06 = NSHomeDirectory() + "/.cache/modelscope/hub/models/Qwen/Qwen3-ASR-0.6B"
-        if FileManager.default.fileExists(atPath: cache06) { return cache06 }
-        let cache17 = NSHomeDirectory() + "/.cache/modelscope/hub/models/Qwen/Qwen3-ASR-1.7B"
-        if FileManager.default.fileExists(atPath: cache17) { return cache17 }
-        return nil
+        ModelManager.legacyQwenModel()?.path
     }
 
     // MARK: - Dev server discovery
 
-    private func findDevServerDir(name: String) -> String? {
+    nonisolated private static func findDevServerDir(name: String, home: String) -> String? {
         // Walk up from binary location to find server directory
         var dir = Bundle.main.bundlePath
         for _ in 0..<5 {
@@ -344,55 +394,12 @@ actor SenseVoiceServerManager {
         }
 
         guard name == "qwen3-asr-server" else { return nil }
-        for path in ModelManager.qwen3ServerDirectories(home: NSHomeDirectory()) {
+        for path in ModelManager.qwen3ServerDirectories(home: home) {
             if FileManager.default.fileExists(atPath: (path as NSString).appendingPathComponent("server.py")) {
                 return path
             }
         }
         return nil
-    }
-
-    private func readPortFromStdout(pipe: Pipe, timeout: Int) async -> Int? {
-        return await withCheckedContinuation { continuation in
-            let handle = pipe.fileHandleForReading
-            let lock = NSLock()
-            var resolved = false
-
-            // Read in background
-            DispatchQueue.global().async {
-                while true {
-                    let data = handle.availableData
-                    guard !data.isEmpty else { break }
-                    if let output = String(data: data, encoding: .utf8) {
-                        for line in output.split(separator: "\n") {
-                            if line.hasPrefix("PORT:"),
-                               let portNum = Int(line.dropFirst(5)) {
-                                lock.lock()
-                                guard !resolved else { lock.unlock(); return }
-                                resolved = true
-                                lock.unlock()
-                                continuation.resume(returning: portNum)
-                                return
-                            }
-                        }
-                    }
-                }
-                lock.lock()
-                guard !resolved else { lock.unlock(); return }
-                resolved = true
-                lock.unlock()
-                continuation.resume(returning: nil)
-            }
-
-            // Timeout
-            DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(timeout)) {
-                lock.lock()
-                guard !resolved else { lock.unlock(); return }
-                resolved = true
-                lock.unlock()
-                continuation.resume(returning: nil)
-            }
-        }
     }
 
     // MARK: - Errors

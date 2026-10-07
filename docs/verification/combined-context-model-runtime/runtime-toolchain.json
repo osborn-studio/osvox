@@ -1,0 +1,9 @@
+{
+  "syntheticCommit": "7853d64296893e7d685d1144c6c0bd78e7967f53",
+  "tree": "e34e337f532b014de4c27608fed4075a85c46701",
+  "fixture": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-feishu-conversations/build/combined-pr-candidate/runtime-tree",
+  "scope": "owned tracked-source runtime fixture; not installed application",
+  "python": "Python 3.12.13",
+  "swift": "Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)\nTarget: arm64-apple-macosx27.0.0",
+  "sdk": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"
+}

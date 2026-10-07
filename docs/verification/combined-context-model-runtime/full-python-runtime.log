@@ -1,0 +1,74 @@
+........................................................................ [  3%]
+......F................................................................. [  7%]
+........................................................................ [ 10%]
+........................................................................ [ 14%]
+.................................................................s...... [ 17%]
+.....................................................................s.. [ 21%]
+........................................................................ [ 25%]
+........................................................................ [ 28%]
+...................................ss................................... [ 32%]
+........................................................................ [ 35%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 46%]
+........................................................................ [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 71%]
+........................................................................ [ 75%]
+........................................................................ [ 78%]
+........................................................................ [ 82%]
+........................................................................ [ 85%]
+........................................................................ [ 89%]
+........................................................................ [ 92%]
+........................................................................ [ 96%]
+........................................................................ [100%]
+=================================== FAILURES ===================================
+__________ test_runtime_denies_previously_queued_job_after_revocation __________
+tests/test_backup_access.py:226: in test_runtime_denies_previously_queued_job_after_revocation
+    assert not context().authorize_delivery(job)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+engine/backup_app.py:124: in authorize_delivery
+    project_id, repository_id = self.backup_store.project_attribution(job["id"])
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'project_attribution'
+=============================== warnings summary ===============================
+tests/test_speech_audio.py::test_http_audio_chunk_rejects_unsafe_format_order_and_size
+  /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/lib/python3.12/site-packages/_pytest/unraisableexception.py:67: PytestUnraisableExceptionWarning: Exception ignored in: <function BaseSubprocessTransport.__del__ at 0x1092f3600>
+  
+  Traceback (most recent call last):
+    File "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/lib/python3.12/site-packages/pydantic/type_adapter.py", line 287, in _init_core_attrs
+      self.core_schema = _getattr_no_parents(self._type, '__pydantic_core_schema__')
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/lib/python3.12/site-packages/pydantic/type_adapter.py", line 56, in _getattr_no_parents
+      raise AttributeError(attribute)
+  AttributeError: __pydantic_core_schema__
+  
+  During handling of the above exception, another exception occurred:
+  
+  Traceback (most recent call last):
+    File "/Users/osborn/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/asyncio/base_subprocess.py", line 126, in __del__
+      self.close()
+    File "/Users/osborn/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/asyncio/base_subprocess.py", line 104, in close
+      proto.pipe.close()
+    File "/Users/osborn/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/asyncio/unix_events.py", line 568, in close
+      self._close(None)
+    File "/Users/osborn/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/asyncio/unix_events.py", line 592, in _close
+      self._loop.call_soon(self._call_connection_lost, exc)
+    File "/Users/osborn/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/asyncio/base_events.py", line 799, in call_soon
+      self._check_closed()
+    File "/Users/osborn/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/asyncio/base_events.py", line 545, in _check_closed
+      raise RuntimeError('Event loop is closed')
+  RuntimeError: Event loop is closed
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_backup_access.py::test_runtime_denies_previously_queued_job_after_revocation
+1 failed, 2011 passed, 4 skipped, 1 warning in 112.74s (0:01:52)

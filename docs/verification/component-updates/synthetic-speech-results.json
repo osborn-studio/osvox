@@ -1,0 +1,160 @@
+{
+  "scope": "Synthetic TTS, real-time PCM pacing; not a release-quality gate",
+  "model_revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+  "helper_source_sha256": "18e72e4bfb37ece73c3996c9e918bbce08843d831e29652fcf5b2428a7916481",
+  "harness_sha256": "ebd0c1ca2cdb39567eaa27f0a5ef806773e8ff90ad526cfebe70d3801265b199",
+  "cases": [
+    {
+      "case": "zh1",
+      "voice": "Tingting",
+      "transcripts": [
+        "今天我",
+        "今天我修复了",
+        "今天我修复了登录",
+        "今天我修复了登录问题",
+        "今天我修复了登录问题明天",
+        "今天我修复了登录问题明天继续",
+        "今天我修复了登录问题明天继续验证备份",
+        "今天我修复了登录问题明天继续验证备份功能",
+        "今天我修复了登录问题，明天继续验证备份功能。"
+      ],
+      "expected": "今天我修复了登录问题，明天继续验证备份功能。",
+      "final": "今天我修复了登录问题，明天继续验证备份功能。",
+      "normalized_character_error_rate": 0.0,
+      "vocabulary_leak": false,
+      "events": [
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "completed"
+      ],
+      "final_count": 1,
+      "partial_count": 8,
+      "wav_sha256": "ccf35c485b6744da0b09dfa6bcb79842741fc952e4ecc1dcc7d1bced5a522e2a",
+      "smoke_gate_passed": true,
+      "exact_normalized_match": true
+    },
+    {
+      "case": "zh2",
+      "voice": "Tingting",
+      "transcripts": [
+        "请打开",
+        "请打开设置",
+        "请打开设置选",
+        "请打开设置选择本地",
+        "请打开设置选择本地语音室",
+        "请打开设置选择本地语音识别",
+        "请打开设置选择本地语音识别然后",
+        "请打开设置选择本地语音识别然后保存",
+        "请打开设置，选择本地语音识别，然后保存。"
+      ],
+      "expected": "请打开设置，选择本地语音识别，然后保存。",
+      "final": "请打开设置，选择本地语音识别，然后保存。",
+      "normalized_character_error_rate": 0.0,
+      "vocabulary_leak": false,
+      "events": [
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "completed"
+      ],
+      "final_count": 1,
+      "partial_count": 8,
+      "wav_sha256": "6eae64c4dcc773f5ffadd80d67d444d75a3e39bb9cf4ef4a67a042e3cafde993",
+      "smoke_gate_passed": true,
+      "exact_normalized_match": true
+    },
+    {
+      "case": "en1",
+      "voice": "Samantha",
+      "transcripts": [
+        "I want to tell",
+        "I want to test the code",
+        "I want to test the coding groove",
+        "I want to test the coding groove."
+      ],
+      "expected": "I want to test the coding group.",
+      "final": "I want to test the coding groove.",
+      "normalized_character_error_rate": 0.12,
+      "vocabulary_leak": false,
+      "events": [
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "completed"
+      ],
+      "final_count": 1,
+      "partial_count": 3,
+      "wav_sha256": "b52d3c3a5ae6ab1936a4b1f413fc879be9c6881f5325375f31e945aca9720e92",
+      "smoke_gate_passed": true,
+      "exact_normalized_match": false
+    },
+    {
+      "case": "en2",
+      "voice": "Samantha",
+      "transcripts": [
+        "The local",
+        "The local model should work",
+        "The local model should work without",
+        "The local model should work without downloading a",
+        "The local model should work without downloading again."
+      ],
+      "expected": "The local model should work without downloading again.",
+      "final": "The local model should work without downloading again.",
+      "normalized_character_error_rate": 0.0,
+      "vocabulary_leak": false,
+      "events": [
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "completed"
+      ],
+      "final_count": 1,
+      "partial_count": 4,
+      "wav_sha256": "c822400b68210aa7f8f7fdfd9956d864c3c9c0a40545647f3f7fd90719fab30e",
+      "smoke_gate_passed": true,
+      "exact_normalized_match": true
+    },
+    {
+      "case": "en1_daniel",
+      "voice": "Daniel",
+      "transcripts": [
+        "I want to",
+        "I want to test the code",
+        "I want to test the coding group",
+        "I want to test the coding group."
+      ],
+      "expected": "I want to test the coding group.",
+      "final": "I want to test the coding group.",
+      "normalized_character_error_rate": 0.0,
+      "vocabulary_leak": false,
+      "events": [
+        "transcript",
+        "transcript",
+        "transcript",
+        "transcript",
+        "completed"
+      ],
+      "final_count": 1,
+      "partial_count": 3,
+      "wav_sha256": "4b474e7ecf1360d11558afcd770a19d585e3120cb7b51dcf0755625124b47556",
+      "smoke_gate_passed": true,
+      "exact_normalized_match": true
+    }
+  ]
+}

@@ -279,18 +279,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Start SenseVoice Python server if local ASR is selected
         let needsLocalServer = KeychainService.selectedASRProvider == .sherpa
         if needsLocalServer {
-            if ModelManager.isQwen3ASRBundled {
-                Task {
-                    do {
-                        try await SenseVoiceServerManager.shared.start()
-                    } catch {
-                        NSLog("[App] SenseVoice server start failed: %@", String(describing: error))
-                    }
+            // Preserve the user's local provider selection. Missing/corrupt models
+            // must not silently route future audio to a cloud service.
+            Task {
+                do {
+                    try await SenseVoiceServerManager.shared.start()
+                } catch {
+                    NSLog("[App] SenseVoice server start failed: %@", String(describing: error))
                 }
-            } else if KeychainService.selectedASRProvider == .sherpa {
-                // Cloud-only build: local ASR not available, switch to default cloud provider
-                NSLog("[App] Local ASR not available (cloud build), switching to volcano")
-                KeychainService.selectedASRProvider = .volcano
             }
         }
 
