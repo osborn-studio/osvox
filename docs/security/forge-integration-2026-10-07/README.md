@@ -154,3 +154,13 @@ checked before execution. Typecheck and 152 Vitest tests pass; isolated audit ha
 zero vulnerabilities. These results are private fixture qualification only;
 production adoption, public API migration, trusted Expo chain capture, and the
 compatibility decision remain outstanding. No registry publish or paid CI.
+
+### Complete static review of defaults-copy batch
+
+Sonnet canonical model claude-sonnet-5-5 (firstParty) returned a usable static
+NOT APPROVED verdict. It found further verification coverage, cache permissions,
+matcher parity, and builder isolation work. The earlier output containing only
+textual tool invocations is retained as an unusable audit, not a pass. Neither
+review executed commands. Cost basis is model list pricing, not Actions spend.
+These engineering findings must be resolved or evidenced with dispositions;
+owner-decision.md is not a claim that only owner decisions remain.

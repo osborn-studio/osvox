@@ -1,0 +1,7 @@
+{
+  "commit": "e59e80b810439a1cf912ee632ea639a9c9ca4350",
+  "cleanCloneBuilder": "PASS",
+  "allFiveFrozenArtifactsMatched": true,
+  "failedLocalClonePreserved": "build/defaults-copy-clone.log",
+  "logSHA256": "5aa960f25cf0e3eed7b87d69b89142371b072b874484b613602fa1af962a1b7b"
+}
