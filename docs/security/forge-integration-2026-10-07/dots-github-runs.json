@@ -1,0 +1,38 @@
+{
+  "observedAtUTC": "2026-10-07T08:17:57.843312+00:00",
+  "channel": "authorized gh CLI; connector not verified",
+  "runs": [
+    {
+      "pr": 82,
+      "conclusion": "failure",
+      "headSha": "e7eca2669b998e906e0e4b9c486ae3d969623ce4",
+      "status": "completed",
+      "url": "https://github.com/osborn-studio/osvox/actions/runs/37551307968",
+      "workflowName": "Verify"
+    },
+    {
+      "pr": 83,
+      "conclusion": "failure",
+      "headSha": "f92760758cf7caf9b7ec21ec62f04b847f5904a3",
+      "status": "completed",
+      "url": "https://github.com/osborn-studio/osvox/actions/runs/37435251370",
+      "workflowName": "Verify"
+    },
+    {
+      "pr": 84,
+      "conclusion": "failure",
+      "headSha": "aba479abac660acc3561597ce3aa7540bb35c2b0",
+      "status": "completed",
+      "url": "https://github.com/osborn-studio/osvox/actions/runs/37435253567",
+      "workflowName": "Verify"
+    },
+    {
+      "pr": 85,
+      "conclusion": "failure",
+      "headSha": "48a9dd9024e5dc1d42b2578199ef4be48755d7ec",
+      "status": "completed",
+      "url": "https://github.com/osborn-studio/osvox/actions/runs/37435253598",
+      "workflowName": "Verify"
+    }
+  ]
+}

@@ -26,6 +26,8 @@ def build():
     records = json.loads((repo / 'security/mobile-candidate/source-patches.json').read_text())
     expected = json.loads((repo / 'security/mobile-candidate/expected-artifacts.json').read_text())
     versions = {'python': platform.python_version(), 'node': subprocess.check_output(['node', '--version'], text=True).strip(), 'npm': subprocess.check_output(['npm', '--version'], text=True).strip()}
+    if versions != json.loads((repo / 'security/mobile-candidate/toolchain.json').read_text()):
+        raise ValueError('Candidate build toolchain mismatch')
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
     receipts = []
@@ -53,7 +55,7 @@ def build():
                 before_bytes = target.read_bytes() if target.exists() else b''
                 actual = sha(before_bytes) if target.exists() else None
                 after_text = change['afterText'] or ''
-                expected_diff.extend(difflib.unified_diff(before_bytes.decode().splitlines(True), after_text.splitlines(True), fromfile='a/' + change['path'], tofile='b/' + change['path']))
+                expected_diff.extend(line if line.endswith('\n') else line + '\n\\ No newline at end of file\n' for line in difflib.unified_diff(before_bytes.decode().splitlines(True), after_text.splitlines(True), fromfile=('a/' + change['path']) if change['beforeSHA256'] else '/dev/null', tofile=('b/' + change['path']) if change['afterText'] is not None else '/dev/null'))
                 if actual != change['beforeSHA256']:
                     raise ValueError('Patch input mismatch: ' + change['path'])
                 if change['afterText'] is None:

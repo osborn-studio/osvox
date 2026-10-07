@@ -1,0 +1,5882 @@
+[
+  {
+    "id": "metro0844",
+    "pack": {
+      "id": "metro-file-map@0.84.4",
+      "name": "metro-file-map",
+      "version": "0.84.4",
+      "size": 115593,
+      "unpackedSize": 476017,
+      "shasum": "0fe3dde767284d24ae3333140ae5f1265195166a",
+      "integrity": "sha512-7Mkume9V3layLV+HaFKaYYAzzLYLeUIcUetXqB64yx7LMDbHdMLuP04utc2m9ZHmIjjsq75HjV8iUaN1r/N8XA==",
+      "filename": "metro-file-map-0.84.4.tgz",
+      "files": [
+        {
+          "path": "README.md",
+          "size": 534,
+          "mode": 420
+        },
+        {
+          "path": "package.json",
+          "size": 1051,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.d.ts",
+          "size": 1482,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.js",
+          "size": 3307,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.js.flow",
+          "size": 4423,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.d.ts",
+          "size": 745,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.js",
+          "size": 329,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.js.flow",
+          "size": 937,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/bar.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/bar.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/other.file",
+          "size": 0,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/foo.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/foo.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/ignored/hidden.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/ignored/hidden.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/bar.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/bar.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/other.file",
+          "size": 0,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-foo.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-foo.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.d.ts",
+          "size": 661,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.js",
+          "size": 721,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.js.flow",
+          "size": 925,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.d.ts",
+          "size": 719,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.js",
+          "size": 5953,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.js.flow",
+          "size": 5794,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.d.ts",
+          "size": 740,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.js",
+          "size": 9884,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.js.flow",
+          "size": 11627,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.d.ts",
+          "size": 578,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.js",
+          "size": 1450,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.js.flow",
+          "size": 4436,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.d.ts",
+          "size": 14444,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.js.flow",
+          "size": 15494,
+          "mode": 420
+        },
+        {
+          "path": "src/index.d.ts",
+          "size": 6696,
+          "mode": 420
+        },
+        {
+          "path": "src/index.js",
+          "size": 26869,
+          "mode": 420
+        },
+        {
+          "path": "src/index.js.flow",
+          "size": 36718,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.d.ts",
+          "size": 700,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.js",
+          "size": 1625,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.js.flow",
+          "size": 1924,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/dependencyExtractor.d.ts",
+          "size": 319,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.d.ts",
+          "size": 1739,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.js",
+          "size": 5682,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.js.flow",
+          "size": 7984,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.d.ts",
+          "size": 1311,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.js",
+          "size": 2690,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.js.flow",
+          "size": 4912,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.d.ts",
+          "size": 751,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.js",
+          "size": 1201,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.js.flow",
+          "size": 578,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.d.ts",
+          "size": 752,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.js",
+          "size": 1214,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.js.flow",
+          "size": 587,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.d.ts",
+          "size": 1072,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.js",
+          "size": 7204,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.js.flow",
+          "size": 11767,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.d.ts",
+          "size": 779,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.js",
+          "size": 1746,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.js.flow",
+          "size": 1993,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.d.ts",
+          "size": 729,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.js",
+          "size": 553,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.js.flow",
+          "size": 775,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.d.ts",
+          "size": 5852,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.js",
+          "size": 27290,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.js.flow",
+          "size": 42299,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.d.ts",
+          "size": 370,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.js",
+          "size": 1784,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.js.flow",
+          "size": 2322,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.d.ts",
+          "size": 622,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.js",
+          "size": 736,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.js.flow",
+          "size": 1474,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.d.ts",
+          "size": 1148,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.js",
+          "size": 1562,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.js.flow",
+          "size": 1948,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.d.ts",
+          "size": 1740,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.js",
+          "size": 804,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.js.flow",
+          "size": 1865,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.d.ts",
+          "size": 984,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.js",
+          "size": 2349,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.js.flow",
+          "size": 3096,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.d.ts",
+          "size": 943,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.js",
+          "size": 1706,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.js.flow",
+          "size": 1840,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.d.ts",
+          "size": 697,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.js",
+          "size": 427,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.js.flow",
+          "size": 639,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.d.ts",
+          "size": 811,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.js",
+          "size": 1856,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.js.flow",
+          "size": 1965,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.d.ts",
+          "size": 561,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.js",
+          "size": 1065,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.js.flow",
+          "size": 1909,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.d.ts",
+          "size": 2103,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.js",
+          "size": 12386,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.js.flow",
+          "size": 15250,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.d.ts",
+          "size": 1538,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.js",
+          "size": 5524,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.js.flow",
+          "size": 6408,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.d.ts",
+          "size": 742,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.js",
+          "size": 1207,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.js.flow",
+          "size": 524,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.d.ts",
+          "size": 2049,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.js",
+          "size": 9481,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.js.flow",
+          "size": 10685,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.d.ts",
+          "size": 1441,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.js",
+          "size": 2159,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.js.flow",
+          "size": 2030,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.d.ts",
+          "size": 2325,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.js",
+          "size": 1565,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.js.flow",
+          "size": 2455,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.d.ts",
+          "size": 842,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.js",
+          "size": 10581,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.js.flow",
+          "size": 12837,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.d.ts",
+          "size": 2056,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.js",
+          "size": 3434,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.js.flow",
+          "size": 4653,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.d.ts",
+          "size": 1058,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.js",
+          "size": 1190,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.js.flow",
+          "size": 1759,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.d.ts",
+          "size": 1007,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.js",
+          "size": 8982,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.js.flow",
+          "size": 9582,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.d.ts",
+          "size": 863,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.js",
+          "size": 1537,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.js.flow",
+          "size": 2575,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.d.ts",
+          "size": 281,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.js",
+          "size": 407,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.js.flow",
+          "size": 1424,
+          "mode": 420
+        }
+      ],
+      "entryCount": 129,
+      "bundled": []
+    },
+    "sha256": "87bd43211e125ff0f1f6e3153692ad1dec20e5d919b6b68d83a0294ec7e2f530",
+    "toolVersions": {
+      "python": "3.14.5",
+      "node": "v26.5.0",
+      "npm": "11.17.0"
+    }
+  },
+  {
+    "id": "metro0845",
+    "pack": {
+      "id": "metro-file-map@0.84.5",
+      "name": "metro-file-map",
+      "version": "0.84.5",
+      "size": 115597,
+      "unpackedSize": 476014,
+      "shasum": "5bd64cfd9bffc74426584a6454bc66fa97c0677e",
+      "integrity": "sha512-S65SIqMCiflS7LFeJzT+wQJTZpd7NluWLtZif6+BME9u1ac2GLkaNkSskhINCWvmWFT/GjYUtTpOGWC7TCY60w==",
+      "filename": "metro-file-map-0.84.5.tgz",
+      "files": [
+        {
+          "path": "README.md",
+          "size": 534,
+          "mode": 420
+        },
+        {
+          "path": "package.json",
+          "size": 1048,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.d.ts",
+          "size": 1482,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.js",
+          "size": 3307,
+          "mode": 420
+        },
+        {
+          "path": "src/cache/DiskCacheManager.js.flow",
+          "size": 4423,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.d.ts",
+          "size": 745,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.js",
+          "size": 329,
+          "mode": 420
+        },
+        {
+          "path": "src/constants.js.flow",
+          "size": 937,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/bar.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/bar.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/directory/other.file",
+          "size": 0,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/foo.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/foo.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/ignored/hidden.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/ignored/hidden.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/bar.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/bar.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-directory/other.file",
+          "size": 0,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-foo.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/__fixtures__/link-to-foo.js.flow",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.d.ts",
+          "size": 661,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.js",
+          "size": 721,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/hasNativeFindSupport.js.flow",
+          "size": 925,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.d.ts",
+          "size": 719,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.js",
+          "size": 5953,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/node/index.js.flow",
+          "size": 5794,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.d.ts",
+          "size": 740,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.js",
+          "size": 9884,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/index.js.flow",
+          "size": 11627,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.d.ts",
+          "size": 578,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.js",
+          "size": 1450,
+          "mode": 420
+        },
+        {
+          "path": "src/crawlers/watchman/planQuery.js.flow",
+          "size": 4436,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.d.ts",
+          "size": 14444,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.js",
+          "size": 14,
+          "mode": 420
+        },
+        {
+          "path": "src/flow-types.js.flow",
+          "size": 15494,
+          "mode": 420
+        },
+        {
+          "path": "src/index.d.ts",
+          "size": 6696,
+          "mode": 420
+        },
+        {
+          "path": "src/index.js",
+          "size": 26869,
+          "mode": 420
+        },
+        {
+          "path": "src/index.js.flow",
+          "size": 36718,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.d.ts",
+          "size": 700,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.js",
+          "size": 1625,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/checkWatchmanCapabilities.js.flow",
+          "size": 1924,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/dependencyExtractor.d.ts",
+          "size": 319,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.d.ts",
+          "size": 1739,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.js",
+          "size": 5682,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileProcessor.js.flow",
+          "size": 7984,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.d.ts",
+          "size": 1311,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.js",
+          "size": 2690,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/FileSystemChangeAggregator.js.flow",
+          "size": 4912,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.d.ts",
+          "size": 751,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.js",
+          "size": 1201,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToPosix.js.flow",
+          "size": 578,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.d.ts",
+          "size": 752,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.js",
+          "size": 1214,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/normalizePathSeparatorsToSystem.js.flow",
+          "size": 587,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.d.ts",
+          "size": 1072,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.js",
+          "size": 7204,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/RootPathUtils.js.flow",
+          "size": 11767,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.d.ts",
+          "size": 779,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.js",
+          "size": 1746,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/rootRelativeCacheKeys.js.flow",
+          "size": 1993,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.d.ts",
+          "size": 729,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.js",
+          "size": 553,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/sorting.js.flow",
+          "size": 775,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.d.ts",
+          "size": 5852,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.js",
+          "size": 27290,
+          "mode": 420
+        },
+        {
+          "path": "src/lib/TreeFS.js.flow",
+          "size": 42299,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.d.ts",
+          "size": 370,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.js",
+          "size": 1784,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/dependencyExtractor.js.flow",
+          "size": 2322,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.d.ts",
+          "size": 622,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.js",
+          "size": 736,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/dependencies/worker.js.flow",
+          "size": 1474,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.d.ts",
+          "size": 1148,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.js",
+          "size": 1562,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/DependencyPlugin.js.flow",
+          "size": 1948,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.d.ts",
+          "size": 1740,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.js",
+          "size": 804,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/FileDataPlugin.js.flow",
+          "size": 1865,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.d.ts",
+          "size": 984,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.js",
+          "size": 2349,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/computeConflicts.js.flow",
+          "size": 3096,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.d.ts",
+          "size": 943,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.js",
+          "size": 1706,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/DuplicateHasteCandidatesError.js.flow",
+          "size": 1840,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.d.ts",
+          "size": 697,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.js",
+          "size": 427,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/getPlatformExtension.js.flow",
+          "size": 639,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.d.ts",
+          "size": 811,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.js",
+          "size": 1856,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/HasteConflictsError.js.flow",
+          "size": 1965,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.d.ts",
+          "size": 561,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.js",
+          "size": 1065,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/haste/worker.js.flow",
+          "size": 1909,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.d.ts",
+          "size": 2103,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.js",
+          "size": 12386,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/HastePlugin.js.flow",
+          "size": 15250,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.d.ts",
+          "size": 1538,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.js",
+          "size": 5524,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/MockPlugin.js.flow",
+          "size": 6408,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.d.ts",
+          "size": 742,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.js",
+          "size": 1207,
+          "mode": 420
+        },
+        {
+          "path": "src/plugins/mocks/getMockName.js.flow",
+          "size": 524,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.d.ts",
+          "size": 2049,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.js",
+          "size": 9481,
+          "mode": 420
+        },
+        {
+          "path": "src/Watcher.js.flow",
+          "size": 10685,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.d.ts",
+          "size": 1441,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.js",
+          "size": 2159,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/AbstractWatcher.js.flow",
+          "size": 2030,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.d.ts",
+          "size": 2325,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.js",
+          "size": 1565,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/common.js.flow",
+          "size": 2455,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.d.ts",
+          "size": 842,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.js",
+          "size": 10581,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/FallbackWatcher.js.flow",
+          "size": 12837,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.d.ts",
+          "size": 2056,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.js",
+          "size": 3434,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/NativeWatcher.js.flow",
+          "size": 4653,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.d.ts",
+          "size": 1058,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.js",
+          "size": 1190,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/RecrawlWarning.js.flow",
+          "size": 1759,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.d.ts",
+          "size": 1007,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.js",
+          "size": 8982,
+          "mode": 420
+        },
+        {
+          "path": "src/watchers/WatchmanWatcher.js.flow",
+          "size": 9582,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.d.ts",
+          "size": 863,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.js",
+          "size": 1537,
+          "mode": 420
+        },
+        {
+          "path": "src/worker.js.flow",
+          "size": 2575,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.d.ts",
+          "size": 281,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.js",
+          "size": 407,
+          "mode": 420
+        },
+        {
+          "path": "src/workerExclusionList.js.flow",
+          "size": 1424,
+          "mode": 420
+        }
+      ],
+      "entryCount": 129,
+      "bundled": []
+    },
+    "sha256": "c3efaf64047ae51842b9c93c10d64d9387226f0836677fc4f4092265f9e956b6",
+    "toolVersions": {
+      "python": "3.14.5",
+      "node": "v26.5.0",
+      "npm": "11.17.0"
+    }
+  },
+  {
+    "id": "expo5703",
+    "pack": {
+      "id": "@expo/metro-file-map@57.0.3",
+      "name": "@expo/metro-file-map",
+      "version": "57.0.3",
+      "size": 79377,
+      "unpackedSize": 340342,
+      "shasum": "ff7d34e63258cc33664a235a378e6ed97e0dcee5",
+      "integrity": "sha512-ODmkm4y01ub/Zp8bjRm7pRmh4SnK6bs4ADsDZUeUN+qlFaETUjtanS+7HfFEY7Q5x+I3XDnYiUqDLqqyjLbasA==",
+      "filename": "expo-metro-file-map-57.0.3.tgz",
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 1106,
+          "mode": 420
+        },
+        {
+          "path": "README.md",
+          "size": 25,
+          "mode": 420
+        },
+        {
+          "path": "build/cache/DiskCacheManager.d.ts",
+          "size": 1316,
+          "mode": 420
+        },
+        {
+          "path": "build/cache/DiskCacheManager.js",
+          "size": 4614,
+          "mode": 420
+        },
+        {
+          "path": "build/constants.d.ts",
+          "size": 639,
+          "mode": 420
+        },
+        {
+          "path": "build/constants.js",
+          "size": 615,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/node/fallback.d.ts",
+          "size": 1182,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/node/fallback.js",
+          "size": 6814,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/node/index.d.ts",
+          "size": 351,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/node/index.js",
+          "size": 7316,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/watchman/index.d.ts",
+          "size": 453,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/watchman/index.js",
+          "size": 13358,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/watchman/planQuery.d.ts",
+          "size": 976,
+          "mode": 420
+        },
+        {
+          "path": "build/crawlers/watchman/planQuery.js",
+          "size": 4220,
+          "mode": 420
+        },
+        {
+          "path": "build/index.d.ts",
+          "size": 6733,
+          "mode": 420
+        },
+        {
+          "path": "build/index.js",
+          "size": 40310,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/checkWatchmanCapabilities.d.ts",
+          "size": 318,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/checkWatchmanCapabilities.js",
+          "size": 1949,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/FileProcessor.d.ts",
+          "size": 1423,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/FileProcessor.js",
+          "size": 7203,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/FileSystemChangeAggregator.d.ts",
+          "size": 930,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/FileSystemChangeAggregator.js",
+          "size": 4637,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/isWatcherExcluded.d.ts",
+          "size": 70,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/isWatcherExcluded.js",
+          "size": 268,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/normalizePathSeparatorsToPosix.d.ts",
+          "size": 312,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/normalizePathSeparatorsToPosix.js",
+          "size": 729,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/normalizePathSeparatorsToSystem.d.ts",
+          "size": 314,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/normalizePathSeparatorsToSystem.js",
+          "size": 748,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/removeOverlappingRoots.d.ts",
+          "size": 314,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/removeOverlappingRoots.js",
+          "size": 1213,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/RootPathUtils.d.ts",
+          "size": 1033,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/RootPathUtils.js",
+          "size": 16052,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/rootRelativeCacheKeys.d.ts",
+          "size": 383,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/rootRelativeCacheKeys.js",
+          "size": 2281,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/sorting.d.ts",
+          "size": 388,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/sorting.js",
+          "size": 851,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/TreeFS.d.ts",
+          "size": 6222,
+          "mode": 420
+        },
+        {
+          "path": "build/lib/TreeFS.js",
+          "size": 69706,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/dependencies/dependencyExtractor.d.ts",
+          "size": 251,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/dependencies/dependencyExtractor.js",
+          "size": 2061,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/dependencies/worker.d.ts",
+          "size": 614,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/dependencies/worker.js",
+          "size": 1162,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/DependencyPlugin.d.ts",
+          "size": 979,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/DependencyPlugin.js",
+          "size": 2337,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/FileDataPlugin.d.ts",
+          "size": 1343,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/FileDataPlugin.js",
+          "size": 1271,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/computeConflicts.d.ts",
+          "size": 637,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/computeConflicts.js",
+          "size": 3384,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/DuplicateHasteCandidatesError.d.ts",
+          "size": 545,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/DuplicateHasteCandidatesError.js",
+          "size": 2069,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/getPlatformExtension.d.ts",
+          "size": 298,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/getPlatformExtension.js",
+          "size": 681,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/HasteConflictsError.d.ts",
+          "size": 436,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/HasteConflictsError.js",
+          "size": 2172,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/worker.d.ts",
+          "size": 581,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/haste/worker.js",
+          "size": 1925,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/HastePlugin.d.ts",
+          "size": 1711,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/HastePlugin.js",
+          "size": 15804,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/MockPlugin.d.ts",
+          "size": 1232,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/MockPlugin.js",
+          "size": 6576,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/mocks/getMockName.d.ts",
+          "size": 270,
+          "mode": 420
+        },
+        {
+          "path": "build/plugins/mocks/getMockName.js",
+          "size": 737,
+          "mode": 420
+        },
+        {
+          "path": "build/ts-declarations/fb-watchman.d.ts",
+          "size": 477,
+          "mode": 420
+        },
+        {
+          "path": "build/ts-declarations/fb-watchman.js",
+          "size": 77,
+          "mode": 420
+        },
+        {
+          "path": "build/types.d.ts",
+          "size": 15290,
+          "mode": 420
+        },
+        {
+          "path": "build/types.js",
+          "size": 268,
+          "mode": 420
+        },
+        {
+          "path": "build/Watcher.d.ts",
+          "size": 1766,
+          "mode": 420
+        },
+        {
+          "path": "build/Watcher.js",
+          "size": 11567,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/AbstractWatcher.d.ts",
+          "size": 1292,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/AbstractWatcher.js",
+          "size": 3370,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/common.d.ts",
+          "size": 1659,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/common.js",
+          "size": 2512,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/FallbackWatcher.d.ts",
+          "size": 494,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/FallbackWatcher.js",
+          "size": 16114,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/NativeWatcher.d.ts",
+          "size": 1691,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/NativeWatcher.js",
+          "size": 6235,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/RecrawlWarning.d.ts",
+          "size": 667,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/RecrawlWarning.js",
+          "size": 1893,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/WatchmanWatcher.d.ts",
+          "size": 651,
+          "mode": 420
+        },
+        {
+          "path": "build/watchers/WatchmanWatcher.js",
+          "size": 11152,
+          "mode": 420
+        },
+        {
+          "path": "build/worker.d.ts",
+          "size": 851,
+          "mode": 420
+        },
+        {
+          "path": "build/worker.js",
+          "size": 2785,
+          "mode": 420
+        },
+        {
+          "path": "build/workerExclusionList.d.ts",
+          "size": 265,
+          "mode": 420
+        },
+        {
+          "path": "build/workerExclusionList.js",
+          "size": 1401,
+          "mode": 420
+        },
+        {
+          "path": "package.json",
+          "size": 1417,
+          "mode": 420
+        }
+      ],
+      "entryCount": 85,
+      "bundled": []
+    },
+    "sha256": "c3c7339c41de5943da5e3c020d65da2773cb82984965365ab9525738d661a7b2",
+    "toolVersions": {
+      "python": "3.14.5",
+      "node": "v26.5.0",
+      "npm": "11.17.0"
+    }
+  },
+  {
+    "id": "cert",
+    "pack": {
+      "id": "@expo/code-signing-certificates@0.0.6",
+      "name": "@expo/code-signing-certificates",
+      "version": "0.0.6",
+      "size": 8270,
+      "unpackedSize": 37518,
+      "shasum": "f31309f3d364d0089bb9b83dd2b8782251f0aa3c",
+      "integrity": "sha512-MGwmXRJk3bzsoGd9t3UiOtaAESVK41QiWIvCNAokzCis0SNpBrJj50d4+dF3Kj468kUlsUv0bYSgjBIk+6d/QA==",
+      "filename": "expo-code-signing-certificates-0.0.6.tgz",
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 1106,
+          "mode": 420
+        },
+        {
+          "path": "README.md",
+          "size": 878,
+          "mode": 420
+        },
+        {
+          "path": "build/__tests__/main-test.d.ts",
+          "size": 11,
+          "mode": 420
+        },
+        {
+          "path": "build/__tests__/main-test.js",
+          "size": 12685,
+          "mode": 420
+        },
+        {
+          "path": "build/__tests__/main-test.js.map",
+          "size": 9915,
+          "mode": 420
+        },
+        {
+          "path": "build/__tests__/utils-test.d.ts",
+          "size": 11,
+          "mode": 420
+        },
+        {
+          "path": "build/__tests__/utils-test.js",
+          "size": 575,
+          "mode": 420
+        },
+        {
+          "path": "build/__tests__/utils-test.js.map",
+          "size": 547,
+          "mode": 420
+        },
+        {
+          "path": "build/main.d.ts",
+          "size": 2143,
+          "mode": 420
+        },
+        {
+          "path": "build/main.js",
+          "size": 5620,
+          "mode": 420
+        },
+        {
+          "path": "build/utils.d.ts",
+          "size": 66,
+          "mode": 420
+        },
+        {
+          "path": "build/utils.js",
+          "size": 968,
+          "mode": 420
+        },
+        {
+          "path": "build/utils.js.map",
+          "size": 561,
+          "mode": 420
+        },
+        {
+          "path": "package.json",
+          "size": 2432,
+          "mode": 420
+        }
+      ],
+      "entryCount": 14,
+      "bundled": []
+    },
+    "sha256": "247db990368577d7a6263e945b4085fc338dca79c25cb74760c31398f5d53be5",
+    "toolVersions": {
+      "python": "3.14.5",
+      "node": "v26.5.0",
+      "npm": "11.17.0"
+    }
+  },
+  {
+    "id": "cli",
+    "pack": {
+      "id": "@expo/cli@57.0.27",
+      "name": "@expo/cli",
+      "version": "57.0.27",
+      "size": 1284611,
+      "unpackedSize": 4904470,
+      "shasum": "bcb88cfbc66167e71b0ff986d066c764ec27683c",
+      "integrity": "sha512-6Yz7AzVRFm2Hf04bHAD6/4Bo578fkaYqKO9rxMV5l5phivacYf41La0w2QXrdhLb/18CIwapOMg+PZ75y2msxA==",
+      "filename": "expo-cli-57.0.27.tgz",
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 1106,
+          "mode": 420
+        },
+        {
+          "path": "README.md",
+          "size": 11097,
+          "mode": 420
+        },
+        {
+          "path": "build/bin/cli",
+          "size": 11967,
+          "mode": 420
+        },
+        {
+          "path": "build/bin/cli.map",
+          "size": 15092,
+          "mode": 420
+        },
+        {
+          "path": "build/metro-require/require.js",
+          "size": 23553,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/endpoint.js",
+          "size": 1009,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/endpoint.js.map",
+          "size": 1202,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getExpoGoIntermediateCertificate.js",
+          "size": 844,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getExpoGoIntermediateCertificate.js.map",
+          "size": 1153,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getExpoSchema.js",
+          "size": 3212,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getExpoSchema.js.map",
+          "size": 4729,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getNativeModuleVersions.js",
+          "size": 1297,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getNativeModuleVersions.js.map",
+          "size": 3000,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getProjectDevelopmentCertificate.js",
+          "size": 882,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getProjectDevelopmentCertificate.js.map",
+          "size": 1275,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getVersions.js",
+          "size": 1021,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/getVersions.js.map",
+          "size": 2581,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/graphql/client.js",
+          "size": 8376,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/graphql/client.js.map",
+          "size": 11022,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/graphql/mutations/TunnelMutation.js",
+          "size": 776,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/graphql/mutations/TunnelMutation.js.map",
+          "size": 1511,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/graphql/queries/AppQuery.js",
+          "size": 763,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/graphql/queries/AppQuery.js.map",
+          "size": 1296,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/graphql/queries/UserQuery.js",
+          "size": 1309,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/graphql/queries/UserQuery.js.map",
+          "size": 2829,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/cache/FileSystemResponseCache.js",
+          "size": 6780,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/cache/FileSystemResponseCache.js.map",
+          "size": 8546,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/cache/ResponseCache.js",
+          "size": 3240,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/cache/ResponseCache.js.map",
+          "size": 5080,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/cache/wrapFetchWithCache.js",
+          "size": 2630,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/cache/wrapFetchWithCache.js.map",
+          "size": 4171,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/client.js",
+          "size": 7396,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/client.js.map",
+          "size": 12046,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/client.types.js",
+          "size": 122,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/client.types.js.map",
+          "size": 51,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/wrapFetchWithBaseUrl.js",
+          "size": 954,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/wrapFetchWithBaseUrl.js.map",
+          "size": 1447,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/wrapFetchWithOffline.js",
+          "size": 874,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/wrapFetchWithOffline.js.map",
+          "size": 1354,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/wrapFetchWithProgress.js",
+          "size": 4393,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/wrapFetchWithProgress.js.map",
+          "size": 4238,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/wrapFetchWithUserAgent.js",
+          "size": 977,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/rest/wrapFetchWithUserAgent.js.map",
+          "size": 1011,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/settings.js",
+          "size": 927,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/settings.js.map",
+          "size": 794,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/updateDevelopmentSession.js",
+          "size": 3038,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/updateDevelopmentSession.js.map",
+          "size": 4364,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/actions.js",
+          "size": 6053,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/actions.js.map",
+          "size": 6537,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/expoSsoLauncher.js",
+          "size": 8050,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/expoSsoLauncher.js.map",
+          "size": 9772,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/otp.js",
+          "size": 6931,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/otp.js.map",
+          "size": 8929,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/user.js",
+          "size": 5470,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/user.js.map",
+          "size": 5825,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/UserSettings.js",
+          "size": 5571,
+          "mode": 420
+        },
+        {
+          "path": "build/src/api/user/UserSettings.js.map",
+          "size": 5896,
+          "mode": 420
+        },
+        {
+          "path": "build/src/config/configAsync.js",
+          "size": 5994,
+          "mode": 420
+        },
+        {
+          "path": "build/src/config/configAsync.js.map",
+          "size": 6041,
+          "mode": 420
+        },
+        {
+          "path": "build/src/config/index.js",
+          "size": 3499,
+          "mode": 420
+        },
+        {
+          "path": "build/src/config/index.js.map",
+          "size": 2649,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/customizeAsync.js",
+          "size": 2156,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/customizeAsync.js.map",
+          "size": 3113,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/generate.js",
+          "size": 3454,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/generate.js.map",
+          "size": 5417,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/index.js",
+          "size": 1784,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/index.js.map",
+          "size": 2520,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/resolveOptions.js",
+          "size": 667,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/resolveOptions.js.map",
+          "size": 988,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/templates.js",
+          "size": 6568,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/templates.js.map",
+          "size": 9740,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/typescript.js",
+          "size": 2938,
+          "mode": 420
+        },
+        {
+          "path": "build/src/customize/typescript.js.map",
+          "size": 1890,
+          "mode": 420
+        },
+        {
+          "path": "build/src/events/builder.js",
+          "size": 178,
+          "mode": 420
+        },
+        {
+          "path": "build/src/events/builder.js.map",
+          "size": 2573,
+          "mode": 420
+        },
+        {
+          "path": "build/src/events/index.js",
+          "size": 4075,
+          "mode": 420
+        },
+        {
+          "path": "build/src/events/index.js.map",
+          "size": 7945,
+          "mode": 420
+        },
+        {
+          "path": "build/src/events/stream.js",
+          "size": 12717,
+          "mode": 420
+        },
+        {
+          "path": "build/src/events/stream.js.map",
+          "size": 21536,
+          "mode": 420
+        },
+        {
+          "path": "build/src/events/types.js",
+          "size": 115,
+          "mode": 420
+        },
+        {
+          "path": "build/src/events/types.js.map",
+          "size": 51,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/createMetadataJson.js",
+          "size": 2391,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/createMetadataJson.js.map",
+          "size": 3878,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/exportEager.js",
+          "size": 1161,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/exportEager.js.map",
+          "size": 1784,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/exportEmbedAsync.js",
+          "size": 22616,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/exportEmbedAsync.js.map",
+          "size": 29600,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/exportServer.js",
+          "size": 15697,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/exportServer.js.map",
+          "size": 21845,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/index.js",
+          "size": 8035,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/index.js.map",
+          "size": 7843,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/resolveOptions.js",
+          "size": 5646,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/resolveOptions.js.map",
+          "size": 9086,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/xcodeCompilerLogger.js",
+          "size": 5404,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/embed/xcodeCompilerLogger.js.map",
+          "size": 8318,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportApp.js",
+          "size": 18244,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportApp.js.map",
+          "size": 24069,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportAssets.js",
+          "size": 10166,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportAssets.js.map",
+          "size": 12714,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportAsync.js",
+          "size": 3762,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportAsync.js.map",
+          "size": 2859,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportDomComponents.js",
+          "size": 7388,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportDomComponents.js.map",
+          "size": 11447,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportHermes.js",
+          "size": 11725,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportHermes.js.map",
+          "size": 16873,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportStaticAsync.js",
+          "size": 26055,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/exportStaticAsync.js.map",
+          "size": 41821,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/favicon.js",
+          "size": 3693,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/favicon.js.map",
+          "size": 5277,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/getPublicExpoManifest.js",
+          "size": 1409,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/getPublicExpoManifest.js.map",
+          "size": 2089,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/getResolvedLocales.js",
+          "size": 1585,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/getResolvedLocales.js.map",
+          "size": 1970,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/html.js",
+          "size": 1049,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/html.js.map",
+          "size": 1556,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/index.js",
+          "size": 6246,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/index.js.map",
+          "size": 5850,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/metroAssetLocalPath.js",
+          "size": 4226,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/metroAssetLocalPath.js.map",
+          "size": 6781,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/persistMetroAssets.js",
+          "size": 9783,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/persistMetroAssets.js.map",
+          "size": 15922,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/publicFolder.js",
+          "size": 2485,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/publicFolder.js.map",
+          "size": 3734,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/resolveOptions.js",
+          "size": 3728,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/resolveOptions.js.map",
+          "size": 6569,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/saveAssets.js",
+          "size": 11550,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/saveAssets.js.map",
+          "size": 22683,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/static.js",
+          "size": 116,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/static.js.map",
+          "size": 51,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/web/exportWebAsync.js",
+          "size": 2176,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/web/exportWebAsync.js.map",
+          "size": 2608,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/web/index.js",
+          "size": 3349,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/web/index.js.map",
+          "size": 2400,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/web/resolveOptions.js",
+          "size": 398,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/web/resolveOptions.js.map",
+          "size": 523,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/writeContents.js",
+          "size": 512,
+          "mode": 420
+        },
+        {
+          "path": "build/src/export/writeContents.js.map",
+          "size": 632,
+          "mode": 420
+        },
+        {
+          "path": "build/src/expoUpdatesExports.js",
+          "size": 2664,
+          "mode": 420
+        },
+        {
+          "path": "build/src/expoUpdatesExports.js.map",
+          "size": 2834,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/applyPlugins.js",
+          "size": 2887,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/applyPlugins.js.map",
+          "size": 2055,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/checkPackages.js",
+          "size": 5128,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/checkPackages.js.map",
+          "size": 5846,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/fixPackages.js",
+          "size": 4142,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/fixPackages.js.map",
+          "size": 4837,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/index.js",
+          "size": 2745,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/index.js.map",
+          "size": 3694,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/installAsync.js",
+          "size": 9319,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/installAsync.js.map",
+          "size": 12904,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/installExpoPackage.js",
+          "size": 4533,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/installExpoPackage.js.map",
+          "size": 4444,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/resolveOptions.js",
+          "size": 1853,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/resolveOptions.js.map",
+          "size": 3499,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/utils/autoAddConfigPlugins.js",
+          "size": 3046,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/utils/autoAddConfigPlugins.js.map",
+          "size": 4654,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/utils/checkPackagesCompatibility.js",
+          "size": 3367,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/utils/checkPackagesCompatibility.js.map",
+          "size": 4736,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/utils/parsePackageSpecifier.js",
+          "size": 770,
+          "mode": 420
+        },
+        {
+          "path": "build/src/install/utils/parsePackageSpecifier.js.map",
+          "size": 1084,
+          "mode": 420
+        },
+        {
+          "path": "build/src/lint/ESlintPrerequisite.js",
+          "size": 6409,
+          "mode": 420
+        },
+        {
+          "path": "build/src/lint/ESlintPrerequisite.js.map",
+          "size": 8708,
+          "mode": 420
+        },
+        {
+          "path": "build/src/lint/index.js",
+          "size": 3161,
+          "mode": 420
+        },
+        {
+          "path": "build/src/lint/index.js.map",
+          "size": 4202,
+          "mode": 420
+        },
+        {
+          "path": "build/src/lint/lintAsync.js",
+          "size": 6458,
+          "mode": 420
+        },
+        {
+          "path": "build/src/lint/lintAsync.js.map",
+          "size": 7070,
+          "mode": 420
+        },
+        {
+          "path": "build/src/lint/resolveOptions.js",
+          "size": 3886,
+          "mode": 420
+        },
+        {
+          "path": "build/src/lint/resolveOptions.js.map",
+          "size": 6641,
+          "mode": 420
+        },
+        {
+          "path": "build/src/log.js",
+          "size": 3056,
+          "mode": 420
+        },
+        {
+          "path": "build/src/log.js.map",
+          "size": 4447,
+          "mode": 420
+        },
+        {
+          "path": "build/src/login/index.js",
+          "size": 3671,
+          "mode": 420
+        },
+        {
+          "path": "build/src/login/index.js.map",
+          "size": 3309,
+          "mode": 420
+        },
+        {
+          "path": "build/src/logout/index.js",
+          "size": 2253,
+          "mode": 420
+        },
+        {
+          "path": "build/src/logout/index.js.map",
+          "size": 1263,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/clearNativeFolder.js",
+          "size": 8457,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/clearNativeFolder.js.map",
+          "size": 10438,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/configureProjectAsync.js",
+          "size": 3670,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/configureProjectAsync.js.map",
+          "size": 3200,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/copyTemplateFiles.js",
+          "size": 3527,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/copyTemplateFiles.js.map",
+          "size": 5398,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/ensureConfigAsync.js",
+          "size": 1174,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/ensureConfigAsync.js.map",
+          "size": 1654,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/index.js",
+          "size": 5375,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/index.js.map",
+          "size": 5041,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/prebuildAsync.js",
+          "size": 9646,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/prebuildAsync.js.map",
+          "size": 12635,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/renameTemplateAppName.js",
+          "size": 4742,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/renameTemplateAppName.js.map",
+          "size": 8309,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/resolveLocalTemplate.js",
+          "size": 2721,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/resolveLocalTemplate.js.map",
+          "size": 3338,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/resolveOptions.js",
+          "size": 7297,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/resolveOptions.js.map",
+          "size": 7983,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/resolveTemplate.js",
+          "size": 8656,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/resolveTemplate.js.map",
+          "size": 11886,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/updateFromTemplate.js",
+          "size": 5661,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/updateFromTemplate.js.map",
+          "size": 7539,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/updatePackageJson.js",
+          "size": 11809,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/updatePackageJson.js.map",
+          "size": 16268,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/validateTemplatePlatforms.js",
+          "size": 2744,
+          "mode": 420
+        },
+        {
+          "path": "build/src/prebuild/validateTemplatePlatforms.js.map",
+          "size": 1492,
+          "mode": 420
+        },
+        {
+          "path": "build/src/register/index.js",
+          "size": 2268,
+          "mode": 420
+        },
+        {
+          "path": "build/src/register/index.js.map",
+          "size": 1282,
+          "mode": 420
+        },
+        {
+          "path": "build/src/register/registerAsync.js",
+          "size": 1523,
+          "mode": 420
+        },
+        {
+          "path": "build/src/register/registerAsync.js.map",
+          "size": 2174,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/index.js",
+          "size": 4783,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/index.js.map",
+          "size": 4178,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveDevice.js",
+          "size": 1092,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveDevice.js.map",
+          "size": 1726,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveGradlePropsAsync.js",
+          "size": 3059,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveGradlePropsAsync.js.map",
+          "size": 5054,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveInstallApkName.js",
+          "size": 4545,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveInstallApkName.js.map",
+          "size": 6695,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveLaunchProps.js",
+          "size": 2062,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveLaunchProps.js.map",
+          "size": 4293,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveOptions.js",
+          "size": 2085,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/resolveOptions.js.map",
+          "size": 3397,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/runAndroidAsync.js",
+          "size": 6165,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/android/runAndroidAsync.js.map",
+          "size": 8870,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ensureNativeProject.js",
+          "size": 1732,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ensureNativeProject.js.map",
+          "size": 1785,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/hints.js",
+          "size": 1395,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/hints.js.map",
+          "size": 1394,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/index.js",
+          "size": 4338,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/index.js.map",
+          "size": 3520,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/AppleDevice.js",
+          "size": 14036,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/AppleDevice.js.map",
+          "size": 19962,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/AFCClient.js",
+          "size": 9122,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/AFCClient.js.map",
+          "size": 11908,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/DebugserverClient.js",
+          "size": 4827,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/DebugserverClient.js.map",
+          "size": 5118,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/InstallationProxyClient.js",
+          "size": 3991,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/InstallationProxyClient.js.map",
+          "size": 8706,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/LockdowndClient.js",
+          "size": 6679,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/LockdowndClient.js.map",
+          "size": 9130,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/MobileImageMounterClient.js",
+          "size": 4551,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/MobileImageMounterClient.js.map",
+          "size": 5097,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/ServiceClient.js",
+          "size": 1003,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/ServiceClient.js.map",
+          "size": 1156,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/UsbmuxdClient.js",
+          "size": 5060,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/client/UsbmuxdClient.js.map",
+          "size": 9426,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/ClientManager.js",
+          "size": 8653,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/ClientManager.js.map",
+          "size": 10805,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/installOnDeviceAsync.js",
+          "size": 5370,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/installOnDeviceAsync.js.map",
+          "size": 5352,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/AbstractProtocol.js",
+          "size": 5546,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/AbstractProtocol.js.map",
+          "size": 8891,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/AFCProtocol.js",
+          "size": 13598,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/AFCProtocol.js.map",
+          "size": 15750,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/GDBProtocol.js",
+          "size": 5903,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/GDBProtocol.js.map",
+          "size": 8630,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/LockdownProtocol.js",
+          "size": 3655,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/LockdownProtocol.js.map",
+          "size": 5133,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/UsbmuxProtocol.js",
+          "size": 3097,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/appleDevice/protocol/UsbmuxProtocol.js.map",
+          "size": 4118,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/configureCodeSigning.js",
+          "size": 4042,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/configureCodeSigning.js.map",
+          "size": 3731,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/resolveCertificateSigningIdentity.js",
+          "size": 6734,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/resolveCertificateSigningIdentity.js.map",
+          "size": 7789,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/Security.js",
+          "size": 4620,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/settings.js",
+          "size": 914,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/settings.js.map",
+          "size": 1113,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/simulatorCodeSigning.js",
+          "size": 2140,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/simulatorCodeSigning.js.map",
+          "size": 2501,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/xcodeCodeSigning.js",
+          "size": 4242,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/codeSigning/xcodeCodeSigning.js.map",
+          "size": 7345,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/index.js",
+          "size": 5595,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/index.js.map",
+          "size": 5560,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/launchApp.js",
+          "size": 5088,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/launchApp.js.map",
+          "size": 5566,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/appleDestinations.js",
+          "size": 4543,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/appleDestinations.js.map",
+          "size": 7880,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/promptDevice.js",
+          "size": 2086,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/promptDevice.js.map",
+          "size": 3422,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/resolveDevice.js",
+          "size": 6628,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/resolveDevice.js.map",
+          "size": 8546,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/resolveNativeScheme.js",
+          "size": 5604,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/resolveNativeScheme.js.map",
+          "size": 6160,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/resolveOptions.js",
+          "size": 3616,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/resolveOptions.js.map",
+          "size": 4872,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/resolveXcodeProject.js",
+          "size": 1560,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/options/resolveXcodeProject.js.map",
+          "size": 2232,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/runIosAsync.js",
+          "size": 12511,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/runIosAsync.js.map",
+          "size": 15543,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/validateExternalBinary.js",
+          "size": 3787,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/validateExternalBinary.js.map",
+          "size": 4873,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/XcodeBuild.js",
+          "size": 21490,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/XcodeBuild.js.map",
+          "size": 29735,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/XcodeBuild.types.js",
+          "size": 126,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/ios/XcodeBuild.types.js.map",
+          "size": 51,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/resolveBundlerProps.js",
+          "size": 1403,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/resolveBundlerProps.js.map",
+          "size": 2270,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/startBundler.js",
+          "size": 4417,
+          "mode": 420
+        },
+        {
+          "path": "build/src/run/startBundler.js.map",
+          "size": 3961,
+          "mode": 420
+        },
+        {
+          "path": "build/src/serve/index.js",
+          "size": 3455,
+          "mode": 420
+        },
+        {
+          "path": "build/src/serve/index.js.map",
+          "size": 2643,
+          "mode": 420
+        },
+        {
+          "path": "build/src/serve/serveAsync.js",
+          "size": 8334,
+          "mode": 420
+        },
+        {
+          "path": "build/src/serve/serveAsync.js.map",
+          "size": 9899,
+          "mode": 420
+        },
+        {
+          "path": "build/src/serve/static.js",
+          "size": 1903,
+          "mode": 420
+        },
+        {
+          "path": "build/src/serve/static.js.map",
+          "size": 2356,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/checkDependenciesOnStart.js",
+          "size": 4503,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/checkDependenciesOnStart.js.map",
+          "size": 4934,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/detectDevClient.js",
+          "size": 1518,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/detectDevClient.js.map",
+          "size": 1300,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/apple/SimulatorAppPrerequisite.js",
+          "size": 4248,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/apple/SimulatorAppPrerequisite.js.map",
+          "size": 5116,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/apple/XcodeDeveloperDiskImagePrerequisite.js",
+          "size": 3748,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/apple/XcodeDeveloperDiskImagePrerequisite.js.map",
+          "size": 2899,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/apple/XcodePrerequisite.js",
+          "size": 9283,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/apple/XcodePrerequisite.js.map",
+          "size": 9844,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/apple/XcrunPrerequisite.js",
+          "size": 2887,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/apple/XcrunPrerequisite.js.map",
+          "size": 3100,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/bundledNativeModules.js",
+          "size": 4310,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/bundledNativeModules.js.map",
+          "size": 3941,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/ensureDependenciesAsync.js",
+          "size": 6990,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/ensureDependenciesAsync.js.map",
+          "size": 8748,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/getMissingPackages.js",
+          "size": 3899,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/getMissingPackages.js.map",
+          "size": 5904,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/getVersionedPackages.js",
+          "size": 6491,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/getVersionedPackages.js.map",
+          "size": 10265,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/reactNativeTv.js",
+          "size": 5183,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/reactNativeTv.js.map",
+          "size": 8674,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/resolvePackages.js",
+          "size": 3590,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/resolvePackages.js.map",
+          "size": 4470,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/validateDependenciesVersions.js",
+          "size": 12524,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/dependencies/validateDependenciesVersions.js.map",
+          "size": 17563,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/ngrok/ExternalModule.js",
+          "size": 8696,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/ngrok/ExternalModule.js.map",
+          "size": 11723,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/ngrok/NgrokResolver.js",
+          "size": 1005,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/ngrok/NgrokResolver.js.map",
+          "size": 2069,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/Prerequisite.js",
+          "size": 1769,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/Prerequisite.js.map",
+          "size": 2922,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/SecurityBinPrerequisite.js",
+          "size": 1206,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/SecurityBinPrerequisite.js.map",
+          "size": 1119,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/typescript/TypeScriptProjectPrerequisite.js",
+          "size": 7823,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/typescript/TypeScriptProjectPrerequisite.js.map",
+          "size": 8600,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/typescript/updateTSConfig.js",
+          "size": 4753,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/typescript/updateTSConfig.js.map",
+          "size": 4258,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/web/WebSupportProjectPrerequisite.js",
+          "size": 7807,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/doctor/web/WebSupportProjectPrerequisite.js.map",
+          "size": 8167,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/index.js",
+          "size": 6943,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/index.js.map",
+          "size": 6913,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/cliExtensionMenuItemHandler.js",
+          "size": 6190,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/cliExtensionMenuItemHandler.js.map",
+          "size": 8545,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/commandsTable.js",
+          "size": 7798,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/commandsTable.js.map",
+          "size": 8685,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/createDevToolsMenuItems.js",
+          "size": 6527,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/createDevToolsMenuItems.js.map",
+          "size": 8532,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/interactiveActions.js",
+          "size": 11582,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/interactiveActions.js.map",
+          "size": 14894,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/KeyPressHandler.js",
+          "size": 4524,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/KeyPressHandler.js.map",
+          "size": 4607,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/startInterface.js",
+          "size": 10812,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/interface/startInterface.js.map",
+          "size": 12460,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/activateWindow.js",
+          "size": 3716,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/activateWindow.js.map",
+          "size": 2968,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/adb.js",
+          "size": 13572,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/adb.js.map",
+          "size": 20346,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/adbReverse.js",
+          "size": 4213,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/adbReverse.js.map",
+          "size": 4325,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/ADBServer.js",
+          "size": 5146,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/ADBServer.js.map",
+          "size": 7546,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/AndroidAppIdResolver.js",
+          "size": 2245,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/AndroidAppIdResolver.js.map",
+          "size": 3090,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/AndroidDeviceManager.js",
+          "size": 7933,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/AndroidDeviceManager.js.map",
+          "size": 10282,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/AndroidPlatformManager.js",
+          "size": 4267,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/AndroidPlatformManager.js.map",
+          "size": 8189,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/AndroidSdk.js",
+          "size": 2980,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/AndroidSdk.js.map",
+          "size": 3948,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/emulator.js",
+          "size": 6430,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/emulator.js.map",
+          "size": 7066,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/getDevices.js",
+          "size": 1598,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/getDevices.js.map",
+          "size": 2500,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/gradle.js",
+          "size": 3686,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/gradle.js.map",
+          "size": 6878,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/promptAndroidDevice.js",
+          "size": 2811,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/android/promptAndroidDevice.js.map",
+          "size": 3881,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/AppIdResolver.js",
+          "size": 2497,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/AppIdResolver.js.map",
+          "size": 3912,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/DeviceManager.js",
+          "size": 2211,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/DeviceManager.js.map",
+          "size": 1588,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ExpoGoInstaller.js",
+          "size": 8587,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ExpoGoInstaller.js.map",
+          "size": 10389,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/AppleAppIdResolver.js",
+          "size": 2560,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/AppleAppIdResolver.js.map",
+          "size": 3186,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/AppleDeviceManager.js",
+          "size": 11637,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/AppleDeviceManager.js.map",
+          "size": 14824,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/ApplePlatformManager.js",
+          "size": 1649,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/ApplePlatformManager.js.map",
+          "size": 3180,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/assertSystemRequirements.js",
+          "size": 1207,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/assertSystemRequirements.js.map",
+          "size": 1440,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/devicectl.js",
+          "size": 14137,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/devicectl.js.map",
+          "size": 20747,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/ensureSimulatorAppRunning.js",
+          "size": 4618,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/ensureSimulatorAppRunning.js.map",
+          "size": 4421,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/getBestSimulator.js",
+          "size": 5431,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/getBestSimulator.js.map",
+          "size": 6120,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/promptAppleDevice.js",
+          "size": 2404,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/promptAppleDevice.js.map",
+          "size": 3530,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/simctl.js",
+          "size": 12898,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/simctl.js.map",
+          "size": 19500,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/simctlLogging.js",
+          "size": 11103,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/simctlLogging.js.map",
+          "size": 14659,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/xcrun.js",
+          "size": 2412,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/ios/xcrun.js.map",
+          "size": 3243,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/PlatformManager.js",
+          "size": 7549,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/platforms/PlatformManager.js.map",
+          "size": 12943,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/project/devices.js",
+          "size": 3192,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/project/devices.js.map",
+          "size": 4957,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/project/dotExpo.js",
+          "size": 3663,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/project/dotExpo.js.map",
+          "size": 4276,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/project/settings.js",
+          "size": 454,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/project/settings.js.map",
+          "size": 565,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/resolveOptions.js",
+          "size": 6765,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/resolveOptions.js.map",
+          "size": 10495,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/AsyncNgrok.js",
+          "size": 11347,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/AsyncNgrok.js.map",
+          "size": 14107,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/AsyncWsTunnel.js",
+          "size": 9039,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/AsyncWsTunnel.js.map",
+          "size": 9993,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/Bonjour.js",
+          "size": 4054,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/Bonjour.js.map",
+          "size": 3677,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/BundlerDevServer.js",
+          "size": 19800,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/BundlerDevServer.js.map",
+          "size": 32127,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/createMCPDevToolsExtensionSchema.js",
+          "size": 4032,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/createMCPDevToolsExtensionSchema.js.map",
+          "size": 8105,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevelopmentSession.js",
+          "size": 6169,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevelopmentSession.js.map",
+          "size": 6860,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevServerManager.js",
+          "size": 10598,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevServerManager.js.map",
+          "size": 14613,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPlugin.js",
+          "size": 5430,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPlugin.js.map",
+          "size": 8876,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPlugin.schema.js",
+          "size": 2389,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPlugin.schema.js.map",
+          "size": 4212,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPluginCliExtensionExecutor.js",
+          "size": 7340,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPluginCliExtensionExecutor.js.map",
+          "size": 11461,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPluginCliExtensionResults.js",
+          "size": 2957,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPluginCliExtensionResults.js.map",
+          "size": 4924,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPluginManager.js",
+          "size": 2874,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPluginManager.js.map",
+          "size": 4972,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPluginServerHelpers.js",
+          "size": 3391,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/DevToolsPluginServerHelpers.js.map",
+          "size": 6423,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/getStaticRenderFunctions.js",
+          "size": 6263,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/getStaticRenderFunctions.js.map",
+          "size": 8579,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/MCP.js",
+          "size": 3868,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/MCP.js.map",
+          "size": 5814,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/MCPDevToolsPluginCLIExtensions.js",
+          "size": 4645,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/MCPDevToolsPluginCLIExtensions.js.map",
+          "size": 6698,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createExpoAutolinkingResolver.js",
+          "size": 6077,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createExpoAutolinkingResolver.js.map",
+          "size": 10679,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createExpoFallbackResolver.js",
+          "size": 9785,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createExpoFallbackResolver.js.map",
+          "size": 15783,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createFileMap-fork.js",
+          "size": 7930,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createFileMap-fork.js.map",
+          "size": 10016,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createServerComponentsMiddleware.js",
+          "size": 23023,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createServerComponentsMiddleware.js.map",
+          "size": 33703,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createServerRouteMiddleware.js",
+          "size": 10743,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createServerRouteMiddleware.js.map",
+          "size": 15347,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createTypescriptResolver.js",
+          "size": 16750,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/createTypescriptResolver.js.map",
+          "size": 28552,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/AtlasPrerequisite.js",
+          "size": 1656,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/AtlasPrerequisite.js.map",
+          "size": 2408,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/attachAtlas.js",
+          "size": 3714,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/attachAtlas.js.map",
+          "size": 6340,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/createDebugMiddleware.js",
+          "size": 5849,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/createDebugMiddleware.js.map",
+          "size": 8943,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/createHandlersFactory.js",
+          "size": 3117,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/createHandlersFactory.js.map",
+          "size": 4687,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/getDebuggerType.js",
+          "size": 653,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/getDebuggerType.js.map",
+          "size": 1007,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/MessageHandler.js",
+          "size": 876,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/MessageHandler.js.map",
+          "size": 2385,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/NetworkResponse.js",
+          "size": 2126,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/NetworkResponse.js.map",
+          "size": 3984,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeDebuggerGetPossibleBreakpoints.js",
+          "size": 969,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeDebuggerGetPossibleBreakpoints.js.map",
+          "size": 1955,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeDebuggerSetBreakpointByUrl.js",
+          "size": 975,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeDebuggerSetBreakpointByUrl.js.map",
+          "size": 2191,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeRuntimeCallFunctionOn.js",
+          "size": 1084,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeRuntimeCallFunctionOn.js.map",
+          "size": 2241,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeRuntimeEvaluate.js",
+          "size": 3196,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeRuntimeEvaluate.js.map",
+          "size": 4994,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeRuntimeGetProperties.js",
+          "size": 2083,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/messageHandlers/VscodeRuntimeGetProperties.js.map",
+          "size": 3701,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/pageIsSupported.js",
+          "size": 593,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/pageIsSupported.js.map",
+          "size": 1219,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/types.js",
+          "size": 115,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/debugging/types.js.map",
+          "size": 51,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/compression.js",
+          "size": 1435,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/compression.js.map",
+          "size": 2323,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/createEventSocket.js",
+          "size": 3775,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/createEventSocket.js.map",
+          "size": 5864,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/createMessageSocket.js",
+          "size": 5766,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/createMessageSocket.js.map",
+          "size": 10079,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/createMetroMiddleware.js",
+          "size": 5073,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/createMetroMiddleware.js.map",
+          "size": 7447,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/utils/createSocketBroadcaster.js",
+          "size": 836,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/utils/createSocketBroadcaster.js.map",
+          "size": 1303,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/utils/createSocketMap.js",
+          "size": 1087,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/utils/createSocketMap.js.map",
+          "size": 1819,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/utils/socketMessages.js",
+          "size": 1253,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/dev-server/utils/socketMessages.js.map",
+          "size": 2077,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/DevToolsPluginWebsocketEndpoint.js",
+          "size": 1091,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/DevToolsPluginWebsocketEndpoint.js.map",
+          "size": 1369,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/errors/FailedToResolveNativeOnlyModuleError.js",
+          "size": 528,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/errors/FailedToResolveNativeOnlyModuleError.js.map",
+          "size": 601,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/externals.js",
+          "size": 2397,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/externals.js.map",
+          "size": 3081,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/fetchRouterManifest.js",
+          "size": 2848,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/fetchRouterManifest.js.map",
+          "size": 4667,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/getCssModulesFromBundler.js",
+          "size": 4045,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/getCssModulesFromBundler.js.map",
+          "size": 6512,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/instantiateMetro.js",
+          "size": 28170,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/instantiateMetro.js.map",
+          "size": 42674,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/log-box/formatProjectFilePath.js",
+          "size": 1439,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/log-box/formatProjectFilePath.js.map",
+          "size": 1775,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/log-box/LogBoxLog.js",
+          "size": 7372,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/log-box/LogBoxLog.js.map",
+          "size": 10572,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/log-box/LogBoxSymbolication.js",
+          "size": 4090,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/log-box/LogBoxSymbolication.js.map",
+          "size": 6524,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/MetroBundlerDevServer.js",
+          "size": 92834,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/MetroBundlerDevServer.js.map",
+          "size": 140419,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/metroErrorInterface.js",
+          "size": 16463,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/metroErrorInterface.js.map",
+          "size": 24272,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/metroErrors.js",
+          "size": 958,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/metroErrors.js.map",
+          "size": 2036,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/MetroTerminalReporter.js",
+          "size": 23805,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/MetroTerminalReporter.js.map",
+          "size": 36183,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/metroVirtualModules.js",
+          "size": 3955,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/metroVirtualModules.js.map",
+          "size": 7387,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/metroWatchTypeScriptFiles.js",
+          "size": 3825,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/metroWatchTypeScriptFiles.js.map",
+          "size": 6292,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/resolveLoader.js",
+          "size": 2134,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/resolveLoader.js.map",
+          "size": 4387,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/router.js",
+          "size": 8622,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/router.js.map",
+          "size": 12058,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/runServer-fork.js",
+          "size": 7096,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/runServer-fork.js.map",
+          "size": 10872,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/serializeHtml.js",
+          "size": 6391,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/serializeHtml.js.map",
+          "size": 11171,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/symbolicate.js",
+          "size": 121,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/symbolicate.js.map",
+          "size": 51,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/TerminalReporter.js",
+          "size": 8204,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/TerminalReporter.js.map",
+          "size": 12160,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/TerminalReporter.types.js",
+          "size": 132,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/TerminalReporter.types.js.map",
+          "size": 51,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/waitForMetroToObserveTypeScriptFile.js",
+          "size": 3814,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/waitForMetroToObserveTypeScriptFile.js.map",
+          "size": 6190,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/withMetroErrorReportingResolver.js",
+          "size": 12787,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/withMetroErrorReportingResolver.js.map",
+          "size": 19148,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/withMetroMultiPlatform.js",
+          "size": 46638,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/withMetroMultiPlatform.js.map",
+          "size": 66130,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/withMetroResolvers.js",
+          "size": 5240,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/withMetroResolvers.js.map",
+          "size": 8061,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/withMetroSupervisingTransformWorker.js",
+          "size": 2990,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/metro/withMetroSupervisingTransformWorker.js.map",
+          "size": 5245,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ContextModuleSourceMapsMiddleware.js",
+          "size": 1070,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ContextModuleSourceMapsMiddleware.js.map",
+          "size": 1685,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/CorsMiddleware.js",
+          "size": 3713,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/CorsMiddleware.js.map",
+          "size": 5845,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/CreateFileMiddleware.js",
+          "size": 4982,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/CreateFileMiddleware.js.map",
+          "size": 7702,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/DevToolsPluginMiddleware.js",
+          "size": 4898,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/DevToolsPluginMiddleware.js.map",
+          "size": 7229,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/DomComponentsMiddleware.js",
+          "size": 5613,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/DomComponentsMiddleware.js.map",
+          "size": 7516,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/domPolyfills.js",
+          "size": 2246,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/domPolyfills.js.map",
+          "size": 2308,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ExpoGoManifestHandlerMiddleware.js",
+          "size": 11593,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ExpoGoManifestHandlerMiddleware.js.map",
+          "size": 16480,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ExpoMiddleware.js",
+          "size": 3845,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ExpoMiddleware.js.map",
+          "size": 3769,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/FaviconMiddleware.js",
+          "size": 1690,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/FaviconMiddleware.js.map",
+          "size": 2687,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/HistoryFallbackMiddleware.js",
+          "size": 927,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/HistoryFallbackMiddleware.js.map",
+          "size": 1571,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/inspector/createJsInspectorMiddleware.js",
+          "size": 3047,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/inspector/createJsInspectorMiddleware.js.map",
+          "size": 4503,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/inspector/JsInspector.js",
+          "size": 3750,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/inspector/JsInspector.js.map",
+          "size": 6691,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/inspector/middlwareMutations.js",
+          "size": 830,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/inspector/middlwareMutations.js.map",
+          "size": 1576,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/InterstitialPageMiddleware.js",
+          "size": 4899,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/InterstitialPageMiddleware.js.map",
+          "size": 6953,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ManifestMiddleware.js",
+          "size": 13169,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ManifestMiddleware.js.map",
+          "size": 19423,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/metroOptions.js",
+          "size": 15021,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/metroOptions.js.map",
+          "size": 26009,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/mutations.js",
+          "size": 950,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/mutations.js.map",
+          "size": 1796,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/openHandlers.js",
+          "size": 4826,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/openHandlers.js.map",
+          "size": 8932,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/OpenMiddleware.js",
+          "size": 6623,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/OpenMiddleware.js.map",
+          "size": 14711,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/resolveAssets.js",
+          "size": 6185,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/resolveAssets.js.map",
+          "size": 7349,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/resolvePlatform.js",
+          "size": 2443,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/resolvePlatform.js.map",
+          "size": 3781,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/resolveRuntimeVersionWithExpoUpdatesAsync.js",
+          "size": 1451,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/resolveRuntimeVersionWithExpoUpdatesAsync.js.map",
+          "size": 2132,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/RuntimeRedirectMiddleware.js",
+          "size": 3861,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/RuntimeRedirectMiddleware.js.map",
+          "size": 3871,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/server.types.js",
+          "size": 122,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/server.types.js.map",
+          "size": 51,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ServeStaticMiddleware.js",
+          "size": 2451,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/middleware/ServeStaticMiddleware.js.map",
+          "size": 3181,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/openPlatforms.js",
+          "size": 1366,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/openPlatforms.js.map",
+          "size": 2371,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/platformBundlers.js",
+          "size": 1289,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/platformBundlers.js.map",
+          "size": 1764,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/serverLogLikeMetro.js",
+          "size": 11705,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/serverLogLikeMetro.js.map",
+          "size": 15371,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/type-generation/expo-env.js",
+          "size": 1460,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/type-generation/expo-env.js.map",
+          "size": 1136,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/type-generation/routes.js",
+          "size": 16564,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/type-generation/routes.js.map",
+          "size": 21621,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/type-generation/startTypescriptTypeGeneration.js",
+          "size": 3032,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/type-generation/startTypescriptTypeGeneration.js.map",
+          "size": 3915,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/type-generation/tsconfig.js",
+          "size": 3741,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/type-generation/tsconfig.js.map",
+          "size": 4630,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/UrlCreator.js",
+          "size": 8635,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/UrlCreator.js.map",
+          "size": 11283,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/compile.js",
+          "size": 3177,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/compile.js.map",
+          "size": 2136,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/formatWebpackMessages.js",
+          "size": 5032,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/formatWebpackMessages.js.map",
+          "size": 7711,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/resolveFromProject.js",
+          "size": 2111,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/resolveFromProject.js.map",
+          "size": 2599,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/tls.js",
+          "size": 4097,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/tls.js.map",
+          "size": 3182,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/WebpackBundlerDevServer.js",
+          "size": 12356,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webpack/WebpackBundlerDevServer.js.map",
+          "size": 16917,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webTemplate.js",
+          "size": 4098,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/server/webTemplate.js.map",
+          "size": 6254,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/startAsync.js",
+          "size": 9069,
+          "mode": 420
+        },
+        {
+          "path": "build/src/start/startAsync.js.map",
+          "size": 11461,
+          "mode": 420
+        },
+        {
+          "path": "build/src/types.d.ts",
+          "size": 196,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/ansi.js",
+          "size": 684,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/ansi.js.map",
+          "size": 832,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/args.js",
+          "size": 3975,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/args.js.map",
+          "size": 3174,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/array.js",
+          "size": 2190,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/array.js.map",
+          "size": 3702,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/build-cache-providers/helpers.js",
+          "size": 1803,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/build-cache-providers/helpers.js.map",
+          "size": 1774,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/build-cache-providers/index.js",
+          "size": 10406,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/build-cache-providers/index.js.map",
+          "size": 12964,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/cocoapods.js",
+          "size": 9510,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/cocoapods.js.map",
+          "size": 11452,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/codesigning.js",
+          "size": 19541,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/composeMetroIgnorePatterns.js",
+          "size": 2912,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/composeMetroIgnorePatterns.js.map",
+          "size": 6003,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/createFileTransform.js",
+          "size": 1039,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/createFileTransform.js.map",
+          "size": 1166,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/createTempPath.js",
+          "size": 1681,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/createTempPath.js.map",
+          "size": 1475,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/delay.js",
+          "size": 1704,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/delay.js.map",
+          "size": 2929,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/dir.js",
+          "size": 3562,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/dir.js.map",
+          "size": 4327,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/downloadAppAsync.js",
+          "size": 3334,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/downloadAppAsync.js.map",
+          "size": 4488,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/downloadExpoGoAsync.js",
+          "size": 5968,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/downloadExpoGoAsync.js.map",
+          "size": 8629,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/editor.js",
+          "size": 16181,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/editor.js.map",
+          "size": 20043,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/env.js",
+          "size": 14820,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/env.js.map",
+          "size": 19691,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/errors.js",
+          "size": 5127,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/errors.js.map",
+          "size": 6495,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/exit.js",
+          "size": 8797,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/exit.js.map",
+          "size": 12715,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/expoUpdatesCli.js",
+          "size": 3833,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/expoUpdatesCli.js.map",
+          "size": 2600,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/fetch.js",
+          "size": 1124,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/fetch.js.map",
+          "size": 889,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/FileNotifier.js",
+          "size": 4543,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/FileNotifier.js.map",
+          "size": 4359,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/filePath.js",
+          "size": 379,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/filePath.js.map",
+          "size": 496,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/findUp.js",
+          "size": 1814,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/findUp.js.map",
+          "size": 2145,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/fn.js",
+          "size": 1022,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/fn.js.map",
+          "size": 1540,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/freeport.js",
+          "size": 1750,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/freeport.js.map",
+          "size": 2071,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/getOrPromptApplicationId.js",
+          "size": 10859,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/getOrPromptApplicationId.js.map",
+          "size": 14275,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/getRunningProcess.js",
+          "size": 5392,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/getRunningProcess.js.map",
+          "size": 5739,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/git.js",
+          "size": 4391,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/git.js.map",
+          "size": 3477,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/glob.js",
+          "size": 1164,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/glob.js.map",
+          "size": 1569,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/interactive.js",
+          "size": 438,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/interactive.js.map",
+          "size": 562,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/ip.js",
+          "size": 1510,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/ip.js.map",
+          "size": 1759,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/isModuleSymlinked.js",
+          "size": 1734,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/isModuleSymlinked.js.map",
+          "size": 2275,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/link.js",
+          "size": 1547,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/link.js.map",
+          "size": 1998,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/mergeGitIgnorePaths.js",
+          "size": 6772,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/mergeGitIgnorePaths.js.map",
+          "size": 10599,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/modifyConfigAsync.js",
+          "size": 3328,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/modifyConfigAsync.js.map",
+          "size": 2408,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/modifyConfigPlugins.js",
+          "size": 2553,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/modifyConfigPlugins.js.map",
+          "size": 1594,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/net.js",
+          "size": 1890,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/net.js.map",
+          "size": 3039,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/nodeEnv.js",
+          "size": 5171,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/nodeEnv.js.map",
+          "size": 6452,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/nodeModules.js",
+          "size": 1711,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/nodeModules.js.map",
+          "size": 1578,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/npm.js",
+          "size": 8229,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/npm.js.map",
+          "size": 11641,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/obj.js",
+          "size": 1356,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/obj.js.map",
+          "size": 2237,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/open.js",
+          "size": 9186,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/open.js.map",
+          "size": 10529,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/ora.js",
+          "size": 3344,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/ora.js.map",
+          "size": 5053,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/plist.js",
+          "size": 3439,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/plist.js.map",
+          "size": 2270,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/port.js",
+          "size": 7320,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/port.js.map",
+          "size": 9338,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/profile.js",
+          "size": 2856,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/profile.js.map",
+          "size": 2202,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/progress.js",
+          "size": 2243,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/progress.js.map",
+          "size": 3051,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/prompts.js",
+          "size": 4464,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/prompts.js.map",
+          "size": 7203,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/qr.js",
+          "size": 6426,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/qr.js.map",
+          "size": 7501,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/resolveArgs.js",
+          "size": 9301,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/resolveArgs.js.map",
+          "size": 15902,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/scheme.js",
+          "size": 7352,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/scheme.js.map",
+          "size": 7595,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/stream.js",
+          "size": 825,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/stream.js.map",
+          "size": 1302,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/strings.js",
+          "size": 1179,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/strings.js.map",
+          "size": 1807,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/tar.js",
+          "size": 6044,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/tar.js.map",
+          "size": 8815,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/clients/FetchClient.js",
+          "size": 2837,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/clients/FetchClient.js.map",
+          "size": 5891,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/clients/FetchDetachedClient.js",
+          "size": 2827,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/clients/FetchDetachedClient.js.map",
+          "size": 3454,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/clients/flushFetchDetached.js",
+          "size": 1172,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/clients/flushFetchDetached.js.map",
+          "size": 1793,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/events.js",
+          "size": 406,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/events.js.map",
+          "size": 595,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/index.js",
+          "size": 2613,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/index.js.map",
+          "size": 3671,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/Telemetry.js",
+          "size": 5126,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/Telemetry.js.map",
+          "size": 9009,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/types.js",
+          "size": 115,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/types.js.map",
+          "size": 51,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/utils/agent.js",
+          "size": 1160,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/utils/agent.js.map",
+          "size": 1635,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/utils/constants.js",
+          "size": 721,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/utils/constants.js.map",
+          "size": 611,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/utils/context.js",
+          "size": 3367,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/utils/context.js.map",
+          "size": 2555,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/utils/sandbox.js",
+          "size": 1125,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/telemetry/utils/sandbox.js.map",
+          "size": 1523,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/template.js",
+          "size": 1692,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/template.js.map",
+          "size": 2342,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/terminal.js",
+          "size": 496,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/terminal.js.map",
+          "size": 646,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/url.js",
+          "size": 2011,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/url.js.map",
+          "size": 3031,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/validateApplicationId.js",
+          "size": 9164,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/validateApplicationId.js.map",
+          "size": 12560,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/variadic.js",
+          "size": 5156,
+          "mode": 420
+        },
+        {
+          "path": "build/src/utils/variadic.js.map",
+          "size": 7931,
+          "mode": 420
+        },
+        {
+          "path": "build/src/whoami/index.js",
+          "size": 2246,
+          "mode": 420
+        },
+        {
+          "path": "build/src/whoami/index.js.map",
+          "size": 1245,
+          "mode": 420
+        },
+        {
+          "path": "build/src/whoami/whoamiAsync.js",
+          "size": 2268,
+          "mode": 420
+        },
+        {
+          "path": "build/src/whoami/whoamiAsync.js.map",
+          "size": 801,
+          "mode": 420
+        },
+        {
+          "path": "internal/unstable-expo-updates-exports.d.ts",
+          "size": 1055,
+          "mode": 420
+        },
+        {
+          "path": "internal/unstable-expo-updates-exports.js",
+          "size": 250,
+          "mode": 420
+        },
+        {
+          "path": "main.js",
+          "size": 49,
+          "mode": 493
+        },
+        {
+          "path": "package.json",
+          "size": 4920,
+          "mode": 420
+        },
+        {
+          "path": "static/loading-page/index.html",
+          "size": 11327,
+          "mode": 420
+        },
+        {
+          "path": "static/shims/react-native-web/dist/cjs/exports/AppRegistry/AppContainer.js",
+          "size": 477,
+          "mode": 420
+        },
+        {
+          "path": "static/shims/react-native-web/dist/cjs/exports/BackHandler/index.js",
+          "size": 339,
+          "mode": 420
+        },
+        {
+          "path": "static/shims/react-native-web/dist/exports/AppRegistry/AppContainer.js",
+          "size": 436,
+          "mode": 420
+        },
+        {
+          "path": "static/shims/react-native-web/dist/exports/BackHandler/index.js",
+          "size": 198,
+          "mode": 420
+        },
+        {
+          "path": "static/template/.eslintrc.js",
+          "size": 118,
+          "mode": 420
+        },
+        {
+          "path": "static/template/[...rsc]+api.ts",
+          "size": 427,
+          "mode": 420
+        },
+        {
+          "path": "static/template/+html.tsx",
+          "size": 1400,
+          "mode": 420
+        },
+        {
+          "path": "static/template/+native-intent.ts",
+          "size": 266,
+          "mode": 420
+        },
+        {
+          "path": "static/template/babel.config.js",
+          "size": 108,
+          "mode": 420
+        },
+        {
+          "path": "static/template/eslint.config.js",
+          "size": 236,
+          "mode": 420
+        },
+        {
+          "path": "static/template/index.html",
+          "size": 1098,
+          "mode": 420
+        },
+        {
+          "path": "static/template/metro.config.js",
+          "size": 245,
+          "mode": 420
+        },
+        {
+          "path": "static/template/webpack.config.js",
+          "size": 248,
+          "mode": 420
+        }
+      ],
+      "entryCount": 796,
+      "bundled": []
+    },
+    "sha256": "66d9e57b47ec4839997b5998fc75fd44a0a1830b0695cfb2c977abd59b91c75a",
+    "toolVersions": {
+      "python": "3.14.5",
+      "node": "v26.5.0",
+      "npm": "11.17.0"
+    }
+  }
+]

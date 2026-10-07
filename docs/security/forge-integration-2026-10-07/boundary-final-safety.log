@@ -1,0 +1,8 @@
+Legacy patch NOT_APPLICABLE only for this pinned isolated graph
+{"matcherChecks":21,"malformedCertificateSignaturesRejected":7,"canonicalNullPositive":true,"legacyOmittedNullPositive":false,"scope":"actual watcher and certificate consumer entrypoints; compatibility positive remains unresolved"}
+4 isolated patch installer scenarios passed
+Scoped xcode/uuid CommonJS, ID generation and synthetic project roundtrip passed
+Prebuild parity passed: 2 files; bijective Xcode ID/reference renaming only
+4 isolated prebuild parity acceptance/refusal scenarios passed
+{"results":[{"name":"provenance","status":0},{"name":"attacks","status":2},{"name":"verify_mobile_patch_installer.cjs","status":0},{"name":"verify_mobile_xcode_uuid.cjs","status":0},{"name":"verify_mobile_prebuild_parity_tests.cjs","status":0}],"attackRegression":false,"unresolvedCompatibility":true}
+FAIL preserved Forge compatibility positive: omitted NULL

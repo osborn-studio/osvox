@@ -9,7 +9,7 @@ index 948633d..6a5e48e 100644
 +// Isolated reviewed candidate branch; retain the legacy corpus below.
 +const candidateManifest = require('node:path').resolve(__dirname, '../security/candidate-provenance.json');
 +if (require('node:fs').existsSync(candidateManifest)) {
-+  require('./candidate-provenance.cjs').verify(require('node:path').resolve(__dirname, '../mobile/voxagent-companion'), candidateManifest, '4dbf8afcd9c41f538b575a0f80aff283e9fcf209d478ef4a5eaaf73c78ff6ba1');
++  require('./candidate-provenance.cjs').verify(require('node:path').resolve(__dirname, '../mobile/voxagent-companion'), candidateManifest, '97c92b2651ad6f0e85971597e1e4c23cbc1b0023e6e47ca309db4071d2b4c416');
 +  const result = require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname, 'verify_mobile_candidate_attacks.cjs'), '--app-root', require('node:path').resolve(__dirname, '../mobile/voxagent-companion')], {stdio: 'inherit', timeout: 20000});
 +  if (result.error || result.signal || result.status === null) throw new Error('Candidate safety oracle did not complete');
 +  process.exit(result.status);

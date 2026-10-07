@@ -5,6 +5,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import tarfile
+import hashlib
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--upstream-dir', required=True)
@@ -20,7 +22,29 @@ with tempfile.TemporaryDirectory(prefix='owned-builder-probes-', dir=repo / 'bui
         return subprocess.run(['python3', str(root / 'scripts/build_mobile_security_candidates.py'), '--upstream-dir', str(materials), '--output-dir', str(root / label)], capture_output=True, text=True, timeout=90)
     baseline = run('baseline')
     assert baseline.returncode == 0, baseline.stderr
+    toolchain = root / 'security/mobile-candidate/toolchain.json'
+    original_toolchain = toolchain.read_bytes()
+    changed_toolchain = json.loads(original_toolchain)
+    changed_toolchain['node'] = 'unexpected-version'
+    toolchain.write_text(json.dumps(changed_toolchain))
+    invalid = run('bad-toolchain')
+    assert invalid.returncode == 1 and 'Candidate build toolchain mismatch' in invalid.stderr
+    toolchain.write_bytes(original_toolchain)
     records = json.loads((root / 'security/mobile-candidate/source-patches.json').read_text())
+    for record in records:
+        applied = root / ('git-applied-' + record['id'])
+        applied.mkdir()
+        with tarfile.open(upstream / record['upstreamFilename']) as archive_file:
+            archive_file.extractall(applied, filter='data')
+        package = applied / 'package'
+        review_patch = root / 'security/mobile-candidate' / (record['id'] + '.patch')
+        for command in [['git', 'apply', '--check', str(review_patch)], ['git', 'apply', str(review_patch)]]:
+            checked = subprocess.run(command, cwd=package, capture_output=True, text=True, timeout=30)
+            assert checked.returncode == 0, checked.stderr
+        for change in record['changes']:
+            changed_file = package / change['path']
+            actual_hash = hashlib.sha256(changed_file.read_bytes()).hexdigest() if changed_file.exists() else None
+            assert actual_hash == change['afterSHA256'], change['path']
     archive = records[0]['upstreamFilename']
     shutil.copytree(upstream, root / 'mutated-upstream')
     target = root / 'mutated-upstream' / archive

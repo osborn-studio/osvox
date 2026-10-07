@@ -16,12 +16,12 @@
   },
   "cert": {
     "filename": "expo-code-signing-certificates-0.0.6.tgz",
-    "integrity": "sha512-+yxXw2+9d+cSqrk+y1xvR3EjE6QR2eCIMJcnR6mBgkuVJXKQoftr4Ri6DBx9+l7vchhxYo9CGbLTv30rHe5DIw==",
-    "sha256": "b2a24e23674c371f9412fa998c1a352d7c9065644de0371e9fae88c834af298f"
+    "integrity": "sha512-MGwmXRJk3bzsoGd9t3UiOtaAESVK41QiWIvCNAokzCis0SNpBrJj50d4+dF3Kj468kUlsUv0bYSgjBIk+6d/QA==",
+    "sha256": "247db990368577d7a6263e945b4085fc338dca79c25cb74760c31398f5d53be5"
   },
   "cli": {
     "filename": "expo-cli-57.0.27.tgz",
-    "integrity": "sha512-rUFs3ATpc1RJ4fKhTFtjQdnPg7tBHrVgTk7jHyzfEbUpGLada9YHBJvNVspbAQLYdcxeU6XBLEyZVj4CycNYRw==",
-    "sha256": "ae8651af5fc2c44c890297d6a20b552f6ce8ba832d7a100289c690c49655aa7d"
+    "integrity": "sha512-EA9b0QOFbZBsE26WsUaARdMoD60PQjxYl1oxqhnUPUlBk2S/3dSCBN53KdZG1RWeUsHxlDCocmrO9vezoNEfiw==",
+    "sha256": "339744e9b2197c0f0329e3cb3584d28cb9b0a6c56c91693c5523174f8854cd87"
   }
 }

@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {verify,sha}=require('../security/mobile-candidate/provenance.cjs');
 const idx=process.argv.indexOf('--app-root');if(idx<0)throw new Error('Explicit isolated app root required');
-const repo=path.resolve(__dirname,'..'),root=path.resolve(process.argv[idx+1]);
+const repo=path.resolve(__dirname,'..'),root=require('node:fs').realpathSync(process.argv[idx+1]);
 if(!root.startsWith(path.join(repo,'build')+path.sep))throw new Error('Mutation probes allowed only in repository build fixtures');
 const manifest=path.join(repo,'security/mobile-candidate/frozen-manifest.json'),hash=sha(fs.readFileSync(manifest)),m=JSON.parse(fs.readFileSync(manifest));
 const run=read=>verify(root,manifest,hash,read);run();let count=0;
@@ -22,4 +22,5 @@ const outside=path.join(root,'__owned_hardlink_probe__'+nonce);
 try{fs.linkSync(source,outside);assert.throws(()=>run(),/^Error: hardlinked parent file$/);count++;}finally{fs.unlinkSync(outside)}
 for(const name of ['node-forge','@expo/cli']){const dir=path.join(root,'node_modules/__owned_candidate_probe__'+nonce);fs.mkdirSync(dir);try{fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({name,version:'unsafe'}));assert.throws(()=>run(),/regression|inventory mismatch/);count++;}finally{fs.rmSync(dir,{recursive:true})}}
 for(const [dirname,name,message] of [['node-forge','renamed-safe','installed legacy dependency regression'],['.hidden-owned-'+nonce,'renamed-safe','hidden dependency directory'],['__owned_critical_'+nonce,'tsyringe','critical dependency inventory mismatch']]){const dir=path.join(root,'node_modules',dirname);assert.equal(fs.existsSync(dir),false);fs.mkdirSync(dir);try{fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({name,version:'fixture'}));assert.throws(()=>run(),error=>error.message===message);count++;}finally{fs.rmSync(dir,{recursive:true})}}
+const metadataDir=path.join(root,'node_modules','__owned_metadata_'+nonce);fs.mkdirSync(metadataDir);try{fs.symlinkSync(source,path.join(metadataDir,'package.json'));assert.throws(()=>run(),/^Error: unsafe dependency metadata$/);count++;}finally{fs.rmSync(metadataDir,{recursive:true})}
 run();console.log(`${count} candidate provenance negative cases and unchanged baseline passed`);

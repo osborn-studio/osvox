@@ -127,3 +127,30 @@ Sonnet shared-cache receipt completed firstParty claude-sonnet-5-5, NOT_QUALIFIE
 Critical set is derived recursively from cert dependency resolution and all installed copies plus picomatch, now 27 copies including tsyringe. Gate checks closure membership/equality and file hashes; renamed legacy directory, hidden installed package and extra critical copy negatives are precise. Fifteen provenance negatives pass. Unified display patches are independently regenerated/compared by builder; stale dispatch hash and absolute diff path corrected. Actual builder baseline plus SHA512/display-patch/frozen-artifact mutations pass. Artifacts rebuilt once for source changes then independently rebuilt against explicit expected pins; fresh npm ci0. 152 business tests/typecheck/audit0 remain separate from aggregate safety2. No root authority or public API/fork-maintenance adoption assumed.
 
 Remaining qualification gates include issuer-pair-only scope vs genuine external chain policy; original Forge-shaped upstream tests/public API migration; omitted-NULL owner decision; deeper unknown-critical/duplicate-extension and PEM serialization policy. No real Expo/Feishu account request, push, merge or production changes. Loop's second task accurately escalated because compatibility2, rather than reporting complete security success.
+
+### 2026-10-07 real cache-file boundary finding
+
+The five cache-read candidates were independently rebuilt and installed only in
+an owned fixture. The previous frozen provenance pin rejected the changed lock
+before explicit review refresh. Real cache-file testing then exposed a distinct
+failure: upstream JsonFile.mergeAsync mutates its cantReadFileDefault object via
+Object.assign. Passing the shared defaults object lets later malformed cache
+reads recover old key material from memory rather than return a miss. The source
+candidate now passes a fresh defaults copy. This latest correction is not yet
+repacked/qualified; the failing positive test remains intact. No production
+manifest, credential, user cache, registry, or CI was changed. The aggregate
+safety gate still exits 2 for the preserved omitted-NULL compatibility blocker.
+
+### Defaults-copy candidate verification
+
+Fresh reviewed source was packed into five new immutable candidate tarballs;
+an independent builder reproduced all five pinned identities. An old provenance
+pin rejected the changed lock before an explicit frozen-manifest refresh.
+Real JSON cache roundtrip, corrupt JSON preservation, recovery, four invalid IDs,
+configured CLI, synthetic online CSR, provenance mutations, and gate mutations
+pass. The complete safety entrypoint executes all stages and remains exit 2 for
+the preserved omitted-NULL positive. Fixture verifier entrypoint hashes are now
+checked before execution. Typecheck and 152 Vitest tests pass; isolated audit has
+zero vulnerabilities. These results are private fixture qualification only;
+production adoption, public API migration, trusted Expo chain capture, and the
+compatibility decision remain outstanding. No registry publish or paid CI.
