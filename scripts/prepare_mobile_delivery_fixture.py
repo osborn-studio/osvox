@@ -7,12 +7,16 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True)
+    parser.add_argument('--legacy-dir', required=True, type=pathlib.Path)
     args = parser.parse_args()
     output = pathlib.Path(args.output).resolve()
     build = (ROOT / 'build').resolve()
     if not output.is_relative_to(build) or output == build or output.exists():
         parser.error('Output must be a new directory strictly beneath repository build')
-    pins = json.loads((ROOT / 'security/mobile-candidate/safety-verifiers.json').read_text())
+    pin_bytes = (ROOT / 'security/mobile-candidate/safety-verifiers.json').read_bytes()
+    if hashlib.sha256(pin_bytes).hexdigest() != '575f7019e6ffcf748996dbac38e719965e47194be2dbb0a36e95f3ff01e3ab4d':
+        raise ValueError('Safety verifier table pin mismatch')
+    pins = json.loads(pin_bytes)
     for name, expected in pins.items():
         if hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != expected:
             raise ValueError('Source pin mismatch: ' + name)
@@ -20,14 +24,27 @@ def main():
     required = ['scripts/verify_mobile_delivery_install.cjs', 'scripts/test_mobile_delivery_install.cjs']
     if any(name not in tracked for name in required):
         raise ValueError('Commit installation sources before fixture preparation')
+    legacy = []
+    for entry in json.loads((ROOT / 'security/mobile-dependency-patches.json').read_text())['patches']:
+        relative = pathlib.Path(entry['path'])
+        if relative.is_absolute() or '..' in relative.parts:
+            raise ValueError('Unsafe legacy fixture path')
+        data = (args.legacy_dir / relative).read_bytes()
+        if hashlib.sha256(data).hexdigest() != entry['after']:
+            raise ValueError('Legacy fixture hash mismatch: ' + str(relative))
+        legacy.append((relative, data))
     output.mkdir(parents=True)
+    for relative, data in legacy:
+        target = output / 'security/legacy-defense-fixtures' / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
     for name in filter(None, tracked):
         source = ROOT / name
         if source.is_symlink():
             raise ValueError('Tracked symlink not permitted: ' + name)
         target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
+        target.write_bytes(subprocess.check_output(['git', 'show', 'HEAD:' + name], cwd=ROOT))
     delivery = ROOT / 'security/mobile-candidate/delivery'
     app = output / 'mobile/voxagent-companion'
     for source, target in [('package.template.json', 'package.json'), ('package-lock.template.json', 'package-lock.json')]:

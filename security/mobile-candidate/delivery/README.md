@@ -39,7 +39,7 @@ source patches, artifacts and manifests. Test with
 
 The stale postinstall coupling is repaired through an explicit canonical-contract
 installation guard with literal provenance pins. Prepare a new fixture with
-`python3 scripts/prepare_mobile_delivery_fixture.py --output build/<new-name>`.
+`python3 scripts/prepare_mobile_delivery_fixture.py --output build/<new-name> --legacy-dir <reviewed-legacy-fixture-directory>`.
 This copies tracked mobile/scripts/security files only, applies the reviewed
 legacy oracle dispatch patch and verifies every resulting helper hash. It never
 installs packages or accesses credentials. Run normal npm ci in its mobile app.
