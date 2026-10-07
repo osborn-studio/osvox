@@ -1,0 +1,5 @@
+PASS real fs watcher metro/node_modules/metro-file-map/src
+PASS real fs watcher @expo/metro-file-map/build
+PASS real fs watcher metro-file-map/src
+PASS actual installed parent picomatch factory calls 9
+EXPERIMENT ONLY: no pattern limits adopted in parent adapters, negative-event350ms finite window, no native/Watchman/Windows acceptance
