@@ -1,13 +1,13 @@
 {
   "scripts/verify_mobile_candidate_provenance.cjs": "31ec9ce1dd6e198ed7f8dd629ee9d18359dba618603062d2a8a4cae2373490b0",
-  "scripts/verify_mobile_candidate_builder.py": "9889b638ba5d1180ba5c27a388a87f854f81ce542f4177bdc073b734e539b277",
+  "scripts/verify_mobile_candidate_builder.py": "a01fddfd4edbeff9f15793c873e389f3d6c9e5fdc187f03cf7e455be05e17b5e",
   "scripts/verify_mobile_candidate_cli.cjs": "fbebaf0abab55d8ed059cd7be53c682f7dbfb68bab8511cf4d88f8a31c6c3a36",
   "scripts/verify_mobile_candidate_provenance_tests.cjs": "907bb3c49d282c8f99eb65ffffcd8b7d3c5fe14adf686002717a613c7a2effd3",
   "scripts/verify_mobile_candidate_cache_file.cjs": "44d65eefc805d27a88f0cae3341b7391ab1002623cf797e8244ab1841e4d915a",
   "scripts/verify_mobile_candidate_gate_mutations.cjs": "3f32c8c90b02371c40361021d9407d750d6aaffd3c88d50dcf419cddc2930ae2",
   "scripts/verify_mobile_candidate_attacks.cjs": "f84dbe8e5d117b225efe7b8fe3a2698222ea8dba7882a3728806d9130b7e7822",
   "scripts/verify_mobile_candidate_online_csr.cjs": "77d19bedc69273f06ce6662468ef1caafac71377e6d2c62776846a952373ae76",
-  "scripts/build_mobile_security_candidates.py": "d0b96dc7a6b055324a534ee11b13c15d5422cc8bc7f27aadf849411fc6702e77",
+  "scripts/build_mobile_security_candidates.py": "b94d087367f6acb3d81ee822de590faf33cc31ea13722dd3827fd9e9fe6e9227",
   "scripts/verify_mobile_candidate_matcher_parity.cjs": "6976a6dd6734ed13334678d14f74a11b0bfb902ad34259017136ab1c7eefba82",
   "security/mobile-candidate/provenance.cjs": "e3e0e6cdecbbc3e9e4b56d5f910e7867cea56f629f895772aa8370952e24438a",
   "scripts/verify_mobile_candidate_dispatch.cjs": "5c01ea887bbf6563bd06045fdb63420b9344cb9c59982e8fa99c633c2df8909e",
@@ -47,5 +47,6 @@
   "security/mobile-candidate/ci-inputs/legacy/braces/lib/compile.js": "d3d2dbdde11c311b04030bb6a168c9ed8d232b2ab8b8ef3e822505b05b9511d6",
   "security/mobile-candidate/ci-inputs/legacy/node-forge/lib/rsa.js": "b0939b871a80c1f08fcf420fcb1384e80bdc5fd0c810bce45deb5c9c92d7b43d",
   "security/mobile-dependency-patches.json": "069fe2779e9beed898bbc8a7b0307de48cfb102dff26632b6819f236b350a42e",
-  "scripts/prepare_mobile_ci_inputs.py": "30e090a3b656c05ab42028bffd941532fe3b811c145e3afd6fa84a2a5a5ae7de"
+  "scripts/prepare_mobile_ci_inputs.py": "30e090a3b656c05ab42028bffd941532fe3b811c145e3afd6fa84a2a5a5ae7de",
+  "scripts/test_mobile_archive_compression.py": "965d9e392a084beb9d4c5af1eb37813165fd1c449ac26686f0f38fb38476307f"
 }

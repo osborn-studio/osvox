@@ -4,6 +4,7 @@ No network, dependency install, registry publish, or production manifest edits.
 import argparse
 import base64
 import difflib
+import gzip
 import platform
 import os
 import hashlib
@@ -16,6 +17,22 @@ import tempfile
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def canonicalize_compression(artifact, reference, identity):
+    """Preserve immutable gzip bytes only after exact rebuilt tar-payload equality."""
+    native = artifact.read_bytes()
+    frozen = reference.read_bytes()
+    def integrity(data):
+        return 'sha512-' + base64.b64encode(hashlib.sha512(data).digest()).decode()
+    if sha(frozen) != identity['sha256'] or integrity(frozen) != identity['integrity']:
+        raise ValueError('Frozen artifact identity mismatch: canonical reference')
+    if gzip.decompress(native) != gzip.decompress(frozen):
+        return False
+    if native != frozen:
+        artifact.write_bytes(frozen)
+        return True
+    return False
 
 
 def build():
@@ -85,9 +102,35 @@ def build():
             packed = json.loads(run.stdout)[0]
             artifact = output / packed['filename']
             identity = expected[record['id']]
-            if packed['filename'] != identity['filename'] or packed['integrity'] != identity['integrity'] or sha(artifact.read_bytes()) != identity['sha256']:
+            native_integrity = 'sha512-' + base64.b64encode(hashlib.sha512(artifact.read_bytes()).digest()).decode()
+            if packed['integrity'] != native_integrity:
+                raise ValueError('npm pack native integrity mismatch')
+            native_sha = sha(artifact.read_bytes())
+            reference = repo / 'security/mobile-candidate/delivery/artifacts' / identity['filename']
+            normalized = canonicalize_compression(artifact, reference, identity)
+            canonical_integrity = 'sha512-' + base64.b64encode(hashlib.sha512(artifact.read_bytes()).digest()).decode()
+            if packed['filename'] != identity['filename'] or canonical_integrity != identity['integrity'] or sha(artifact.read_bytes()) != identity['sha256']:
+                reference = repo / 'security/mobile-candidate/delivery/artifacts' / identity['filename']
+                diagnostic = {'id': record['id'], 'platform': platform.platform(),
+                              'actualSHA256': sha(artifact.read_bytes()), 'expectedSHA256': identity['sha256'],
+                              'actualTarSHA256': sha(gzip.decompress(artifact.read_bytes())),
+                              'referenceTarSHA256': sha(gzip.decompress(reference.read_bytes())),
+                              'nodeRuntime': json.loads(subprocess.check_output(['node', '-p', 'JSON.stringify(process.versions)'], text=True))}
+                def contents(file):
+                    with tarfile.open(file) as packed_archive:
+                        return {m.name: {'sha256': sha(packed_archive.extractfile(m).read()),
+                                         'mode': m.mode, 'mtime': m.mtime, 'size': m.size,
+                                         'uid': m.uid, 'gid': m.gid, 'pax': m.pax_headers}
+                                for m in packed_archive if m.isfile()}
+                actual_files, reference_files = contents(artifact), contents(reference)
+                diagnostic['fileDifferences'] = {name: {'actual': actual_files.get(name), 'reference': reference_files.get(name)}
+                                                 for name in sorted(actual_files.keys() | reference_files.keys())
+                                                 if actual_files.get(name) != reference_files.get(name)}
+                print('Frozen artifact diagnostic: ' + json.dumps(diagnostic, sort_keys=True), file=__import__('sys').stderr)
                 raise ValueError('Frozen artifact identity mismatch; review tool versions and unpacked source before updating pins')
-            receipts.append({'id': record['id'], 'pack': packed, 'sha256': sha(artifact.read_bytes()), 'toolVersions': versions})
+            receipts.append({'id': record['id'], 'nativePack': packed, 'nativeSHA256': native_sha,
+                             'canonicalIntegrity': canonical_integrity, 'sha256': sha(artifact.read_bytes()),
+                             'compressionNormalizedAfterExactTarEquality': normalized, 'toolVersions': versions})
     (output / 'build-receipts.json').write_text(json.dumps(receipts, indent=2) + '\n')
     print('Built', len(receipts), 'private candidates; production adoption NOT qualified')
 
