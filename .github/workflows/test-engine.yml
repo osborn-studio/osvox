@@ -59,6 +59,9 @@ jobs:
           -W error::DeprecationWarning
           -q --tb=short
 
+      - name: Verify standalone model archive and small App boundaries
+        run: python -m pytest scripts/test_package_model_media.py scripts/test_small_app_bundle.py -q --tb=short
+
   typescript-test:
     runs-on: ubuntu-latest
     steps:
