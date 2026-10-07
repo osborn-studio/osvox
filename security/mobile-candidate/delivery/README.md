@@ -3,8 +3,12 @@
 This directory is a local proposal, not an enabled release path. Five unchanged
 private archives are pinned in inventory.json; versions and licensing are the
 previously audited derivatives. Package and lock templates remove machine paths.
-Real npm ci --ignore-scripts in a second target layout passed; audit reports zero.
-Do not equate that with a normal installation pass.
+Normal npm ci including the explicit canonical postinstall now passes in an
+owned target-layout fixture. The legacy installer remains unchanged. The new
+installer rejects nine contract/provenance tampering vectors. Full npm test in
+the portable fixture passes 152 tests and checks four installed Metro copies.
+The optional fsevents script remains skipped by npm's existing allow-scripts
+policy; native watcher qualification is not inferred.
 
 Target branches at last read:
 
@@ -33,11 +37,12 @@ source patches, artifacts and manifests. Test with
 
 ## Concrete remaining integration work
 
-The actual original postinstall was executed and rejected this new target graph:
-its earlier graph provenance is stale. Replace that coupling with reviewed
-target-layout provenance; regenerate target lock/hash and installed inventories,
-then prove regular npm ci including postinstall and security:regression. Do not
-delete the install check or silently use --ignore-scripts as the CI final path.
+The stale postinstall coupling is repaired through an explicit canonical-contract
+installation guard with literal provenance pins. Prepare a new fixture with
+`python3 scripts/prepare_mobile_delivery_fixture.py --output build/<new-name>`.
+This copies tracked mobile/scripts/security files only, applies the reviewed
+legacy oracle dispatch patch and verifies every resulting helper hash. It never
+installs packages or accesses credentials. Run normal npm ci in its mobile app.
 
 The current full safety runner qualifies the owned build fixture. CI preparation
 must explicitly create that fixture, supply pinned upstream archives and the

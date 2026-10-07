@@ -34,6 +34,13 @@ def main():
         shutil.copyfile(delivery / source, app / target)
     patch = ROOT / 'security/mobile-candidate/legacy-oracle-dispatch.patch'
     subprocess.run(['patch', '--batch', '--forward', '-p1', '-i', str(patch)], cwd=output, check=True)
+    installer = output / 'scripts/verify_mobile_patch_installer.cjs'
+    old = "path.join(repo, 'mobile/voxagent-companion/node_modules', patch.path)"
+    new = "path.join(repo, 'security/legacy-defense-fixtures', patch.path)"
+    content = installer.read_text()
+    if content.count(old) != 1:
+        raise ValueError('Legacy fixture installer anchor mismatch')
+    installer.write_text(content.replace(old, new))
     helpers = json.loads((ROOT / 'security/mobile-candidate/fixture-verifiers.json').read_text())
     for name, expected in helpers.items():
         if hashlib.sha256((output / 'scripts' / name).read_bytes()).hexdigest() != expected:
