@@ -31,5 +31,21 @@
   "scripts/test_mobile_canonical_ci.py": "da04d967307344278a0c8e770f7d92f03f44838dcc4d8b3341b09342d48a6723",
   "security/mobile-candidate/delivery/package.template.json": "a28f1dcbd81940311a56be3b0ba9cfaa1bb8ce8a1be95b2c0f3a620ef475ba11",
   "security/mobile-candidate/delivery/package-lock.template.json": "8ed12bcada900570bb962d7b69dab341445878a9ddb7b4c50566c4aa544342b6",
-  "scripts/verify_mobile_asset_parser.cjs": "0d2af36ce7cd342336f561cb2d78cb1ee7185de852a5e4655ec03aeb8ac1f53c"
+  "scripts/verify_mobile_asset_parser.cjs": "0d2af36ce7cd342336f561cb2d78cb1ee7185de852a5e4655ec03aeb8ac1f53c",
+  "security/mobile-candidate/ci-inputs/metro-file-map-0.84.5.tgz": "87714d2120cc45b250c2ef2a560fead966a6e18ad432ace06e8f63da8c06b364",
+  "security/mobile-candidate/ci-inputs/metro-file-map-0.84.4.tgz": "df0b582c576e505cb51224c8a5467a318bb065b37e6a40b84686b49262840885",
+  "security/mobile-candidate/ci-inputs/expo-cli-57.0.27.tgz": "7af6768df41f493197b99026f39563d2cb63791624556f222b4e78379e8ca6bf",
+  "security/mobile-candidate/ci-inputs/README.md": "f8ddaa49a08b7ea3f498314c0b5cd23c4707fad54e29add30d0db4ca9b12a620",
+  "security/mobile-candidate/ci-inputs/expo-metro-file-map-57.0.3.tgz": "58dad2665887d1931759bf7489b65949495687365624bf29da6917aef56df1ec",
+  "security/mobile-candidate/ci-inputs/bounded-matcher-oracle.tgz": "49c530f8a0a6560038cec564ec4e10ff2fabdae248b28be8531cdb050ff3b3c0",
+  "security/mobile-candidate/ci-inputs/expo-code-signing-certificates-0.0.6.tgz": "0460d57dd2f7d6839e95a42495f2339b6d950c8e171ae6e54778cb594f8fb582",
+  "security/mobile-candidate/ci-inputs/legacy/node-forge/LICENSE": "f63ff0e4e239244aa79280da2dd4811a0469e5e201caf5cbc0d97c3a1dff8e82",
+  "security/mobile-candidate/ci-inputs/legacy/braces/LICENSE": "35bdd8a44339719441900fb50fbefc5e2dca1ca662cbaed7a687de842c8b70f2",
+  "security/mobile-candidate/ci-inputs/legacy/braces/lib/stringify.js": "5486945022537407fb4a6b89f33c190005a548fb8abaf44c0639c8f412f26b22",
+  "security/mobile-candidate/ci-inputs/legacy/braces/lib/parse.js": "9572bffdac2fca5ef90a9966bd4693448451060b01148f822655338cda04a8f3",
+  "security/mobile-candidate/ci-inputs/legacy/braces/lib/expand.js": "e33133134288c8779cc9e2c9c966ce6968734bac77230248007f55411d88eaf1",
+  "security/mobile-candidate/ci-inputs/legacy/braces/lib/compile.js": "d3d2dbdde11c311b04030bb6a168c9ed8d232b2ab8b8ef3e822505b05b9511d6",
+  "security/mobile-candidate/ci-inputs/legacy/node-forge/lib/rsa.js": "b0939b871a80c1f08fcf420fcb1384e80bdc5fd0c810bce45deb5c9c92d7b43d",
+  "security/mobile-dependency-patches.json": "069fe2779e9beed898bbc8a7b0307de48cfb102dff26632b6819f236b350a42e",
+  "scripts/prepare_mobile_ci_inputs.py": "55e2d599f269d24dc6e0441e1940df5994054bcdb3547ea9ce3263eeb8ed3b7d"
 }
