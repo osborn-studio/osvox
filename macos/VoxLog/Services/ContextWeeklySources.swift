@@ -104,6 +104,21 @@ struct ContextWeeklyPage: Decodable {
     private var visited: Set<String> = []
     static let maximumPages = 10
 
+    struct ProjectCoverage: Identifiable, Equatable {
+        struct ID: Hashable { let project: String?; let repository: String? }
+        let id: ID
+        let count: Int
+    }
+    var projectCoverage: [ProjectCoverage] {
+        let groups = Dictionary(grouping: sources) { source in
+            ProjectCoverage.ID(project: source.attribution?.projectId, repository: source.attribution?.repositoryId)
+        }
+        return groups.map { ProjectCoverage(id: $0.key, count: $0.value.count) }.sorted {
+            if ($0.id.project ?? "") != ($1.id.project ?? "") { return ($0.id.project ?? "") < ($1.id.project ?? "") }
+            return ($0.id.repository ?? "") < ($1.id.repository ?? "")
+        }
+    }
+
     enum Coverage: Equatable { case notLoaded, loading, failed, partial, exhausted }
     var coverage: Coverage {
         if failed { return .failed }

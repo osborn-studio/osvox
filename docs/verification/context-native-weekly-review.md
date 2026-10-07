@@ -65,3 +65,12 @@ labels; source-code labels and compilation are not audible VoiceOver acceptance.
 No installed app, formal release, production service or real Feishu message was
 changed in this slice. PR82's previous HEAD has seven passing checks and the
 existing mobile security failure; approval/merge readiness is not asserted.
+
+
+## 2026-10-07 local coverage and lifecycle follow-up
+
+Review exposes not-loaded, loading, failed, partial and authorized-query-exhausted states. Exhausted never means complete work records or verified results; omitted records remain partial even without another page. Literal generated drafts include the same coverage caveat. Empty visible queries cannot create invented drafts.
+
+Temporary review clears on inactive scene, app resignation, any app-window close/minimize, collapse and disappearance. Production host is SwiftUI Window in VoxLogApp; notifications are conservative additional coverage, and unrelated window operations can discard transient work. Cleared notice and selected week survive suspension, but sources/draft do not. Epoch rejects late fetches and guarded editor callbacks cannot restore a cleared draft. Requests are not actively cancelled by suspend.
+
+Draft edits and generation retain at most300000 Unicode scalar values. Incremental generation checks each source section before append; overflow retains original sources/previous draft, no clipping or posting. This is a retained-text bound, not a guarantee that TextEditor never allocates larger incoming strings. Existing synthetic production harness covers Unicode edit boundary, oversized50-source generation, stale callbacks, omitted sources, empty exhausted query and page cap. Full native compilation passed; installed GUI NOT_RUN and specialist VoiceOver DEFERRED. Final original120s Sonnet audit timeout remains NOT_PASS; scoped follow-up recorded separately. No remote push or deployment yet.

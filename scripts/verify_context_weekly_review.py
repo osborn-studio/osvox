@@ -107,6 +107,19 @@ import Foundation
   precondition(model.coverage == .partial && !model.hasMore)
   model.createDraft(); precondition(model.draft.contains("部分获授权来源"))
   model.suspend(); precondition(model.coverage == .notLoaded)
+  var groupedPage = fixture["draft"] as! [String: Any]
+  let groupTemplate = (groupedPage["sources"] as! [[String: Any]])[0]
+  groupedPage["sources"] = (0..<4).map { index -> [String: Any] in
+   var row = groupTemplate; row["eventId"] = "group-\(index)"
+   row["attribution"] = index == 0 ? NSNull() : ["projectId": "project", "repositoryId": index == 3 ? "owner/other" : "owner/repo", "source": "manual"] as Any
+   return row
+  }
+  model.reset(week: week)
+  await model.load { _, _ in try JSONSerialization.data(withJSONObject: groupedPage) }
+  precondition(!model.failed && model.projectCoverage.count == 3)
+  precondition(model.projectCoverage.map(\.count) == [1, 1, 2])
+  precondition(model.projectCoverage.first?.id.project == nil)
+  model.suspend(); precondition(model.projectCoverage.isEmpty)
   var actor = "a"
   model.reset(week: week)
   await model.load(fetch: { _, _ in first }, scope: { actor })

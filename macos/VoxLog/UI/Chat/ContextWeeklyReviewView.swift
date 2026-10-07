@@ -62,6 +62,14 @@ struct ContextWeeklyReviewView: View {
                     if review.hasMore || review.omitted {
                         Text(L("来源不完整：尚有分页或部分记录被权限/有效性规则排除。", "Incomplete sources: more pages remain or records were excluded by permission/validity rules."))
                     }
+                    if !review.projectCoverage.isEmpty {
+                        Text(L("按明确归属统计已加载输入（不代表成果）", "Loaded input counts by explicit attribution (not outcomes)"))
+                            .font(.caption).foregroundStyle(.secondary)
+                        ForEach(review.projectCoverage) { group in
+                            Text(verbatim: (group.id.project ?? L("未归属项目", "Unattributed project")) + " · " + (group.id.repository ?? L("未知仓库", "Unknown repository")) + " · \(group.count)")
+                                .font(.caption).accessibilityElement(children: .combine)
+                        }
+                    }
                     ForEach(review.sources) { source in
                         VStack(alignment: .leading, spacing: TF.spacingXS) {
                             Text(verbatim: source.eventId + " · " + source.submittedAt).font(.caption)
