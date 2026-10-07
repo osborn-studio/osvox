@@ -47,5 +47,5 @@
   "security/mobile-candidate/ci-inputs/legacy/braces/lib/compile.js": "d3d2dbdde11c311b04030bb6a168c9ed8d232b2ab8b8ef3e822505b05b9511d6",
   "security/mobile-candidate/ci-inputs/legacy/node-forge/lib/rsa.js": "b0939b871a80c1f08fcf420fcb1384e80bdc5fd0c810bce45deb5c9c92d7b43d",
   "security/mobile-dependency-patches.json": "069fe2779e9beed898bbc8a7b0307de48cfb102dff26632b6819f236b350a42e",
-  "scripts/prepare_mobile_ci_inputs.py": "55e2d599f269d24dc6e0441e1940df5994054bcdb3547ea9ce3263eeb8ed3b7d"
+  "scripts/prepare_mobile_ci_inputs.py": "30e090a3b656c05ab42028bffd941532fe3b811c145e3afd6fa84a2a5a5ae7de"
 }
