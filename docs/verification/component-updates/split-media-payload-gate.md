@@ -12,7 +12,7 @@ This gate does not create media, copy Apps, mount images, sign anything, execute
 
 ## Remaining production sequence
 
-1. Produce and verify a small App containing its required helper/engine/runtime and notices. Developer ID/notarization and the approved bridge identity are prerequisites for a production package; never re-sign a copied App ad hoc to make the comparison pass.
+1. Produce and verify a small App, provide a final pre-signed helper and validated notices, prepare the common App, then sign the outer App without changing that helper. Revalidate the preparation record and complete signing before media generation. Developer ID/notarization and the approved bridge identity are prerequisites for a production package; never re-sign a copied App ad hoc to make the comparison pass.
 2. Use that exact approved App tree in both staging roots. Keep all model media under offline `OfflineAssets`, outside `.app`; preserve original model and installed App until import/recognition is confirmed.
 3. Run both small-App guards and this complete payload comparison. Verify signing on both staged copies independently. Do not rebuild or modify one copy after comparing it.
 4. Build online/offline DMGs, mount both read-only and repeat payload/signing comparisons against the mounted App copies. Record artifact digests, operator, OS, pinned model/catalog revision and retained source location.

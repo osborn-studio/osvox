@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import sys
+import shutil
 import zipfile
 
 
@@ -91,6 +92,14 @@ def main():
         app_resources = fixture_app / 'Contents/Resources'
         app_resources.mkdir()
         (app_resources / 'QWEN_MODEL_CATALOG.json').write_text(json.dumps({'model_id': 'qwen3-asr-0.6b', 'revision': 'fixture-only', 'digest': digest}))
+        fixture_licenses = app_resources / 'QwenRuntimeLicenses'
+        fixture_licenses.mkdir()
+        (fixture_licenses / 'LICENSE.txt').write_bytes(b'fixture notices')
+        (app_resources / 'QWEN_RUNTIME_PREPARED.json').write_text(json.dumps({
+            'status': 'PREPARED_REQUIRES_SIGNING',
+            'helper_sha256': hashlib.sha256((app_bin / 'qwen3-asr-server').read_bytes()).hexdigest(),
+            'model_identity': {'model_id': 'qwen3-asr-0.6b', 'revision': 'fixture-only', 'digest': digest},
+            'notice_file_sha256': {'LICENSE.txt': hashlib.sha256(b'fixture notices').hexdigest()}}))
         subprocess.run(['/usr/bin/xattr', '-w', 'com.osborn.vox.fixture', 'fixture-value', str(app_bin / 'VoxLog')], check=True)
         split_root = base / 'split-media'
         produced = subprocess.run([sys.executable, str(root / 'scripts/build_split_model_media.py'),
@@ -106,6 +115,31 @@ def main():
         assert (split_root / 'Vox Agent.app/Contents/MacOS/VoxLog').read_bytes() == (app_bin / 'VoxLog').read_bytes()
         assert not (split_root / 'Vox Agent.app/Contents/Resources/Models').exists()
         assert (split_root / 'STAGING-VERIFIED.json').is_file()
+        # Prepare one common App from a cloud fixture, then feed it to both media lanes.
+        cloud_app = base / 'Cloud.app'
+        shutil.copytree(fixture_app, cloud_app)
+        (cloud_app / 'Contents/Resources/QWEN_RUNTIME_PREPARED.json').unlink()
+        shutil.rmtree(cloud_app / 'Contents/Resources/QwenRuntimeLicenses')
+        (cloud_app / 'Contents/MacOS/qwen3-asr-server').unlink()  # Owned fixture only.
+        supplied_helper = base / 'supplied-runtime-helper'
+        supplied_helper.write_bytes(b'synthetic runtime helper NEVER EXECUTE')
+        supplied_helper.chmod(0o755)
+        notices = base / 'runtime-notices'
+        notices.mkdir()
+        (notices / 'LICENSE.txt').write_text('synthetic license fixture, not real license evidence')
+        common_app = base / 'Common.app'
+        prepared = subprocess.run([sys.executable, str(root / 'scripts/prepare_common_asr_app.py'),
+                                   '--source-app', str(cloud_app), '--runtime-helper', str(supplied_helper),
+                                   '--runtime-notices', str(notices), '--output-app', str(common_app)],
+                                  check=True, capture_output=True, text=True, timeout=30)
+        assert json.loads(prepared.stdout)['requires_signing'] is True
+        assert not (cloud_app / 'Contents/MacOS/qwen3-asr-server').exists()
+        assert (common_app / 'Contents/MacOS/qwen3-asr-server').read_bytes() == supplied_helper.read_bytes()
+        common_media = base / 'common-offline-media'
+        subprocess.run([sys.executable, str(root / 'scripts/build_split_model_media.py'), '--cli', str(fixture_binary),
+                        '--source-app', str(common_app), '--model-source', str(fixture_source), '--output', str(common_media)],
+                       check=True, capture_output=True, text=True, timeout=30)
+        assert (common_media / 'STAGING-VERIFIED.json').is_file()
         store = base / "store"
         source = base / "source"
         store.mkdir(mode=0o700)

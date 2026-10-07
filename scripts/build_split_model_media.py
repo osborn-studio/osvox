@@ -11,7 +11,7 @@ import stat
 import subprocess
 import sys
 
-from split_media_manifest import assets_inventory
+from split_media_manifest import assets_inventory, verify_runtime_preparation
 from verify_app_equivalence import inventory, verify as verify_equivalence
 from verify_small_app_bundle import verify as verify_small_app
 
@@ -38,7 +38,7 @@ def build(source_app: Path, model_source: Path, output: Path, cli: Path):
     if not model_source.is_dir() or model_source.is_symlink():
         raise ValueError('Ordinary model source required')
     expected = json.loads((source_app / 'Contents/Resources/QWEN_MODEL_CATALOG.json').read_text())
-    if set(expected) != {'model_id', 'revision', 'digest'} or any(not isinstance(v, str) or not v for v in expected.values()):
+    if not isinstance(expected, dict) or set(expected) != {'model_id', 'revision', 'digest'} or any(not isinstance(v, str) or not v for v in expected.values()):
         raise ValueError('Prepared App catalog identity required')
     verify_small_app(source_app)
     before = inventory(source_app)
@@ -48,6 +48,7 @@ def build(source_app: Path, model_source: Path, output: Path, cli: Path):
     helper_info = helper.lstat()
     if not stat.S_ISREG(helper_info.st_mode) or not helper_info.st_mode & 0o111:
         raise ValueError('Prepared App requires an ordinary executable Qwen helper')
+    verify_runtime_preparation(source_app, expected)
     # Presence is a packaging precondition, not evidence of helper/runtime readiness.
     output.mkdir(mode=0o700)
     copied_app = output / 'Vox Agent.app'

@@ -1,5 +1,6 @@
 """Isolated split-media producer tests; no real App/model or signing."""
 import json
+import hashlib
 from pathlib import Path
 import sys
 import shutil
@@ -23,6 +24,13 @@ def fixture(tmp_path):
     resources = app / 'Contents/Resources'
     resources.mkdir()
     (resources / 'QWEN_MODEL_CATALOG.json').write_text(json.dumps({'model_id': 'fixture', 'revision': 'fixture', 'digest': 'fixture'}))
+    licenses = resources / 'QwenRuntimeLicenses'
+    licenses.mkdir()
+    (licenses / 'LICENSE.txt').write_bytes(b'fixture notices')
+    record = {'status': 'PREPARED_REQUIRES_SIGNING', 'helper_sha256': hashlib.sha256(b'synthetic executable').hexdigest(),
+              'model_identity': {'model_id': 'fixture', 'revision': 'fixture', 'digest': 'fixture'},
+              'notice_file_sha256': {'LICENSE.txt': hashlib.sha256(b'fixture notices').hexdigest()}}
+    (resources / 'QWEN_RUNTIME_PREPARED.json').write_text(json.dumps(record))
     (parent / 'fixture-cli').write_bytes(b'fixture')
     (parent / 'fixture-cli').chmod(0o755)
     model = parent / 'original-model'
@@ -91,5 +99,31 @@ def test_missing_runtime_precondition_creates_nothing(tmp_path):
     app, model, output = fixture(tmp_path)
     (app / 'Contents/MacOS/qwen3-asr-server').unlink()
     with pytest.raises(FileNotFoundError):
+        module.build(app, model, output, app.parent / 'fixture-cli')
+    assert not output.exists()
+
+
+@pytest.mark.parametrize('fault', ['missing', 'status', 'identity', 'helper', 'notice', 'extra-notice', 'catalog-list'])
+def test_runtime_record_rejected_before_output(tmp_path, fault):
+    app, model, output = fixture(tmp_path)
+    record_path = app / 'Contents/Resources/QWEN_RUNTIME_PREPARED.json'
+    record = json.loads(record_path.read_text())
+    if fault == 'missing':
+        record_path.unlink()
+    elif fault == 'status':
+        record['status'] = 'incomplete'
+    elif fault == 'identity':
+        record['model_identity']['digest'] = 'wrong'
+    elif fault == 'helper':
+        (app / 'Contents/MacOS/qwen3-asr-server').write_bytes(b'changed helper')
+    elif fault == 'notice':
+        (app / 'Contents/Resources/QwenRuntimeLicenses/LICENSE.txt').write_bytes(b'changed notice')
+    elif fault == 'extra-notice':
+        (app / 'Contents/Resources/QwenRuntimeLicenses/NOTICE.txt').write_bytes(b'extra')
+    else:
+        (app / 'Contents/Resources/QWEN_MODEL_CATALOG.json').write_text(json.dumps(['model_id', 'revision', 'digest']))
+    if fault in {'status', 'identity'}:
+        record_path.write_text(json.dumps(record))
+    with pytest.raises((ValueError, FileNotFoundError)):
         module.build(app, model, output, app.parent / 'fixture-cli')
     assert not output.exists()
