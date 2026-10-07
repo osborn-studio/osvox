@@ -156,6 +156,9 @@ def archive(parent, plan):
             _private_directory(fd)
             exclusive_existing_lock(fd, ".admission.lock", stack)
             rows = dict(bounded_rows(fd))
+            if any(n.endswith(".lock") and n != ".admission.lock" and not LOCK.fullmatch(n)
+                   for n in rows):
+                raise ArchiveError("unknown_lock_provenance")
             # Runtime never unlinks job locks. Acquiring ALL historical job leases
             # also covers a retained directory whose original job name was renamed.
             locks = [n for n in rows if LOCK.fullmatch(n)]
@@ -212,7 +215,29 @@ def read_plan(path):
             data = source.read(262145)
         if len(data) > 262144 or identity(info) != identity(os.fstat(fd)):
             raise ArchiveError("plan_changed")
-        return json.loads(data)
+        # Bound nesting independently of Python/pytest's configurable recursion limit.
+        depth = 0
+        quoted = escaped = False
+        for byte in data:
+            if quoted:
+                if escaped:
+                    escaped = False
+                elif byte == 92:
+                    escaped = True
+                elif byte == 34:
+                    quoted = False
+            elif byte == 34:
+                quoted = True
+            elif byte in (91, 123):
+                depth += 1
+                if depth > 32:
+                    raise ArchiveError("plan_nesting_invalid")
+            elif byte in (93, 125):
+                depth -= 1
+        try:
+            return json.loads(data)
+        except RecursionError:
+            raise ArchiveError("plan_nesting_invalid") from None
     finally:
         os.close(fd)
 

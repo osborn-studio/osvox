@@ -1,0 +1,180 @@
+{
+  "loopId": "loop_fee5dcf4-7aef-4449-a745-342a3a05a284",
+  "tasks": [
+    {
+      "outcome": "success",
+      "verifyCommands": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 425,
+          "summary": "............................... [100%] 31 passed in 0.16s"
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/archive_model_checkpoints.py scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 36,
+          "summary": "All checks passed!"
+        }
+      ],
+      "evaluations": [
+        {
+          "spec_id": "verify-command-1",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (425 ms)",
+          "implicit": true
+        },
+        {
+          "spec_id": "verify-command-2",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/archive_model_checkpoints.py scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (36 ms)",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifyCommands": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 308,
+          "summary": "............................... [100%] 31 passed in 0.14s"
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/archive_model_checkpoints.py scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 12,
+          "summary": "All checks passed!"
+        }
+      ],
+      "evaluations": [
+        {
+          "spec_id": "verify-command-1",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (308 ms)",
+          "implicit": true
+        },
+        {
+          "spec_id": "verify-command-2",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/archive_model_checkpoints.py scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (12 ms)",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifyCommands": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 299,
+          "summary": "............................... [100%] 31 passed in 0.14s"
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/archive_model_checkpoints.py scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 14,
+          "summary": "All checks passed!"
+        }
+      ],
+      "evaluations": [
+        {
+          "spec_id": "verify-command-1",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (299 ms)",
+          "implicit": true
+        },
+        {
+          "spec_id": "verify-command-2",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/archive_model_checkpoints.py scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (14 ms)",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "outcome": "success",
+      "verifyCommands": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 296,
+          "summary": "............................... [100%] 31 passed in 0.13s"
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/archive_model_checkpoints.py scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 14,
+          "summary": "All checks passed!"
+        }
+      ],
+      "evaluations": [
+        {
+          "spec_id": "verify-command-1",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (296 ms)",
+          "implicit": true
+        },
+        {
+          "spec_id": "verify-command-2",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/archive_model_checkpoints.py scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_archive.py tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (14 ms)",
+          "implicit": true
+        }
+      ]
+    }
+  ],
+  "tests": "31 passed",
+  "audit": {
+    "verdict": "PASS; no concrete blocker in stated cooperative-runtime scope",
+    "actualModel": "claude-sonnet-5-5",
+    "provider": "firstParty",
+    "exit": 0,
+    "scope": "Two Python utilities, two test sources and supplied Swift cache producer; runbook snapshot reviewed before result update. Not whole-commit/release approval."
+  },
+  "sourceBindings": {
+    "scripts/inspect_model_checkpoints.py": "883a38525ac9ee59f0727e24ea675f8b2af67e2e3c69195506ff433867a69324",
+    "scripts/archive_model_checkpoints.py": "1dc98dba9ef1b7a7c2e614daa6f02130191eb81704b7fbc4a6c8ffaec1a42990",
+    "tests/test_model_checkpoint_inspection.py": "bcf76ddcdb997b710f5c7f4e9177f3a50dc7b8b6321cf5d4f72fb86d156f30b0",
+    "tests/test_model_checkpoint_archive.py": "78ea9bff5b2015de973971eaf74f5c4054dfe7ed0a2e4d5ed7c7aa2fb480f2a5",
+    "macos/VoxLog/Services/VerifiedModelDownloadCache.swift": "109326374cbb456e12975e50579b57d1e2735be99bfebc48d2ece1b880bcd83b",
+    "docs/verification/model-checkpoint-archive.md": "3961c02b62949f022dc34d9719fb78945b93edd381fbd521c08fba84433c5bc4"
+  },
+  "realCacheTouched": false,
+  "previousTimeoutsPreserved": true,
+  "currentRemoteCIQualification": "PENDING NEW HEAD; old 06a590c 8/8 does not cover archive changes"
+}

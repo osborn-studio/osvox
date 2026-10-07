@@ -1,0 +1,9 @@
+{
+  "sources": {
+    "scripts/inspect_model_checkpoints.py": "883a38525ac9ee59f0727e24ea675f8b2af67e2e3c69195506ff433867a69324",
+    "scripts/archive_model_checkpoints.py": "bde40e1d9a79d06259ee93ecc560673db5e51e1609c7ec603221ad8ad258d32e",
+    "tests/test_model_checkpoint_inspection.py": "bcf76ddcdb997b710f5c7f4e9177f3a50dc7b8b6321cf5d4f72fb86d156f30b0",
+    "tests/test_model_checkpoint_archive.py": "eee1199f63d834440cd024d4f7cda6b39a5262c4c4661b9872edcadeac2ae9d6"
+  },
+  "stdinSHA256": "90c3f9d3740b8fba9b4d2b2ea678f7e6960c618684762fa7fcebef5fa15cde68"
+}

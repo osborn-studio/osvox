@@ -18,6 +18,11 @@ jobs. Historical lock files remain; a lock-heavy container may still be blocked.
 Close Vox first. Inspect and choose only the relevant opaque entry IDs. Save the
 preview with a private umask; review it before requesting an actual operation:
 
+Use an absolute path with no symlinked ancestors (for example, a macOS `/tmp`
+alias is refused). Resolve and review the intended parent before preview; apply
+never silently redirects it. Unknown `*.lock` names cause refusal rather than
+assuming that a future runtime's lease protocol is compatible.
+
 ```sh
 umask 077
 python3 scripts/archive_model_checkpoints.py --parent /absolute/private/model-cache-parent \
@@ -60,6 +65,13 @@ preview before any further move. The receipt is intent, not an atomic transactio
 commit or a claim that all moves occurred. No automatic rollback, deletion, restore
 or quota bypass runs on failure.
 
+After SIGKILL there is no terminal output: find the sibling
+`VoxAgentModelRecovery-*` directory under the reviewed parent and inspect its
+private intent receipt. An unsupported filesystem's no-overwrite rename may fail
+after creating the archive and receipt; it preserves the original selected entries
+and reports that archive as unconfirmed. Do not interpret the directory's existence
+or the intent receipt as proof of completed moves.
+
 After successful archival, retry the explicit model operation in Vox. If its quota
 is still blocked, inspect again; active mirror jobs, accumulated historical locks,
 unknown files or other limits are separate conditions and are not silently swept.
@@ -76,11 +88,28 @@ establish receiving-device GUI acceptance, hostile same-user race safety, power-
 durability or real-user cache recovery. CI and audit evidence are source-bound;
 the previous diagnosis-only audit timeout remains recorded, not relabeled as passed.
 
-Local result: 25 tests and Ruff passed via the final osstack run; the real CLI
+Historical pre-isolation checkpoint: 25 tests and Ruff passed via that osstack run; the real CLI
 preview/apply smoke preserved synthetic bytes. Claude Code 2.1.291 responded to
 `--version`, but the requested Sonnet 5.5 medium-effort audit produced zero stdout
 and stderr before the 240-second limit. Actual provider/model and verdict remain
 UNCONFIRMED; audit NOT_PASSED. The subprocess group was stopped at the bound.
 Later defensive unsupported-symbol handling and SIGKILL validation were checked
-independently and have separate final source hashes. This code is held locally,
-not pushed or included in the previous remote CI pass.
+independently and have separate final source hashes. At that checkpoint the code was held locally and not included in the previous remote CI pass.
+
+Final local qualification: **31 tests**, Ruff and the reviewed osstack run passed.
+An isolated real Sonnet 5.5 audit and a final audit including the actual Swift cache
+producer both returned PASS, with canonicalModel claude-sonnet-5-5 and firstParty.
+Complete outputs, frozen source hashes and bounded process exit records are in
+`model-checkpoint-archive/`. Earlier zero-output timeouts remain NOT_PASSED.
+The final audit covers the five code/test sources and the pre-result runbook snapshot;
+this result paragraph was added after review, not represented as audited source.
+The static producer/path follow-up is recorded separately, without claiming runtime
+or external-tool proof. Plan JSON is limited to 256 KiB and depth 32.
+
+If an interrupted copy left public-mode entries, or prefix names lack valid UUIDs,
+the tools refuse rather than chmod, guess or sweep. A public-readable Application
+Support parent can also be refused by the stricter private-parent requirement.
+Close Vox, preserve both source and archives and request a separate owner-reviewed
+remediation plan; do not change broad Application Support permissions automatically.
+A restrictive umask may likewise produce an unusable empty archive, which is retained
+and reported unconfirmed; the documented umask 077 prevents that case.

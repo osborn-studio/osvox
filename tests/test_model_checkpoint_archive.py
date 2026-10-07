@@ -153,6 +153,60 @@ def test_private_plan_file_and_schema(storage):
         archive.archive(str(parent), {**preview, "delete": True})
 
 
+def test_no_job_lease_provenance_refuses(storage):
+    parent, root, paths = storage
+    (root / (".qwen-checkpoint-" + "a" * 64 + ".lock")).unlink()
+    preview = plan(storage)
+    with pytest.raises(archive.ArchiveError, match="job_lease_provenance_unconfirmed"):
+        archive.archive(str(parent), preview)
+    assert list(parent.iterdir()) == [root] and all(p.exists() for p in paths)
+
+
+def test_unknown_lease_refuses(storage):
+    parent, root, paths = storage
+    (root / "future-runtime.lock").touch(mode=0o600)
+    preview = plan(storage)
+    with pytest.raises(archive.ArchiveError, match="unknown_lock_provenance"):
+        archive.archive(str(parent), preview)
+    assert list(parent.iterdir()) == [root] and all(p.exists() for p in paths)
+
+
+def test_deep_json_reports_stable_failure(storage):
+    parent, root, paths = storage
+    file = parent / "deep-plan.json"
+    file.write_text("[" * 2000 + "0" + "]" * 2000)
+    file.chmod(0o600)
+    with pytest.raises(archive.ArchiveError, match="plan_nesting_invalid"):
+        archive.read_plan(str(file))
+    result = subprocess.run(
+        [sys.executable, str(Path(archive.__file__)), "--parent", str(parent),
+         "--apply-plan", str(file)], text=True, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 2 and not result.stderr
+    assert json.loads(result.stdout)["error"] == "plan_nesting_invalid"
+    assert all(p.exists() for p in paths) and not list(parent.glob("VoxAgentModelRecovery-*"))
+
+
+@pytest.mark.parametrize("value", ["[" * 2000, '\\"' + "{" * 2000])
+def test_depth_limit_ignores_json_strings(storage, value):
+    parent, _, _ = storage
+    path = parent / "string-plan.json"
+    path.write_text(json.dumps({"untrusted": value}))
+    path.chmod(0o600)
+    assert archive.read_plan(str(path)) == {"untrusted": value}
+    with pytest.raises(archive.ArchiveError, match="invalid_plan"):
+        archive.archive(str(parent), archive.read_plan(str(path)))
+
+
+def test_oversized_private_plan_refused(storage):
+    parent, _, _ = storage
+    path = parent / "large-plan.json"
+    path.write_bytes(b" " * 262145)
+    path.chmod(0o600)
+    with pytest.raises(archive.ArchiveError, match="unsafe_plan_file"):
+        archive.read_plan(str(path))
+
+
 def test_invalid_selections_and_symlinks(storage):
     parent, root, _ = storage
     for selected in [[], [{}], ["x"], ["a" * 64] * 2]:

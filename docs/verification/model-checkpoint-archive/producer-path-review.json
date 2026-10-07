@@ -1,0 +1,23 @@
+{
+  "scope": "Static repository production references and manual inspection of declared model paths; not runtime/external-tool proof",
+  "containerReferenceScan": {
+    "exit": 0,
+    "output": "scripts/archive_model_checkpoints.py:32:LOCK = re.compile(r\"^\\.qwen-checkpoint-[a-f0-9]{64}\\.lock$\")\nscripts/inspect_model_checkpoints.py:16:CONTAINER = \"VoxAgentModelDownloadCheckpoints\"\nscripts/inspect_model_checkpoints.py:18:JOB = re.compile(r\"^\\.qwen-checkpoint-[a-f0-9]{64}$\")\nscripts/inspect_model_checkpoints.py:91:                else \"retained\" if name.startswith(\".retained-job-\")\nmacos/VoxLog/Services/VerifiedModelDownloadCache.swift:21:        let name = \".qwen-checkpoint-\" + identifier\nmacos/VoxLog/Services/VerifiedModelDownloadCache.swift:24:        let containerName = \"VoxAgentModelDownloadCheckpoints\"\nmacos/VoxLog/Services/VerifiedModelDownloadCache.swift:56:        let jobs = entries.filter { $0.range(of: #\"^\\.qwen-checkpoint-[a-f0-9]{64}$\"#, options: .regularExpression) != nil }\nmacos/VoxLog/Services/VerifiedModelDownloadCache.swift:222:            guard names.count < 128, names.filter({ $0.hasPrefix(\".retained-job-\") }).count < 4 else { throw Failure.capacity }\nmacos/VoxLog/Services/VerifiedModelDownloadCache.swift:225:            guard renameatx_np(containerFD, name, containerFD, \".retained-job-\" + UUID().uuidString,\n"
+  },
+  "reviewedSourceSHA256": {
+    "macos/VoxLog/Services/ASRComponentResolver.swift": "dc4d1b88cda8e7566e018117602ec9d92ec61079d532112d461804040124864c",
+    "macos/VoxLog/Services/ModelManager.swift": "1252bdf6bd27842ca47ac528b116f6fb701c8b959fc654f25d694a81ae5c8d2d",
+    "macos/VoxLog/Services/PinnedModelDownload.swift": "60c2bc78e86ab7aefc315c4d4399ca27bd36541e0c62c5f8b3daacad2096263b",
+    "macos/VoxLog/Services/OfflineModelImporter.swift": "7c768c58c2b462404c6e46a81803767d43ea03d1dda15ac20fa6e10804e5f336",
+    "macos/VoxLog/Services/ModelStore.swift": "0772c6d8e521cac527d838f97f07f8b4809605f92f3e5cef729c155c95aec854",
+    "macos/VoxLog/Services/ModelTreeVerifier.swift": "39ea456c0dd2e98cf6156c1945a466174db6a155aa935fc5675c7556a22e4586",
+    "macos/VoxLog/Services/VerifiedModelDownloadCache.swift": "109326374cbb456e12975e50579b57d1e2735be99bfebc48d2ece1b880bcd83b"
+  },
+  "observations": [
+    "Only VerifiedModelDownloadCache defines production Swift checkpoint/container protocol. No production reference discovered deleting its job lock names outside that class. Generic/model imports remove separately named stage/download/model paths.",
+    "ASRComponentResolver selects VoxLog/Components/models/<modelID>/<manifest.digest> and explicitly declared legacy paths; ModelManager keys map to named models under VoxLog/models. Neither inspected reader enumerates ApplicationSupport children as models.",
+    "Archive sibling is outside these managed/legacy model paths. External tools and arbitrary hostile user scripts are not covered.",
+    "Private-parent requirement can over-refuse a runtime-supported public-readable ApplicationSupport parent; tool does not chmod or bypass this.",
+    "Partially copied public-mode files and malformed prefix names intentionally refuse archive and require separate reviewed remediation."
+  ]
+}
