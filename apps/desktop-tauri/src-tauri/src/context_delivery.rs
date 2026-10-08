@@ -284,6 +284,19 @@ mod tests {
         o
     }
     #[test]
+    fn text_preflight_uses_utf8_byte_boundaries() {
+        for text in ["x".repeat(8192), format!("{}xx", "语".repeat(2730))] {
+            assert_eq!(text.len(), 8192);
+            assert!(BackupPayload::new("byte-boundary".into(), "team".into(), text, None).is_ok());
+        }
+        for text in ["x".repeat(8193), "语".repeat(2731), "😀".repeat(2049)] {
+            assert!(matches!(
+                BackupPayload::new("over-boundary".into(), "team".into(), text, None),
+                Err(DeliveryError::InvalidInput)
+            ));
+        }
+    }
+    #[test]
     fn ambiguous_submission_cannot_be_reposted() {
         let mut o = owner();
         let _lease = o.reserve_submission(payload("event-1", "hello")).unwrap();

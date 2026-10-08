@@ -14,7 +14,7 @@
   "partial": {
     "T06a": "Local native-feature/error-classification implementation passes; Windows CI and opt-in cross-process credential qualification NOT_RUN.",
     "T02c": "Source/host/SKU phases implemented; full SKU exact runtime artifact qualification remains blocked.",
-    "T03": "Context baseline inventoried; precise project/private/weekly/session fixture roundtrip and UTF-8 byte boundary acceptance pending.",
+    "T03": "Server contract fixtures qualified: exact request schemas, project attribution, private/weekly DTOs, fractional JSON session, all six receipt states, HTTP failures, 3000-second recovery and UTF8 boundary checks. Client 413 draft retention and session integration still unqualified; required-level completion not claimed.",
     "T03b": "ADR and seven restart/retention tests pass; dependency T03 is incomplete, so task completion is not claimed."
   },
   "tests": {
@@ -82,5 +82,63 @@
     "Production L5 delivery approval",
     "Signing and release qualification"
   ],
-  "base_commit": "9a53aa3ce3c62d467c2b9265a08986c3131a8e05"
+  "base_commit": "9a53aa3ce3c62d467c2b9265a08986c3131a8e05",
+  "l0_snapshot_commit": "8932f49ff1381a0d955e459205fd8fb12e659fe3",
+  "last_increment": {
+    "name": "T03 server contract fixture slice",
+    "recorded_date": "2026-10-09",
+    "base_commit": "8932f49ff1381a0d955e459205fd8fb12e659fe3",
+    "task_complete": false,
+    "source_binding": {
+      "tests/test_windows_context_catalog_fixture.py": "0fa6a96864616b38fe7be3d36a268325f5f10acb78ee29721ce47edabbfb6ab6",
+      "apps/desktop-tauri/test/fixtures/context-catalog-v1.json": "688bea3312fb311f6f1ff08f8f65fde87c3f76f7a1f808ae883e6d65f1284b08",
+      "apps/desktop-tauri/src-tauri/src/context_delivery.rs": "68816bc82e3f38d3aaebc7fffc6175a952dff6209c7a6264c3cf4c47da6b2de1",
+      "docs/releases/4.2.8-GAP.md": "1f19f4ad462654acd80f9a3e153fb00cee5f8e624c91523eb9bae525c16d3a9c",
+      "engine/backup_app.py": "7dd1c9282a29d49d03929a023e7299cd475c861f6b63826b9f59cea085865f46",
+      "engine/input_backup.py": "4837684cecf78e1f51e2cf44a0be467576fd72d3c75ffbef460004e2cae96a62",
+      "engine/input_backup_worker.py": "79977bc0597d90e67a22b2c835834c76a888b8786304ccdcf19d84a4e4b761a4",
+      "engine/context_private.py": "cafd5f6da0fcd533aadffc537fa6b41e23e6bd2ac752048c25e4ccfbb4342873",
+      "engine/context_inputs.py": "deb4dd76eeb19b1f9b75dba520435ba09fc6b483e0c7c63a595de54be8e92806",
+      "engine/feishu_login.py": "e2cca663163117fc9dd4c3cb25807d802e238f1f314c9e8dc6366bef6c850eb7",
+      "tests/test_feishu_backup.py": "be27297d813d19eeeacbd829cbee62309884c452431d52bdd2a506512d27d12b",
+      "tests/test_feishu_login.py": "591ed463ce43b9c02cc97e96ff780ff4c11b7d6fe90ef0e7304f2f28a44475df",
+      "tests/test_context_inputs.py": "c611680c4f8eb4f928cb62ad83685e1d106056232b53723ced40b7bf0d0524ce",
+      "pyproject.toml": "b28353ff0acabf3e30411e35b45484776cd0bc45a081bcb41813aee0d632baa4"
+    },
+    "tests": {
+      "python_passed": 190,
+      "python_subtests_passed": 2,
+      "rust_passed": 73,
+      "rust_ignored_native": 2,
+      "fmt": "PASS",
+      "ruff": "PASS",
+      "diff_check": "PASS"
+    },
+    "osstack": {
+      "loop_id": "loop_ff348d84-6be6-4fc8-ba0c-1ea113e38a60",
+      "task_id": "task_b7319f56",
+      "outcome": "PASS",
+      "state_sha256": "0502d7ac7254782a399e60e4e4256e9064adcddcec1de1af058702ffbbf0557d"
+    },
+    "audit": {
+      "verdict": "APPROVE incremental complete supplied-source static review",
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "raw_output_sha256": "0af675e7b071d0e1e4e15716a80d1f8911b433defbb2646ef36c52f4aaed8b9d",
+      "prior_request_changes_preserved": true,
+      "closed": [
+        "B1 session JSON float types",
+        "B2 pending receipt",
+        "C1 default test collection",
+        "C2 transport calls observed"
+      ],
+      "open_deferred": [
+        "T04 server unknown versus local reservation uncertainty",
+        "T04 blocked late-poll regression",
+        "Client 413 draft retention",
+        "Windows session integration"
+      ]
+    },
+    "published": false
+  }
 }

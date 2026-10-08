@@ -1,0 +1,256 @@
+{
+  "version": 1,
+  "scope": "synthetic contracts; no native or UI qualification",
+  "schemas": {
+    "backup": {
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "title": "Eventid",
+          "type": "string"
+        },
+        "targetId": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Targetid",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 8192,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Projectid"
+        },
+        "repoSource": {
+          "anyOf": [
+            {
+              "const": "manual",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reposource"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[a-zA-Z0-9_./-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repository"
+        }
+      },
+      "required": [
+        "eventId",
+        "targetId",
+        "text"
+      ],
+      "title": "BackupInput",
+      "type": "object"
+    },
+    "private": {
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Eventid",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 8192,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "enum": [
+              "decision",
+              "progress",
+              "blocker",
+              "question",
+              "verification"
+            ],
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Tags",
+          "type": "array"
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Projectid"
+        },
+        "expectedRepositoryId": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expectedrepositoryid"
+        },
+        "visibility": {
+          "const": "private",
+          "default": "private",
+          "title": "Visibility",
+          "type": "string"
+        }
+      },
+      "required": [
+        "eventId",
+        "text"
+      ],
+      "title": "PrivateInput",
+      "type": "object"
+    }
+  },
+  "windows_text_limit": {
+    "unit": "utf8-bytes",
+    "maximum": 8192
+  },
+  "project_catalog": {
+    "version": 1,
+    "projects": [
+      {
+        "id": "p1",
+        "name": "Synthetic",
+        "repositoryId": "studio/repo"
+      }
+    ]
+  },
+  "attributed_request": {
+    "eventId": "attributed",
+    "targetId": "archive",
+    "text": "synthetic source",
+    "projectId": "p1",
+    "repoSource": "manual",
+    "repository": "studio/repo"
+  },
+  "attributed_receipt": {
+    "eventId": "attributed",
+    "status": "pending",
+    "messageId": null,
+    "attribution": {
+      "version": 1,
+      "projectId": "p1",
+      "repositoryId": "studio/repo"
+    }
+  },
+  "private_request": {
+    "eventId": "private-wire",
+    "text": "synthetic private",
+    "tags": [
+      "verification"
+    ]
+  },
+  "private_record": {
+    "version": 1,
+    "id": "<generated-uuid>",
+    "eventId": "private-wire",
+    "revision": 1,
+    "visibility": "private",
+    "evidenceKind": "user-statement",
+    "withdrawn": false,
+    "createdAt": "<utc-time>",
+    "revisionChangedAt": "<utc-time>",
+    "text": "synthetic private",
+    "tags": [
+      "verification"
+    ],
+    "projectId": null,
+    "repositoryId": null
+  },
+  "session_summary": {
+    "expiresAt": 1800003600.25,
+    "expiresIn": 3600.0,
+    "profile": {
+      "appId": "cli_test",
+      "userId": "feishu-d126b8e43942a3ff49d9525dd4cab317",
+      "orgId": "default-org",
+      "name": "Alice",
+      "tenantKey": "team",
+      "openId": "ou_alice"
+    },
+    "targetIds": [
+      "vox"
+    ]
+  },
+  "receipts": {
+    "pending": {
+      "eventId": "state-wire",
+      "status": "pending",
+      "messageId": null
+    },
+    "sending": {
+      "eventId": "state-wire",
+      "status": "sending",
+      "messageId": null
+    },
+    "delivered": {
+      "eventId": "state-wire",
+      "status": "delivered",
+      "messageId": "om_synthetic"
+    },
+    "unknown": {
+      "eventId": "state-wire",
+      "status": "unknown",
+      "messageId": null
+    },
+    "rejected": {
+      "eventId": "state-wire",
+      "status": "rejected",
+      "messageId": null
+    },
+    "blocked": {
+      "eventId": "state-wire",
+      "status": "blocked",
+      "messageId": null
+    }
+  }
+}
