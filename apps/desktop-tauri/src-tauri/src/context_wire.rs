@@ -85,10 +85,32 @@ struct Attribution {
     repository_id: String,
 }
 
+/// Content-validated receipt bound to a frozen request. Not an authentication proof;
+/// the future transport must also enforce HTTP status and session-lease authority.
+/// Its private fields prevent bypassing decoding with a raw state.
+/// The following positive example checks the same imports and constructor used
+/// by the compile-fail example, and demonstrates the public decoding boundary.
+/// ```
+/// use vox_agent_desktop_tauri_lib::context_wire::decode_receipt;
+/// use vox_agent_desktop_tauri_lib::context_delivery::{DeliveryState, BackupPayload};
+/// let payload = BackupPayload::new("e".into(), "t".into(), "synthetic".into(), None).unwrap();
+/// let receipt = decode_receipt(br#"{"eventId":"e","status":"pending"}"#, &payload).unwrap();
+/// assert_eq!(receipt.state(), DeliveryState::Pending);
+/// ```
+/// ```compile_fail
+/// use vox_agent_desktop_tauri_lib::context_wire::VerifiedReceipt;
+/// use vox_agent_desktop_tauri_lib::context_delivery::{DeliveryState, BackupPayload};
+/// let payload = BackupPayload::new("e".into(), "t".into(), "synthetic".into(), None).unwrap();
+/// let _ = VerifiedReceipt { state: DeliveryState::Delivered, payload };
+/// ```
 pub struct VerifiedReceipt {
     state: DeliveryState,
+    payload: BackupPayload,
 }
 impl VerifiedReceipt {
+    pub(crate) fn matches(&self, payload: &BackupPayload) -> bool {
+        &self.payload == payload
+    }
     pub fn state(&self) -> DeliveryState {
         self.state
     }
@@ -107,10 +129,7 @@ pub fn decode_receipt(bytes: &[u8], payload: &BackupPayload) -> Result<VerifiedR
         (Some(project), Some(a))
             if a.version == 1
                 && a.project_id == project.id()
-                && a.repository_id == project.repository() =>
-        {
-            ()
-        }
+                && a.repository_id == project.repository() => {}
         _ => return Err(WireError::InvalidReceipt),
     }
     let state = match r.status.as_str() {
@@ -123,12 +142,15 @@ pub fn decode_receipt(bytes: &[u8], payload: &BackupPayload) -> Result<VerifiedR
         {
             DeliveryState::Delivered
         }
+        "unknown" => DeliveryState::ServerUnknown,
         "blocked" => DeliveryState::Blocked,
         "rejected" => DeliveryState::Rejected,
-        "conflict" => DeliveryState::Conflict,
         _ => return Err(WireError::InvalidReceipt),
     };
-    Ok(VerifiedReceipt { state })
+    Ok(VerifiedReceipt {
+        state,
+        payload: payload.clone(),
+    })
 }
 
 #[cfg(test)]
@@ -159,6 +181,31 @@ mod tests {
             let receipt = serde_json::to_vec(&case["receipt"]).unwrap();
             assert!(decode_receipt(&receipt, &p).is_ok());
         }
+    }
+    #[test]
+    fn all_server_fixture_states_decode_and_conflict_is_not_a_receipt() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../test/fixtures/context-catalog-v1.json"))
+                .unwrap();
+        let p = BackupPayload::new(
+            "state-wire".into(),
+            "archive".into(),
+            "synthetic".into(),
+            None,
+        )
+        .unwrap();
+        for (name, expected) in [
+            ("pending", DeliveryState::Pending),
+            ("sending", DeliveryState::Sending),
+            ("unknown", DeliveryState::ServerUnknown),
+            ("delivered", DeliveryState::Delivered),
+            ("blocked", DeliveryState::Blocked),
+            ("rejected", DeliveryState::Rejected),
+        ] {
+            let bytes = serde_json::to_vec(&fixture["receipts"][name]).unwrap();
+            assert_eq!(decode_receipt(&bytes, &p).unwrap().state(), expected);
+        }
+        assert!(decode_receipt(br#"{"eventId":"state-wire","status":"conflict"}"#, &p).is_err());
     }
     #[test]
     fn emits_only_server_fields_and_frozen_project_attribution() {

@@ -15,7 +15,8 @@
     "T06a": "Local native-feature/error-classification implementation passes; Windows CI and opt-in cross-process credential qualification NOT_RUN.",
     "T02c": "Source/host/SKU phases implemented; full SKU exact runtime artifact qualification remains blocked.",
     "T03": "Server contract fixtures qualified: exact request schemas, project attribution, private/weekly DTOs, fractional JSON session, all six receipt states, HTTP failures, 3000-second recovery and UTF8 boundary checks. Client 413 draft retention and session integration still unqualified; required-level completion not claimed.",
-    "T03b": "ADR and seven restart/retention tests pass; dependency T03 is incomplete, so task completion is not claimed."
+    "T03b": "ADR and seven restart/retention tests pass; dependency T03 is incomplete, so task completion is not claimed.",
+    "T04": "Unqualified pre-integration source candidate: privately decoded receipt capability, local full-payload binding, server unknown distinct from local Unconfirmed, blocked terminal guard and stale receipt classification locally verified. T03 required level remains unmet; T05 HTTP/session authority and T06 identity integration not qualified. Not formal T04 completion."
   },
   "tests": {
     "python_passed": 202,
@@ -140,5 +141,61 @@
       ]
     },
     "published": false
-  }
+  },
+  "source_candidates": [
+    {
+      "name": "receipt-library-candidate",
+      "base_commit": "87f5e97b9d986909cb0b038d3c8a1abaf446ab3b",
+      "task": "T04",
+      "formal_dependency_satisfied": false,
+      "task_completed": false,
+      "source_binding": {
+        "apps/desktop-tauri/src-tauri/src/context_delivery.rs": "1086572de9f164a29e56b3184fac291b592d3c0870a08fc25bf32a73c919a222",
+        "apps/desktop-tauri/src-tauri/src/context_wire.rs": "61426de37d01872dc7b09217024dc1c6af25ad86b9f2d725871c07a581ac0cbd",
+        "docs/releases/4.2.8-GAP.md": "c8fe3a0ce0810f318f601ead09f9eb9adf6461eb36cb61fe29b9768d89271199",
+        "apps/desktop-tauri/test/fixtures/context-catalog-v1.json": "688bea3312fb311f6f1ff08f8f65fde87c3f76f7a1f808ae883e6d65f1284b08",
+        "apps/desktop-tauri/test/fixtures/context-backup-wire-v1.json": "c60f2465d46caa14e3b57ad461e8c9a1cac231913fbae1ba5eafc990ad951f13",
+        "engine/input_backup.py": "4837684cecf78e1f51e2cf44a0be467576fd72d3c75ffbef460004e2cae96a62",
+        "engine/backup_app.py": "7dd1c9282a29d49d03929a023e7299cd475c861f6b63826b9f59cea085865f46",
+        "tests/test_windows_context_catalog_fixture.py": "0fa6a96864616b38fe7be3d36a268325f5f10acb78ee29721ce47edabbfb6ab6",
+        "apps/desktop-tauri/src-tauri/src/lib.rs": "ee8ebb91b55801226a3af7a1d0fa83de95e8ad27ebe29729a443bdcc87160efc"
+      },
+      "tests": {
+        "rust_unit_passed": 79,
+        "rust_doctest_passed": 2,
+        "rust_native_ignored": 2,
+        "python_passed": 12,
+        "python_subtests_passed": 2,
+        "fmt": "PASS",
+        "diff_check": "PASS"
+      },
+      "audit": {
+        "verdict": "APPROVE unqualified incremental pure-library candidate",
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "output_sha256": "09693a6c635b40de40c4b96e5659615e7ee54a162095b5243ce4d514efecd2dd",
+        "static_only": true
+      },
+      "osstack": {
+        "loop_id": "loop_41b6003f-f986-40bc-91a0-b8505a26deb1",
+        "final_task_id": "task_1ebac6fe",
+        "outcome": "PASS",
+        "state_sha256": "54fc3fb0cc0cab5792b75da96df0a271fb0bfebf411aa8c17b5455701dcd457f"
+      },
+      "fixed_in_candidate": [
+        "Server unknown decode and state distinction",
+        "Blocked late-receipt regression",
+        "Raw state cannot bypass receipt boundary",
+        "Wrong request capability rejected"
+      ],
+      "remaining": [
+        "HTTP provenance and status handling",
+        "Identity/session authority",
+        "413 draft retention",
+        "Persistent encrypted journal and capacity management",
+        "Native and release qualification"
+      ],
+      "pushed": false
+    }
+  ]
 }

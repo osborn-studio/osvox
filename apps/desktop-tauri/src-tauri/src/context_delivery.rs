@@ -1,5 +1,6 @@
 //! Context submission ownership core. No HTTP, credential, persistence or UI adapter yet.
 //! A future adapter must persist the reservation before performing a POST.
+use crate::context_wire::VerifiedReceipt;
 use std::collections::BTreeMap;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -88,7 +89,10 @@ impl BackupPayload {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeliveryState {
-    Unknown,
+    /// Locally reserved; no matching server receipt has been observed.
+    Unconfirmed,
+    /// Server accepted the event but cannot confirm delivery outcome.
+    ServerUnknown,
     Pending,
     Sending,
     Delivered,
@@ -105,6 +109,8 @@ pub enum DeliveryError {
     Capacity,
     StaleLease,
     InvalidReceipt,
+    /// A well-formed delayed observation cannot replace a terminal outcome.
+    StaleReceipt,
 }
 
 // No actor ID from a mutation body: this key must come from a trusted Rust auth owner,
@@ -127,11 +133,14 @@ impl SubmissionLease {
 pub struct ReceiptLease {
     generation: u64,
     owner: String,
-    event_id: String,
+    payload: BackupPayload,
 }
 impl ReceiptLease {
     pub fn event_id(&self) -> &str {
-        &self.event_id
+        self.payload.event_id()
+    }
+    pub fn payload(&self) -> &BackupPayload {
+        &self.payload
     }
 }
 
@@ -186,7 +195,7 @@ impl ContextDeliveryOwner {
             key,
             OwnedRecord {
                 payload: payload.clone(),
-                state: DeliveryState::Unknown,
+                state: DeliveryState::Unconfirmed,
             },
         );
         Ok(SubmissionLease {
@@ -206,10 +215,10 @@ impl ContextDeliveryOwner {
     pub fn apply_acceptance(
         &mut self,
         lease: SubmissionLease,
-        event_id: &str,
+        receipt: VerifiedReceipt,
     ) -> Result<(), DeliveryError> {
         self.check_owner(&lease.owner, lease.generation)?;
-        if lease.payload.event_id != event_id {
+        if !receipt.matches(&lease.payload) {
             return Err(DeliveryError::InvalidReceipt);
         }
         let record = self
@@ -219,8 +228,8 @@ impl ContextDeliveryOwner {
         if record.payload != lease.payload {
             return Err(DeliveryError::Conflict);
         }
-        if record.state == DeliveryState::Unknown {
-            record.state = DeliveryState::Pending;
+        if record.state == DeliveryState::Unconfirmed {
+            record.state = receipt.state();
         }
         Ok(())
     }
@@ -235,31 +244,39 @@ impl ContextDeliveryOwner {
         }
         Ok(ReceiptLease {
             generation: self.generation,
-            owner,
-            event_id: event_id.to_string(),
+            owner: owner.clone(),
+            payload: self.records[&(owner.clone(), event_id.to_string())]
+                .payload
+                .clone(),
         })
     }
     pub fn apply_readback(
         &mut self,
         lease: ReceiptLease,
-        event_id: &str,
-        state: DeliveryState,
+        receipt: VerifiedReceipt,
     ) -> Result<(), DeliveryError> {
         self.check_owner(&lease.owner, lease.generation)?;
-        if lease.event_id != event_id || state == DeliveryState::Unknown {
+        if !receipt.matches(&lease.payload) {
             return Err(DeliveryError::InvalidReceipt);
         }
         let record = self
             .records
-            .get_mut(&(lease.owner, lease.event_id))
+            .get_mut(&(lease.owner, lease.payload.event_id.clone()))
             .ok_or(DeliveryError::InvalidReceipt)?;
+        if record.payload != lease.payload {
+            return Err(DeliveryError::InvalidReceipt);
+        }
+        let state = receipt.state();
         // Delayed polls cannot regress a terminal result.
         if matches!(
             record.state,
-            DeliveryState::Delivered | DeliveryState::Conflict | DeliveryState::Rejected
+            DeliveryState::Delivered
+                | DeliveryState::Conflict
+                | DeliveryState::Rejected
+                | DeliveryState::Blocked
         ) && record.state != state
         {
-            return Err(DeliveryError::InvalidReceipt);
+            return Err(DeliveryError::StaleReceipt);
         }
         record.state = state;
         Ok(())
@@ -277,6 +294,19 @@ mod tests {
     use super::*;
     fn payload(id: &str, text: &str) -> BackupPayload {
         BackupPayload::new(id.into(), "team".into(), text.into(), None).unwrap()
+    }
+    fn receipt(event: &str, state: DeliveryState) -> VerifiedReceipt {
+        let status = match state {
+            DeliveryState::Pending => "pending",
+            DeliveryState::Sending => "sending",
+            DeliveryState::Delivered => "delivered",
+            DeliveryState::ServerUnknown => "unknown",
+            DeliveryState::Blocked => "blocked",
+            DeliveryState::Rejected => "rejected",
+            _ => panic!("not a server receipt state"),
+        };
+        let bytes = serde_json::to_vec(&serde_json::json!({"eventId":event,"status":status,"messageId":if state == DeliveryState::Delivered { Some("om_test") } else { None }})).unwrap();
+        crate::context_wire::decode_receipt(&bytes, &payload(event, "hello")).unwrap()
     }
     fn owner() -> ContextDeliveryOwner {
         let mut o = ContextDeliveryOwner::new(4);
@@ -300,7 +330,7 @@ mod tests {
     fn ambiguous_submission_cannot_be_reposted() {
         let mut o = owner();
         let _lease = o.reserve_submission(payload("event-1", "hello")).unwrap();
-        assert_eq!(o.state("event-1"), Some(DeliveryState::Unknown));
+        assert_eq!(o.state("event-1"), Some(DeliveryState::Unconfirmed));
         assert!(matches!(
             o.reserve_submission(payload("event-1", "hello")),
             Err(DeliveryError::AlreadyReserved)
@@ -319,7 +349,8 @@ mod tests {
     fn accepted_is_not_delivered() {
         let mut o = owner();
         let l = o.reserve_submission(payload("event-1", "hello")).unwrap();
-        o.apply_acceptance(l, "event-1").unwrap();
+        o.apply_acceptance(l, receipt("event-1", DeliveryState::Pending))
+            .unwrap();
         assert_eq!(o.state("event-1"), Some(DeliveryState::Pending));
     }
     #[test]
@@ -327,10 +358,127 @@ mod tests {
         let mut o = owner();
         let post = o.reserve_submission(payload("event-1", "hello")).unwrap();
         let poll = o.reserve_readback("event-1").unwrap();
-        o.apply_readback(poll, "event-1", DeliveryState::Delivered)
+        o.apply_readback(poll, receipt("event-1", DeliveryState::Delivered))
             .unwrap();
-        o.apply_acceptance(post, "event-1").unwrap();
+        o.apply_acceptance(post, receipt("event-1", DeliveryState::Pending))
+            .unwrap();
         assert_eq!(o.state("event-1"), Some(DeliveryState::Delivered));
+    }
+    #[test]
+    fn server_unknown_is_readable_and_late_acceptance_does_not_reset_it() {
+        let mut o = owner();
+        let post = o.reserve_submission(payload("event-1", "hello")).unwrap();
+        assert_eq!(o.state("event-1"), Some(DeliveryState::Unconfirmed));
+        let poll = o.reserve_readback("event-1").unwrap();
+        o.apply_readback(poll, receipt("event-1", DeliveryState::ServerUnknown))
+            .unwrap();
+        o.apply_acceptance(post, receipt("event-1", DeliveryState::Pending))
+            .unwrap();
+        assert_eq!(o.state("event-1"), Some(DeliveryState::ServerUnknown));
+        assert!(matches!(
+            o.reserve_submission(payload("event-1", "hello")),
+            Err(DeliveryError::AlreadyReserved)
+        ));
+    }
+    #[test]
+    fn blocked_never_regresses_on_late_pending_sending_or_unknown() {
+        for late in [
+            DeliveryState::Pending,
+            DeliveryState::Sending,
+            DeliveryState::ServerUnknown,
+        ] {
+            let mut o = owner();
+            let post = o.reserve_submission(payload("event-1", "hello")).unwrap();
+            let first = o.reserve_readback("event-1").unwrap();
+            let stale = o.reserve_readback("event-1").unwrap();
+            o.apply_readback(first, receipt("event-1", DeliveryState::Blocked))
+                .unwrap();
+            assert_eq!(
+                o.apply_readback(stale, receipt("event-1", late)),
+                Err(DeliveryError::StaleReceipt)
+            );
+            o.apply_acceptance(post, receipt("event-1", DeliveryState::Pending))
+                .unwrap();
+            assert_eq!(o.state("event-1"), Some(DeliveryState::Blocked));
+        }
+    }
+    #[test]
+    fn every_terminal_state_rejects_late_nonterminal_observations() {
+        for terminal in [
+            DeliveryState::Delivered,
+            DeliveryState::Rejected,
+            DeliveryState::Blocked,
+        ] {
+            for late in [
+                DeliveryState::Pending,
+                DeliveryState::Sending,
+                DeliveryState::ServerUnknown,
+            ] {
+                let mut o = owner();
+                o.reserve_submission(payload("event-1", "hello")).unwrap();
+                let first = o.reserve_readback("event-1").unwrap();
+                let stale = o.reserve_readback("event-1").unwrap();
+                o.apply_readback(first, receipt("event-1", terminal))
+                    .unwrap();
+                assert_eq!(
+                    o.apply_readback(stale, receipt("event-1", late)),
+                    Err(DeliveryError::StaleReceipt)
+                );
+                assert_eq!(o.state("event-1"), Some(terminal));
+            }
+        }
+    }
+    #[test]
+    fn unordered_nonterminal_receipts_do_not_claim_monotonic_progress() {
+        let mut o = owner();
+        o.reserve_submission(payload("event-1", "hello")).unwrap();
+        for state in [
+            DeliveryState::Sending,
+            DeliveryState::Pending,
+            DeliveryState::ServerUnknown,
+            DeliveryState::Pending,
+        ] {
+            let lease = o.reserve_readback("event-1").unwrap();
+            o.apply_readback(lease, receipt("event-1", state)).unwrap();
+            assert_eq!(o.state("event-1"), Some(state));
+        }
+    }
+    #[test]
+    fn receipts_are_bound_to_full_frozen_payload_not_only_event_id() {
+        for other in [
+            BackupPayload::new(
+                "event-1".into(),
+                "other-target".into(),
+                "hello".into(),
+                None,
+            )
+            .unwrap(),
+            payload("event-1", "changed text"),
+            BackupPayload::new(
+                "event-1".into(),
+                "team".into(),
+                "hello".into(),
+                Some(ProjectSnapshot::new("other".into(), "studio/repo".into()).unwrap()),
+            )
+            .unwrap(),
+        ] {
+            let attribution = other.project().map(|p| serde_json::json!({"version":1,"projectId":p.id(),"repositoryId":p.repository()}));
+            let bytes = serde_json::to_vec(&serde_json::json!({"eventId":"event-1","status":"pending","attribution":attribution})).unwrap();
+            let mut o = owner();
+            let post = o.reserve_submission(payload("event-1", "hello")).unwrap();
+            let poll = o.reserve_readback("event-1").unwrap();
+            let wrong = crate::context_wire::decode_receipt(&bytes, &other).unwrap();
+            assert_eq!(
+                o.apply_acceptance(post, wrong),
+                Err(DeliveryError::InvalidReceipt)
+            );
+            let wrong = crate::context_wire::decode_receipt(&bytes, &other).unwrap();
+            assert_eq!(
+                o.apply_readback(poll, wrong),
+                Err(DeliveryError::InvalidReceipt)
+            );
+            assert_eq!(o.state("event-1"), Some(DeliveryState::Unconfirmed));
+        }
     }
     #[test]
     fn account_switch_rejects_old_post_response() {
@@ -338,7 +486,7 @@ mod tests {
         let l = o.reserve_submission(payload("event-1", "hello")).unwrap();
         o.set_authenticated_scope(Some("account-B".into())).unwrap();
         assert_eq!(
-            o.apply_acceptance(l, "event-1"),
+            o.apply_acceptance(l, receipt("event-1", DeliveryState::Pending)),
             Err(DeliveryError::StaleLease)
         );
         assert_eq!(o.state("event-1"), None);
@@ -351,7 +499,7 @@ mod tests {
         o.set_authenticated_scope(None).unwrap();
         o.set_authenticated_scope(Some("account-A".into())).unwrap();
         assert_eq!(
-            o.apply_readback(l, "event-1", DeliveryState::Delivered),
+            o.apply_readback(l, receipt("event-1", DeliveryState::Delivered)),
             Err(DeliveryError::StaleLease)
         );
     }
@@ -361,11 +509,11 @@ mod tests {
         o.reserve_submission(payload("event-1", "hello")).unwrap();
         let first = o.reserve_readback("event-1").unwrap();
         let stale = o.reserve_readback("event-1").unwrap();
-        o.apply_readback(first, "event-1", DeliveryState::Delivered)
+        o.apply_readback(first, receipt("event-1", DeliveryState::Delivered))
             .unwrap();
         assert_eq!(
-            o.apply_readback(stale, "event-1", DeliveryState::Pending),
-            Err(DeliveryError::InvalidReceipt)
+            o.apply_readback(stale, receipt("event-1", DeliveryState::Pending)),
+            Err(DeliveryError::StaleReceipt)
         );
     }
     #[test]
@@ -374,10 +522,10 @@ mod tests {
         o.reserve_submission(payload("event-1", "hello")).unwrap();
         let l = o.reserve_readback("event-1").unwrap();
         assert_eq!(
-            o.apply_readback(l, "event-2", DeliveryState::Delivered),
+            o.apply_readback(l, receipt("event-2", DeliveryState::Delivered)),
             Err(DeliveryError::InvalidReceipt)
         );
-        assert_eq!(o.state("event-1"), Some(DeliveryState::Unknown));
+        assert_eq!(o.state("event-1"), Some(DeliveryState::Unconfirmed));
     }
     #[test]
     fn snapshot_frozen_in_lease_and_payload_change_conflicts() {
