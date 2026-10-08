@@ -1,0 +1,69 @@
+{
+  "taskId": "T01c",
+  "scope": "Context/three-column subset only, not full macOS inventory",
+  "baselineCommit": "36212e01810714583bc522eddd6b5b6d23436b52",
+  "publishedBaseline": "macOS4.2.7",
+  "files": {
+    "macos/VoxLog/UI/Chat/ChatWindowView.swift": {
+      "sha256": "ba69285e8c3877a277ea014e646cfebdfd0902a5e9d66fcf498ff4b25e3614ba",
+      "readback_from_commit": "36212e01810714583bc522eddd6b5b6d23436b52"
+    },
+    "macos/VoxLog/Services/InputBackupClient.swift": {
+      "sha256": "5601bf83eb205f8602242207f963bf9d537c1fe745036922e45143221f87053e",
+      "readback_from_commit": "36212e01810714583bc522eddd6b5b6d23436b52"
+    },
+    "engine/backup_app.py": {
+      "sha256": "7dd1c9282a29d49d03929a023e7299cd475c861f6b63826b9f59cea085865f46",
+      "readback_from_commit": "36212e01810714583bc522eddd6b5b6d23436b52"
+    },
+    "engine/input_backup.py": {
+      "sha256": "4837684cecf78e1f51e2cf44a0be467576fd72d3c75ffbef460004e2cae96a62",
+      "readback_from_commit": "36212e01810714583bc522eddd6b5b6d23436b52"
+    },
+    "engine/context_inputs.py": {
+      "sha256": "deb4dd76eeb19b1f9b75dba520435ba09fc6b483e0c7c63a595de54be8e92806",
+      "readback_from_commit": "36212e01810714583bc522eddd6b5b6d23436b52"
+    },
+    "engine/context_private.py": {
+      "sha256": "cafd5f6da0fcd533aadffc537fa6b41e23e6bd2ac752048c25e4ccfbb4342873",
+      "readback_from_commit": "36212e01810714583bc522eddd6b5b6d23436b52"
+    },
+    "engine/feishu_login.py": {
+      "sha256": "e2cca663163117fc9dd4c3cb25807d802e238f1f314c9e8dc6366bef6c850eb7",
+      "readback_from_commit": "36212e01810714583bc522eddd6b5b6d23436b52"
+    }
+  },
+  "entries": [
+    {
+      "feature": "F10,F11",
+      "entry": "ChatWindowView.rightColumn/contextTools",
+      "behavior": "Context tools are in the right inspector, outside the center timeline/composer. Closing clears retained original snapshots; private/weekly UI warns about unsaved content."
+    },
+    {
+      "feature": "F01,F02,F05,F06",
+      "entry": "InputBackupConfiguration.teamEndpoint/teamTargetID",
+      "behavior": "Default team endpoint https://api.osbornvox.com and configured Open Context Flow destination; Send gates validate account/endpoint/destination, never starts agent or replays local history."
+    },
+    {
+      "feature": "F05,F06,F07,F10",
+      "entry": "GET /v1/context-projects; POST /v1/input-backups; GET /v1/input-backups/{event_id}; GET /v1/context-inputs",
+      "behavior": "Authenticated org/actor scopes; 202 acceptance differs from delivered receipt. Retained input attribution and repository snapshot remain frozen."
+    },
+    {
+      "feature": "F08,F09",
+      "entry": "context_private routes and GET /v1/context-weekly-draft",
+      "behavior": "Full-parity source reference only; excluded from Preview dependency closure per D1."
+    },
+    {
+      "feature": "F12",
+      "entry": "engine.feishu_login",
+      "behavior": "Existing native login/session source reference; Windows loopback spike T24a and production L5 T49p not yet qualified."
+    }
+  ],
+  "gaps": [
+    "Windows command/session/journal/UI wiring not complete",
+    "No Windows installation, GUI, native API or production behavior acceptance",
+    "Source readback is not physical macOS/Windows acceptance"
+  ],
+  "verification": "readonly git show comparison with published source; no device commands"
+}

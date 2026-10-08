@@ -1,9 +1,7 @@
 name: Release DMG
 
 on:
-  push:
-    tags:
-      - "v*"
+  # Manual-only: Windows preview tags must never start a macOS release build.
   workflow_dispatch:
     inputs:
       version:
@@ -12,7 +10,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-dmg-${{ github.ref }}
@@ -83,16 +81,3 @@ jobs:
             dist/VoxAgent-v${{ steps.release.outputs.version }}-cloud.dmg
             dist/SHA256SUMS.txt
           if-no-files-found: error
-
-      # Create-only: if another publisher wins the race, fail instead of replacing
-      # their assets. Publishing/promoting the draft remains a separate acceptance step.
-      - name: Create draft release
-        if: github.event_name == 'push' && github.ref_type == 'tag' && steps.release.outputs.skip != 'true'
-        env:
-          VERSION: ${{ steps.release.outputs.version }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME"
-          "dist/VoxAgent-v${VERSION}-cloud.dmg"
-          "dist/SHA256SUMS.txt"
-          --verify-tag --draft --prerelease --latest=false
-          --title "Vox Agent $VERSION candidate" --generate-notes
