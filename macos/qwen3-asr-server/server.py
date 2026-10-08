@@ -369,7 +369,7 @@ async def dispatch_chat_completions(request: Request):
 
     try:
         body = await request.json()
-    except (ValueError, UnicodeError):
+    except (ValueError, UnicodeError, RecursionError):
         return JSONResponse({"error": "Invalid request"}, status_code=400)
     if not isinstance(body, dict) or not isinstance(body.get("messages", []), list):
         return JSONResponse({"error": "Invalid request"}, status_code=400)
@@ -411,7 +411,20 @@ async def dispatch_chat_completions(request: Request):
                 if len(pcm) % 2:
                     return JSONResponse({"error": "Invalid request"}, status_code=400)
         return await openai_compat_stream(request)
-    if any(not isinstance(message.get("content"), str) for message in messages):
+    import math
+
+    temperature = body.get("temperature", 0.7)
+    max_tokens = body.get("max_tokens", 1024)
+    if (isinstance(temperature, bool) or not isinstance(temperature, (int, float))
+            or not 0 <= temperature <= 2 or not math.isfinite(temperature)
+            or isinstance(max_tokens, bool) or not isinstance(max_tokens, int)
+            or max_tokens <= 0):
+        return JSONResponse({"error": "Invalid request"}, status_code=400)
+    if not messages or any(
+        not isinstance(message.get("content"), str)
+        or not isinstance(message.get("role"), str) or not message["role"]
+        for message in messages
+    ):
         return JSONResponse({"error": "Invalid request"}, status_code=400)
     return await chat_completions(body)
 
