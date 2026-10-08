@@ -196,7 +196,6 @@ async def transcribe_http(request: Request):
     return {"text": text}
 
 
-@app.post("/v1/chat/completions")
 async def openai_compat_stream(request: Request):
     """OpenAI-compatible streaming endpoint for ASR.
 
@@ -320,12 +319,12 @@ def _load_llm(model_path: str):
     return _llm
 
 
-@app.post("/v1/chat/completions")
 async def chat_completions(request: dict):
     if _llm_disabled:
         return {"error": "LLM disabled", "choices": [{"message": {"content": ""}}]}
     if _llm is None and not _llm_model_path:
-        return {"error": "LLM not configured"}, 503
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"error": "LLM not configured"}, status_code=503)
 
     messages = request.get("messages", [])
     temperature = request.get("temperature", 0.7)
@@ -363,12 +362,80 @@ async def chat_completions(request: dict):
     return result
 
 
+@app.post("/v1/chat/completions")
+async def dispatch_chat_completions(request: Request):
+    """Keep audio compatibility and local text chat behind one unambiguous route."""
+    from fastapi.responses import JSONResponse
+
+    try:
+        body = await request.json()
+    except (ValueError, UnicodeError):
+        return JSONResponse({"error": "Invalid request"}, status_code=400)
+    if not isinstance(body, dict) or not isinstance(body.get("messages", []), list):
+        return JSONResponse({"error": "Invalid request"}, status_code=400)
+    messages = body.get("messages", [])
+    if any(not isinstance(message, dict) for message in messages):
+        return JSONResponse({"error": "Invalid request"}, status_code=400)
+    has_audio = any(
+        isinstance(message.get("content"), list)
+        and any(isinstance(part, dict) and "input_audio" in part
+                for part in message["content"])
+        for message in messages
+    )
+    if "stream" in body and not isinstance(body["stream"], bool):
+        return JSONResponse({"error": "Invalid request"}, status_code=400)
+    if has_audio:
+        import base64
+        import binascii
+
+        for message in messages:
+            content = message.get("content", "")
+            if not isinstance(content, (str, list)):
+                return JSONResponse({"error": "Invalid request"}, status_code=400)
+            if not isinstance(content, list):
+                continue
+            for part in content:
+                if not isinstance(part, dict):
+                    return JSONResponse({"error": "Invalid request"}, status_code=400)
+                if "input_audio" not in part:
+                    continue
+                audio = part["input_audio"]
+                if not isinstance(audio, dict) or not isinstance(audio.get("data"), str):
+                    return JSONResponse({"error": "Invalid request"}, status_code=400)
+                encoded = audio["data"].split(";base64,", 1)[-1]
+                try:
+                    decoded = base64.b64decode(encoded, validate=True)
+                except (ValueError, binascii.Error):
+                    return JSONResponse({"error": "Invalid request"}, status_code=400)
+                pcm = decoded[44:] if decoded[:4] == b"RIFF" else decoded
+                if len(pcm) % 2:
+                    return JSONResponse({"error": "Invalid request"}, status_code=400)
+        return await openai_compat_stream(request)
+    if any(not isinstance(message.get("content"), str) for message in messages):
+        return JSONResponse({"error": "Invalid request"}, status_code=400)
+    return await chat_completions(body)
+
+
 # --- Main ---
 
 def find_free_port():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+def runtime_self_check():
+    """Exercise packaged native resources without opening models or a listener."""
+    import mlx.core as mx
+    from mlx_qwen3_asr import Session
+    from llama_cpp import Llama
+
+    result = mx.multiply(mx.array([2, 3]), mx.array([4, 5]), stream=mx.gpu)
+    mx.eval(result)
+    if result.tolist() != [8, 15] or not callable(Session.transcribe) or not callable(Llama):
+        raise RuntimeError("runtime_self_check_failed")
+    return {"status": "runtime_resources_passed", "model_loaded": False,
+            "listener_started": False, "metal_result": result.tolist()}
 
 
 def main():
@@ -378,11 +445,22 @@ def main():
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
     parser = argparse.ArgumentParser(description="Qwen3-ASR Server")
-    parser.add_argument("--model-path", required=True, help="Path to Qwen3-ASR model directory")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--model-path", help="Path to Qwen3-ASR model directory")
+    mode.add_argument("--runtime-self-check", action="store_true",
+                      help="Check native runtime resources without model files or a listener")
     parser.add_argument("--port", type=int, default=0, help="0 = auto-assign")
     parser.add_argument("--hotwords-file", default="", help="Legacy compatibility argument; local generative ASR ignores vocabulary hints")
     parser.add_argument("--llm-model", default="", help="Path to GGUF LLM model for local chat completions")
     args = parser.parse_args()
+
+    if args.runtime_self_check:
+        try:
+            print(json.dumps(runtime_self_check()), flush=True)
+        except Exception:
+            print(json.dumps({"status": "runtime_self_check_failed"}), flush=True)
+            raise SystemExit(1)
+        return
 
     _model_path = args.model_path
 
