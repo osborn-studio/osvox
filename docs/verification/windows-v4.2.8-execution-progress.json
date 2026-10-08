@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "recorded_date": "2026-10-09",
+  "scope": "Windows v4.2.8 L0 local slice; not product completion",
+  "overlay_sha256": "d4720c03a95917f72da281cb7141a90583705fca039661b0a41791ad908303f9",
+  "total_tasks": 85,
+  "completed_at_required_level": [
+    "T00",
+    "T47q",
+    "T01c",
+    "T02"
+  ],
+  "remaining_at_required_level": 81,
+  "partial": {
+    "T06a": "Local native-feature/error-classification implementation passes; Windows CI and opt-in cross-process credential qualification NOT_RUN.",
+    "T02c": "Source/host/SKU phases implemented; full SKU exact runtime artifact qualification remains blocked.",
+    "T03": "Context baseline inventoried; precise project/private/weekly/session fixture roundtrip and UTF-8 byte boundary acceptance pending.",
+    "T03b": "ADR and seven restart/retention tests pass; dependency T03 is incomplete, so task completion is not claimed."
+  },
+  "tests": {
+    "python_passed": 202,
+    "rust_passed": 72,
+    "rust_ignored_native": 2,
+    "node_static_contract_passed": 18,
+    "fmt": "PASS",
+    "ruff": "PASS",
+    "diff_check": "PASS"
+  },
+  "audit": {
+    "verdict": "APPROVE",
+    "kind": "static complete supplied-source review, not independently executed tests",
+    "canonicalModel": "claude-opus-5-5",
+    "provider": "firstParty",
+    "raw_output_sha256": "c0d44dd48990b19904072c0cc331ea4aedbb36d8f687c951474f538a06df5df8",
+    "binding": "18 supplied files byte-identical; release workflow differs only by independently verified trailing blank-line removal",
+    "whitespace_delta_sha256": "3dc908334c672bb7f440b98eba027ed791b4c92cd6cf9c9bdc29bd5b740870bb",
+    "limitations": [
+      "Context baseline authoring verified published commit; future test checks HEAD drift, not historical commit availability.",
+      "Malformed catalog root shape defensive catch is a nonblocking audit note; frozen overlay hash is enforced before parsing."
+    ]
+  },
+  "osstack": {
+    "loop_id": "loop_aa869464-2a33-44dc-ac47-f27b4a97937e",
+    "outcome": "PASS",
+    "task_count": 1,
+    "not_equivalent_to_catalog_completion": true,
+    "state_sha256": "3640a9aa696de0a4df8f0b4cb282d257587f030f63581daef497773ea56eb9ad"
+  },
+  "source_binding": {
+    ".github/workflows/release-dmg.yml": "b869b7636cc740f6a53bcb33a5c444927b90737293230cca362b2dd28935d0c2",
+    "apps/desktop-tauri/package.json": "51de61c0faa895ae76f586e46818df445ad47b28eea26b903d7a0e2c9680b525",
+    "apps/desktop-tauri/src-tauri/Cargo.toml": "55a51e5c5063fa3ba99de15ad776a96b73853c4d67d75254d1dad67b782572b8",
+    "apps/desktop-tauri/src-tauri/tauri.conf.json": "7267d7ae46692fc78f9c9fe121ae66c1048cb21339bdb773dcf40e721d2df6e0",
+    "apps/desktop-tauri/src-tauri/src/secrets.rs": "61c4e74b7b2b9417f6022f9b3c8e502568c616857a77c8a90d9e5ae69454bb5a",
+    "apps/desktop-tauri/src-tauri/tests/credential_crossprocess.rs": "541d78350e88b2d62120427589dfce97cdc90fa2d6ed77ebbe8641066b77cea1",
+    "scripts/windows_loop_tasks.py": "8767f902c8a8857fb96c6336f2e5c04e64380ed94eb6b331b2a942fdca89d477",
+    "tests/test_windows_loop_tasks.py": "835cb21e865b8b052a3f56756888fce1b50f868ac5a51bab36093d3572592f8e",
+    "scripts/verify_windows_release_preflight.py": "6f46138783aa708c1efb669f6cedf65408992db68df832ac40878c9bd47a8664",
+    "scripts/test_windows_release_preflight.py": "e251c5a7e8cce718b3d151a15370b3b2cb7d300ddb28211b220a1fa6c9a980d5",
+    "tests/test_windows_release_baseline.py": "bf552ee75146536a15bb2888b1e3519471383f860f2bf296ec7d2aada29df6f7",
+    "tests/test_input_backup_retention.py": "d563d6d5469a54202d21a08665fc8d3be63c086e35a6050a9cf310df95905478",
+    "docs/decisions/2026-10-08-backup-idempotency-retention-v1.md": "14843ac819dc0db7709d8172e34e8122761cfa02cc75d3081f065c42016e472b",
+    "docs/releases/4.2.8-GAP.md": "fccbf7723364aed1653346478e2c1e510023f321e1a7c7c41297978b1851220a",
+    "apps/desktop-tauri/src-tauri/Cargo.lock": "08441404bd9925b7480eae13f50b4d3bd16bbc22fba08ea34eb75cc8dc835beb",
+    "package-lock.json": "99bd3b35d83660cac99dfc33b2bd3792ba410d1e0c6532ce51bb2e12ab33992b",
+    ".gitattributes": "52abc24191e420edf40bf1898e79342141bcfdddda2d5dcbf25dd7e87e9bb23d",
+    "docs/verification/windows-v4.2.8-context-baseline.json": "c1dcb3c8590cf9a1eff0141703a7f6ca5d01d6d752850861912bcf3e008fcf3b",
+    "engine/input_backup.py": "4837684cecf78e1f51e2cf44a0be467576fd72d3c75ffbef460004e2cae96a62"
+  },
+  "publishing": {
+    "pushed": false,
+    "ci_started": false,
+    "tag_created": false,
+    "installer_built": false,
+    "budget_fresh_reconciled": false
+  },
+  "automation": "Vox remaining delivery loop deleted at user request; do not recreate",
+  "native_and_external_gates": [
+    "Windows named host and operator",
+    "Windows cross-process OS credential store",
+    "Windows installer upgrade and accessibility",
+    "Production L5 delivery approval",
+    "Signing and release qualification"
+  ],
+  "base_commit": "9a53aa3ce3c62d467c2b9265a08986c3131a8e05"
+}
