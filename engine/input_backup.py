@@ -53,6 +53,13 @@ class BackupConflict(Exception):
     pass
 
 
+# Wire contract values (see apps/desktop-tauri/test/fixtures/context-backup-wire-v2.json).
+# The worker stops retrying an unknown delivery this many seconds after its first attempt.
+RETRY_WINDOW_SECONDS = 3000
+# Maximum UTF-8 size of the rendered group message, including the sender prefix.
+RENDERED_MAX_BYTES = 8192
+
+
 class BackupTooLarge(Exception):
     pass
 
@@ -155,7 +162,7 @@ class BackupStore:
             name = (name[:120].strip() or actor).replace("<", "＜").replace(">", "＞")
             text = value.text.replace("<", "＜").replace(">", "＞")
             rendered = f"发言者：{name}\n\n{text}"
-            if len(rendered.encode("utf-8")) > 8192:
+            if len(rendered.encode("utf-8")) > RENDERED_MAX_BYTES:
                 raise BackupTooLarge()
             delivery_uuid = str(
                 uuid5(
@@ -247,9 +254,9 @@ class BackupStore:
                 """SELECT o.*, r.rendered, r.org, r.actor FROM backup_outbox o
                 JOIN backup_records r ON r.id=o.id
                 WHERE status IN ('pending','unknown') AND next_attempt<=?
-                AND (first_attempt IS NULL OR (? >= first_attempt AND ?-first_attempt<3000))
+                AND (first_attempt IS NULL OR (? >= first_attempt AND ?-first_attempt<?))
                 ORDER BY r.created, r.id LIMIT 1""",
-                (now, now, now),
+                (now, now, now, RETRY_WINDOW_SECONDS),
             ).fetchone()
             if row is None:
                 return None

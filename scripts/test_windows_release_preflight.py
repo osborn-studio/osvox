@@ -1,4 +1,5 @@
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,6 +25,15 @@ class PreflightTests(unittest.TestCase):
         (shell / 'src-tauri/Cargo.lock').write_text(
             '[[package]]\nname = "other"\nversion = "4.1.0"\n\n[[package]]\nname = "vox-agent-desktop-tauri"\n'
             f'version = "{cargo_lock_version or version}"\n')
+        # A declared runtime must exist: write it as a minimal x64 PE image.
+        optional = struct.pack('<H', 0x20B) + b'\0' * (0xF0 - 2)
+        coff = struct.pack('<HHIIIHH', 0x8664, 1, 0, 0, 0, len(optional), 0x0022)
+        header = bytearray(0x40)
+        header[0:2] = b'MZ'
+        header[0x3C:0x40] = struct.pack('<I', 0x40)
+        (shell / 'src-tauri/bin').mkdir()
+        (shell / 'src-tauri/bin/voxagent-engine.exe').write_bytes(
+            bytes(header) + b'PE\0\0' + coff + optional + b'\0' * 40)
         (shell / 'src-tauri/tauri.conf.json').write_text(json.dumps({
             'version': version,
             'bundle': {'active': True, 'resources': ['bin/voxagent-engine.exe']}
@@ -55,7 +65,7 @@ class PreflightTests(unittest.TestCase):
             root = Path(temp)
             self.fixture(root)
             result = qualify(root, '4.2.7', 'Windows')
-            self.assertEqual(result['status'], 'PREBUILD_CHECKS_PASS')
+            self.assertEqual(result['status'], 'PASS')
             self.assertEqual(result['installer_acceptance'], 'NOT_RUN')
             self.assertEqual(result['authenticode'], 'NOT_RUN')
 

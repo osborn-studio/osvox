@@ -20,7 +20,7 @@ This README describes the current development branch as of **2026-09-26**, not a
 | Team deployment | Shared HTTPS service, quotas, retention/deletion, and recovery exercises remain release gates |
 | Windows / mobile | Implementations and verification tools exist; macOS and automated results do not substitute for named-device testing |
 
-Python package metadata still declares **4.1.0**. **4.2.1** is the macOS preview version explicitly packaged from this branch, not necessarily the latest GitHub release or the version installed on another device.
+Product version metadata declares **4.2.8** (the in-progress dual-platform target, not yet released). **4.2.1** is the macOS preview version explicitly packaged from this branch, not necessarily the latest GitHub release or the version installed on another device.
 
 ## Two chat send modes
 

@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from engine import __version__
 from engine.app_context import create_app_context
 from engine.permissions import PermissionRequest
 from engine.server import create_app
@@ -69,7 +70,8 @@ def test_openapi_presents_the_vox_agent_product_name(tmp_path):
 
     assert response.status_code == 200
     assert response.json()["info"]["title"] == "Vox Agent Engine"
-    assert response.json()["info"]["version"] == "4.1.0"
+    # One product version (tests/test_release_version.py pins its value).
+    assert response.json()["info"]["version"] == __version__
 
 
 def test_engine_event_websocket_requires_an_admin_principal(tmp_path):

@@ -175,22 +175,25 @@ def tag_matches_push_filter(workflow_text: str, tag: str) -> bool:
     return matched
 
 
+def _blocked(reasons: list[str], **extra) -> dict:
+    return {'contract': 'release-trigger-isolation-v3', 'workflow': WORKFLOW,
+            'status': 'BLOCKED', 'blockers': reasons, **extra}
+
+
 def check_workflow_text(text: str) -> dict:
-    blocked = lambda reasons, **extra: {'contract': 'release-trigger-isolation-v3', 'workflow': WORKFLOW,
-                                        'status': 'BLOCKED', 'blockers': reasons, **extra}
     try:
         patterns = parse_push_tag_filters(text)
     except ValueError as exc:
-        return blocked(['unparsable_filter_pattern'], error=str(exc))
+        return _blocked(['unparsable_filter_pattern'], error=str(exc))
     if patterns is None:
-        return blocked(['push_trigger_not_found'])
+        return _blocked(['push_trigger_not_found'])
     if not patterns:
-        return blocked(['push_tag_filter_not_explicit'])
+        return _blocked(['push_tag_filter_not_explicit'])
     try:
         preview = {tag: tag_matches_push_filter(text, tag) for tag in PREVIEW_TAGS}
         final = tag_matches_push_filter(text, FINAL_TAG)
     except (ValueError, re.error) as exc:
-        return blocked(['unparsable_filter_pattern'], error=str(exc))
+        return _blocked(['unparsable_filter_pattern'], error=str(exc))
     blockers = [f'preview_tag_triggers_release:{tag}' for tag, hit in preview.items() if hit]
     if not final:
         blockers.append('final_tag_does_not_trigger_release')
