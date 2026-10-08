@@ -1,0 +1,57 @@
+{
+  "loop_id": "loop_ae79da57-489e-4306-bfaa-3767fad4cbc6",
+  "tasks": [
+    {
+      "outcome": "success",
+      "verifyCommands": [
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 266,
+          "summary": "............ [100%] 12 passed in 0.11s"
+        },
+        {
+          "command": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_inspection.py",
+          "exit_code": 0,
+          "duration_ms": 12,
+          "summary": "All checks passed!"
+        }
+      ],
+      "evaluations": [
+        {
+          "spec_id": "verify-command-1",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/python -m pytest -q tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (266 ms)",
+          "implicit": true
+        },
+        {
+          "spec_id": "verify-command-2",
+          "mode": "command",
+          "description": "Shell verifier: /Volumes/AIMATE_WORK/Developer/CodeX/vox-agents/.venv/bin/ruff check scripts/inspect_model_checkpoints.py tests/test_model_checkpoint_inspection.py",
+          "required": true,
+          "weight": 1,
+          "pass": true,
+          "summary": "command passed (12 ms)",
+          "implicit": true
+        }
+      ]
+    }
+  ],
+  "tests": "12 passed",
+  "ruff": "passed",
+  "audit": {
+    "requestedModel": "claude-sonnet-5-5",
+    "actualModel": "UNCONFIRMED: timeout, no terminal modelUsage",
+    "timeoutSeconds": 150,
+    "verdict": "NOT_PASSED"
+  },
+  "sourceSHA256": {
+    "scripts/inspect_model_checkpoints.py": "883a38525ac9ee59f0727e24ea675f8b2af67e2e3c69195506ff433867a69324",
+    "tests/test_model_checkpoint_inspection.py": "bcf76ddcdb997b710f5c7f4e9177f3a50dc7b8b6321cf5d4f72fb86d156f30b0"
+  },
+  "scope": "read-only metadata diagnostic; not reclamation, installed GUI, model acceptance or release"
+}

@@ -1,0 +1,11 @@
+{
+  "sources": {
+    "scripts/inspect_model_checkpoints.py": "883a38525ac9ee59f0727e24ea675f8b2af67e2e3c69195506ff433867a69324",
+    "scripts/archive_model_checkpoints.py": "1dc98dba9ef1b7a7c2e614daa6f02130191eb81704b7fbc4a6c8ffaec1a42990",
+    "tests/test_model_checkpoint_inspection.py": "bcf76ddcdb997b710f5c7f4e9177f3a50dc7b8b6321cf5d4f72fb86d156f30b0",
+    "tests/test_model_checkpoint_archive.py": "78ea9bff5b2015de973971eaf74f5c4054dfe7ed0a2e4d5ed7c7aa2fb480f2a5",
+    "macos/VoxLog/Services/VerifiedModelDownloadCache.swift": "109326374cbb456e12975e50579b57d1e2735be99bfebc48d2ece1b880bcd83b",
+    "docs/verification/model-checkpoint-archive.md": "3961c02b62949f022dc34d9719fb78945b93edd381fbd521c08fba84433c5bc4"
+  },
+  "stdinSHA256": "0cbd63c2de655c659ef12875cff18eb8171e10e1000c266ae92af42ea0553c5a"
+}

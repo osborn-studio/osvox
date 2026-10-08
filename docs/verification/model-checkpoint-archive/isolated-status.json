@@ -1,0 +1,8 @@
+{
+  "exit": 0,
+  "timeout": false,
+  "leaderExitObserved": true,
+  "processGroupGone": true,
+  "stdoutBytes": 7182,
+  "stderrBytes": 0
+}

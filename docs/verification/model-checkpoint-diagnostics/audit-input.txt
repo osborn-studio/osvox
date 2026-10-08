@@ -1,0 +1,284 @@
+Read-only challenge audit. Do not use tools or modify files. Review this bounded metadata-only CLI for concrete bugs, security and false acceptance. It never reads payloads or acquires locks, and reports best-effort snapshots, NOT idle or safe-to-delete evidence. Runtime top-level cap128, mirror jobs4, quarantine4, retained jobs4. Parent/container private owned directories. Report blocking findings with exact line and fix, distinguish product gaps. Review only supplied source.
+
+FILE scripts/inspect_model_checkpoints.py
+"""Bounded, metadata-only diagnostics for Vox complete-file checkpoint storage.
+
+Never acquire leases, read payloads, create files, repair permissions, or remove data.
+This report is not proof that any entry is idle, verified, or safe to delete.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import stat
+
+CONTAINER = "VoxAgentModelDownloadCheckpoints"
+MAX_ENTRIES = 128
+JOB = re.compile(r"^\.qwen-checkpoint-[a-f0-9]{64}$")
+
+
+class InspectionError(Exception):
+    """Stable, content-free diagnostic error."""
+
+
+def _open_directory(path: str) -> int:
+    if not os.path.isabs(path) or ".." in path.split(os.sep):
+        raise InspectionError("absolute_nontraversing_path_required")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open(os.sep, flags)
+    try:
+        for part in path.split(os.sep):
+            if part and part != ".":
+                child = os.open(part, flags, dir_fd=fd)
+                os.close(fd)
+                fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _private_directory(fd: int) -> os.stat_result:
+    info = os.fstat(fd)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise InspectionError("unsafe_directory")
+    return info
+
+
+def _entries(fd: int) -> list[tuple[str, os.stat_result]]:
+    before = _private_directory(fd)
+    rows = []
+    with os.scandir(fd) as scan:
+        for entry in scan:
+            if len(rows) >= MAX_ENTRIES:
+                raise InspectionError("entry_limit_exceeded")
+            info = os.stat(entry.name, dir_fd=fd, follow_symlinks=False)
+            if (
+                not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode))
+                or info.st_uid != os.geteuid()
+                or info.st_mode & 0o077
+                or (stat.S_ISREG(info.st_mode) and info.st_nlink != 1)
+            ):
+                raise InspectionError("unsafe_entry")
+            rows.append((entry.name, info))
+    after = os.fstat(fd)
+    if (before.st_mtime_ns, before.st_ctime_ns) != (after.st_mtime_ns, after.st_ctime_ns):
+        raise InspectionError("directory_changed_during_scan")
+    return rows
+
+
+def inspect(parent: str) -> dict:
+    parent_fd = _open_directory(parent)
+    try:
+        _private_directory(parent_fd)
+        try:
+            fd = os.open(
+                CONTAINER, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=parent_fd,
+            )
+        except FileNotFoundError:
+            return {"schema": 1, "present": False, "readOnly": True, "entries": []}
+    finally:
+        os.close(parent_fd)
+    try:
+        rows = _entries(fd)
+        entries = []
+        counts = {"job": 0, "retained": 0, "quarantine": 0, "lock": 0, "unknown": 0}
+        for name, info in sorted(rows):
+            kind = (
+                "job" if JOB.fullmatch(name)
+                else "retained" if name.startswith(".retained-job-")
+                else "quarantine" if name.startswith(".quarantine-")
+                else "lock" if name.endswith(".lock")
+                else "unknown"
+            )
+            counts[kind] += 1
+            # Opaque IDs let operators compare reports without printing arbitrary filenames.
+            row = {"id": hashlib.sha256(os.fsencode(name)).hexdigest(), "kind": kind}
+            if stat.S_ISDIR(info.st_mode):
+                child = os.open(
+                    name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                    dir_fd=fd,
+                )
+                try:
+                    opened = os.fstat(child)
+                    if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
+                        raise InspectionError("entry_replaced_during_scan")
+                    children = _entries(child)
+                    if any(stat.S_ISDIR(s.st_mode) for _, s in children):
+                        raise InspectionError("nested_directory_unconfirmed")
+                    row.update(files=len(children), logicalBytes=sum(s.st_size for _, s in children))
+                finally:
+                    os.close(child)
+            else:
+                row.update(files=1, logicalBytes=info.st_size)
+            entries.append(row)
+        return {
+            "schema": 1, "present": True, "readOnly": True,
+            "snapshot": "best_effort_metadata_only_no_lease",
+            "deletionAuthorized": False, "counts": counts, "entries": entries,
+            "capacityPressure": {
+                "newMirrorJob": counts["job"] >= 4,
+                "quarantine": counts["quarantine"] >= 4,
+                "retainedJob": counts["retained"] >= 4,
+                "newJobAndLock": len(rows) + 2 > MAX_ENTRIES,
+            },
+        }
+    finally:
+        os.close(fd)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--parent", required=True, help="Private model cache parent directory")
+    args = parser.parse_args()
+    try:
+        result = inspect(args.parent)
+    except (OSError, InspectionError) as error:
+        # OSError messages contain paths: expose only the numeric errno.
+        code = str(error) if isinstance(error, InspectionError) else f"filesystem_errno_{error.errno}"
+        print(json.dumps({"schema": 1, "status": "unconfirmed", "error": code}))
+        return 2
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+FILE tests/test_model_checkpoint_inspection.py
+"""Metadata diagnostics must never become a cache cleanup or content reader."""
+
+import importlib.util
+import os
+from pathlib import Path
+
+import pytest
+
+SPEC = importlib.util.spec_from_file_location(
+    "checkpoint_inspection", Path(__file__).parents[1] / "scripts/inspect_model_checkpoints.py"
+)
+inspection = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(inspection)
+
+
+@pytest.fixture
+def parent(tmp_path):
+    path = tmp_path.resolve()
+    path.chmod(0o700)
+    return path
+
+
+def container(parent):
+    path = parent / inspection.CONTAINER
+    path.mkdir(mode=0o700)
+    return path
+
+
+def private_file(path, text="payload-do-not-print"):
+    path.write_text(text)
+    path.chmod(0o600)
+
+
+def test_absent_does_not_create(parent):
+    assert inspection.inspect(str(parent))["present"] is False
+    assert list(parent.iterdir()) == []
+
+
+def test_capacity_reports_and_preserves_bytes(parent):
+    root = container(parent)
+    for index in range(4):
+        job = root / (".qwen-checkpoint-" + f"{index:064x}")
+        job.mkdir(mode=0o700)
+        private_file(job / "model.bin", "abc")
+        private_file(root / f".quarantine-{index}")
+        retained = root / f".retained-job-{index}"
+        retained.mkdir(mode=0o700)
+        private_file(retained / "crash-partial", "xyz")
+    private_file(root / ".admission.lock", "")
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    report = inspection.inspect(str(parent))
+    assert report["counts"] == {
+        "job": 4, "retained": 4, "quarantine": 4, "lock": 1, "unknown": 0
+    }
+    assert all(report["capacityPressure"][key] for key in ["newMirrorJob", "quarantine", "retainedJob"])
+    assert report["deletionAuthorized"] is False
+    assert before == {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    assert "payload-do-not-print" not in str(report)
+
+
+def test_unknown_names_opaque(parent):
+    root = container(parent)
+    private_file(root / "employee-content-secret-name")
+    report = inspection.inspect(str(parent))
+    assert report["counts"]["unknown"] == 1
+    assert "employee-content" not in str(report)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink", "fifo", "public"])
+def test_unsafe_entries_refused(parent, kind):
+    root = container(parent)
+    entry = root / "bad"
+    if kind == "symlink":
+        entry.symlink_to(parent)
+    elif kind == "hardlink":
+        source = parent / "outside"
+        private_file(source)
+        os.link(source, entry)
+    elif kind == "fifo":
+        os.mkfifo(entry, 0o600)
+    else:
+        private_file(entry)
+        entry.chmod(0o644)
+    with pytest.raises(inspection.InspectionError, match="unsafe_entry"):
+        inspection.inspect(str(parent))
+
+
+def test_symlink_container_and_ancestor_refused(parent):
+    (parent / inspection.CONTAINER).symlink_to(parent)
+    with pytest.raises(OSError):
+        inspection.inspect(str(parent))
+    alias = parent / "alias"
+    alias.symlink_to(parent)
+    with pytest.raises(OSError):
+        inspection.inspect(str(alias))
+
+
+def test_scan_bounded(parent):
+    root = container(parent)
+    for index in range(129):
+        private_file(root / str(index), "")
+    with pytest.raises(inspection.InspectionError, match="entry_limit_exceeded"):
+        inspection.inspect(str(parent))
+
+
+def test_nested_directory_refused(parent):
+    root = container(parent)
+    nested = root / "nested"
+    nested.mkdir(mode=0o700)
+    (nested / "more").mkdir(mode=0o700)
+    with pytest.raises(inspection.InspectionError, match="nested_directory_unconfirmed"):
+        inspection.inspect(str(parent))
+
+
+def test_does_not_open_payloads(parent, monkeypatch):
+    root = container(parent)
+    private_file(root / "payload", "secret")
+    original = os.open
+
+    def guarded(path, flags, *args, **kwargs):
+        assert flags & os.O_DIRECTORY  # Only directory descriptors may be opened.
+        return original(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", guarded)
+    assert inspection.inspect(str(parent))["entries"][0]["logicalBytes"] == 6
+
+
+def test_relative_and_traversal_refused(parent):
+    for path in ["relative", str(parent) + "/../other"]:
+        with pytest.raises(inspection.InspectionError):
+            inspection.inspect(path)

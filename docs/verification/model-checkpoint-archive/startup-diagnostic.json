@@ -1,0 +1,7 @@
+{
+  "binary": "/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+  "version": "2.1.291 (Claude Code)",
+  "priorInvocation": "no hooks or strict MCP isolation flags; actual startup cause unconfirmed",
+  "priorPIDProof": "PIDs not persisted: cannot retrospectively prove no descendants from first timeout. Second used new session, killed process group and collected exit/output. Both tool sessions completed.",
+  "nextDifference": "disableAllHooks; strict MCP; disable slash commands; no persistence; read-only tools; explicit binary; complete verdict under 800 words"
+}

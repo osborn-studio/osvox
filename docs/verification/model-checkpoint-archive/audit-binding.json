@@ -1,0 +1,6 @@
+{
+  "scripts/inspect_model_checkpoints.py": "883a38525ac9ee59f0727e24ea675f8b2af67e2e3c69195506ff433867a69324",
+  "scripts/archive_model_checkpoints.py": "c0d7ec2fe671af25524be178dc0b63a2513eefb344155b37ab38f49bad698d7e",
+  "tests/test_model_checkpoint_inspection.py": "bcf76ddcdb997b710f5c7f4e9177f3a50dc7b8b6321cf5d4f72fb86d156f30b0",
+  "tests/test_model_checkpoint_archive.py": "b2295409df836c67ad099d2e7267636ce092a6cbf936779215f4fd2f92eb41fa"
+}
