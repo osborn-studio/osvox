@@ -10,7 +10,7 @@ mod git_sync;
 mod history_export;
 mod migration_bundle;
 mod notion_sync;
-mod secrets;
+pub mod secrets;
 mod state;
 mod system_integration;
 mod text_input;

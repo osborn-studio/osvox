@@ -521,6 +521,10 @@ pub struct AppSettingsSnapshot {
     pub provider_flags: ProviderFlags,
     pub llm_config: LlmConfigSnapshot,
     pub profiles: Vec<ProviderProfile>,
+    /// Present only when the OS credential store could not be read; token
+    /// presence flags are then the last known state, not "not configured".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_store_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

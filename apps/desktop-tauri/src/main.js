@@ -1127,12 +1127,28 @@ function setHistoryState(label, kind = "neutral") {
   setBadge(elements.historyStatus, label, kind);
 }
 
+// True while the latest settings snapshot reports that the OS credential store
+// could not be read. Provider/token presence is then unknown, so no status
+// path may claim "configured" or "missing" until a healthy snapshot arrives.
+function credentialStoreUnavailable() {
+  return Boolean(currentSettingsSnapshot?.credential_store_error);
+}
+
+// While the store is unreadable, success/neutral states are replaced by the
+// unavailable label, and operation failures ("danger") stay visible with the
+// credential note appended, so neither condition hides the other.
+function credentialAwareLabel(label, kind, unavailableLabel) {
+  if (!credentialStoreUnavailable()) return [label, kind];
+  if (kind !== "danger" || label === unavailableLabel) return [unavailableLabel, "danger"];
+  return [`${label}; Credentials Unavailable`, "danger"];
+}
+
 function setProviderState(label, kind = "neutral") {
-  setBadge(elements.providerStatus, label, kind);
+  setBadge(elements.providerStatus, ...credentialAwareLabel(label, kind, "Credentials Unavailable"));
 }
 
 function setSettingsState(label, kind = "neutral") {
-  setBadge(elements.settingsStatus, label, kind);
+  setBadge(elements.settingsStatus, ...credentialAwareLabel(label, kind, "Credential Store Unavailable"));
 }
 
 function setOnboardingState(label, kind = "neutral") {
@@ -1152,7 +1168,9 @@ function renderProviderFlags(flags) {
   ];
   for (const [label, configured] of items) {
     const pill = document.createElement("span");
-    pill.textContent = configured ? `${label}: configured` : `${label}: missing`;
+    pill.textContent = credentialStoreUnavailable()
+      ? `${label}: unknown`
+      : configured ? `${label}: configured` : `${label}: missing`;
     elements.providerFlags.append(pill);
   }
 }
@@ -1521,11 +1539,17 @@ function renderOnboardingChecks(snapshot, connectivity) {
       status: hasBackend ? "ok" : "warn",
       message: hasBackend ? "Desktop shell has a backend URL configured." : "Set the backend base URL first.",
     },
-    {
-      label: "Provider Key",
-      status: hasProvider ? "ok" : "fail",
-      message: hasProvider ? "At least one provider key is stored securely." : "Add one provider key in Provider Settings.",
-    },
+    credentialStoreUnavailable()
+      ? {
+          label: "Provider Key",
+          status: "fail",
+          message: "Credential store unavailable; provider key status is unknown.",
+        }
+      : {
+          label: "Provider Key",
+          status: hasProvider ? "ok" : "fail",
+          message: hasProvider ? "At least one provider key is stored securely." : "Add one provider key in Provider Settings.",
+        },
     {
       label: "Runtime Response",
       status: connectionReady ? "ok" : "warn",
@@ -1707,6 +1731,13 @@ function buildSettingsPayload(options = {}) {
   };
 }
 
+// Status after a successful save. A credential-store read failure means the
+// snapshot's "present"/"configured" flags are unknown, so never report plain
+// "Saved" in that case (status is shown in place, with words, per DESIGN.md).
+function settingsSavedState(snapshot) {
+  return snapshot.credential_store_error ? ["Saved; Credentials Not Loaded", "danger"] : ["Saved", "live"];
+}
+
 function renderAppSettings(snapshot) {
   currentSettingsSnapshot = snapshot;
   elements.backendUrl.value = snapshot.backend_base_url || elements.backendUrl.value;
@@ -1755,10 +1786,16 @@ function renderAppSettings(snapshot) {
   renderProfileSummary(snapshot);
   renderProviderRecommendation(currentConnectivity);
 
-  const configuredCount = Object.values(snapshot.provider_flags).filter(Boolean).length;
-  setProviderState(`${configuredCount} Configured`, configuredCount > 0 ? "live" : "warn");
-  const storedControlTokens = [snapshot.backend_api_token_present, snapshot.engine_api_token_present].filter(Boolean).length;
-  setSettingsState(storedControlTokens ? `${storedControlTokens} Control Token${storedControlTokens === 1 ? "" : "s"}` : "Local Only", "neutral");
+  if (snapshot.credential_store_error) {
+    // Presence flags are unknown when the OS credential store cannot be read.
+    setProviderState("Credentials Unavailable", "danger");
+    setSettingsState("Credential Store Unavailable", "danger");
+  } else {
+    const configuredCount = Object.values(snapshot.provider_flags).filter(Boolean).length;
+    setProviderState(`${configuredCount} Configured`, configuredCount > 0 ? "live" : "warn");
+    const storedControlTokens = [snapshot.backend_api_token_present, snapshot.engine_api_token_present].filter(Boolean).length;
+    setSettingsState(storedControlTokens ? `${storedControlTokens} Control Token${storedControlTokens === 1 ? "" : "s"}` : "Local Only", "neutral");
+  }
 
   if (snapshot.onboarding_completed) {
     elements.onboardingPanel.classList.add("hidden");
@@ -2168,8 +2205,8 @@ async function testProviderSettings(options = {}) {
         },
       ],
     });
-    setProviderState("Connection Failed", "warn");
-    setSettingsState("Test Failed", "warn");
+    setProviderState("Connection Failed", "danger");
+    setSettingsState("Test Failed", "danger");
     renderOnboardingChecks(null, null);
     renderProviderRecommendation(null);
     if (!options.silent) {
@@ -2354,7 +2391,7 @@ async function bootstrap() {
     await refreshProviderQualifications({ silent: true });
     elements.completeOnboarding.disabled = !canCompleteOnboarding(settings, connectivity);
   } catch (error) {
-    setSettingsState("Load Failed", "warn");
+    setSettingsState("Load Failed", "danger");
     setHotkeyState("Hotkey Error", "warn");
     setProviderState("Providers Unknown", "warn");
     log("Failed to load app settings.", { error: String(error) });
@@ -2866,7 +2903,7 @@ async function saveAppSettings(options = {}) {
     });
     renderAppSettings(snapshot);
     persistPreferences();
-    setSettingsState("Saved", "live");
+    setSettingsState(...settingsSavedState(snapshot));
     setHotkeyState(snapshot.hotkey_enabled ? "Hotkey Ready" : "Hotkey Off", snapshot.hotkey_enabled ? "live" : "neutral");
     await refreshBackendHealth({ silent: true });
     const connectivity = await testProviderSettings({ silent: true });
@@ -2884,7 +2921,7 @@ async function saveAppSettings(options = {}) {
       onboarding_completed: snapshot.onboarding_completed,
     });
   } catch (error) {
-    setSettingsState("Save Failed", "warn");
+    setSettingsState("Save Failed", "danger");
     log("Failed to save app settings.", { error: String(error) });
   }
 }
