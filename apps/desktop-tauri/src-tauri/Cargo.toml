@@ -1,8 +1,12 @@
 [package]
 name = "vox-agent-desktop-tauri"
-version = "4.1.0"
+version = "4.2.8-preview.0"
 edition = "2021"
 description = "Cross-platform desktop shell for Vox Agent"
+
+[features]
+default = ["native-credentials"]
+native-credentials = ["keyring/apple-native", "keyring/windows-native"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

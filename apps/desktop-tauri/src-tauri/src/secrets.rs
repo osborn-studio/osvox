@@ -73,52 +73,95 @@ pub fn migrate_legacy_env_files(
     Ok(report)
 }
 
+// Supported production targets must have a compiled native credential backend.
+#[cfg(all(
+    any(target_os = "macos", target_os = "windows"),
+    not(feature = "native-credentials")
+))]
+compile_error!("Vox Agent macOS/Windows requires native-credentials; mock storage is not allowed");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialFailure {
+    NoEntry,
+    Locked,
+    Backend,
+}
+
+impl CredentialFailure {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NoEntry => "credential_no_entry",
+            Self::Locked => "credential_locked",
+            Self::Backend => "credential_backend_failure",
+        }
+    }
+}
+
+fn classify_error(error: keyring::Error) -> CredentialFailure {
+    match error {
+        keyring::Error::NoEntry => CredentialFailure::NoEntry,
+        keyring::Error::NoStorageAccess(_) => CredentialFailure::Locked,
+        _ => CredentialFailure::Backend,
+    }
+}
+
+/// Future cloud session code must use this fallible API, never get_secret().
+/// Errors are bounded codes and cannot include backend data or secret bytes.
+pub fn read_secret(name: &str) -> Result<Option<String>, CredentialFailure> {
+    read_service_secret(KEYRING_SERVICE, name)
+}
+
+fn read_service_secret(service: &str, name: &str) -> Result<Option<String>, CredentialFailure> {
+    let entry = keyring::Entry::new(service, name).map_err(classify_error)?;
+    match entry.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(classify_error(error)),
+    }
+}
+
 pub struct SystemSecretStore;
 
 impl SecretStore for SystemSecretStore {
     fn get(&self, name: &str) -> Result<Option<String>, String> {
-        let entry =
-            keyring::Entry::new(KEYRING_SERVICE, name).map_err(|error| error.to_string())?;
-        match entry.get_password() {
-            Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => {
-                let legacy = keyring::Entry::new(LEGACY_KEYRING_SERVICE, name)
-                    .map_err(|error| error.to_string())?;
-                match legacy.get_password() {
-                    Ok(value) => {
-                        entry
-                            .set_password(&value)
-                            .map_err(|error| error.to_string())?;
-                        Ok(Some(value))
-                    }
-                    Err(keyring::Error::NoEntry) => Ok(None),
-                    Err(error) => Err(error.to_string()),
-                }
-            }
-            Err(error) => Err(error.to_string()),
+        if let Some(value) = read_secret(name).map_err(|error| error.code().to_string())? {
+            return Ok(Some(value));
         }
+        // Legacy provider compatibility migration remains explicit here; the
+        // cloud-session read_secret API above has no write side effect.
+        if let Some(value) = read_service_secret(LEGACY_KEYRING_SERVICE, name)
+            .map_err(|error| error.code().to_string())?
+        {
+            self.set(name, &value)?;
+            return Ok(Some(value));
+        }
+        Ok(None)
     }
 
     fn set(&self, name: &str, value: &str) -> Result<(), String> {
-        let entry =
-            keyring::Entry::new(KEYRING_SERVICE, name).map_err(|error| error.to_string())?;
-        entry.set_password(value).map_err(|error| error.to_string())
+        let entry = keyring::Entry::new(KEYRING_SERVICE, name)
+            .map_err(|error| classify_error(error).code().to_string())?;
+        entry
+            .set_password(value)
+            .map_err(|error| classify_error(error).code().to_string())
     }
 }
 
+// Compatibility for legacy provider UI only; not a cloud session authority API.
 pub fn get_secret(name: &str) -> Option<String> {
     SystemSecretStore.get(name).ok().flatten()
 }
 
 pub fn set_secret(name: &str, value: Option<String>) -> Result<(), String> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, name).map_err(|error| error.to_string())?;
+    let entry = keyring::Entry::new(KEYRING_SERVICE, name)
+        .map_err(|error| classify_error(error).code().to_string())?;
     match value {
         Some(secret) if !secret.trim().is_empty() => entry
             .set_password(secret.trim())
-            .map_err(|error| error.to_string()),
+            .map_err(|error| classify_error(error).code().to_string()),
         Some(_) => match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(classify_error(error).code().to_string()),
         },
         None => Ok(()),
     }
@@ -221,6 +264,37 @@ mod tests {
                 .insert(name.to_string(), value.to_string());
             Ok(())
         }
+    }
+
+    #[test]
+    fn classifies_missing_locked_and_backend_without_details() {
+        assert_eq!(
+            classify_error(keyring::Error::NoEntry),
+            CredentialFailure::NoEntry
+        );
+        assert_eq!(
+            classify_error(keyring::Error::NoStorageAccess(Box::new(
+                std::io::Error::other("sensitive-backend-data")
+            ))),
+            CredentialFailure::Locked
+        );
+        assert_eq!(
+            classify_error(keyring::Error::BadEncoding(b"private".to_vec())),
+            CredentialFailure::Backend
+        );
+        assert!(!CredentialFailure::Backend.code().contains("private"));
+    }
+
+    #[test]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn default_credential_builder_is_native_without_reading_any_secret() {
+        let entry = keyring::Entry::new("voxagent-synthetic-backend-probe", "synthetic").unwrap();
+        #[cfg(target_os = "macos")]
+        assert!(entry.get_credential().is::<keyring::macos::MacCredential>());
+        #[cfg(target_os = "windows")]
+        assert!(entry
+            .get_credential()
+            .is::<keyring::windows::WinCredential>());
     }
 
     #[test]
