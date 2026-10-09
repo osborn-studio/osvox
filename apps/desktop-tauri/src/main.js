@@ -1,4 +1,6 @@
+import { createCaptureController } from "./capture/controller.js";
 import { initContextUi } from "./context/ui.js";
+import { providerBadge } from "./settings/provider-badge.js";
 
 const isTauri =
   typeof window !== "undefined" &&
@@ -324,9 +326,6 @@ let agentEngineReady = false;
 let currentEngineOperations = { agents: [], tasks: [], pendingApprovals: [] };
 let currentNamedModes = [];
 let engineRefreshTimer = null;
-let nativeCaptureActive = false;
-let captureOutputRequested = false;
-let discardRecording = false;
 let voiceHudLevelTimer = null;
 let voiceHudHideTimer = null;
 let voiceHudPollInFlight = false;
@@ -381,10 +380,16 @@ function startVoiceHudLevelPolling() {
     if (!isRecording || voiceHudPollInFlight) return;
     voiceHudPollInFlight = true;
     try {
-      const status = nativeCaptureActive
-        ? await invoke("get_native_capture_status")
-        : { elapsedMs: Date.now() - recordingStartedAt, rmsLevel: 0, peakLevel: 0 };
+      const status =
+        capture.active()?.mode === "native"
+          ? await invoke("get_native_capture_status")
+          : { recording: true, elapsedMs: Date.now() - recordingStartedAt, rmsLevel: 0, peakLevel: 0 };
       if (!isRecording || generation !== voiceHudPollGeneration) return;
+      const ended = capture.observe(status);
+      if (ended) {
+        handleCaptureEnded(ended);
+        return;
+      }
       await updateVoiceHud(
         {
           phase: "listening",
@@ -1298,19 +1303,6 @@ function renderProviderRecommendation(connectivity) {
   elements.providerRecommendation.replaceChildren(summary, routeHint);
 }
 
-function providerQualificationKind(provider) {
-  if (provider.readiness === "ready" || provider.probe_status === "passed") {
-    return "live";
-  }
-  if (provider.readiness === "configured_unverified" || provider.active_roles.length) {
-    return "warn";
-  }
-  if (provider.readiness === "not_implemented") {
-    return "neutral";
-  }
-  return "danger";
-}
-
 function qualificationLabel(value) {
   return String(value || "unknown").replaceAll("_", " ");
 }
@@ -1337,8 +1329,9 @@ function renderProviderQualification(payload) {
     const label = document.createElement("strong");
     label.textContent = provider.label;
     const badge = document.createElement("span");
-    badge.className = `badge ${providerQualificationKind(provider)}`;
-    badge.textContent = qualificationLabel(provider.readiness);
+    const shown = providerBadge(provider);
+    badge.className = `badge ${shown.tone}`;
+    badge.textContent = shown.label;
     head.append(label, badge);
 
     const meta = document.createElement("div");
@@ -2436,23 +2429,23 @@ async function bootstrap() {
       if (payload.phase !== "pressed") {
         return;
       }
-      if (isRecording) {
+      if (capture.phase() !== "idle") {
         setHotkeyState("Hotkey Ready", "live");
-        await stopRecording();
+        await stopRecording({ owner: "hotkey" });
       } else {
         setHotkeyState("Hotkey Pressed", "warn");
-        await startRecording({ injectAfterUpload: true });
+        await startRecording({ owner: "hotkey", injectAfterUpload: true });
       }
       return;
     }
     if (payload.phase === "pressed") {
       setHotkeyState("Hotkey Pressed", "warn");
-      await startRecording({ injectAfterUpload: true });
+      await startRecording({ owner: "hotkey", injectAfterUpload: true });
       return;
     }
     if (payload.phase === "released") {
       setHotkeyState("Hotkey Ready", "live");
-      await stopRecording();
+      await stopRecording({ owner: "hotkey" });
     }
   });
 
@@ -3113,13 +3106,35 @@ async function ensureMediaRecorder() {
     }
   });
 
-  mediaRecorder.addEventListener("start", () => {
-    mediaChunks = [];
-    markRecordingStarted("webview-fallback");
-  });
-
   return mediaRecorder;
 }
+
+// WebView fallback recorder for the capture controller; used only when the
+// native recorder is unavailable (never when it is merely busy).
+const webviewRecorder = {
+  async start() {
+    const recorder = await ensureMediaRecorder();
+    mediaChunks = [];
+    recorder.start();
+  },
+  stop() {
+    const recorder = mediaRecorder;
+    return new Promise((resolve) => {
+      recorder.addEventListener(
+        "stop",
+        () => resolve({ chunks: mediaChunks.splice(0), mimeType: recorder.mimeType || "audio/webm" }),
+        { once: true },
+      );
+      recorder.stop();
+    });
+  },
+  async cancel() {
+    await webviewRecorder.stop();
+    mediaChunks = [];
+  },
+};
+
+const capture = createCaptureController({ invoke, fallback: webviewRecorder });
 
 function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
@@ -3175,12 +3190,10 @@ async function setCaptureAbortHotkey(enabled) {
   }
 }
 
-async function routeCapturedAudio({ audioBase64, mimeType, source }) {
+async function routeCapturedAudio({ audioBase64, mimeType, source, injectAfterUpload = false }) {
   const sessionId = ensureSessionId();
   const targetApp = elements.targetApp.value.trim();
   const mode = elements.recordMode.value;
-  const injectAfterUpload = captureOutputRequested;
-  captureOutputRequested = false;
   persistPreferences();
 
   const payload = {
@@ -3214,20 +3227,21 @@ async function routeCapturedAudio({ audioBase64, mimeType, source }) {
   await sendVoicePayload(payload);
 }
 
-async function uploadCurrentRecording() {
-  if (!mediaChunks.length) {
+async function uploadRecordedChunks({ chunks, mimeType, injectAfterUpload = false }) {
+  if (!chunks.length) {
     log("No audio captured; skipping upload.");
     setRecordingState("Idle", "neutral");
     void updateVoiceHud({ phase: "hidden" }, { silent: true });
     return;
   }
 
-  const blob = new Blob(mediaChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+  const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
   const audioBase64 = await blobToBase64(blob);
   await routeCapturedAudio({
     audioBase64,
     mimeType: blob.type || "audio/webm",
     source: "desktop-tauri-webview-fallback",
+    injectAfterUpload,
   });
 }
 
@@ -3294,55 +3308,56 @@ async function sendVoicePayload(payload) {
   await refreshSessionDigest({ silent: true });
 }
 
-async function startRecording(options = {}) {
+/**
+ * Start a capture owned by `owner` ("hotkey" or "ui"); T26. The controller
+ * claims the capture before anything is awaited, so a concurrent start is
+ * refused and cannot change this session's output options.
+ */
+async function startRecording({ owner = "ui", injectAfterUpload = false } = {}) {
   if (!isTauri) {
     log("Recording unavailable outside Tauri runtime.");
     return;
   }
-  if (isRecording) {
+  const starting = capture.start(owner, { injectAfterUpload: Boolean(injectAfterUpload) });
+  if (capture.phase() !== "starting") {
+    log("A capture is already running; this start was ignored.", { owner });
     return;
   }
-
-  captureOutputRequested = Boolean(options.injectAfterUpload);
-  discardRecording = false;
   clearVoiceHudHideTimer();
-  await updateVoiceHud({
+  void updateVoiceHud({
     phase: "preparing",
     instruction: "Preparing microphone · Esc to cancel",
   });
-  try {
-    const status = await invoke("start_native_capture", { deviceName: null });
-    nativeCaptureActive = true;
-    handlePermissionState("granted");
-    markRecordingStarted("native", {
-      device: status.deviceName,
-      sampleRate: status.sampleRate,
-      channels: status.channels,
-    });
-    await setCaptureAbortHotkey(true);
-    return;
-  } catch (nativeError) {
-    log("Native microphone unavailable; trying WebView fallback.", { error: String(nativeError) });
-  }
-
-  try {
-    const recorder = await ensureMediaRecorder();
-    recorder.start();
-    await setCaptureAbortHotkey(true);
-  } catch (fallbackError) {
-    captureOutputRequested = false;
+  const result = await starting;
+  if (!result.ok) {
+    if (result.reason === "busy") {
+      log("A capture is already running; this start was ignored.", { owner });
+      return;
+    }
+    if (result.reason === "released" || result.reason === "cancelled") {
+      setRecordingState("Cancelled", "neutral");
+      void updateVoiceHud({ phase: "hidden" }, { silent: true });
+      log("Capture ended before the microphone was ready; nothing was kept.", { owner, reason: result.reason });
+      return;
+    }
     handlePermissionState("denied");
     setRecordingState("Mic Error", "warn");
     showVoiceHudError("Microphone access failed · check Vox Agent Settings");
-    log("Failed to start recording.", { error: String(fallbackError) });
-  }
-}
-
-async function stopRecording() {
-  if (!isRecording) {
+    log("Failed to start recording.", { owner });
     return;
   }
+  handlePermissionState("granted");
+  markRecordingStarted(result.mode === "native" ? "native" : "webview-fallback", {
+    owner,
+    device: result.status?.deviceName,
+    sampleRate: result.status?.sampleRate,
+    channels: result.status?.channels,
+  });
+  await setCaptureAbortHotkey(true);
+}
 
+/** Leave the listening state: timers, level polling, cancel shortcut. */
+async function leaveListening(instruction) {
   if (captureStatusPollTimer) {
     clearInterval(captureStatusPollTimer);
     captureStatusPollTimer = null;
@@ -3350,88 +3365,93 @@ async function stopRecording() {
   stopVoiceHudLevelPolling();
   void updateVoiceHud({
     phase: "processing",
-    instruction: discardRecording ? "Cancelling voice capture…" : "Transcribing and routing…",
+    instruction,
     elapsedMs: Date.now() - recordingStartedAt,
   });
   await setCaptureAbortHotkey(false);
-
-  if (nativeCaptureActive) {
-    nativeCaptureActive = false;
-    try {
-      const capture = await invoke("stop_native_capture");
-      isRecording = false;
-      if (discardRecording) {
-        discardRecording = false;
-        captureOutputRequested = false;
-        setRecordingState("Cancelled", "neutral");
-        setTranscriptState("Cancelled", "neutral");
-        void updateVoiceHud({ phase: "hidden" }, { silent: true });
-        log("Discarded native capture.");
-        return;
-      }
-      await routeCapturedAudio({
-        audioBase64: capture.audioBase64,
-        mimeType: capture.mimeType,
-        source: "desktop-tauri-native",
-      });
-    } catch (error) {
-      isRecording = false;
-      captureOutputRequested = false;
-      setRecordingState("Capture Failed", "warn");
-      showVoiceHudError("Vox Agent could not finalize the captured audio");
-      log("Failed to finalize native recording.", { error: String(error) });
-    }
-    return;
-  }
-
-  if (!mediaRecorder) {
-    isRecording = false;
-    captureOutputRequested = false;
-    void updateVoiceHud({ phase: "hidden" }, { silent: true });
-    return;
-  }
-
-  const recorder = mediaRecorder;
-  const finished = new Promise((resolve, reject) => {
-    recorder.addEventListener(
-      "stop",
-      async () => {
-        try {
-          isRecording = false;
-          if (discardRecording) {
-            discardRecording = false;
-            captureOutputRequested = false;
-            mediaChunks = [];
-            setRecordingState("Cancelled", "neutral");
-            setTranscriptState("Cancelled", "neutral");
-            void updateVoiceHud({ phase: "hidden" }, { silent: true });
-            log("Discarded WebView capture.");
-            resolve();
-            return;
-          }
-          await uploadCurrentRecording();
-          resolve();
-        } catch (error) {
-          setRecordingState("Upload Failed", "warn");
-          showVoiceHudError("Vox Agent could not process the captured audio");
-          log("Failed to upload recording.", { error: String(error) });
-          reject(error);
-        }
-      },
-      { once: true },
-    );
-  });
-
-  recorder.stop();
-  return finished;
 }
 
-async function cancelRecording() {
-  if (!isRecording) {
+/**
+ * Stop the capture if it belongs to `owner` ("any" is the explicit Stop
+ * control). The controller claims the exact session at the call, before any
+ * await; a release while the microphone is still starting is remembered.
+ */
+async function stopRecording({ owner = "ui" } = {}) {
+  const wasRunning = capture.phase() === "running";
+  const stopping = capture.stop(owner);
+  if (!wasRunning || capture.phase() !== "finishing") {
+    await stopping;
     return;
   }
-  discardRecording = true;
-  await stopRecording();
+  isRecording = false;
+  try {
+    await leaveListening("Transcribing and routing…");
+    const audio = await stopping;
+    if (!audio || audio.cancelled) {
+      return;
+    }
+    const injectAfterUpload = Boolean(audio.options?.injectAfterUpload);
+    if (audio.mode === "native") {
+      await routeCapturedAudio({
+        audioBase64: audio.audioBase64,
+        mimeType: audio.mimeType,
+        source: "desktop-tauri-native",
+        injectAfterUpload,
+      });
+    } else {
+      await uploadRecordedChunks({ ...audio, injectAfterUpload });
+    }
+  } catch (error) {
+    setRecordingState("Capture Failed", "warn");
+    showVoiceHudError("Vox Agent could not finalize the captured audio");
+    log("Failed to finalize recording.", { error: String(error) });
+  }
+}
+
+/**
+ * Esc: discard the capture. While starting, the session is cancelled as soon
+ * as it exists; while finishing, its audio is never used; while running, the
+ * audio is dropped in Rust.
+ */
+async function cancelRecording() {
+  const phase = capture.phase();
+  const cancelling = capture.cancel();
+  if (phase === "idle") {
+    await cancelling;
+    return;
+  }
+  isRecording = false;
+  if (phase === "running") {
+    await leaveListening("Cancelling voice capture…");
+  }
+  try {
+    await cancelling;
+  } catch (error) {
+    log("Capture cancel failed.", { error: String(error) });
+  }
+  setRecordingState("Cancelled", "neutral");
+  setTranscriptState("Cancelled", "neutral");
+  void updateVoiceHud({ phase: "hidden" }, { silent: true });
+  log("Discarded capture.", { phase });
+}
+
+/** The native session ended on its own (e.g. the microphone was unplugged). */
+function handleCaptureEnded(reason) {
+  if (captureStatusPollTimer) {
+    clearInterval(captureStatusPollTimer);
+    captureStatusPollTimer = null;
+  }
+  stopVoiceHudLevelPolling();
+  void setCaptureAbortHotkey(false);
+  isRecording = false;
+  setRecordingState("Capture Failed", "warn");
+  setTranscriptState("Discarded", "neutral");
+  showVoiceHudError(
+    reason === "device-lost"
+      ? "Microphone disconnected · the capture was discarded"
+      : "Voice capture ended · nothing was sent",
+  );
+  log("Capture ended.", { reason });
 }
 
 async function confirmPolicyPreview() {
@@ -3452,7 +3472,6 @@ async function confirmPolicyPreview() {
 
 function cancelPolicyPreview() {
   hidePolicyPreview();
-  captureOutputRequested = false;
   clearVoiceHudHideTimer();
   void updateVoiceHud({ phase: "hidden" }, { silent: true });
   setRecordingState("Cancelled", "neutral");
@@ -3517,7 +3536,7 @@ window.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("keydown", (event) => {
-  if (event.code === "Escape" && isRecording) {
+  if (event.code === "Escape" && capture.phase() !== "idle") {
     event.preventDefault();
     cancelRecording();
     return;
@@ -3526,7 +3545,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   event.preventDefault();
-  startRecording();
+  startRecording({ owner: "ui" });
 });
 
 window.addEventListener("keyup", (event) => {
@@ -3534,7 +3553,7 @@ window.addEventListener("keyup", (event) => {
     return;
   }
   event.preventDefault();
-  stopRecording();
+  stopRecording({ owner: "ui" });
 });
 
 elements.saveBackend.addEventListener("click", saveBackendUrl);
@@ -3575,8 +3594,8 @@ elements.dictionaryForm.addEventListener("submit", saveDictionaryTerm);
 elements.refreshDictionary.addEventListener("click", () => refreshDictionary());
 elements.namedModeForm.addEventListener("submit", createNamedMode);
 elements.refreshNamedModes.addEventListener("click", () => refreshNamedModes());
-elements.startRecording.addEventListener("click", startRecording);
-elements.stopRecording.addEventListener("click", stopRecording);
+elements.startRecording.addEventListener("click", () => startRecording({ owner: "ui" }));
+elements.stopRecording.addEventListener("click", () => stopRecording({ owner: "any" }));
 elements.newSession.addEventListener("click", resetSession);
 elements.activeProfile.addEventListener("change", () => {
   renderProfileSummary(currentSettingsSnapshot);

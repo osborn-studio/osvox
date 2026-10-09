@@ -1,5 +1,6 @@
 mod audio;
 mod bridge;
+pub mod capture_session;
 mod commands;
 pub mod context_account;
 pub mod context_commands;
@@ -25,6 +26,7 @@ pub mod secrets;
 mod state;
 mod system_integration;
 mod text_input;
+pub mod updater_manifest;
 mod voice_hud;
 
 use contracts::GlobalHotkeyEvent;
@@ -157,6 +159,7 @@ pub fn run() {
             commands::get_native_capture_status,
             commands::start_native_capture,
             commands::stop_native_capture,
+            commands::cancel_native_capture,
             commands::set_capture_abort_hotkey,
             commands::inject_text,
             commands::copy_text,

@@ -7,6 +7,7 @@ const APP_COMMANDS: &[&str] = &[
     "get_native_capture_status",
     "start_native_capture",
     "stop_native_capture",
+    "cancel_native_capture",
     "set_capture_abort_hotkey",
     "inject_text",
     "copy_text",

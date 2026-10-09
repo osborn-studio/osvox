@@ -11,6 +11,7 @@
     "allow-get-native-capture-status",
     "allow-start-native-capture",
     "allow-stop-native-capture",
+    "allow-cancel-native-capture",
     "allow-set-capture-abort-hotkey",
     "allow-inject-text",
     "allow-copy-text",

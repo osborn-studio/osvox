@@ -29,6 +29,10 @@ tauri-plugin-opener = "2.5.4"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake"] }
 urlencoding = "2"
+# Already in the lockfile via rustls / tauri; used directly for the signed
+# update manifest (T42a): Ed25519 verification and version ordering.
+ring = "0.17.14"
+semver = "1.0.27"
 # Platform credential stores must be selected explicitly: keyring 3.x has no
 # default features and silently falls back to an in-process mock otherwise.
 keyring = { version = "3", features = ["apple-native", "windows-native"] }

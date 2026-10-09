@@ -199,17 +199,33 @@ pub async fn get_native_capture_status(
     state.audio.status()
 }
 
+/// Start a capture for `owner` (`hotkey` or `ui`, T26). Busy while another
+/// session runs; the caller must not open a second recorder then.
 #[tauri::command]
 pub async fn start_native_capture(
     device_name: Option<String>,
+    owner: crate::capture_session::CaptureOwner,
     state: State<'_, AppState>,
 ) -> Result<NativeCaptureStatus, String> {
-    state.audio.start(device_name)
+    state.audio.start(owner, device_name)
 }
 
+/// Finish the caller's own session and return its audio.
 #[tauri::command]
-pub async fn stop_native_capture(state: State<'_, AppState>) -> Result<NativeAudioResult, String> {
-    state.audio.stop()
+pub async fn stop_native_capture(
+    session_id: u64,
+    state: State<'_, AppState>,
+) -> Result<NativeAudioResult, String> {
+    state.audio.stop(session_id)
+}
+
+/// Cancel the caller's own session; the audio is discarded in Rust.
+#[tauri::command]
+pub async fn cancel_native_capture(
+    session_id: u64,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    state.audio.cancel(session_id)
 }
 
 #[tauri::command]
