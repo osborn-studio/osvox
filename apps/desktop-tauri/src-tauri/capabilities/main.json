@@ -75,6 +75,8 @@
     "allow-context-submit-record",
     "allow-context-record-status",
     "allow-context-list-records",
-    "allow-context-quota"
+    "allow-context-quota",
+    "allow-context-session-summary",
+    "allow-context-check-record"
   ]
 }

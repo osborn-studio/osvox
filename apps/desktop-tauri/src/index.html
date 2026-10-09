@@ -9,7 +9,7 @@
   </head>
   <body>
     <main class="cockpit">
-      <aside class="sidebar" aria-label="Vox Agent navigation">
+      <aside id="sidebar-pane" class="sidebar" aria-label="Vox Agent navigation">
         <header class="brand">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
           <span>
@@ -17,6 +17,14 @@
             <small>Local command center</small>
           </span>
         </header>
+
+        <nav class="primary-nav" aria-label="Conversations">
+          <p class="section-label">Conversations</p>
+          <button id="target-group" class="nav-item target-item" type="button" aria-pressed="true">
+            <span class="nav-glyph" aria-hidden="true">#</span>
+            Open Context Flow
+          </button>
+        </nav>
 
         <nav class="primary-nav" aria-label="Workspace views">
           <p class="section-label">Workspace</p>
@@ -54,9 +62,16 @@
 
         <section class="agent-roster" aria-labelledby="agents-label">
           <div class="section-heading">
-            <p id="agents-label" class="section-label">Agents</p>
+            <button id="toggle-agents" class="disclosure-button" type="button" aria-expanded="true" aria-controls="agent-targets">
+              <span id="agents-label" class="section-label">Agents</span>
+            </button>
             <span id="agent-count" class="count-label">0</span>
           </div>
+          <div id="agent-targets">
+          <button id="target-coordinator" class="nav-item target-item" type="button" aria-pressed="false">
+            <span class="nav-glyph" aria-hidden="true">V</span>
+            Vox Agent coordinator
+          </button>
           <div id="agent-roster" class="roster-list">
             <div class="agent-row selected">
               <span class="status-form idle" aria-hidden="true"></span>
@@ -66,6 +81,7 @@
               </span>
               <span class="agent-state">offline</span>
             </div>
+          </div>
           </div>
         </section>
 
@@ -90,12 +106,14 @@
 
       <section class="workspace">
         <header class="toolbar">
-          <div>
+          <button id="toggle-sidebar" class="icon-button pane-toggle" type="button" aria-controls="sidebar-pane" aria-expanded="true" aria-label="Show or hide the sidebar (Ctrl+Alt+B)" title="Sidebar (Ctrl+Alt+B)">⇤</button>
+          <div class="toolbar-title">
             <p class="eyebrow">Private workspace</p>
             <h1 id="workspace-title">Command</h1>
           </div>
           <div class="toolbar-actions">
             <span id="contract-status" class="badge neutral">Checking Contract</span>
+            <button id="toggle-inspector" class="icon-button pane-toggle" type="button" aria-controls="inspector-pane" aria-expanded="true" aria-label="Show or hide the right panel (Ctrl+Alt+I)" title="Right panel (Ctrl+Alt+I)">⇥</button>
             <button id="refresh-recent" class="icon-button" title="Refresh recent activity" aria-label="Refresh recent activity">↻</button>
             <button id="refresh-health" class="icon-button" title="Refresh engine health" aria-label="Refresh engine health">⌁</button>
           </div>
@@ -130,11 +148,19 @@
             <div class="timeline-heading">
               <div>
                 <p class="eyebrow">Now</p>
-                <h2>Agent timeline</h2>
+                <h2 id="timeline-title">Agent timeline</h2>
               </div>
-              <span class="timeline-scope">current session</span>
+              <span id="timeline-scope" class="timeline-scope">current session</span>
             </div>
 
+            <section id="context-flow" class="context-flow" aria-labelledby="timeline-title">
+              <p class="inline-note">Your inputs to the team and their delivery status. This is not the group's full message history.</p>
+              <div id="context-records" class="context-records" role="list" aria-label="Context records"></div>
+              <p id="context-empty" class="timeline-empty">No records yet. What you record is saved on this device first, then sent.</p>
+              <p id="context-live" class="visually-hidden" role="status" aria-live="polite"></p>
+            </section>
+
+            <div id="agent-flow" hidden>
             <article class="timeline-turn system-turn">
               <div class="turn-identity">
                 <span class="agent-avatar" aria-hidden="true">V</span>
@@ -161,6 +187,13 @@
               </div>
             </article>
 
+            <div id="engine-timeline-empty" class="timeline-empty">
+              <span class="empty-symbol" aria-hidden="true">⌁</span>
+              <p>Your next command becomes a traceable agent turn here.</p>
+              <small>Hold the global shortcut to speak, or type below.</small>
+            </div>
+            </div>
+
             <div id="engine-permission-list" class="engine-permission-list" aria-live="assertive"></div>
 
             <article id="policy-preview-card" class="inline-card permission-card hidden" aria-live="polite">
@@ -182,11 +215,6 @@
               </div>
             </article>
 
-            <div id="engine-timeline-empty" class="timeline-empty">
-              <span class="empty-symbol" aria-hidden="true">⌁</span>
-              <p>Your next command becomes a traceable agent turn here.</p>
-              <small>Hold the global shortcut to speak, or type below.</small>
-            </div>
           </section>
 
           <section class="workspace-view" data-view="sessions" aria-label="Session memory" hidden>
@@ -556,31 +584,51 @@
               <span aria-hidden="true">●</span>
             </button>
             <label class="command-field">
-              <span class="visually-hidden">Agent command</span>
+              <span id="composer-label" class="visually-hidden">Agent command</span>
               <textarea id="agent-query" rows="2" placeholder="Tell your agents what outcome you want…"></textarea>
               <span id="partial-transcript" class="live-transcript">Hold the global shortcut to speak.</span>
               <span id="final-transcript" class="final-transcript">Voice keeps raw audio, transcript, and correction evidence.</span>
             </label>
             <div class="compose-actions">
+              <button id="record-context" class="send-button" type="button" aria-label="Record and sync" title="Record and sync (Ctrl+Enter)">↵</button>
               <button id="ask-agent" class="send-button" disabled aria-label="Run Agent" title="Run Agent">↵</button>
               <button id="stop-recording" class="stop-button" aria-label="Stop and process voice capture" title="Stop and process">■</button>
             </div>
           </div>
+          <p id="composer-status" class="composer-status" role="status" aria-live="polite"></p>
           <div class="voice-footer">
-            <span><kbd>Ctrl/⌘ ↵</kbd> run agent</span>
+            <span><kbd>Ctrl/⌘ ↵</kbd> send</span>
+            <span id="composer-bytes" class="mono-label"></span>
             <span><kbd>Esc</kbd> cancel voice</span>
             <span id="voice-provider-summary">local ASR · policy-gated output</span>
           </div>
         </footer>
       </section>
 
-      <aside class="inspector" aria-label="Operations inspector">
+      <aside id="inspector-pane" class="inspector" aria-label="Right panel">
         <header class="inspector-header">
-          <div><p class="eyebrow">Inspector</p><h2>Operations</h2></div>
+          <div><p class="eyebrow">Inspector</p><h2 id="inspector-title">Operations</h2></div>
           <span id="engine-stream-status" class="badge neutral">Connecting</span>
         </header>
 
         <div class="inspector-scroll">
+          <div id="context-panel">
+            <section class="inspector-section">
+              <div class="section-heading"><h3>Delivery</h3><span id="context-session-status" class="badge neutral" role="status">Checking</span></div>
+              <label class="field"><span>Destination</span><select id="context-destination" disabled></select></label>
+              <p id="context-quota" class="inspector-copy"></p>
+            </section>
+            <section class="inspector-section">
+              <div class="section-heading"><h3>What the states mean</h3></div>
+              <dl class="state-legend">
+                <div><dt>Saved on this device</dt><dd>Encrypted locally. Not yet accepted by the server.</dd></div>
+                <div><dt>Accepted by the server</dt><dd>Queued for delivery. Not yet in the group.</dd></div>
+                <div><dt>Delivered</dt><dd>The server reported delivery with a message id.</dd></div>
+                <div><dt>Result being verified</dt><dd>The request may have arrived. It is read back, never sent twice automatically.</dd></div>
+              </dl>
+            </section>
+          </div>
+          <div id="operations-panel" hidden>
           <section class="inspector-section">
             <div class="section-heading"><h3>Voice route</h3><button id="refresh-permissions" class="text-button">Check mic</button></div>
             <div class="form-stack">
@@ -636,6 +684,7 @@
             <div class="section-heading"><h3>Machine activity</h3><span class="mono-label">live log</span></div>
             <pre id="activity-log" class="log"></pre>
           </section>
+          </div>
         </div>
       </aside>
     </main>

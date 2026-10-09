@@ -72,6 +72,8 @@ const APP_COMMANDS: &[&str] = &[
     "context_record_status",
     "context_list_records",
     "context_quota",
+    "context_session_summary",
+    "context_check_record",
 ];
 
 fn main() {

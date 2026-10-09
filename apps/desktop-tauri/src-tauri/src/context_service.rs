@@ -25,7 +25,9 @@ use crate::context_journal::{
     DispatchPhase, Journal, JournalError, QuotaReport, RecoveryAction, ReserveOutcome,
 };
 use crate::context_policy::{decide, Effect, Next, Observation, Operation, RecordView};
-use crate::context_session::{SessionAuthority, SessionError, SessionLease, TokenStore};
+use crate::context_session::{
+    DestinationKey, SessionAuthority, SessionError, SessionLease, TokenStore,
+};
 use crate::context_transport::{readback, submit, Outcome, TransportError};
 use crate::context_wire::{verify_readback, ContextEndpoint};
 use std::collections::{HashMap, HashSet};
@@ -53,6 +55,8 @@ pub enum ServiceError {
     UnverifiedReceipt,
     /// The in-memory lease table is full.
     Capacity,
+    /// The payload names a destination this service was not configured for.
+    DestinationNotAllowed,
 }
 
 impl From<JournalError> for ServiceError {
@@ -86,6 +90,8 @@ struct Inner<S: TokenStore> {
 
 pub struct ContextService<S: TokenStore> {
     endpoint: ContextEndpoint,
+    /// Destinations the signed-in user may record to; fixed by Rust, never by IPC.
+    destinations: Vec<DestinationKey>,
     inner: Mutex<Inner<S>>,
 }
 
@@ -114,11 +120,13 @@ struct Prepared {
 impl<S: TokenStore> ContextService<S> {
     pub fn new(
         endpoint: ContextEndpoint,
+        destinations: Vec<DestinationKey>,
         session: SessionAuthority<S>,
         journal: Option<Journal>,
     ) -> Self {
         Self {
             endpoint,
+            destinations,
             inner: Mutex::new(Inner {
                 session,
                 delivery: ContextDeliveryOwner::new(LEASE_CAPACITY),
@@ -164,7 +172,23 @@ impl<S: TokenStore> ContextService<S> {
 
     /// Durably reserve a record. With a session restored but not yet verified,
     /// the record is queued under that owner and dispatched later.
+    pub fn destinations(&self) -> &[DestinationKey] {
+        &self.destinations
+    }
+
+    /// Whether a session (verified or restored) exists, without exposing it.
+    pub fn signed_in(&self) -> bool {
+        self.lock().session.queue_scope().is_some()
+    }
+
     pub fn reserve(&self, payload: &BackupPayload) -> Result<ReserveOutcome, ServiceError> {
+        if !self
+            .destinations
+            .iter()
+            .any(|d| d.as_str() == payload.target_id())
+        {
+            return Err(ServiceError::DestinationNotAllowed);
+        }
         let mut inner = self.lock();
         let scope = match self.scope(&mut inner) {
             Ok(scope) => scope,
@@ -230,6 +254,31 @@ impl<S: TokenStore> ContextService<S> {
                 inner.session.queue_scope().ok_or(ServiceError::NotSignedIn)
             }
             other => other,
+        }
+    }
+
+    /// User-requested re-check: read back only, never POST. A record that was
+    /// never sent, or is final, is left as it is.
+    pub async fn check(&self, event_id: &str) -> Result<Option<Next>, ServiceError> {
+        let action = {
+            let mut inner = self.lock();
+            let scope = self.scope(&mut inner)?;
+            let journal = inner
+                .journal
+                .as_ref()
+                .ok_or(ServiceError::JournalUnavailable)?;
+            journal
+                .recovery(&scope)?
+                .into_iter()
+                .find(|(e, _)| e == event_id)
+                .map(|(_, a)| a)
+                .ok_or(ServiceError::NotFound)?
+        };
+        match action {
+            RecoveryAction::ReadBackOnly | RecoveryAction::Poll => {
+                self.read_back(event_id).await.map(Some)
+            }
+            _ => Ok(None),
         }
     }
 

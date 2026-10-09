@@ -77,6 +77,7 @@ impl From<ServiceError> for CommandError {
     fn from(error: ServiceError) -> Self {
         match error {
             ServiceError::NotSignedIn | ServiceError::WrongEndpoint => CommandError::NotSignedIn,
+            ServiceError::DestinationNotAllowed => CommandError::InvalidInput,
             ServiceError::Unverified => CommandError::Unverified,
             ServiceError::JournalUnavailable => CommandError::JournalUnavailable,
             ServiceError::Busy => CommandError::Busy,
@@ -256,6 +257,52 @@ pub fn context_list_records(
         .into_iter()
         .map(|(event_id, _)| Ok(record_dto(&event_id, &service.status(&event_id)?, None)))
         .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSummaryDto {
+    /// False until Rust configures the service (sign-in and key provider).
+    pub configured: bool,
+    pub signed_in: bool,
+    pub destinations: Vec<String>,
+}
+
+/// What the Context panel may show about the session: no identity details,
+/// no token, only whether records can be made and to which destinations.
+#[tauri::command]
+pub fn context_session_summary(state: State<'_, ContextState>) -> SessionSummaryDto {
+    match state.service() {
+        Ok(service) => SessionSummaryDto {
+            configured: true,
+            signed_in: service.signed_in(),
+            destinations: service
+                .destinations()
+                .iter()
+                .map(|d| d.as_str().to_string())
+                .collect(),
+        },
+        Err(_) => SessionSummaryDto {
+            configured: false,
+            signed_in: false,
+            destinations: Vec::new(),
+        },
+    }
+}
+
+/// Read-only re-check of one record; never sends it.
+#[tauri::command]
+pub async fn context_check_record(
+    state: State<'_, ContextState>,
+    event_id: String,
+) -> Result<RecordDto, CommandError> {
+    if event_id.is_empty() || event_id.len() > 128 {
+        return Err(CommandError::InvalidInput);
+    }
+    let service = state.service()?;
+    let next = service.check(&event_id).await?;
+    let status = service.status(&event_id)?;
+    Ok(record_dto(&event_id, &status, next.as_ref()))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

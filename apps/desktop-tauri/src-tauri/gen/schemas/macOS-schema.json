@@ -351,6 +351,12 @@
           "markdownDescription": "Enables the add_recent_dictionary_term command without any pre-configured scope."
         },
         {
+          "description": "Enables the context_check_record command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-check-record",
+          "markdownDescription": "Enables the context_check_record command without any pre-configured scope."
+        },
+        {
           "description": "Enables the context_list_records command without any pre-configured scope.",
           "type": "string",
           "const": "allow-context-list-records",
@@ -367,6 +373,12 @@
           "type": "string",
           "const": "allow-context-record-status",
           "markdownDescription": "Enables the context_record_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_session_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-session-summary",
+          "markdownDescription": "Enables the context_session_summary command without any pre-configured scope."
         },
         {
           "description": "Enables the context_submit_record command without any pre-configured scope.",
@@ -765,6 +777,12 @@
           "markdownDescription": "Denies the add_recent_dictionary_term command without any pre-configured scope."
         },
         {
+          "description": "Denies the context_check_record command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-check-record",
+          "markdownDescription": "Denies the context_check_record command without any pre-configured scope."
+        },
+        {
           "description": "Denies the context_list_records command without any pre-configured scope.",
           "type": "string",
           "const": "deny-context-list-records",
@@ -781,6 +799,12 @@
           "type": "string",
           "const": "deny-context-record-status",
           "markdownDescription": "Denies the context_record_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_session_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-session-summary",
+          "markdownDescription": "Denies the context_session_summary command without any pre-configured scope."
         },
         {
           "description": "Denies the context_submit_record command without any pre-configured scope.",

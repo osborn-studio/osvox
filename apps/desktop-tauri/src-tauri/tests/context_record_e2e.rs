@@ -16,7 +16,9 @@ use vox_agent_desktop_tauri_lib::context_keys::fake::FakeKeyProvider;
 use vox_agent_desktop_tauri_lib::context_keys::KeyRing;
 use vox_agent_desktop_tauri_lib::context_policy::{Next, Stop, UserAction};
 use vox_agent_desktop_tauri_lib::context_service::{ContextService, ServiceError};
-use vox_agent_desktop_tauri_lib::context_session::{PrincipalKey, SessionAuthority, TokenStore};
+use vox_agent_desktop_tauri_lib::context_session::{
+    DestinationKey, PrincipalKey, SessionAuthority, TokenStore,
+};
 use vox_agent_desktop_tauri_lib::context_wire::ContextEndpoint;
 use vox_agent_desktop_tauri_lib::secrets::SecretError;
 
@@ -263,7 +265,11 @@ fn service(
             .sign_in(principal(&endpoint, "alice"), TOKEN.into())
             .unwrap();
     }
-    ContextService::new(endpoint, session, Some(journal(root)))
+    ContextService::new(endpoint, team(), session, Some(journal(root)))
+}
+
+fn team() -> Vec<DestinationKey> {
+    vec![DestinationKey::new("team").unwrap()]
 }
 
 fn payload(event: &str) -> BackupPayload {
@@ -375,7 +381,7 @@ fn after_a_restart_mid_flight_the_record_is_recovered_without_a_second_post() {
     let endpoint = ContextEndpoint::parse(&cloud.endpoint()).unwrap();
     let mut session = SessionAuthority::new(store.clone());
     let ticket = session.restore().unwrap();
-    let restarted = ContextService::new(endpoint.clone(), session, Some(journal(&d.root)));
+    let restarted = ContextService::new(endpoint.clone(), team(), session, Some(journal(&d.root)));
     // Restored but unverified: nothing is dispatched or read back yet.
     assert_eq!(
         rt().block_on(restarted.step("event-1")).err(),
@@ -433,7 +439,7 @@ fn a_session_for_another_endpoint_is_refused() {
     session
         .sign_in(principal(&other, "alice"), TOKEN.into())
         .unwrap();
-    let service = ContextService::new(endpoint, session, Some(journal(&d.root)));
+    let service = ContextService::new(endpoint, team(), session, Some(journal(&d.root)));
     assert_eq!(
         service.reserve(&payload("event-1")).err(),
         Some(ServiceError::WrongEndpoint)
@@ -450,7 +456,7 @@ fn a_rejected_token_returns_the_record_to_reserved_and_asks_for_sign_in() {
     session
         .sign_in(principal(&endpoint, "alice"), "wrong-token".into())
         .unwrap();
-    let service = ContextService::new(endpoint, session, Some(journal(&d.root)));
+    let service = ContextService::new(endpoint, team(), session, Some(journal(&d.root)));
     service.reserve(&payload("event-1")).unwrap();
     assert_eq!(
         rt().block_on(service.step("event-1")).unwrap(),
@@ -469,7 +475,7 @@ fn without_a_journal_nothing_is_accepted() {
     session
         .sign_in(principal(&endpoint, "alice"), TOKEN.into())
         .unwrap();
-    let service = ContextService::new(endpoint, session, None);
+    let service = ContextService::new(endpoint, team(), session, None);
     assert_eq!(
         service.reserve(&payload("event-1")).err(),
         Some(ServiceError::JournalUnavailable)
@@ -537,4 +543,33 @@ fn a_response_that_arrives_after_sign_out_and_sign_in_as_the_same_user_is_discar
         (DispatchPhase::Dispatching, None)
     );
     assert_eq!(status.action, RecoveryAction::ReadBackOnly);
+}
+
+#[test]
+fn only_configured_destinations_are_accepted() {
+    let cloud = MockCloud::start();
+    let d = dirs();
+    let service = service(&cloud.endpoint(), &d.root, &MemoryStore::default(), true);
+    let other =
+        BackupPayload::new("event-1".into(), "other-team".into(), "x".into(), None).unwrap();
+    assert_eq!(
+        service.reserve(&other).err(),
+        Some(ServiceError::DestinationNotAllowed)
+    );
+}
+
+#[test]
+fn a_user_check_reads_back_but_never_posts() {
+    let cloud = MockCloud::start();
+    let d = dirs();
+    let service = service(&cloud.endpoint(), &d.root, &MemoryStore::default(), true);
+    service.reserve(&payload("event-1")).unwrap();
+    // Never sent: a check does nothing.
+    assert_eq!(rt().block_on(service.check("event-1")).unwrap(), None);
+    assert_eq!(cloud.raw_posts(), 0);
+    cloud.set_mode(Mode::DropPost);
+    rt().block_on(service.step("event-1")).unwrap();
+    assert_eq!(cloud.raw_posts(), 1);
+    assert!(rt().block_on(service.check("event-1")).unwrap().is_some());
+    assert_eq!(cloud.raw_posts(), 1, "a check only reads back");
 }

@@ -22,6 +22,15 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
+  /* Layout tokens (DESIGN: 4pt grid; panes 260 / flexible / 300). */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --pane-sidebar: 260px;
+  --pane-center-min: 480px;
+  --pane-inspector: 300px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -134,11 +143,33 @@ small {
 }
 
 .cockpit {
+  --sidebar-column: var(--pane-sidebar);
+  --inspector-column: var(--pane-inspector);
   display: grid;
-  grid-template-columns: 248px minmax(520px, 1fr) 326px;
+  grid-template-columns: var(--sidebar-column) minmax(var(--pane-center-min), 1fr) var(--inspector-column);
   width: 100vw;
   height: 100vh;
-  min-width: 960px;
+}
+
+/* Collapsed panes leave the layout; `inert` (set by layout.js) removes them
+   from focus and the accessibility tree. */
+.cockpit[data-sidebar-collapsed="true"] {
+  --sidebar-column: 0px;
+}
+.cockpit[data-inspector-collapsed="true"] {
+  --inspector-column: 0px;
+}
+.cockpit[data-sidebar-collapsed="true"] > .sidebar,
+.cockpit[data-inspector-collapsed="true"] > .inspector {
+  display: none;
+}
+
+/* Narrow windows scroll horizontally instead of truncating controls. */
+@media (max-width: 1039px) {
+  html,
+  body {
+    overflow-x: auto;
+  }
 }
 
 .sidebar,
@@ -325,6 +356,50 @@ kbd {
 .agent-row:hover,
 .agent-row.selected {
   background: var(--surface-raised);
+}
+
+button.agent-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.agent-row[aria-pressed="true"],
+.target-item[aria-pressed="true"] {
+  background: var(--surface-raised);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.disclosure-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.disclosure-button::before {
+  content: "▾ ";
+  color: var(--secondary-label);
+}
+
+.disclosure-button[aria-expanded="false"]::before {
+  content: "▸ ";
+}
+
+.pane-toggle {
+  flex: 0 0 auto;
+}
+
+.toolbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .agent-row.selected {
@@ -659,6 +734,79 @@ kbd {
   background: var(--warning);
 }
 
+.card-edge.running {
+  background: var(--accent);
+}
+
+.card-edge.failed {
+  background: var(--danger);
+}
+
+.card-edge.done {
+  background: var(--success);
+}
+
+/* Context records (T14): status edge + glyph + word, never color alone. */
+.context-records {
+  display: grid;
+  gap: var(--space-md);
+  margin: var(--space-md) 0;
+}
+
+.context-record {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.context-record-body {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  min-width: 0;
+}
+
+.context-record-status {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: baseline;
+  margin: 0;
+}
+
+.status-glyph {
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary-label);
+}
+
+.context-record-body .button {
+  justify-self: start;
+}
+
+.composer-status {
+  min-height: 1em;
+  margin: var(--space-xs) 0 0;
+  color: var(--secondary-label);
+  font-size: 12px;
+}
+
+.state-legend {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.state-legend dt {
+  font-weight: 600;
+}
+
+.state-legend dd {
+  margin: 0;
+  color: var(--secondary-label);
+  font-size: 12px;
+}
+
 .card-content {
   min-width: 0;
   flex: 1;
@@ -791,6 +939,11 @@ kbd {
   border-radius: 999px;
   background: currentColor;
   content: "";
+}
+
+.badge.running {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
 }
 
 .badge.live {
@@ -1616,8 +1769,9 @@ details p {
 }
 
 @media (max-width: 1180px) {
-  .cockpit {
-    grid-template-columns: 224px minmax(520px, 1fr) 286px;
+  :root {
+    --pane-sidebar: 224px;
+    --pane-inspector: 286px;
   }
 
   .workspace-view {
@@ -1630,12 +1784,11 @@ details p {
   }
 }
 
+/* Narrow windows shrink the panes; the user collapses them (layout.js) and
+   the page scrolls rather than hiding a pane behind an "expanded" toggle. */
 @media (max-width: 1020px) {
-  .cockpit {
-    grid-template-columns: 210px minmax(520px, 1fr);
-  }
-
-  .inspector {
-    display: none;
+  :root {
+    --pane-sidebar: 210px;
+    --pane-inspector: 260px;
   }
 }

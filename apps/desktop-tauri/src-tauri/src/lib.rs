@@ -201,6 +201,8 @@ pub fn run() {
             context_commands::context_record_status,
             context_commands::context_list_records,
             context_commands::context_quota,
+            context_commands::context_session_summary,
+            context_commands::context_check_record,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");

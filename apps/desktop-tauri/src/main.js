@@ -1,3 +1,5 @@
+import { initContextUi } from "./context/ui.js";
+
 const isTauri =
   typeof window !== "undefined" &&
   window.__TAURI__ &&
@@ -287,6 +289,15 @@ const elements = {
   engineStreamStatus: document.querySelector("#engine-stream-status"),
 };
 
+// Conversation targets, panes, Context composer and receipts (T11–T14).
+const contextUi = initContextUi({
+  document,
+  invoke,
+  listen,
+  storage,
+  onAgentSubmit: () => askAgent(),
+});
+
 let currentRecent = null;
 let currentSettingsSnapshot = null;
 let currentConnectivity = null;
@@ -497,12 +508,22 @@ function renderAgentRoster(agents, tasks = []) {
     return;
   }
 
-  for (const [index, item] of agents.entries()) {
+  for (const item of agents) {
     const agentTasks = tasks.filter((task) => task.agentId === item.id);
     const active = agentTasks.some((task) => ["assigned", "running"].includes(task.status));
     const queued = agentTasks.filter((task) => ["queued", "pending"].includes(task.status)).length;
-    const row = document.createElement("div");
-    row.className = `agent-row${index === 0 ? " selected" : ""}`;
+    const target = contextUi.currentTarget();
+    const selected = target.kind === "agent" && target.id === item.id;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = `agent-row${selected ? " selected" : ""}`;
+    row.dataset.agentId = item.id;
+    row.setAttribute("aria-pressed", String(selected));
+    if (typeof item.id === "string" && item.id) {
+      row.addEventListener("click", () => contextUi.selectAgent(item));
+    } else {
+      row.disabled = true;
+    }
 
     const status = document.createElement("span");
     status.className = `status-form ${active ? "running" : "idle"}`;
@@ -2457,8 +2478,16 @@ async function bootstrap() {
   startPolling();
 }
 
+let agentCommandInFlight = false;
+
 async function askAgent() {
-  const query = elements.agentQuery.value.trim();
+  // Agent commands only ever go to an agent target; group text is Context.
+  if (contextUi.currentTarget().kind !== "agent" || agentCommandInFlight) {
+    return;
+  }
+  const submittedTarget = contextUi.currentTarget();
+  const submittedText = elements.agentQuery.value;
+  const query = submittedText.trim();
   if (!agentEngineReady) {
     setBadge(elements.contractStatus, "Agent Engine Required", "warn");
     return;
@@ -2468,12 +2497,14 @@ async function askAgent() {
     return;
   }
 
+  agentCommandInFlight = true;
   elements.askAgent.disabled = true;
   elements.askAgent.textContent = "Running…";
-  setBadge(elements.contractStatus, "Agent Running", "warn");
+  setBadge(elements.contractStatus, "Agent Running", "running");
   try {
+    const target = contextUi.currentTarget();
     const result = await invoke("run_engine_command", {
-      input: { text: query, agentId: null, provider: "claude" },
+      input: { text: query, agentId: target.kind === "agent" ? target.id : null, provider: "claude" },
     });
     elements.agentAnswer.textContent = result.message || (result.taskId ? "Task accepted by the Agent Engine." : "Command accepted.");
     elements.agentAnswerer.textContent = result.taskId ? "Vox Agent Coordinator" : "Vox Agent";
@@ -2481,7 +2512,8 @@ async function askAgent() {
       ? `Traceable task ${result.taskId} · live status follows below.`
       : `Engine action: ${result.action || "respond"}`;
     elements.agentAnswerCard.classList.remove("hidden");
-    elements.agentQuery.value = "";
+    // Clear only the draft this command came from, if it is unchanged.
+    contextUi.finishAgentCommand(submittedTarget, submittedText);
     setBadge(elements.contractStatus, result.taskId ? "Task Dispatched" : "Agent Complete", "live");
     log("Accepted Agent Engine command.", {
       action: result.action,
@@ -2496,6 +2528,7 @@ async function askAgent() {
     elements.agentAnswerCard.classList.remove("hidden");
     log("Agent command failed.", { error: String(error) });
   } finally {
+    agentCommandInFlight = false;
     elements.askAgent.disabled = !agentEngineReady;
     elements.askAgent.textContent = "↵";
   }
@@ -3564,12 +3597,7 @@ elements.targetRisk.addEventListener("change", () => {
   refreshOutputPolicyPreview();
 });
 elements.askAgent.addEventListener("click", askAgent);
-elements.agentQuery.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-    event.preventDefault();
-    askAgent();
-  }
-});
+// Ctrl/⌘+Enter in the composer is handled by the Context UI (IME-safe routing).
 elements.neverArchiveApps.addEventListener("change", refreshOutputPolicyPreview);
 elements.fastPathOnlyApps.addEventListener("change", refreshOutputPolicyPreview);
 elements.disableDirectTypingApps.addEventListener("change", refreshOutputPolicyPreview);
