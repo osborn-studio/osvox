@@ -1,5 +1,7 @@
 //! Bounded cloud Context wire adapter. No credentials or network side effects.
-use crate::context_delivery::{BackupPayload, DeliveryState};
+use crate::context_delivery::{
+    BackupPayload, DeliveryState, ReceiptLease, ReceiptSource, SubmissionLease,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -28,12 +30,25 @@ impl ContextEndpoint {
         url.set_path("/");
         Ok(Self(url))
     }
+    /// Canonical origin (`scheme://host[:port]/`) used to bind identities to an endpoint.
+    pub fn canonical(&self) -> &str {
+        self.0.as_str()
+    }
     pub fn submission_url(&self) -> reqwest::Url {
         self.0.join("v1/input-backups").expect("fixed relative URL")
     }
-    /// All requests made with this client reject redirects, including same-origin ones.
+    /// `event_id` is a validated identifier ([A-Za-z0-9_-]), so it is a single safe path segment.
+    pub fn readback_url(&self, payload: &BackupPayload) -> reqwest::Url {
+        self.0
+            .join(&format!("v1/input-backups/{}", payload.event_id()))
+            .expect("validated event id")
+    }
+    /// All requests made with this client reject redirects, including same-origin
+    /// ones, and ignore proxy environment variables so a bearer token can never be
+    /// handed to a proxy implicitly.
     pub fn transport_client(&self) -> Result<reqwest::Client, WireError> {
         reqwest::Client::builder()
+            .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(5))
             .timeout(std::time::Duration::from_secs(20))
@@ -85,17 +100,53 @@ struct Attribution {
     repository_id: String,
 }
 
+/// A server receipt checked against the lease it answers. Fields are private
+/// and there is no public constructor: only `verify_submission` and
+/// `verify_readback` in this module can create one, so state cannot be applied
+/// from an arbitrary DTO, string or `DeliveryState`.
 pub struct VerifiedReceipt {
+    instance: u64,
+    owner: String,
+    generation: u64,
+    payload: BackupPayload,
     state: DeliveryState,
+    source: ReceiptSource,
+    message_id: Option<String>,
 }
 impl VerifiedReceipt {
     pub fn state(&self) -> DeliveryState {
         self.state
     }
+    pub fn message_id(&self) -> Option<&str> {
+        self.message_id.as_deref()
+    }
+    pub fn source(&self) -> ReceiptSource {
+        self.source
+    }
+    pub(crate) fn owner(&self) -> &str {
+        &self.owner
+    }
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+    pub(crate) fn instance(&self) -> u64 {
+        self.instance
+    }
+    pub(crate) fn payload(&self) -> &BackupPayload {
+        &self.payload
+    }
 }
 
-pub fn decode_receipt(bytes: &[u8], payload: &BackupPayload) -> Result<VerifiedReceipt, WireError> {
-    if bytes.len() > 16_384 {
+/// Maximum receipt body accepted from the server.
+pub const MAX_RECEIPT_BYTES: usize = 16_384;
+
+/// Statuses the real service exposes (fixture v2 `visible_statuses`).
+/// `conflict` is never a receipt status: the server reports it as HTTP 409.
+fn decode_body(
+    bytes: &[u8],
+    payload: &BackupPayload,
+) -> Result<(DeliveryState, Option<String>), WireError> {
+    if bytes.len() > MAX_RECEIPT_BYTES {
         return Err(WireError::TooLarge);
     }
     let r: Receipt = serde_json::from_slice(bytes).map_err(|_| WireError::InvalidReceipt)?;
@@ -107,28 +158,51 @@ pub fn decode_receipt(bytes: &[u8], payload: &BackupPayload) -> Result<VerifiedR
         (Some(project), Some(a))
             if a.version == 1
                 && a.project_id == project.id()
-                && a.repository_id == project.repository() =>
-        {
-            ()
-        }
+                && a.repository_id == project.repository() => {}
         _ => return Err(WireError::InvalidReceipt),
     }
-    let state = match r.status.as_str() {
-        "pending" => DeliveryState::Pending,
-        "sending" => DeliveryState::Sending,
-        "delivered"
-            if r.message_id
-                .as_ref()
-                .is_some_and(|v| !v.is_empty() && v.len() <= 256) =>
-        {
-            DeliveryState::Delivered
-        }
-        "blocked" => DeliveryState::Blocked,
-        "rejected" => DeliveryState::Rejected,
-        "conflict" => DeliveryState::Conflict,
+    let valid_message = |v: &String| !v.is_empty() && v.len() <= 256;
+    let state = match (r.status.as_str(), r.message_id.as_ref()) {
+        ("delivered", Some(id)) if valid_message(id) => DeliveryState::Delivered,
+        ("pending", None) => DeliveryState::Pending,
+        ("sending", None) => DeliveryState::Sending,
+        ("unknown", None) => DeliveryState::ServerUnknown,
+        ("blocked", None) => DeliveryState::Blocked,
+        ("rejected", None) => DeliveryState::Rejected,
         _ => return Err(WireError::InvalidReceipt),
     };
-    Ok(VerifiedReceipt { state })
+    Ok((state, r.message_id))
+}
+
+/// Verify the body of a `202` response to the POST made under `lease`.
+pub fn verify_submission(
+    lease: &SubmissionLease,
+    bytes: &[u8],
+) -> Result<VerifiedReceipt, WireError> {
+    let (state, message_id) = decode_body(bytes, lease.payload())?;
+    Ok(VerifiedReceipt {
+        instance: lease.instance(),
+        owner: lease.owner().to_string(),
+        generation: lease.generation(),
+        payload: lease.payload().clone(),
+        state,
+        source: ReceiptSource::Submission,
+        message_id,
+    })
+}
+
+/// Verify the body of a `200` readback made under `lease`.
+pub fn verify_readback(lease: &ReceiptLease, bytes: &[u8]) -> Result<VerifiedReceipt, WireError> {
+    let (state, message_id) = decode_body(bytes, lease.payload())?;
+    Ok(VerifiedReceipt {
+        instance: lease.instance(),
+        owner: lease.owner().to_string(),
+        generation: lease.generation(),
+        payload: lease.payload().clone(),
+        state,
+        source: ReceiptSource::Readback { seq: lease.seq() },
+        message_id,
+    })
 }
 
 #[cfg(test)]
@@ -144,20 +218,22 @@ mod tests {
         )
         .unwrap()
     }
+    fn decode(bytes: &[u8], p: &BackupPayload) -> Result<DeliveryState, WireError> {
+        decode_body(bytes, p).map(|(state, _)| state)
+    }
     #[test]
-    fn cloud_fixture_matches_serialized_requests_and_receipts() {
+    fn cloud_fixture_v1_requests_still_serialize_identically() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
             "../../test/fixtures/context-backup-wire-v1.json"
         ))
         .unwrap();
-        assert_eq!(fixture["version"], 1);
         for case in fixture["cases"].as_array().unwrap() {
             let p = payload(case["request"].get("projectId").is_some());
             let actual: serde_json::Value =
                 serde_json::from_slice(&encode_submission(&p).unwrap()).unwrap();
             assert_eq!(actual, case["request"]);
             let receipt = serde_json::to_vec(&case["receipt"]).unwrap();
-            assert!(decode_receipt(&receipt, &p).is_ok());
+            assert!(decode(&receipt, &p).is_ok());
         }
     }
     #[test]
@@ -176,11 +252,11 @@ mod tests {
     fn only_matching_project_and_delivered_message_can_confirm() {
         let valid = br#"{"eventId":"event-1","status":"delivered","messageId":"om_synthetic","attribution":{"version":1,"projectId":"p1","repositoryId":"studio/repo"}}"#;
         assert_eq!(
-            decode_receipt(valid, &payload(true)).unwrap().state(),
+            decode(valid, &payload(true)).unwrap(),
             DeliveryState::Delivered
         );
-        assert!(decode_receipt(valid, &payload(false)).is_err());
-        assert!(decode_receipt(
+        assert!(decode(valid, &payload(false)).is_err());
+        assert!(decode(
             br#"{"eventId":"event-1","status":"delivered","messageId":null}"#,
             &payload(false)
         )
@@ -188,14 +264,14 @@ mod tests {
     }
     #[test]
     fn malformed_cross_event_and_oversized_receipts_fail_closed() {
-        assert!(decode_receipt(
+        assert!(decode(
             br#"{"eventId":"event-2","status":"pending"}"#,
             &payload(false)
         )
         .is_err());
-        assert!(decode_receipt(br#"{"eventId":"event-1","status":"pending","attribution":{"version":true,"projectId":"p1","repositoryId":"studio/repo"}}"#, &payload(true)).is_err());
+        assert!(decode(br#"{"eventId":"event-1","status":"pending","attribution":{"version":true,"projectId":"p1","repositoryId":"studio/repo"}}"#, &payload(true)).is_err());
         assert!(matches!(
-            decode_receipt(&vec![b' '; 16_385], &payload(false)),
+            decode(&vec![b' '; 16_385], &payload(false)),
             Err(WireError::TooLarge)
         ));
     }

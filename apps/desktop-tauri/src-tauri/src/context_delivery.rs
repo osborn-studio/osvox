@@ -1,6 +1,11 @@
 //! Context submission ownership core. No HTTP, credential, persistence or UI adapter yet.
 //! A future adapter must persist the reservation before performing a POST.
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Process-unique id per `ContextDeliveryOwner`, never reused, so leases and
+/// receipts from one owner instance can never be applied to another.
+static NEXT_OWNER_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct ProjectSnapshot {
@@ -88,7 +93,10 @@ impl BackupPayload {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeliveryState {
+    /// Reserved locally; the client does not know whether the server accepted it.
     Unknown,
+    /// The server reports its worker does not know whether Feishu received it.
+    ServerUnknown,
     Pending,
     Sending,
     Delivered,
@@ -112,9 +120,27 @@ pub enum DeliveryError {
 struct OwnedRecord {
     payload: BackupPayload,
     state: DeliveryState,
+    /// Highest readback sequence applied; older polls cannot overwrite newer ones.
+    last_seq: u64,
+}
+
+/// Which request produced a verified receipt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptSource {
+    Submission,
+    Readback { seq: u64 },
+}
+
+fn is_terminal(state: DeliveryState) -> bool {
+    // blocked is not terminal: an operator can requeue it (ADR backup-delivery-recovery-v1).
+    matches!(
+        state,
+        DeliveryState::Delivered | DeliveryState::Rejected | DeliveryState::Conflict
+    )
 }
 
 pub struct SubmissionLease {
+    instance: u64,
     generation: u64,
     owner: String,
     payload: BackupPayload,
@@ -123,31 +149,63 @@ impl SubmissionLease {
     pub fn payload(&self) -> &BackupPayload {
         &self.payload
     }
+    pub(crate) fn owner(&self) -> &str {
+        &self.owner
+    }
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+    pub(crate) fn instance(&self) -> u64 {
+        self.instance
+    }
 }
+/// Readback capability. Owns the frozen payload it checks receipts against,
+/// so no parallel map can be consulted (or raced) during verification.
 pub struct ReceiptLease {
+    instance: u64,
     generation: u64,
     owner: String,
-    event_id: String,
+    payload: BackupPayload,
+    seq: u64,
 }
 impl ReceiptLease {
     pub fn event_id(&self) -> &str {
-        &self.event_id
+        self.payload.event_id()
+    }
+    pub fn payload(&self) -> &BackupPayload {
+        &self.payload
+    }
+    pub(crate) fn owner(&self) -> &str {
+        &self.owner
+    }
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+    pub(crate) fn seq(&self) -> u64 {
+        self.seq
+    }
+    pub(crate) fn instance(&self) -> u64 {
+        self.instance
     }
 }
 
 pub struct ContextDeliveryOwner {
+    instance: u64,
     owner: Option<String>,
     generation: u64,
     records: BTreeMap<(String, String), OwnedRecord>,
     capacity: usize,
+    next_seq: u64,
 }
 impl ContextDeliveryOwner {
     pub fn new(capacity: usize) -> Self {
         Self {
+            instance: NEXT_OWNER_INSTANCE.fetch_add(1, Ordering::Relaxed),
             owner: None,
             generation: 0,
             records: BTreeMap::new(),
             capacity: capacity.min(5000),
+            next_seq: 0,
         }
     }
     pub fn set_authenticated_scope(&mut self, scope: Option<String>) -> Result<(), DeliveryError> {
@@ -187,82 +245,93 @@ impl ContextDeliveryOwner {
             OwnedRecord {
                 payload: payload.clone(),
                 state: DeliveryState::Unknown,
+                last_seq: 0,
             },
         );
         Ok(SubmissionLease {
+            instance: self.instance,
             generation: self.generation,
             owner,
             payload,
         })
     }
-    fn check_owner(&self, owner: &str, generation: u64) -> Result<(), DeliveryError> {
-        if self.owner.as_deref() != Some(owner) || self.generation != generation {
+    fn check_owner(
+        &self,
+        instance: u64,
+        owner: &str,
+        generation: u64,
+    ) -> Result<(), DeliveryError> {
+        if instance != self.instance
+            || self.owner.as_deref() != Some(owner)
+            || self.generation != generation
+        {
             Err(DeliveryError::StaleLease)
         } else {
             Ok(())
         }
     }
-    /// 202 means accepted by the backup service, not delivered to Feishu.
-    pub fn apply_acceptance(
-        &mut self,
-        lease: SubmissionLease,
-        event_id: &str,
-    ) -> Result<(), DeliveryError> {
-        self.check_owner(&lease.owner, lease.generation)?;
-        if lease.payload.event_id != event_id {
-            return Err(DeliveryError::InvalidReceipt);
-        }
+    /// Readback capability is distinct from submission; it never authorizes another POST.
+    /// Each lease carries a fresh sequence number so out-of-order responses are detectable.
+    pub fn reserve_readback(&mut self, event_id: &str) -> Result<ReceiptLease, DeliveryError> {
+        let owner = self.owner.clone().ok_or(DeliveryError::NoOwner)?;
         let record = self
             .records
-            .get_mut(&(lease.owner, lease.payload.event_id.clone()))
+            .get(&(owner.clone(), event_id.to_string()))
             .ok_or(DeliveryError::InvalidReceipt)?;
-        if record.payload != lease.payload {
-            return Err(DeliveryError::Conflict);
-        }
-        if record.state == DeliveryState::Unknown {
-            record.state = DeliveryState::Pending;
-        }
-        Ok(())
-    }
-    /// Readback capability is distinct from submission; it never authorizes another POST.
-    pub fn reserve_readback(&self, event_id: &str) -> Result<ReceiptLease, DeliveryError> {
-        let owner = self.owner.clone().ok_or(DeliveryError::NoOwner)?;
-        if !self
-            .records
-            .contains_key(&(owner.clone(), event_id.to_string()))
-        {
-            return Err(DeliveryError::InvalidReceipt);
-        }
+        let payload = record.payload.clone();
+        self.next_seq = self
+            .next_seq
+            .checked_add(1)
+            .ok_or(DeliveryError::Capacity)?;
         Ok(ReceiptLease {
+            instance: self.instance,
             generation: self.generation,
             owner,
-            event_id: event_id.to_string(),
+            payload,
+            seq: self.next_seq,
         })
     }
-    pub fn apply_readback(
+    /// The only way to change delivery state. `receipt` can only be built by
+    /// `context_wire::verify_submission`/`verify_readback` from a lease this
+    /// owner issued, so it carries the owner, generation, frozen payload and
+    /// sequence it was verified against.
+    pub fn apply_verified(
         &mut self,
-        lease: ReceiptLease,
-        event_id: &str,
-        state: DeliveryState,
+        receipt: &crate::context_wire::VerifiedReceipt,
     ) -> Result<(), DeliveryError> {
-        self.check_owner(&lease.owner, lease.generation)?;
-        if lease.event_id != event_id || state == DeliveryState::Unknown {
-            return Err(DeliveryError::InvalidReceipt);
-        }
+        self.check_owner(receipt.instance(), receipt.owner(), receipt.generation())?;
         let record = self
             .records
-            .get_mut(&(lease.owner, lease.event_id))
+            .get_mut(&(
+                receipt.owner().to_string(),
+                receipt.payload().event_id().to_string(),
+            ))
             .ok_or(DeliveryError::InvalidReceipt)?;
-        // Delayed polls cannot regress a terminal result.
-        if matches!(
-            record.state,
-            DeliveryState::Delivered | DeliveryState::Conflict | DeliveryState::Rejected
-        ) && record.state != state
-        {
-            return Err(DeliveryError::InvalidReceipt);
+        if record.payload != *receipt.payload() {
+            return Err(DeliveryError::Conflict);
         }
-        record.state = state;
-        Ok(())
+        let state = receipt.state();
+        match receipt.source() {
+            // 202 means accepted by the backup service, not delivered to Feishu.
+            // Once any readback has been applied, a late acceptance is ignored.
+            ReceiptSource::Submission => {
+                if record.last_seq == 0 && !is_terminal(record.state) {
+                    record.state = state;
+                }
+                Ok(())
+            }
+            ReceiptSource::Readback { seq } => {
+                if seq <= record.last_seq {
+                    return Err(DeliveryError::StaleLease);
+                }
+                if is_terminal(record.state) && record.state != state {
+                    return Err(DeliveryError::InvalidReceipt);
+                }
+                record.state = state;
+                record.last_seq = seq;
+                Ok(())
+            }
+        }
     }
     pub fn state(&self, event_id: &str) -> Option<DeliveryState> {
         self.owner
@@ -302,21 +371,45 @@ mod tests {
             Err(DeliveryError::Conflict)
         ));
     }
+    fn accept(o: &mut ContextDeliveryOwner, lease: &SubmissionLease) -> Result<(), DeliveryError> {
+        let body = format!(
+            r#"{{"eventId":"{}","status":"pending","messageId":null}}"#,
+            lease.payload().event_id()
+        );
+        let receipt = crate::context_wire::verify_submission(lease, body.as_bytes()).unwrap();
+        o.apply_verified(&receipt)
+    }
+    fn poll(
+        o: &mut ContextDeliveryOwner,
+        lease: &ReceiptLease,
+        status: &str,
+    ) -> Result<(), DeliveryError> {
+        let message = if status == "delivered" {
+            "\"om_1\""
+        } else {
+            "null"
+        };
+        let body = format!(
+            r#"{{"eventId":"{}","status":"{status}","messageId":{message}}}"#,
+            lease.event_id()
+        );
+        let receipt = crate::context_wire::verify_readback(lease, body.as_bytes()).unwrap();
+        o.apply_verified(&receipt)
+    }
     #[test]
     fn accepted_is_not_delivered() {
         let mut o = owner();
         let l = o.reserve_submission(payload("event-1", "hello")).unwrap();
-        o.apply_acceptance(l, "event-1").unwrap();
+        accept(&mut o, &l).unwrap();
         assert_eq!(o.state("event-1"), Some(DeliveryState::Pending));
     }
     #[test]
     fn late_acceptance_cannot_regress_delivered_readback() {
         let mut o = owner();
         let post = o.reserve_submission(payload("event-1", "hello")).unwrap();
-        let poll = o.reserve_readback("event-1").unwrap();
-        o.apply_readback(poll, "event-1", DeliveryState::Delivered)
-            .unwrap();
-        o.apply_acceptance(post, "event-1").unwrap();
+        let readback = o.reserve_readback("event-1").unwrap();
+        poll(&mut o, &readback, "delivered").unwrap();
+        accept(&mut o, &post).unwrap();
         assert_eq!(o.state("event-1"), Some(DeliveryState::Delivered));
     }
     #[test]
@@ -324,10 +417,7 @@ mod tests {
         let mut o = owner();
         let l = o.reserve_submission(payload("event-1", "hello")).unwrap();
         o.set_authenticated_scope(Some("account-B".into())).unwrap();
-        assert_eq!(
-            o.apply_acceptance(l, "event-1"),
-            Err(DeliveryError::StaleLease)
-        );
+        assert_eq!(accept(&mut o, &l), Err(DeliveryError::StaleLease));
         assert_eq!(o.state("event-1"), None);
     }
     #[test]
@@ -338,7 +428,7 @@ mod tests {
         o.set_authenticated_scope(None).unwrap();
         o.set_authenticated_scope(Some("account-A".into())).unwrap();
         assert_eq!(
-            o.apply_readback(l, "event-1", DeliveryState::Delivered),
+            poll(&mut o, &l, "delivered"),
             Err(DeliveryError::StaleLease)
         );
     }
@@ -347,23 +437,26 @@ mod tests {
         let mut o = owner();
         o.reserve_submission(payload("event-1", "hello")).unwrap();
         let first = o.reserve_readback("event-1").unwrap();
-        let stale = o.reserve_readback("event-1").unwrap();
-        o.apply_readback(first, "event-1", DeliveryState::Delivered)
-            .unwrap();
+        let later = o.reserve_readback("event-1").unwrap();
+        poll(&mut o, &later, "delivered").unwrap();
         assert_eq!(
-            o.apply_readback(stale, "event-1", DeliveryState::Pending),
+            poll(&mut o, &first, "pending"),
+            Err(DeliveryError::StaleLease)
+        );
+        let newest = o.reserve_readback("event-1").unwrap();
+        assert_eq!(
+            poll(&mut o, &newest, "pending"),
             Err(DeliveryError::InvalidReceipt)
         );
+        assert_eq!(o.state("event-1"), Some(DeliveryState::Delivered));
     }
     #[test]
-    fn readback_mismatched_event_does_not_mutate_state() {
+    fn readback_for_another_event_cannot_be_verified() {
         let mut o = owner();
         o.reserve_submission(payload("event-1", "hello")).unwrap();
         let l = o.reserve_readback("event-1").unwrap();
-        assert_eq!(
-            o.apply_readback(l, "event-2", DeliveryState::Delivered),
-            Err(DeliveryError::InvalidReceipt)
-        );
+        let body = br#"{"eventId":"event-2","status":"delivered","messageId":"om_1"}"#;
+        assert!(crate::context_wire::verify_readback(&l, body).is_err());
         assert_eq!(o.state("event-1"), Some(DeliveryState::Unknown));
     }
     #[test]

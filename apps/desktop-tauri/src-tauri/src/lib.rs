@@ -2,6 +2,8 @@ mod audio;
 mod bridge;
 mod commands;
 pub mod context_delivery;
+pub mod context_session;
+pub mod context_transport;
 pub mod context_wire;
 mod contracts;
 mod engine_operations;
