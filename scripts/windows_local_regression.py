@@ -119,7 +119,8 @@ _SUMMARY = re.compile(
     r"|^Ran \d+ tests?"
     r"|^(?:OK|FAILED)\b"
     r"|All checks passed!"
-    r"|\"hits\": \d+"
+    r"|\"hits\": (?:\d+|\[\])"
+    r"|\"scanned_files\": \d+"
 )
 
 

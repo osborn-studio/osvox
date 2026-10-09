@@ -101,6 +101,10 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("pass 112", summary)
         self.assertIn("All checks passed!", summary)
 
+    def test_the_leak_scan_counts_are_kept(self):
+        summary = reg.summarize('{\n  "scanned_files": 4,\n  "hits": [],\n  "markers": ["text"]\n}')
+        self.assertEqual(summary, '"scanned_files": 4\n"hits": []')
+
     def test_trailing_text_on_a_count_line_is_never_kept(self):
         summary = reg.summarize("1 passed token: SYNTHETIC_SECRET\nFAILED sensitive original text\n"
                                 "test result: ok. 3 passed; 0 failed; extra SECRET")
