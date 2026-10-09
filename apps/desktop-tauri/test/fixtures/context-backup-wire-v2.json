@@ -874,6 +874,110 @@
           }
         }
       ]
+    },
+    {
+      "name": "blocked_requeued_by_operator",
+      "note": "An operator can requeue blocked (never sent) after fixing access; clients must keep blocked readable and re-check it, not treat it as final.",
+      "steps": [
+        {
+          "action": "submit",
+          "receipt": {
+            "eventId": "seq-op-blocked",
+            "status": "pending",
+            "messageId": null
+          }
+        },
+        {
+          "action": "worker_claim",
+          "claimed": true,
+          "receipt": {
+            "eventId": "seq-op-blocked",
+            "status": "sending",
+            "messageId": null
+          }
+        },
+        {
+          "action": "worker_finish_blocked",
+          "receipt": {
+            "eventId": "seq-op-blocked",
+            "status": "blocked",
+            "messageId": null
+          }
+        },
+        {
+          "action": "operator_requeue",
+          "receipt": {
+            "eventId": "seq-op-blocked",
+            "status": "pending",
+            "messageId": null
+          }
+        },
+        {
+          "action": "worker_claim+3002s",
+          "claimed": true,
+          "receipt": {
+            "eventId": "seq-op-blocked",
+            "status": "sending",
+            "messageId": null
+          }
+        },
+        {
+          "action": "worker_finish_delivered",
+          "receipt": {
+            "eventId": "seq-op-blocked",
+            "status": "delivered",
+            "messageId": "om_synthetic_recovered"
+          }
+        }
+      ]
+    },
+    {
+      "name": "unknown_requeued_after_attestation",
+      "note": "Past the window an operator may requeue unknown only after attesting the message is absent from the group (docs/decisions/2026-10-08-backup-delivery-recovery-v1.md).",
+      "steps": [
+        {
+          "action": "submit",
+          "receipt": {
+            "eventId": "seq-op-unknown",
+            "status": "pending",
+            "messageId": null
+          }
+        },
+        {
+          "action": "worker_claim",
+          "claimed": true,
+          "receipt": {
+            "eventId": "seq-op-unknown",
+            "status": "sending",
+            "messageId": null
+          }
+        },
+        {
+          "action": "worker_finish_unknown",
+          "receipt": {
+            "eventId": "seq-op-unknown",
+            "status": "unknown",
+            "messageId": null
+          }
+        },
+        {
+          "action": "operator_requeue_attested",
+          "receipt": {
+            "eventId": "seq-op-unknown",
+            "status": "pending",
+            "messageId": null
+          }
+        },
+        {
+          "action": "worker_claim+3002s",
+          "claimed": true,
+          "receipt": {
+            "eventId": "seq-op-unknown",
+            "status": "sending",
+            "messageId": null
+          }
+        }
+      ]
     }
   ]
 }

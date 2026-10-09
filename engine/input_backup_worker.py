@@ -139,7 +139,8 @@ class BackupWorker:
             self.store.defer(job)
             return True
         if not authorized:
-            self.store.finish(job["id"], "blocked")
+            # Not sent this time; keep any earlier possible-delivery history.
+            self.store.block(job)
             return True
         try:
             status, message_id = self.transport.send(job)

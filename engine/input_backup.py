@@ -282,6 +282,22 @@ class BackupStore:
                 ("unknown" if previous is not None else "pending", previous, now + 60, job["id"]),
             )
 
+    def block(self, job, *, now=None):
+        """Authorization was denied before any POST in this attempt.
+
+        `first_attempt` keeps only the history from earlier attempts: it stays
+        NULL when no POST was ever attempted, and keeps the earlier time when a
+        previous attempt may have reached Feishu. Operator recovery relies on
+        this to tell a never-sent blocked record from one that needs checking.
+        """
+        now = time.time() if now is None else now
+        with self.lock, self.db:
+            self.db.execute(
+                """UPDATE backup_outbox SET status='blocked', first_attempt=?, next_attempt=?
+                WHERE id=? AND status='sending' """,
+                (job["previous_first_attempt"], now + 60, job["id"]),
+            )
+
     def finish(self, record_id, status, *, message_id=None, now=None):
         if status not in {"delivered", "unknown", "rejected", "blocked"}:
             raise ValueError("invalid delivery result")

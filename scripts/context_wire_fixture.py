@@ -202,7 +202,11 @@ def generate() -> dict:
                             last_job[0] = job
                         elif kind == "finish":
                             status, message = arg
-                            store.finish(record_id, status, message_id=message, now=NOW)
+                            if status == "blocked":
+                                # The worker records an authorization denial through block().
+                                store.block(last_job[0], now=NOW)
+                            else:
+                                store.finish(record_id, status, message_id=message, now=NOW)
                             steps.append({"action": f"worker_finish_{status}", "receipt": get(event)})
                         elif kind == "defer":
                             store.defer(last_job[0], now=NOW)
@@ -210,6 +214,16 @@ def generate() -> dict:
                         elif kind == "recover":
                             store.recover()
                             steps.append({"action": "worker_restart_recover", "receipt": get(event)})
+                        elif kind == "operator_requeue":
+                            from engine.backup_delivery_recovery import apply_recovery
+
+                            apply_recovery(tmp / "backup.sqlite", "default-org", owner["id"], [event],
+                                           operator="synthetic-operator", reason="synthetic recovery",
+                                           attest_not_delivered=arg, now=NOW + RETRY_WINDOW_SECONDS + 1)
+                            with store.lock, store.db:
+                                store.db.execute("UPDATE backup_outbox SET next_attempt=0 WHERE id=?", (record_id,))
+                            steps.append({"action": "operator_requeue" + ("_attested" if arg else ""),
+                                          "receipt": get(event)})
                     sequences.append({"name": name, "note": note, "steps": steps})
 
                 last_job = [None]
@@ -230,6 +244,15 @@ def generate() -> dict:
                          "rejected is terminal.")
                 sequence("deferred_without_send_returns_to_pending", "seq-defer", ["claim", "defer"],
                          "No POST was attempted, so the record goes back to pending, not unknown.")
+                sequence("blocked_requeued_by_operator", "seq-op-blocked",
+                         ["claim", ("finish", ("blocked", None)), ("operator_requeue", False),
+                          ("claim", window + 2), ("finish", ("delivered", "om_synthetic_recovered"))],
+                         "An operator can requeue blocked (never sent) after fixing access; clients must keep "
+                         "blocked readable and re-check it, not treat it as final.")
+                sequence("unknown_requeued_after_attestation", "seq-op-unknown",
+                         ["claim", ("finish", ("unknown", None)), ("operator_requeue", True), ("claim", window + 2)],
+                         "Past the window an operator may requeue unknown only after attesting the message is "
+                         "absent from the group (docs/decisions/2026-10-08-backup-delivery-recovery-v1.md).")
         finally:
             store.close()
             org.close()

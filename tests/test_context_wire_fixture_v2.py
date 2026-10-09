@@ -67,3 +67,11 @@ def test_field_limits_are_read_from_the_real_request_model():
     assert limits["eventId"]["pattern"] == schema["eventId"]["pattern"]
     assert limits["text"]["max_chars"] == schema["text"]["maxLength"]
     assert limits["text"]["rendered_max_utf8_bytes"] == RENDERED_MAX_BYTES
+
+
+def test_operator_recovery_sequences_show_blocked_is_not_final():
+    sequences = {seq["name"]: seq for seq in generate()["status_sequences"]}
+    blocked = [step["receipt"]["status"] for step in sequences["blocked_requeued_by_operator"]["steps"]]
+    assert blocked == ["pending", "sending", "blocked", "pending", "sending", "delivered"]
+    unknown = [step["receipt"]["status"] for step in sequences["unknown_requeued_after_attestation"]["steps"]]
+    assert unknown == ["pending", "sending", "unknown", "pending", "sending"]
