@@ -174,6 +174,11 @@ impl<S: TokenStore> ContextService<S> {
 
     /// Durably reserve a record. With a session restored but not yet verified,
     /// the record is queued under that owner and dispatched later.
+    /// Journal state for diagnostics: `None` when there is no journal.
+    pub fn journal_mode(&self) -> Option<crate::context_journal::RecoveryMode> {
+        self.lock().journal.as_ref().map(Journal::mode)
+    }
+
     pub fn destinations(&self) -> &[DestinationKey] {
         &self.destinations
     }

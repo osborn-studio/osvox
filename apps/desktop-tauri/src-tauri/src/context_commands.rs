@@ -469,6 +469,49 @@ pub fn context_read_original(
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticsDto {
+    pub app_version: &'static str,
+    pub os: &'static str,
+    pub arch: &'static str,
+    pub configured: bool,
+    pub signed_in: bool,
+    /// Windows key store (DPAPI) availability for the encrypted journal.
+    pub key_store: &'static str,
+    /// "unavailable", "normal" or "verify-only".
+    pub journal: &'static str,
+    pub active_records: Option<u64>,
+}
+
+/// Labels only: no paths, tokens, record text or server bodies.
+pub fn diagnostics(service: Option<&ContextService<NativeSecretStore>>) -> DiagnosticsDto {
+    use crate::context_journal::RecoveryMode;
+    let journal = service.and_then(|s| s.journal_mode());
+    DiagnosticsDto {
+        app_version: env!("CARGO_PKG_VERSION"),
+        os: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+        configured: service.is_some(),
+        signed_in: service.is_some_and(|s| s.signed_in()),
+        // The DPAPI provider is task T07b; until then no build has one.
+        key_store: "not-available-in-this-build",
+        journal: match journal {
+            None => "unavailable",
+            Some(RecoveryMode::Normal) => "normal",
+            Some(RecoveryMode::VerifyOnly) => "verify-only",
+        },
+        active_records: service
+            .and_then(|s| s.quota().ok())
+            .map(|q| q.active_records),
+    }
+}
+
+#[tauri::command]
+pub fn context_diagnostics(state: State<'_, ContextState>) -> DiagnosticsDto {
+    diagnostics(state.service().ok().as_deref())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuotaDto {
@@ -565,6 +608,20 @@ mod tests {
             CommandError::from(ServiceError::Journal(JournalError::Io)),
             CommandError::Internal
         );
+    }
+
+    #[test]
+    fn diagnostics_report_the_real_version_and_no_secrets() {
+        let dto = diagnostics(None);
+        assert_eq!(dto.app_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(
+            (dto.configured, dto.signed_in, dto.journal),
+            (false, false, "unavailable")
+        );
+        let json = serde_json::to_string(&dto).unwrap();
+        for forbidden in ["token", "path", "/Users", "\\"] {
+            assert!(!json.contains(forbidden), "{forbidden}");
+        }
     }
 
     #[test]

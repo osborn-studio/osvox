@@ -81,6 +81,7 @@
     "allow-context-list-projects",
     "allow-context-inspect-repository",
     "allow-context-page-records",
-    "allow-context-read-original"
+    "allow-context-read-original",
+    "allow-context-diagnostics"
   ]
 }

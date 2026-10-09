@@ -1,137 +1,223 @@
-// What a Context record's state means to the user (T14). One source for the
-// timeline, the right panel and the live region. Tones follow DESIGN.md:
-// running (blue), awaiting (orange: a human must act), failed (red), done
-// (green), idle (gray). Every status has a word and a glyph, never color only.
-// Server "accepted" is never shown as "delivered".
+// What a Context record's state means to the user (T14, bilingual since T39).
+// One source for the timeline, the right panel and the live region. Tones
+// follow DESIGN.md: running (blue), awaiting (orange: a human must act),
+// failed (red), done (green), idle (gray). Every status has a word and a
+// glyph, never color only. Server "accepted" is never shown as "delivered".
 
+export const LANGUAGES = Object.freeze(["en", "zh"]);
+
+const L = (en, zh) => Object.freeze({ en, zh });
 const record = (label, detail, tone, glyph, canCheck = false) => ({ label, detail, tone, glyph, canCheck });
 
-const NEXT = {
-  "user-sign-in": record(
-    "Sign in to continue",
+export function pick(text, lang) {
+  return text[lang] ?? text.en;
+}
+
+const SIGN_IN = record(
+  L("Sign in to continue", "请重新登录以继续"),
+  L(
     "The server did not accept the session. The record is kept on this device and continues after sign-in.",
-    "awaiting",
-    "!",
+    "服务端未接受当前登录。记录保留在本机，登录后继续。",
   ),
-  "poll-ask-sign-in": record(
-    "Sign in to continue",
-    "The record is kept on this device and continues after sign-in.",
-    "awaiting",
-    "!",
-  ),
-  "user-check-delivery": record(
-    "Check the group",
-    "The server does not report this record yet. The request may still have arrived: look in the group before writing it again.",
+  "awaiting",
+  "!",
+);
+
+const CHECK_GROUP = (polling) =>
+  record(
+    L("Check the group", "请到群内核对"),
+    polling
+      ? L(
+          "The server does not report this record yet. Checking continues slowly; look in the group before writing it again.",
+          "服务端暂未查到这条记录，会继续低频核对；重写前请先到群内确认。",
+        )
+      : L(
+          "The server does not report this record yet. The request may still have arrived: look in the group before writing it again.",
+          "服务端暂未查到这条记录，但请求可能已经到达；重写前请先到群内确认。",
+        ),
     "awaiting",
     "!",
     true,
-  ),
-  "poll-ask-check-delivery": record(
-    "Check the group",
-    "The server does not report this record yet. Checking continues slowly; look in the group before writing it again.",
-    "awaiting",
-    "!",
-    true,
-  ),
-  "user-administrator-recovery": record(
-    "Blocked: administrator needed",
+  );
+
+const ADMIN = record(
+  L("Blocked: administrator needed", "已阻止：需要管理员处理"),
+  L(
     "The server could not deliver with the current access. An administrator can restore access and requeue it.",
-    "awaiting",
-    "!",
-    true,
+    "以当前权限无法投递。管理员恢复权限后可重新排队。",
   ),
-  "stop-conflict": record(
-    "Conflict: not sent again",
+  "awaiting",
+  "!",
+  true,
+);
+
+const CONFLICT = record(
+  L("Conflict: not sent again", "冲突：不会再次发送"),
+  L(
     "This record id already holds different text on the server. Both versions are kept; nothing is overwritten.",
-    "failed",
-    "×",
+    "服务端该记录编号已对应不同内容。两份都保留，不会覆盖。",
   ),
+  "failed",
+  "×",
+);
+
+const NEXT = {
+  "user-sign-in": SIGN_IN,
+  "poll-ask-sign-in": SIGN_IN,
+  "user-check-delivery": CHECK_GROUP(false),
+  "poll-ask-check-delivery": CHECK_GROUP(true),
+  "user-administrator-recovery": ADMIN,
+  "stop-conflict": CONFLICT,
   "stop-permission-denied": record(
-    "Permission denied",
-    "Your account cannot record to this destination. The text is kept on this device.",
+    L("Permission denied", "没有权限"),
+    L("Your account cannot record to this destination. The text is kept on this device.", "当前账号不能记录到这个目标。文字保留在本机。"),
     "failed",
     "×",
   ),
   "stop-project-invalid": record(
-    "Project no longer valid",
-    "The selected project is not available to this account. Choose another project and record again.",
+    L("Project no longer valid", "项目已不可用"),
+    L(
+      "The selected project is not available to this account. Choose another project and record again.",
+      "所选项目对当前账号不可用。请选择其他项目后重新记录。",
+    ),
     "failed",
     "×",
   ),
-  "stop-invalid-input": record("Not accepted", "The server rejected the input format. The text is kept on this device.", "failed", "×"),
-  "stop-too-large": record("Too long", "The rendered message is over the server limit. The text is kept on this device.", "failed", "×"),
+  "stop-invalid-input": record(
+    L("Not accepted", "未被接受"),
+    L("The server rejected the input format. The text is kept on this device.", "服务端拒绝了输入格式。文字保留在本机。"),
+    "failed",
+    "×",
+  ),
+  "stop-too-large": record(
+    L("Too long", "内容过长"),
+    L("The rendered message is over the server limit. The text is kept on this device.", "生成的消息超过服务端上限。文字保留在本机。"),
+    "failed",
+    "×",
+  ),
   "stop-server-address-invalid": record(
-    "Server address problem",
-    "The server redirected the request, which is never followed. Ask an administrator to check the configuration.",
+    L("Server address problem", "服务地址异常"),
+    L(
+      "The server redirected the request, which is never followed. Ask an administrator to check the configuration.",
+      "服务端返回了重定向，应用不会跟随。请管理员检查配置。",
+    ),
     "failed",
     "×",
   ),
 };
 
 const STATE = {
-  delivered: record("Delivered", "The server reported delivery with a message id.", "done", "✓"),
-  rejected: record("Rejected: not delivered", "The server finished this record without delivering it.", "failed", "×"),
-  conflict: NEXT["stop-conflict"],
-  pending: record("Accepted by the server, not yet delivered", "The server has queued it. Delivery is checked automatically.", "running", "●"),
-  sending: record("Delivering", "The server is delivering it now.", "running", "●"),
+  delivered: record(L("Delivered", "已投递"), L("The server reported delivery with a message id.", "服务端报告已投递，并给出消息编号。"), "done", "✓"),
+  rejected: record(
+    L("Rejected: not delivered", "已拒绝：未投递"),
+    L("The server finished this record without delivering it.", "服务端已结束处理，没有投递。"),
+    "failed",
+    "×",
+  ),
+  conflict: CONFLICT,
+  pending: record(
+    L("Accepted by the server, not yet delivered", "服务端已接受，尚未投递"),
+    L("The server has queued it. Delivery is checked automatically.", "服务端已排队，投递结果会自动核对。"),
+    "running",
+    "●",
+  ),
+  sending: record(L("Delivering", "正在投递"), L("The server is delivering it now.", "服务端正在投递。"), "running", "●"),
   unknown: record(
-    "Delivery result unknown",
-    "The server does not know whether the message arrived. It retries for about 50 minutes; after that only an administrator can recover it. It is never sent twice automatically.",
+    L("Delivery result unknown", "投递结果未知"),
+    L(
+      "The server does not know whether the message arrived. It retries for about 50 minutes; after that only an administrator can recover it. It is never sent twice automatically.",
+      "服务端不确定消息是否到达，会重试约 50 分钟；之后只能由管理员恢复。应用不会自动重复发送。",
+    ),
     "running",
     "?",
     true,
   ),
-  blocked: NEXT["user-administrator-recovery"],
+  blocked: ADMIN,
 };
 
-export function describe(dto) {
-  if (dto.action === "quarantine") {
-    return record(
-      "Kept aside: integrity check failed",
-      "The stored copy did not pass its integrity check. Nothing is sent or changed automatically.",
-      "failed",
-      "×",
-    );
-  }
+const QUARANTINE = record(
+  L("Kept aside: integrity check failed", "已隔离：完整性校验失败"),
+  L("The stored copy did not pass its integrity check. Nothing is sent or changed automatically.", "本机副本未通过完整性校验，不会自动发送或修改。"),
+  "failed",
+  "×",
+);
+const LOCAL = record(
+  L("Saved on this device, not sent yet", "已保存在本机，尚未发送"),
+  L("It is sent as soon as the connection allows.", "连接可用后即发送。"),
+  "idle",
+  "○",
+);
+const VERIFYING = record(
+  L("Result being verified", "结果待核对"),
+  L(
+    "The request may already have reached the server, so it will not be sent again. Its result is being read back.",
+    "请求可能已到达服务端，因此不会再次发送，正在读回结果。",
+  ),
+  "running",
+  "?",
+  true,
+);
+const UNKNOWN_STATUS = record(L("Status unavailable", "状态暂不可用"), L("No status has been reported yet.", "尚未收到状态。"), "idle", "○");
+
+function entry(dto) {
+  if (dto.action === "quarantine") return QUARANTINE;
   if (dto.next && NEXT[dto.next]) return NEXT[dto.next];
   if (dto.serverState && STATE[dto.serverState]) return STATE[dto.serverState];
-  if (dto.phase === "reserved") {
-    return record("Saved on this device, not sent yet", "It is sent as soon as the connection allows.", "idle", "○");
-  }
-  if (dto.phase === "dispatching" || dto.phase === "restored") {
-    return record(
-      "Result being verified",
-      "The request may already have reached the server, so it will not be sent again. Its result is being read back.",
-      "running",
-      "?",
-      true,
-    );
-  }
-  return record("Status unavailable", "No status has been reported yet.", "idle", "○");
+  if (dto.phase === "reserved") return LOCAL;
+  if (dto.phase === "dispatching" || dto.phase === "restored") return VERIFYING;
+  return UNKNOWN_STATUS;
+}
+
+export function describe(dto, lang = "en") {
+  const found = entry(dto);
+  return { ...found, label: pick(found.label, lang), detail: pick(found.detail, lang) };
 }
 
 const COMPOSER = {
-  saving: "Saving on this device…",
-  "in-flight": "Already saving this record…",
-  "saved-locally": "Saved on this device. Cloud delivery is shown on the record.",
-  empty: "Write something to record.",
-  "no-destination": "No destination is available for this account.",
-  "unknown-target": "Choose a conversation first.",
-  "not-configured": "Context recording is not set up on this device yet. It needs sign-in and the Windows key store.",
-  "not-signed-in": "Sign in to record.",
-  unverified: "Reconnecting. Your record is kept and sent after sign-in is confirmed.",
-  "journal-unavailable": "Encrypted local storage is unavailable. Your draft is kept.",
-  "quota-exceeded": "The local storage limit is reached. Your draft is kept.",
-  conflict: "This record id already holds different text. Your draft is kept as a new record.",
-  tombstoned: "This record id was given up earlier and cannot be reused. Your draft is kept as a new record.",
-  "verify-only": "Local records are being verified after a restore. Your draft is kept.",
-  busy: "This record is being updated. Try again in a moment.",
-  "invalid-input": "The text or project is not valid. Your draft is kept.",
-  internal: "Something went wrong. Your draft is kept.",
+  saving: L("Saving on this device…", "正在保存到本机…"),
+  "in-flight": L("Already saving this record…", "正在保存这条记录…"),
+  "saved-locally": L("Saved on this device. Cloud delivery is shown on the record.", "已保存在本机。云端投递状态显示在记录上。"),
+  empty: L("Write something to record.", "请先输入要记录的内容。"),
+  "no-destination": L("No destination is available for this account.", "当前账号没有可用的记录目标。"),
+  "unknown-target": L("Choose a conversation first.", "请先选择会话。"),
+  "not-configured": L(
+    "Context recording is not set up on this device yet. It needs sign-in and the Windows key store.",
+    "本机尚未启用 Context 记录，需要登录并启用 Windows 密钥存储。",
+  ),
+  "not-signed-in": L("Sign in to record.", "请先登录。"),
+  unverified: L("Reconnecting. Your record is kept and sent after sign-in is confirmed.", "正在重新连接。记录已保留，确认登录后发送。"),
+  "journal-unavailable": L("Encrypted local storage is unavailable. Your draft is kept.", "本机加密存储不可用，草稿已保留。"),
+  "quota-exceeded": L("The local storage limit is reached. Your draft is kept.", "已达到本机存储上限，草稿已保留。"),
+  conflict: L(
+    "This record id already holds different text. Your draft is kept as a new record.",
+    "该记录编号已对应不同内容，草稿将作为新记录保留。",
+  ),
+  tombstoned: L(
+    "This record id was given up earlier and cannot be reused. Your draft is kept as a new record.",
+    "该记录编号此前已放弃，不能复用，草稿将作为新记录保留。",
+  ),
+  "verify-only": L("Local records are being verified after a restore. Your draft is kept.", "恢复后正在核对本机记录，草稿已保留。"),
+  busy: L("This record is being updated. Try again in a moment.", "这条记录正在更新，请稍后再试。"),
+  "invalid-input": L("The text or project is not valid. Your draft is kept.", "文字或项目无效，草稿已保留。"),
+  internal: L("Something went wrong. Your draft is kept.", "出现问题，草稿已保留。"),
 };
 
-export function composerMessage(result, { maxBytes = 8192 } = {}) {
-  if (result.status === "too-large") return `Too long: ${result.bytes} of ${maxBytes} bytes. Your draft is kept.`;
-  if (result.status === "failed") return COMPOSER[result.code] ?? COMPOSER.internal;
-  return COMPOSER[result.status] ?? COMPOSER.internal;
+export function composerMessage(result, { maxBytes = 8192, lang = "en" } = {}) {
+  if (result.status === "too-large") {
+    return lang === "zh"
+      ? `内容过长：${result.bytes} / ${maxBytes} 字节，草稿已保留。`
+      : `Too long: ${result.bytes} of ${maxBytes} bytes. Your draft is kept.`;
+  }
+  const key = result.status === "failed" ? result.code : result.status;
+  return pick(COMPOSER[key] ?? COMPOSER.internal, lang);
+}
+
+/** Every catalog entry, for completeness tests. */
+export function catalogEntries() {
+  const texts = [];
+  for (const item of [...Object.values(NEXT), ...Object.values(STATE), QUARANTINE, LOCAL, VERIFYING, UNKNOWN_STATUS]) {
+    texts.push(item.label, item.detail);
+  }
+  texts.push(...Object.values(COMPOSER));
+  return texts;
 }

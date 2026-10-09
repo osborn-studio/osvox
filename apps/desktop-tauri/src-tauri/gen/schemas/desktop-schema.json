@@ -357,6 +357,12 @@
           "markdownDescription": "Enables the context_check_record command without any pre-configured scope."
         },
         {
+          "description": "Enables the context_diagnostics command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-diagnostics",
+          "markdownDescription": "Enables the context_diagnostics command without any pre-configured scope."
+        },
+        {
           "description": "Enables the context_inspect_repository command without any pre-configured scope.",
           "type": "string",
           "const": "allow-context-inspect-repository",
@@ -805,6 +811,12 @@
           "type": "string",
           "const": "deny-context-check-record",
           "markdownDescription": "Denies the context_check_record command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_diagnostics command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-diagnostics",
+          "markdownDescription": "Denies the context_diagnostics command without any pre-configured scope."
         },
         {
           "description": "Denies the context_inspect_repository command without any pre-configured scope.",

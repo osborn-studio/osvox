@@ -2,10 +2,14 @@
 // modules; this file only connects them to elements and IPC.
 import { createComposer, isSubmitShortcut, utf8Bytes, MAX_TEXT_BYTES } from "./composer.js";
 import { createPaneController, paneForShortcut } from "./layout.js";
+import { readLanguage, t, translateStatic, writeLanguage } from "./i18n.js";
 import { composerMessage } from "./status-copy.js";
 import { COORDINATOR_TARGET, GROUP_TARGET, agentTarget, sameTarget } from "./targets.js";
 import {
   announcement,
+  beginReveal,
+  hideAllOriginals,
+  revealCurrent,
   renderRecords,
   showOriginal,
   showOriginalError,
@@ -53,7 +57,20 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     composerBytes: byId(doc, "composer-bytes"),
     recordButton: byId(doc, "record-context"),
     askButton: byId(doc, "ask-agent"),
+    language: byId(doc, "context-language"),
+    diagnostics: byId(doc, "context-diagnostics"),
+    diagnosticsStatus: byId(doc, "context-diagnostics-status"),
+    refreshDiagnostics: byId(doc, "context-refresh-diagnostics"),
   };
+  let lang = readLanguage(storage);
+
+  // T23a: revealed originals are team-side plaintext. They are cleared
+  // whenever the user steps away (pane collapse, window blur or hidden, e.g.
+  // lock or minimise, conversation switch, sign-out). Team drafts and stored
+  // records are never touched by this; drafts clear only on sign-out.
+  function hideRevealed() {
+    hideAllOriginals(el.records);
+  }
 
   const panes = createPaneController({
     root: el.root,
@@ -62,6 +79,9 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       inspector: { panel: el.inspector, toggle: el.toggleInspector },
     },
     storage,
+    onChange: (_name, collapsed) => {
+      if (collapsed) hideRevealed();
+    },
   });
   const composer = createComposer({ invoke });
   let target = GROUP_TARGET;
@@ -73,6 +93,11 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   let viewEpoch = 0;
   let nextCursor = null;
   let projects = [];
+  // Last rendered inputs, so a language switch redraws without reloading.
+  let quota = null;
+  let composerResult = null;
+  let repositoryNote = null;
+  let diagnostics = null;
   let catalogTicket = 0;
   let inspectTicket = 0;
   // Per record, only the most recently issued status request may apply, so
@@ -86,50 +111,81 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   };
   const current = (eventId, ticket) => latest.get(eventId) === ticket;
 
+  /** Composer status from a result DTO (or null to clear), kept for redraws. */
+  function setComposerStatus(result) {
+    composerResult = result;
+    renderComposerStatus();
+  }
+
+  function renderComposerStatus() {
+    el.composerStatus.textContent = composerResult
+      ? composerMessage(composerResult, { maxBytes: MAX_TEXT_BYTES, lang })
+      : "";
+  }
+
+  function setRepositoryNote(key, vars = {}) {
+    repositoryNote = key ? { key, vars } : null;
+    el.repositoryNote.textContent = repositoryNote ? t(key, lang, vars) : "";
+  }
+
   function say(text) {
     if (text) el.live.textContent = text;
   }
 
   function showRecords() {
-    renderRecords(doc, el.records, records, { onCheck: checkRecord, onView: viewOriginal });
+    renderRecords(doc, el.records, records, { onCheck: checkRecord, onView: viewOriginal, lang });
     el.recordsEmpty.hidden = records.length > 0;
     el.loadOlder.hidden = !nextCursor;
   }
 
   const ORIGINAL_ERRORS = {
-    "integrity-failed": "This original failed its integrity check. It is not shown or copied.",
-    "verify-only": "Local records are being verified after a restore. Try again after verification.",
-    "not-found": "This original is no longer stored on this device.",
+    "integrity-failed": "original.integrity",
+    "verify-only": "original.verifyOnly",
+    "not-found": "original.notFound",
   };
 
   /** Whether the record is still shown and may still offer its original. */
   const originalAllowed = (eventId, epoch) =>
     epoch === viewEpoch && records.some((r) => r.eventId === eventId && r.action !== "quarantine");
 
-  /** Explicit user action: fetch the verified original and show it in place. */
+  /**
+   * Copy re-reads and re-verifies the original instead of trusting what is on
+   * screen, and refuses once this revealed box is gone. Defined outside the
+   * reveal so the handler never closes over the shown text.
+   */
+  function copier(eventId, epoch, item, shown) {
+    const stillShown = () =>
+      item.parts.original === shown.box && el.records.contains(item) && originalAllowed(eventId, epoch);
+    return async () => {
+      if (!stillShown()) return false;
+      try {
+        const fresh = await invoke("context_read_original", { eventId });
+        if (!stillShown()) return false;
+        await doc.defaultView.navigator.clipboard.writeText(fresh.text);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+  }
+
+  /**
+   * Explicit user action: fetch the verified original and show it in place.
+   * A reply is dropped once the card was hidden (any lifecycle trigger or
+   * its own Hide), re-rendered away, or the record is no longer offered.
+   */
   async function viewOriginal(eventId, item) {
     const epoch = viewEpoch;
+    const reveal = beginReveal(item);
+    const stillWanted = () => originalAllowed(eventId, epoch) && revealCurrent(el.records, reveal);
     try {
       const original = await invoke("context_read_original", { eventId });
-      if (!originalAllowed(eventId, epoch)) return;
-      showOriginal(doc, item, original.text, {
-        // Copy re-reads and re-verifies the original instead of trusting
-        // what is on screen, and refuses once the record is no longer valid.
-        onCopy: async () => {
-          if (!originalAllowed(eventId, epoch)) return false;
-          try {
-            const fresh = await invoke("context_read_original", { eventId });
-            if (!originalAllowed(eventId, epoch)) return false;
-            await doc.defaultView.navigator.clipboard.writeText(fresh.text);
-            return true;
-          } catch {
-            return false;
-          }
-        },
-      });
+      if (!stillWanted()) return;
+      const shown = { box: null };
+      shown.box = showOriginal(doc, item, original.text, { lang, onCopy: copier(eventId, epoch, item, shown) });
     } catch (error) {
-      if (epoch === viewEpoch) {
-        showOriginalError(doc, item, ORIGINAL_ERRORS[error] ?? "The original could not be read.");
+      if (stillWanted()) {
+        showOriginalError(doc, item, t(ORIGINAL_ERRORS[error] ?? "original.failed", lang));
       }
     }
   }
@@ -142,14 +198,15 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       // Older pages never overwrite records already shown.
       if (!records.some((r) => r.eventId === dto.eventId)) records = [...records, dto];
     }
-    nextCursor = page.nextCursor ?? null;
+    // Reloading the first page keeps a cursor that already reaches further.
+    if (cursor !== null || nextCursor === null) nextCursor = page.nextCursor ?? null;
     showRecords();
   }
 
   function applyRecord(dto) {
     const previous = records.find((r) => r.eventId === dto.eventId) ?? null;
     records = upsertRecord(records, dto);
-    if (records.includes(dto)) say(announcement(previous, dto));
+    if (records.includes(dto)) say(announcement(previous, dto, lang));
     showRecords();
   }
 
@@ -174,7 +231,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       const dto = await invoke("context_check_record", { eventId });
       if (epoch === viewEpoch && current(eventId, ticket)) applyRecord(dto);
     } catch (error) {
-      el.composerStatus.textContent = composerMessage({ status: "failed", code: String(error) });
+      setComposerStatus({ status: "failed", code: String(error) });
     } finally {
       button.disabled = false;
     }
@@ -182,6 +239,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
 
   function selectTarget(next) {
     if (sameTarget(next, target)) return;
+    hideRevealed();
     composer.setDraft(target, el.composer.value);
     target = next;
     const group = target.kind === "group";
@@ -197,21 +255,22 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     el.operationsPanel.hidden = group;
     el.recordButton.hidden = !group;
     el.askButton.hidden = group;
-    el.timelineTitle.textContent = group ? GROUP_TARGET.label : target.label;
-    el.timelineScope.textContent = group
-      ? "local inputs and delivery status · not the group's full history"
-      : "current session";
-    el.inspectorTitle.textContent = group ? "Context" : "Operations";
-    el.composerLabel.textContent = group ? "Context record" : `Command for ${target.label}`;
-    el.composer.placeholder = group
-      ? "Record what you are working on for the team…"
-      : "Tell your agents what outcome you want…";
-    el.composerStatus.textContent = "";
-    updateBytes();
+    setComposerStatus(null);
+    applyLabels();
   }
 
-  const PROJECT_HELP =
-    "Select a project before typing; clear the draft to switch. Input started before the projects load stays unattributed.";
+  /** Target- and language-dependent labels, applied in place. */
+  function applyLabels() {
+    const group = target.kind === "group";
+    el.timelineTitle.textContent = group ? GROUP_TARGET.label : target.label;
+    el.timelineScope.textContent = t(group ? "scope.group" : "scope.session", lang);
+    el.inspectorTitle.textContent = t(group ? "panel.context" : "panel.operations", lang);
+    el.composerLabel.textContent = group
+      ? t("composer.labelGroup", lang)
+      : t("composer.labelAgent", lang, { name: target.label });
+    el.composer.placeholder = t(group ? "composer.placeholderGroup" : "composer.placeholderAgent", lang);
+    updateBytes();
+  }
 
   function option(value, label) {
     const node = doc.createElement("option");
@@ -224,19 +283,19 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   function renderProjects() {
     const frozen = composer.isFrozen(GROUP_TARGET);
     const current = composer.project(GROUP_TARGET);
-    const options = [option("", "No project selected")];
+    const options = [option("", t("project.none", lang))];
     for (const project of projects) options.push(option(project.id, `${project.name} · ${project.repository}`));
     // Only a frozen draft can keep a project the catalog no longer lists.
     if (frozen && current && !projects.some((p) => p.id === current.id)) {
-      options.push(option(current.id, `${current.repository} (original project)`));
+      options.push(option(current.id, t("project.original", lang, { repository: current.repository })));
     }
     el.project.replaceChildren(...options);
     el.project.value = current?.id ?? "";
     el.project.disabled = frozen || !summary.configured;
     el.inspectRepository.disabled = frozen || !summary.configured;
     el.projectNote.textContent = frozen
-      ? `Attribution fixed for this input: ${current ? current.repository : "unspecified"}`
-      : PROJECT_HELP;
+      ? t("project.fixed", lang, { repository: current ? current.repository : t("project.unspecified", lang) })
+      : t("project.help", lang);
   }
 
   async function refreshProjects() {
@@ -256,15 +315,13 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
         GROUP_TARGET,
         projects.map((p) => p.id),
       );
-      el.repositoryNote.textContent = catalog.omitted
-        ? `${catalog.omitted} project entries were invalid and are not shown.`
-        : "";
+      setRepositoryNote(catalog.omitted ? "project.omitted" : null, { count: catalog.omitted });
     } catch {
       if (ticket !== catalogTicket || epoch !== viewEpoch) return;
       // Without a fresh catalog no new draft may use a possibly revoked project.
       projects = [];
       composer.revalidateProject(GROUP_TARGET, []);
-      el.repositoryNote.textContent = "Projects could not be loaded. Existing drafts keep their attribution.";
+      setRepositoryNote("project.loadFailed");
     }
     renderProjects();
   }
@@ -277,12 +334,14 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       const result = await invoke("context_inspect_repository");
       if (ticket !== inspectTicket || result.cancelled) return;
       const matches = projects.filter((p) => result.repositories.includes(p.repository));
-      el.repositoryNote.textContent = matches.length
-        ? `Matching projects: ${matches.map((p) => `${p.name} · ${p.repository}`).join("; ")}. Choose one in the project menu; attribution was not changed automatically.`
-        : "No matching authorized project; attribution unchanged.";
+      if (matches.length) {
+        setRepositoryNote("repository.matches", { list: matches.map((p) => `${p.name} · ${p.repository}`).join("; ") });
+      } else {
+        setRepositoryNote("repository.none");
+      }
     } catch {
       if (ticket === inspectTicket) {
-        el.repositoryNote.textContent = "This folder cannot be inspected read-only. Select a project manually.";
+        setRepositoryNote("repository.failed");
       }
     } finally {
       renderProjects();
@@ -291,7 +350,8 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
 
   function updateBytes() {
     const bytes = utf8Bytes(el.composer.value);
-    el.composerBytes.textContent = target.kind === "group" ? `${bytes} / ${MAX_TEXT_BYTES} bytes` : "";
+    el.composerBytes.textContent =
+      target.kind === "group" ? t("composer.bytes", lang, { bytes, max: MAX_TEXT_BYTES }) : "";
     el.composerBytes.dataset.over = String(bytes > MAX_TEXT_BYTES);
   }
 
@@ -311,7 +371,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     const text = el.composer.value;
     composer.setDraft(target, text);
     el.recordButton.disabled = true;
-    el.composerStatus.textContent = composerMessage({ status: "saving" });
+    setComposerStatus({ status: "saving" });
     const submittedTo = target;
     const epoch = viewEpoch;
     const result = await composer.submitContext(submittedTo, text, { destination: el.destination.value });
@@ -326,7 +386,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     // A late reply only updates the composer the user is still looking at.
     if (sameTarget(submittedTo, target)) {
       if (result.cleared && el.composer.value === text) el.composer.value = "";
-      el.composerStatus.textContent = composerMessage(result, { maxBytes: MAX_TEXT_BYTES });
+      setComposerStatus(result);
       updateBytes();
     }
   }
@@ -337,30 +397,36 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     } catch {
       summary = { configured: false, signedIn: false, destinations: [] };
     }
-    el.sessionStatus.textContent = !summary.configured
-      ? "Not set up on this device"
-      : summary.signedIn
-        ? "Signed in"
-        : "Signed out";
-    el.sessionStatus.dataset.tone = summary.configured && summary.signedIn ? "live" : "neutral";
-    el.destination.replaceChildren(
-      ...summary.destinations.map((name) => {
-        const option = doc.createElement("option");
-        option.value = name;
-        option.textContent = name;
-        return option;
-      }),
-    );
-    el.destination.disabled = summary.destinations.length === 0;
+    renderSummary();
     refreshProjects();
     if (!summary.configured) return;
     try {
       await loadPage(null);
-      const quota = await invoke("context_quota");
-      el.quota.textContent = `${quota.activeRecords} of ${quota.maxActiveRecords} records stored on this device`;
+      quota = await invoke("context_quota");
     } catch {
-      el.quota.textContent = "Local records are unavailable.";
+      quota = null;
     }
+    renderQuota();
+  }
+
+  /** Session line and destinations from the cached summary; keeps the choice. */
+  function renderSummary() {
+    el.sessionStatus.textContent = t(
+      !summary.configured ? "session.notSetUp" : summary.signedIn ? "session.signedIn" : "session.signedOut",
+      lang,
+    );
+    el.sessionStatus.dataset.tone = summary.configured && summary.signedIn ? "live" : "neutral";
+    const chosen = el.destination.value;
+    el.destination.replaceChildren(...summary.destinations.map((name) => option(name, name)));
+    if (summary.destinations.includes(chosen)) el.destination.value = chosen;
+    el.destination.disabled = summary.destinations.length === 0;
+  }
+
+  function renderQuota() {
+    if (!summary.configured) return;
+    el.quota.textContent = quota
+      ? t("quota.line", lang, { count: quota.activeRecords, max: quota.maxActiveRecords })
+      : t("quota.unavailable", lang);
   }
 
   el.groupButton.addEventListener("click", () => selectTarget(GROUP_TARGET));
@@ -398,11 +464,85 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     }
   });
   listen(RECORD_EVENT, (event) => refreshRecord(event?.payload?.eventId));
+  doc.defaultView?.addEventListener("blur", hideRevealed);
+  doc.addEventListener?.("visibilitychange", () => {
+    if (doc.visibilityState === "hidden") hideRevealed();
+  });
+
+  /** Diagnostics labels: never paths, tokens, text or server bodies. */
+  async function refreshDiagnostics() {
+    try {
+      diagnostics = await invoke("context_diagnostics");
+    } catch {
+      diagnostics = null;
+    }
+    renderDiagnostics();
+  }
+
+  function renderDiagnostics() {
+    if (!diagnostics) {
+      el.diagnostics.replaceChildren();
+      el.diagnosticsStatus.textContent = t("diagnostics.error", lang);
+      return;
+    }
+    const d = diagnostics;
+    const rows = [
+      ["diagnostics.version", d.appVersion],
+      ["diagnostics.platform", `${d.os} · ${d.arch}`],
+      ["diagnostics.setup", t(d.configured ? "diagnostics.ready" : "diagnostics.notSetUp", lang)],
+      ["diagnostics.signIn", t(d.signedIn ? "diagnostics.yes" : "diagnostics.no", lang)],
+      ["diagnostics.keyStore", t(d.keyStore === "available" ? "diagnostics.ready" : "diagnostics.notAvailable", lang)],
+      [
+        "diagnostics.journal",
+        t({ normal: "diagnostics.normal", "verify-only": "diagnostics.verifyOnly" }[d.journal] ?? "diagnostics.unavailable", lang),
+      ],
+      ["diagnostics.records", d.activeRecords ?? t("diagnostics.none", lang)],
+    ];
+    el.diagnostics.replaceChildren(
+      ...rows.map(([key, value]) => {
+        const row = doc.createElement("div");
+        const term = doc.createElement("dt");
+        term.textContent = t(key, lang);
+        const detail = doc.createElement("dd");
+        detail.textContent = String(value);
+        row.append(term, detail);
+        return row;
+      }),
+    );
+    el.diagnosticsStatus.textContent = "";
+  }
+
+  /**
+   * Redraw everything already on screen in the new language. Nothing is
+   * reloaded: the destination choice, loaded pages and composer state stay.
+   * Revealed originals are hidden, like any other change of view.
+   */
+  function setLanguage(next) {
+    hideRevealed();
+    lang = next === "zh" ? "zh" : "en";
+    writeLanguage(storage, lang);
+    el.language.value = lang;
+    doc.documentElement?.setAttribute?.("lang", lang === "zh" ? "zh-CN" : "en");
+    translateStatic(doc, lang);
+    applyLabels();
+    showRecords();
+    renderProjects();
+    renderSummary();
+    renderQuota();
+    renderComposerStatus();
+    if (repositoryNote) setRepositoryNote(repositoryNote.key, repositoryNote.vars);
+    if (diagnostics) renderDiagnostics();
+  }
+
+  el.language.addEventListener("change", () => setLanguage(el.language.value));
+  el.refreshDiagnostics.addEventListener("click", refreshDiagnostics);
 
   const initial = target;
   target = COORDINATOR_TARGET; // force the first selectTarget to apply the group view
   selectTarget(initial);
+  setLanguage(lang);
   refreshSummary();
+  refreshDiagnostics();
 
   return {
     currentTarget: () => target,
@@ -424,6 +564,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     selectAgent: (agent) => selectTarget(agentTarget(agent)),
     /** Clear drafts and visible records (sign-out or identity change). */
     clear() {
+      hideRevealed();
       viewEpoch += 1;
       latest.clear();
       catalogTicket += 1;
@@ -432,6 +573,9 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       composer.clearAll();
       records = [];
       projects = [];
+      quota = null;
+      setComposerStatus(null);
+      setRepositoryNote(null);
       el.composer.value = "";
       showRecords();
       renderProjects();

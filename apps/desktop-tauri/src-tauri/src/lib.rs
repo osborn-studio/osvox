@@ -5,6 +5,7 @@ pub mod context_commands;
 pub mod context_delivery;
 pub mod context_journal;
 pub mod context_keys;
+pub mod context_login;
 pub mod context_policy;
 pub mod context_repository;
 pub mod context_service;
@@ -211,6 +212,7 @@ pub fn run() {
             context_commands::context_inspect_repository,
             context_commands::context_page_records,
             context_commands::context_read_original,
+            context_commands::context_diagnostics,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");

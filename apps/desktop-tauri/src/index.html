@@ -106,14 +106,14 @@
 
       <section class="workspace">
         <header class="toolbar">
-          <button id="toggle-sidebar" class="icon-button pane-toggle" type="button" aria-controls="sidebar-pane" aria-expanded="true" aria-label="Show or hide the sidebar (Ctrl+Alt+B)" title="Sidebar (Ctrl+Alt+B)">⇤</button>
+          <button id="toggle-sidebar" class="icon-button pane-toggle" type="button" aria-controls="sidebar-pane" aria-expanded="true" aria-label="Show or hide the sidebar (Ctrl+Alt+B)" title="Sidebar (Ctrl+Alt+B)" data-i18n-aria="aria.sidebar" data-i18n-title="title.sidebar">⇤</button>
           <div class="toolbar-title">
             <p class="eyebrow">Private workspace</p>
             <h1 id="workspace-title">Command</h1>
           </div>
           <div class="toolbar-actions">
             <span id="contract-status" class="badge neutral">Checking Contract</span>
-            <button id="toggle-inspector" class="icon-button pane-toggle" type="button" aria-controls="inspector-pane" aria-expanded="true" aria-label="Show or hide the right panel (Ctrl+Alt+I)" title="Right panel (Ctrl+Alt+I)">⇥</button>
+            <button id="toggle-inspector" class="icon-button pane-toggle" type="button" aria-controls="inspector-pane" aria-expanded="true" aria-label="Show or hide the right panel (Ctrl+Alt+I)" title="Right panel (Ctrl+Alt+I)" data-i18n-aria="aria.inspector" data-i18n-title="title.inspector">⇥</button>
             <button id="refresh-recent" class="icon-button" title="Refresh recent activity" aria-label="Refresh recent activity">↻</button>
             <button id="refresh-health" class="icon-button" title="Refresh engine health" aria-label="Refresh engine health">⌁</button>
           </div>
@@ -127,7 +127,7 @@
           <span class="status-strip-tail">local · auditable · private</span>
         </div>
 
-        <div class="workspace-scroll">
+        <div class="workspace-scroll" tabindex="0" role="region" aria-labelledby="workspace-title">
           <section class="workspace-view" data-view="command" aria-label="Agent command timeline">
             <section id="onboarding-panel" class="inline-card onboarding-card hidden">
               <span class="card-edge awaiting" aria-hidden="true"></span>
@@ -154,10 +154,10 @@
             </div>
 
             <section id="context-flow" class="context-flow" aria-labelledby="timeline-title">
-              <p class="inline-note">Your inputs to the team and their delivery status. This is not the group's full message history.</p>
-              <div id="context-records" class="context-records" role="list" aria-label="Context records"></div>
-              <button id="context-load-older" class="button quiet" type="button" hidden>Load older records</button>
-              <p id="context-empty" class="timeline-empty">No records yet. What you record is saved on this device first, then sent.</p>
+              <p class="inline-note" data-i18n="flow.note">Your inputs to the team and their delivery status. This is not the group's full message history.</p>
+              <div id="context-records" class="context-records" role="list" aria-label="Context records" data-i18n-aria="aria.records"></div>
+              <button id="context-load-older" class="button quiet" type="button" hidden data-i18n="flow.loadOlder">Load older records</button>
+              <p id="context-empty" class="timeline-empty" data-i18n="flow.empty">No records yet. What you record is saved on this device first, then sent.</p>
               <p id="context-live" class="visually-hidden" role="status" aria-live="polite"></p>
             </section>
 
@@ -384,6 +384,16 @@
               <p>Credentials are written through the operating-system secure store; the workspace keeps presence flags only.</p>
             </div>
 
+            <section class="surface-card settings-section" aria-labelledby="context-settings-title">
+              <div class="card-heading">
+                <div><p class="eyebrow">Context</p><h2 id="context-settings-title" data-i18n="diagnostics.title">Context diagnostics</h2></div>
+                <button id="context-refresh-diagnostics" class="button quiet" type="button" data-i18n="diagnostics.refresh">Refresh diagnostics</button>
+              </div>
+              <label class="field"><span data-i18n="language.title">Language</span><select id="context-language"><option value="en">English</option><option value="zh">中文</option></select></label>
+              <dl id="context-diagnostics" class="metric-grid"></dl>
+              <p id="context-diagnostics-status" class="inline-note" role="status"></p>
+            </section>
+
             <section class="surface-card settings-section">
               <div class="card-heading">
                 <h2>Runtime &amp; global voice</h2>
@@ -591,7 +601,7 @@
               <span id="final-transcript" class="final-transcript">Voice keeps raw audio, transcript, and correction evidence.</span>
             </label>
             <div class="compose-actions">
-              <button id="record-context" class="send-button" type="button" aria-label="Record and sync" title="Record and sync (Ctrl+Enter)">↵</button>
+              <button id="record-context" class="send-button" type="button" aria-label="Record and sync" title="Record and sync (Ctrl+Enter)" data-i18n-aria="aria.record" data-i18n-title="title.record">↵</button>
               <button id="ask-agent" class="send-button" disabled aria-label="Run Agent" title="Run Agent">↵</button>
               <button id="stop-recording" class="stop-button" aria-label="Stop and process voice capture" title="Stop and process">■</button>
             </div>
@@ -606,7 +616,7 @@
         </footer>
       </section>
 
-      <aside id="inspector-pane" class="inspector" aria-label="Right panel">
+      <aside id="inspector-pane" class="inspector" aria-label="Right panel" data-i18n-aria="aria.rightPanel">
         <header class="inspector-header">
           <div><p class="eyebrow">Inspector</p><h2 id="inspector-title">Operations</h2></div>
           <span id="engine-stream-status" class="badge neutral">Connecting</span>
@@ -615,24 +625,24 @@
         <div class="inspector-scroll">
           <div id="context-panel">
             <section class="inspector-section">
-              <div class="section-heading"><h3>Delivery</h3><span id="context-session-status" class="badge neutral" role="status">Checking</span></div>
-              <label class="field"><span>Destination</span><select id="context-destination" disabled></select></label>
+              <div class="section-heading"><h3 data-i18n="delivery.title">Delivery</h3><span id="context-session-status" class="badge neutral" role="status">Checking</span></div>
+              <label class="field"><span data-i18n="delivery.destination">Destination</span><select id="context-destination" disabled></select></label>
               <p id="context-quota" class="inspector-copy"></p>
             </section>
             <section class="inspector-section">
-              <div class="section-heading"><h3>Project</h3><button id="context-refresh-projects" class="text-button" type="button">Refresh projects</button></div>
-              <label class="field"><span>Project for this input</span><select id="context-project"></select></label>
-              <button id="context-inspect-repository" class="button quiet" type="button" aria-label="Inspect a local repository read-only; attribution stays unchanged">Inspect local repository</button>
+              <div class="section-heading"><h3 data-i18n="project.title">Project</h3><button id="context-refresh-projects" class="text-button" type="button" data-i18n="project.refresh">Refresh projects</button></div>
+              <label class="field"><span data-i18n="project.label">Project for this input</span><select id="context-project"></select></label>
+              <button id="context-inspect-repository" class="button quiet" type="button" aria-label="Inspect a local repository read-only; attribution stays unchanged" data-i18n-aria="aria.inspect" data-i18n="project.inspect">Inspect local repository</button>
               <p id="context-project-note" class="inspector-copy" role="status"></p>
               <p id="context-repository-note" class="inspector-copy" role="status" aria-live="polite"></p>
             </section>
             <section class="inspector-section">
-              <div class="section-heading"><h3>What the states mean</h3></div>
+              <div class="section-heading"><h3 data-i18n="legend.title">What the states mean</h3></div>
               <dl class="state-legend">
-                <div><dt>Saved on this device</dt><dd>Encrypted locally. Not yet accepted by the server.</dd></div>
-                <div><dt>Accepted by the server</dt><dd>Queued for delivery. Not yet in the group.</dd></div>
-                <div><dt>Delivered</dt><dd>The server reported delivery with a message id.</dd></div>
-                <div><dt>Result being verified</dt><dd>The request may have arrived. It is read back, never sent twice automatically.</dd></div>
+                <div><dt data-i18n="legend.local">Saved on this device</dt><dd data-i18n="legend.localDetail">Encrypted locally. Not yet accepted by the server.</dd></div>
+                <div><dt data-i18n="legend.accepted">Accepted by the server</dt><dd data-i18n="legend.acceptedDetail">Queued for delivery. Not yet in the group.</dd></div>
+                <div><dt data-i18n="legend.delivered">Delivered</dt><dd data-i18n="legend.deliveredDetail">The server reported delivery with a message id.</dd></div>
+                <div><dt data-i18n="legend.verifying">Result being verified</dt><dd data-i18n="legend.verifyingDetail">The request may have arrived. It is read back, never sent twice automatically.</dd></div>
               </dl>
             </section>
           </div>

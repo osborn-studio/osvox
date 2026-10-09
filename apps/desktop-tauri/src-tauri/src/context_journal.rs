@@ -2069,12 +2069,12 @@ mod tests {
             "/home/u/journal.sqlite"
         );
         assert_eq!(
-            sqlite_uri_path(r"\\?\C:\Users\u\j.sqlite"),
-            "/C:/Users/u/j.sqlite"
+            sqlite_uri_path(r"\\?\C:\Data\u\j.sqlite"),
+            "/C:/Data/u/j.sqlite"
         );
         assert_eq!(
-            sqlite_uri_path(r"C:\Users\u\j.sqlite"),
-            "/C:/Users/u/j.sqlite"
+            sqlite_uri_path(r"C:\Data\u\j.sqlite"),
+            "/C:/Data/u/j.sqlite"
         );
         assert_eq!(
             sqlite_uri_path(r"\\?\UNC\server\share\j.sqlite"),

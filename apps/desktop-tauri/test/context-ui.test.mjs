@@ -15,11 +15,15 @@ import {
   utf8Bytes,
   validateText,
 } from "../src/context/composer.js";
-import { composerMessage, describe } from "../src/context/status-copy.js";
+import { catalogEntries, composerMessage, describe } from "../src/context/status-copy.js";
+import { STRINGS, readLanguage, t } from "../src/context/i18n.js";
 import {
   announcement,
+  beginReveal,
+  hideAllOriginals,
   hideOriginal,
   renderRecords,
+  revealCurrent,
   showOriginal,
   showOriginalError,
   upsertRecord,
@@ -444,12 +448,12 @@ test("a revealed original survives re-renders, copies with feedback, and hides b
   renderRecords(doc, list, [dto({ eventId: "a" })], { onView: () => {} });
   const card = list.children[0];
   const copied = [];
-  showOriginal(doc, card, "<b>synthetic</b> 中文", { onCopy: async (text) => (copied.push(text), true) });
+  showOriginal(doc, card, "<b>synthetic</b> 中文", { onCopy: async (...args) => (copied.push(args), true) });
   renderRecords(doc, list, [dto({ eventId: "a", serverState: "delivered", action: "final" })], { onView: () => {} });
   const textNode = card.all().find((n) => n.className === "context-original-text");
   assert.equal(textNode.textContent, "<b>synthetic</b> 中文", "text only, never parsed");
   await card.all().find((n) => n.textContent === "Copy").listeners.get("click")[0]();
-  assert.deepEqual(copied, ["<b>synthetic</b> 中文"]);
+  assert.deepEqual(copied, [[]], "Copy never passes the shown text; the page re-reads it");
   assert.match(card.text, /Copied\./);
   card.all().find((n) => n.textContent === "Hide").click();
   assert.equal(card.all().some((n) => n.className === "context-original"), false);
@@ -526,4 +530,105 @@ test("a late save after clearAll never clears the new session's draft", async ()
   release();
   assert.equal((await pending).cleared, false);
   assert.equal(composer.draft(GROUP_TARGET), "same");
+});
+
+
+// ---------- T23a plaintext lifecycle ----------
+
+test("hiding all originals clears every revealed text and its copy feedback but keeps the cards", () => {
+  const doc = new FakeDocument();
+  const list = doc.createElement("div");
+  renderRecords(doc, list, [dto({ eventId: "a" }), dto({ eventId: "b" })], { onView: () => {} });
+  showOriginal(doc, list.children[0], "secret one", {});
+  showOriginal(doc, list.children[1], "secret two", {});
+  assert.equal(hideAllOriginals(list), 2);
+  assert.doesNotMatch(list.text, /secret/);
+  assert.equal(list.children.length, 2, "records stay; only revealed plaintext goes");
+  assert.equal(hideAllOriginals(list), 0);
+});
+
+test("a hidden original leaves no plaintext in detached nodes and a late copy shows no feedback", async () => {
+  const doc = new FakeDocument();
+  const list = doc.createElement("div");
+  renderRecords(doc, list, [dto({ eventId: "a" })], { onView: () => {} });
+  const card = list.children[0];
+  let release;
+  const box = showOriginal(doc, card, "secret", { onCopy: () => new Promise((resolve) => (release = resolve)) });
+  const nodes = box.all();
+  const pending = nodes.find((n) => n.textContent === "Copy").listeners.get("click")[0]();
+  hideAllOriginals(list);
+  release(true);
+  await pending;
+  assert.ok(nodes.every((n) => !/secret|Copied/.test(n.textContent)), "detached box is emptied");
+  assert.doesNotMatch(card.text, /secret|Copied/);
+});
+
+test("a reveal in flight is invalidated by any hide, a manual Hide, or removal of its card", () => {
+  const doc = new FakeDocument();
+  const list = doc.createElement("div");
+  renderRecords(doc, list, [dto({ eventId: "a" }), dto({ eventId: "b" })], { onView: () => {} });
+  const [a, b] = list.children;
+  let token = beginReveal(a);
+  assert.equal(revealCurrent(list, token), true);
+  hideAllOriginals(list); // a lifecycle trigger with nothing revealed yet
+  assert.equal(revealCurrent(list, token), false);
+  showOriginal(doc, b, "shown", {});
+  token = beginReveal(b);
+  b.all().find((n) => n.textContent === "Hide").click(); // manual Hide
+  assert.equal(revealCurrent(list, token), false);
+  token = beginReveal(a);
+  renderRecords(doc, list, [dto({ eventId: "b" })], { onView: () => {} });
+  assert.equal(revealCurrent(list, token), false, "card removed from the list");
+  token = beginReveal(b);
+  renderRecords(doc, list, [dto({ eventId: "b", serverState: "delivered", action: "final" })], { onView: () => {} });
+  assert.equal(revealCurrent(list, token), true, "a re-render alone keeps the reveal");
+});
+
+test("pane changes are reported so the page can clear revealed plaintext", () => {
+  const doc = new FakeDocument();
+  const changes = [];
+  const p = panes(doc);
+  createPaneController({ root: doc.createElement("main"), panes: p, storage: memoryStorage(), onChange: (name, collapsed) => changes.push([name, collapsed]) });
+  p.sidebar.toggle.click();
+  p.sidebar.toggle.click();
+  assert.deepEqual(changes, [["sidebar", true], ["sidebar", false]]);
+});
+
+
+// ---------- T39 Chinese and English ----------
+
+test("every status, composer and UI string exists in Chinese and English", () => {
+  const entries = [...catalogEntries(), ...Object.values(STRINGS)];
+  assert.ok(entries.length > 100);
+  for (const entry of entries) {
+    assert.ok(entry.en && entry.en.trim(), JSON.stringify(entry));
+    assert.ok(entry.zh && entry.zh.trim(), JSON.stringify(entry));
+    const vars = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    assert.deepEqual(vars(entry.zh), vars(entry.en), `placeholders differ: ${entry.en}`);
+  }
+});
+
+test("statuses and composer messages render in Chinese", () => {
+  assert.equal(describe(dto({ serverState: "pending" }), "zh").label, "服务端已接受，尚未投递");
+  assert.equal(describe(dto({ serverState: "delivered", action: "final" }), "zh").label, "已投递");
+  assert.match(composerMessage({ status: "too-large", bytes: 9000 }, { lang: "zh" }), /9000 \/ 8192 字节/);
+  assert.equal(t("composer.labelAgent", "zh", { name: "Reviewer" }), "发给 Reviewer 的指令");
+  assert.throws(() => t("no.such.key"));
+});
+
+test("the language preference defaults to English and accepts only known values", () => {
+  assert.equal(readLanguage(memoryStorage()), "en");
+  assert.equal(readLanguage(memoryStorage({ "vox-agent.context.language": "zh" })), "zh");
+  assert.equal(readLanguage(memoryStorage({ "vox-agent.context.language": "fr" })), "en");
+});
+
+test("rendered records and controls follow the language", () => {
+  const doc = new FakeDocument();
+  const list = doc.createElement("div");
+  renderRecords(doc, list, [dto({ eventId: "a", serverState: "unknown" })], { onCheck: () => {}, onView: () => {}, lang: "zh" });
+  assert.match(list.text, /投递结果未知/);
+  const labels = list.all().filter((n) => n.tagName === "BUTTON").map((b) => b.textContent);
+  assert.deepEqual(labels, ["再次核对", "查看原文"]);
+  renderRecords(doc, list, [dto({ eventId: "a", serverState: "unknown" })], { onCheck: () => {}, onView: () => {}, lang: "en" });
+  assert.deepEqual(list.all().filter((n) => n.tagName === "BUTTON").map((b) => b.textContent), ["Check again", "View original"]);
 });

@@ -98,7 +98,7 @@ fn classify_send_error(error: &reqwest::Error) -> TransportError {
     }
 }
 
-async fn read_bounded(
+pub(crate) async fn read_bounded(
     mut response: reqwest::Response,
     limit: usize,
 ) -> Result<Vec<u8>, TransportError> {

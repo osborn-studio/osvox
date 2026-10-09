@@ -15,7 +15,7 @@ export function paneForShortcut(event) {
   return null;
 }
 
-export function createPaneController({ root, panes, storage }) {
+export function createPaneController({ root, panes, storage, onChange }) {
   const collapsed = new Map();
 
   function apply(name) {
@@ -35,6 +35,7 @@ export function createPaneController({ root, panes, storage }) {
     collapsed.set(name, Boolean(isCollapsed));
     storage?.set(`${STORAGE_PREFIX}${name}`, isCollapsed ? "collapsed" : "open");
     apply(name);
+    onChange?.(name, Boolean(isCollapsed));
   }
 
   for (const name of PANES) {

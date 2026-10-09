@@ -180,3 +180,49 @@ fn malformed_config_is_never_guessed() {
     }
     assert_eq!(repository_slug("https://host//studio/repo.git"), None);
 }
+
+#[test]
+fn context_code_never_logs() {
+    for (name, source) in [
+        (
+            "context_commands",
+            include_str!("../src/context_commands.rs"),
+        ),
+        ("context_service", include_str!("../src/context_service.rs")),
+        ("context_journal", include_str!("../src/context_journal.rs")),
+        (
+            "context_transport",
+            include_str!("../src/context_transport.rs"),
+        ),
+        ("context_wire", include_str!("../src/context_wire.rs")),
+        ("context_session", include_str!("../src/context_session.rs")),
+        ("context_login", include_str!("../src/context_login.rs")),
+        (
+            "context_delivery",
+            include_str!("../src/context_delivery.rs"),
+        ),
+        ("context_policy", include_str!("../src/context_policy.rs")),
+        (
+            "context_repository",
+            include_str!("../src/context_repository.rs"),
+        ),
+        ("context_keys", include_str!("../src/context_keys/mod.rs")),
+    ] {
+        for macro_name in [
+            "println!",
+            "eprintln!",
+            "print!",
+            "eprint!",
+            "dbg!",
+            "log::",
+            "tracing::",
+        ] {
+            // Match only at an identifier boundary ("dialog::" is not "log::").
+            let bytes = source.as_bytes();
+            let found = source.match_indices(macro_name).any(|(at, _)| {
+                at == 0 || !(bytes[at - 1].is_ascii_alphanumeric() || bytes[at - 1] == b'_')
+            });
+            assert!(!found, "{name} must not log ({macro_name})");
+        }
+    }
+}

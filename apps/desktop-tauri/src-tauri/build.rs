@@ -78,6 +78,7 @@ const APP_COMMANDS: &[&str] = &[
     "context_inspect_repository",
     "context_page_records",
     "context_read_original",
+    "context_diagnostics",
 ];
 
 fn main() {
