@@ -7,8 +7,8 @@ import re
 from pathlib import Path
 
 WORKFLOW = '.github/workflows/release-dmg.yml'
-PREVIEW_TAGS = ('v4.2.8-preview.1', 'v4.2.8-rc.1', 'v4.2.8-windows-preview.1')
-FINAL_TAG = 'v4.2.8'
+PREVIEW_TAGS = ('v4.2.9-preview.1', 'v4.2.9-rc.1', 'v4.2.9-windows-preview.1')
+FINAL_TAG = 'v4.2.9'
 
 
 def github_glob_to_regex(pattern: str) -> re.Pattern:

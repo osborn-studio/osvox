@@ -4,8 +4,8 @@ from pathlib import Path
 
 from verify_release_trigger_isolation import check_repo, check_workflow_text, tag_matches_push_filter
 
-PREVIEW_TAG = 'v4.2.8-preview.1'
-FINAL_TAG = 'v4.2.8'
+PREVIEW_TAG = 'v4.2.9-preview.1'
+FINAL_TAG = 'v4.2.9'
 
 
 class TriggerIsolationTests(unittest.TestCase):
@@ -22,23 +22,23 @@ class TriggerIsolationTests(unittest.TestCase):
         text = self.workflow(['v[0-9]+.[0-9]+.[0-9]+'])
         self.assertTrue(tag_matches_push_filter(text, FINAL_TAG))
         self.assertFalse(tag_matches_push_filter(text, PREVIEW_TAG))
-        self.assertFalse(tag_matches_push_filter(text, 'v4.2.8.1'))
+        self.assertFalse(tag_matches_push_filter(text, 'v4.2.9.1'))
         self.assertFalse(tag_matches_push_filter(text, 'v4.2'))
 
     def test_question_mark_means_optional_previous_character(self):
         # GitHub: '?' matches zero or one of the preceding character.
-        text = self.workflow(['v4.2.8-preview.1?'])
-        self.assertTrue(tag_matches_push_filter(text, 'v4.2.8-preview.'))
+        text = self.workflow(['v4.2.9-preview.1?'])
+        self.assertTrue(tag_matches_push_filter(text, 'v4.2.9-preview.'))
         self.assertTrue(tag_matches_push_filter(text, PREVIEW_TAG))
-        self.assertFalse(tag_matches_push_filter(text, 'v4.2.8-preview.2'))
+        self.assertFalse(tag_matches_push_filter(text, 'v4.2.9-preview.2'))
 
     def test_codex_counterexample_optional_suffix_is_not_a_false_pass(self):
-        text = self.workflow(['v[0-9]+.[0-9]+.[0-9]+', 'v4.2.8-preview.1?'])
+        text = self.workflow(['v[0-9]+.[0-9]+.[0-9]+', 'v4.2.9-preview.1?'])
         self.assertTrue(tag_matches_push_filter(text, PREVIEW_TAG))
         self.assertEqual(check_workflow_text(text)['status'], 'BLOCKED')
 
     def test_later_positive_pattern_reincludes_after_a_negative_one(self):
-        text = self.workflow(['v[0-9]+.[0-9]+.[0-9]+', '!v*-preview.*', 'v4.2.8-preview.1'])
+        text = self.workflow(['v[0-9]+.[0-9]+.[0-9]+', '!v*-preview.*', 'v4.2.9-preview.1'])
         self.assertTrue(tag_matches_push_filter(text, PREVIEW_TAG))
         self.assertEqual(check_workflow_text(text)['status'], 'BLOCKED')
 

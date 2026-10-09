@@ -1,6 +1,6 @@
 # T40b: Windows Narrator, high contrast and DPI (device operator runbook)
 
-Scope: Vox Agent 4.2.8 Windows preview, Context panel and timeline.
+Scope: Vox Agent 4.2.9 Windows preview (plan `windows-v4.2.8`), Context panel and timeline.
 Completion level: `native_verified`. It needs a named Windows x64 device and
 a named operator. A macOS, browser or CI result is not a pass for this task.
 
