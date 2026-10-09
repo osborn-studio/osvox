@@ -1,9 +1,12 @@
 mod audio;
 mod bridge;
 mod commands;
+pub mod context_commands;
 pub mod context_delivery;
 pub mod context_journal;
 pub mod context_keys;
+pub mod context_policy;
+pub mod context_service;
 pub mod context_session;
 pub mod context_transport;
 pub mod context_wire;
@@ -93,7 +96,17 @@ fn setup_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be the first plugin: a second launch focuses the running app
+        // instead of starting a second process (journal lock, plan C-25).
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .manage(AppState::default())
+        .manage(context_commands::ContextState::default())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -111,9 +124,9 @@ pub fn run() {
                         accelerator: shortcut.to_string(),
                         phase: phase.to_string(),
                     };
-                    let _ = app.emit("vox-agent://global-hotkey", payload.clone());
+                    let _ = app.emit_to("main", "vox-agent://global-hotkey", payload.clone());
                     // Keep one compatibility release for an already-running legacy WebView.
-                    let _ = app.emit("voxlog2://global-hotkey", payload);
+                    let _ = app.emit_to("main", "voxlog2://global-hotkey", payload);
                 })
                 .build(),
         )
@@ -184,6 +197,10 @@ pub fn run() {
             commands::undo_output,
             commands::upload_voice,
             voice_hud::update_voice_hud,
+            context_commands::context_submit_record,
+            context_commands::context_record_status,
+            context_commands::context_list_records,
+            context_commands::context_quota,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");

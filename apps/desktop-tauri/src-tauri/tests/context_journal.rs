@@ -479,3 +479,129 @@ fn an_old_row_spliced_in_while_the_journal_is_open_is_never_re_signed() {
         RecoveryAction::MayPost
     );
 }
+
+mod quota {
+    use super::*;
+    use vox_agent_desktop_tauri_lib::context_journal::{QuotaKind, QuotaLimits};
+
+    fn small() -> QuotaLimits {
+        QuotaLimits {
+            max_active_records_per_owner: 3,
+            max_active_bytes_per_owner: 1_000_000,
+            max_isolated_bytes_per_owner: 1_000_000,
+            max_total_bytes: 200 * 1024 * 1024,
+            emergency_reserve_bytes: 20 * 1024 * 1024,
+            max_tombstones_per_owner: 100_000,
+        }
+    }
+
+    #[test]
+    fn the_active_record_limit_is_per_owner_and_never_evicts_anything() {
+        let env = env();
+        let mut journal = env.open();
+        journal.set_limits(small());
+        for i in 0..3 {
+            journal
+                .reserve("A", &payload(&format!("e{i}"), "x"))
+                .unwrap();
+        }
+        assert_eq!(
+            journal.reserve("A", &payload("e3", "x")).err(),
+            Some(JournalError::QuotaExceeded(QuotaKind::ActiveRecords))
+        );
+        // Another owner is unaffected and nothing of A's was dropped.
+        journal.reserve("B", &payload("e0", "x")).unwrap();
+        assert_eq!(journal.recovery("A").unwrap().len(), 3);
+        // An idempotent re-reserve of an existing record is not a new record.
+        assert_eq!(
+            journal.reserve("A", &payload("e0", "x")).unwrap(),
+            ReserveOutcome::AlreadyReserved
+        );
+    }
+
+    #[test]
+    fn the_active_byte_limit_counts_sealed_payload_bytes() {
+        let env = env();
+        let mut journal = env.open();
+        journal.set_limits(QuotaLimits {
+            max_active_records_per_owner: 100,
+            max_active_bytes_per_owner: 2_500,
+            ..small()
+        });
+        journal
+            .reserve("A", &payload("e0", &"x".repeat(1_000)))
+            .unwrap();
+        journal
+            .reserve("A", &payload("e1", &"x".repeat(1_000)))
+            .unwrap();
+        assert_eq!(
+            journal
+                .reserve("A", &payload("e2", &"x".repeat(1_000)))
+                .err(),
+            Some(JournalError::QuotaExceeded(QuotaKind::ActiveBytes))
+        );
+        let report = journal.quota("A").unwrap();
+        assert_eq!(report.active_records, 2);
+        assert!(report.active_bytes > 2_000 && report.active_bytes <= 2_500);
+    }
+
+    #[test]
+    fn new_records_may_not_use_the_emergency_reserve() {
+        let env = env();
+        let mut journal = env.open();
+        let used = journal.quota("A").unwrap().total_disk_bytes;
+        journal.set_limits(QuotaLimits {
+            max_total_bytes: used + 30_000,
+            emergency_reserve_bytes: 29_000,
+            ..small()
+        });
+        assert_eq!(
+            journal
+                .reserve("A", &payload("e0", &"x".repeat(2_000)))
+                .err(),
+            Some(JournalError::QuotaExceeded(QuotaKind::DiskBudget))
+        );
+    }
+
+    #[test]
+    fn the_report_counts_isolated_rows_separately() {
+        let env = env();
+        let mut journal = env.open();
+        journal.reserve("A", &payload("e0", "x")).unwrap();
+        drop(journal);
+        env.sql("UPDATE records SET phase='dispatching'"); // breaks the row tag
+        env.sql("UPDATE meta SET v='0' WHERE k='generation'"); // force the restore path
+        let journal = env.open();
+        let report = journal.quota("A").unwrap();
+        assert_eq!(report.active_records, 0);
+        assert!(report.isolated_bytes > 0);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_journal_root_or_isolated_directory_is_refused() {
+    let env = env();
+    let target = env.journal.parent().unwrap().join("elsewhere");
+    std::fs::create_dir_all(&target).unwrap();
+    std::os::unix::fs::symlink(&target, &env.journal).unwrap();
+    assert_eq!(env.try_open(7).err(), Some(JournalError::UnsafePath));
+    assert!(
+        std::fs::read_dir(&target).unwrap().next().is_none(),
+        "nothing written through the link"
+    );
+
+    let other = self::env();
+    let mut journal = other.open();
+    journal.reserve("A", &payload("event-1", "x")).unwrap();
+    drop(journal);
+    let outside = other.journal.parent().unwrap().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, other.journal.join("isolated")).unwrap();
+    assert_eq!(other.try_open(9).err(), Some(JournalError::UnsafePath));
+    assert!(
+        other.db().exists(),
+        "the database was not moved through the link"
+    );
+    assert!(std::fs::read_dir(&outside).unwrap().next().is_none());
+}

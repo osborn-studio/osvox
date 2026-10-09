@@ -33,6 +33,10 @@
 //!   a crash with WAL sidecars present, that probe may let SQLite rebuild the
 //!   `-shm` index; database and WAL contents are never changed.)
 //!
+//! * Quota: only new records are gated by the disk budget; status updates of
+//!   existing records, tombstones and recovery writes may use the emergency
+//!   reserve (plan C-24).
+//!
 //! Limitations, by design:
 //! * Restoring the journal directory together with the OS credential store (a
 //!   whole-profile restore) is not detectable from this machine.
@@ -41,6 +45,8 @@
 //!   idempotency on (org, actor, eventId) is permanent (ADR
 //!   2026-10-08-backup-idempotency-retention-v1), so a re-POST with the same
 //!   payload returns the original receipt and a different payload gets 409.
+//!   The same applies to a tombstone lost by restoring an older copy of the
+//!   journal: tombstones prevent reuse within one journal history only.
 use crate::context_delivery::{BackupPayload, DeliveryState, ProjectSnapshot};
 use crate::context_keys::{
     owner_digest, sync_dir, Aad, KeyError, KeyId, KeyProvider, KeyRing, KeySet, RecordKind,
@@ -70,11 +76,22 @@ pub enum JournalError {
     InvalidInput,
     InvalidTransition,
     StaleSequence,
+    /// A limit was reached. Nothing was evicted; the caller keeps the draft.
+    QuotaExceeded(QuotaKind),
+    /// The eventId was disposed of locally and can never be reused.
+    Tombstoned,
+    /// The confirmation does not match the current state of its preview.
+    StalePreview,
+    /// The preview includes records that may have been delivered; the user
+    /// must acknowledge that the cloud copy is not withdrawn.
+    ConfirmationRequired,
     /// Restored or unanchored journal: no dispatch until acknowledged.
     VerifyOnly,
     NotFound,
     /// Authentication of stored data failed; the record is quarantined.
     Corrupt,
+    /// The journal root, `db/` or `isolated/` is a symlink or reparse point.
+    UnsafePath,
     Io,
 }
 
@@ -84,8 +101,195 @@ impl From<rusqlite::Error> for JournalError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuotaKind {
+    ActiveRecords,
+    ActiveBytes,
+    IsolatedBytes,
+    /// Total journal files would cut into the emergency reserve.
+    DiskBudget,
+    Tombstones,
+}
+
+/// Storage policy (design §6.4, plan C-24). Adjustable product policy; never
+/// enforced by evicting another owner's records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuotaLimits {
+    pub max_active_records_per_owner: u64,
+    /// Sealed payload bytes in the active queue.
+    pub max_active_bytes_per_owner: u64,
+    pub max_isolated_bytes_per_owner: u64,
+    /// All journal files (database, WAL, isolated archives).
+    pub max_total_bytes: u64,
+    /// Part of `max_total_bytes` that only tombstone and recovery writes may use.
+    pub emergency_reserve_bytes: u64,
+    /// Tombstones are kept forever to prevent eventId reuse; at the limit,
+    /// disposal is refused rather than forgetting old tombstones.
+    pub max_tombstones_per_owner: u64,
+}
+
+impl Default for QuotaLimits {
+    fn default() -> Self {
+        const MIB: u64 = 1024 * 1024;
+        Self {
+            max_active_records_per_owner: 5_000,
+            max_active_bytes_per_owner: 50 * MIB,
+            max_isolated_bytes_per_owner: 50 * MIB,
+            max_total_bytes: 200 * MIB,
+            emergency_reserve_bytes: 20 * MIB,
+            max_tombstones_per_owner: 100_000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportChoice {
+    /// The user exported a backup of the records first.
+    Exported,
+    /// The user was warned that export is unavailable and disposes anyway.
+    DeclinedAfterWarning,
+}
+
+impl ExportChoice {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Exported => "exported",
+            Self::DeclinedAfterWarning => "declined-after-warning",
+        }
+    }
+}
+
+/// Explicit user confirmation of one preview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Disposal {
+    pub token: String,
+    pub export: ExportChoice,
+    pub acknowledge_possible_delivery: bool,
+    pub reason: String,
+    /// Local user label for the audit record (no secrets, no message text).
+    pub actor_local: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisposalPreview {
+    pub token: String,
+    pub events: Vec<String>,
+    pub count: u64,
+    pub sealed_bytes: u64,
+    /// Records whose message may exist in the cloud; disposal never withdraws it.
+    pub may_have_been_delivered: u64,
+    pub already_disposed: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DisposalOutcome {
+    pub disposed: u64,
+    /// False when another reader kept the WAL from being folded; the old
+    /// ciphertext may remain in the WAL until the next open completes cleanup.
+    pub wal_cleanup_complete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IsolatedArchive {
+    pub name: String,
+    pub bytes: u64,
+}
+
+const MAX_DISPOSAL_EVENTS: usize = 500;
+
+fn valid_text(value: &str, max: usize) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= max && !value.chars().any(char::is_control)
+}
+
+fn valid_archive_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name.len() <= 200
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', ':'])
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuotaReport {
+    pub active_records: u64,
+    pub active_bytes: u64,
+    pub isolated_bytes: u64,
+    pub total_disk_bytes: u64,
+    pub limits: QuotaLimits,
+}
+
+fn tree_bytes(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return meta.len();
+    }
+    if !meta.is_dir() {
+        return 0; // symlinks and others are not followed
+    }
+    std::fs::read_dir(path)
+        .map(|entries| entries.flatten().map(|e| tree_bytes(&e.path())).sum())
+        .unwrap_or(0)
+}
+
+/// Digest of a directory tree's shape: relative names, kinds, sizes and
+/// modification times, without following links. Binds a preview to the exact
+/// tree it showed, so a swapped directory of the same size is detected.
+fn tree_fingerprint(root: &Path) -> String {
+    fn walk(base: &Path, path: &Path, out: &mut Vec<(String, char, u64, u128)>) {
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let child = entry.path();
+            let Ok(meta) = std::fs::symlink_metadata(&child) else {
+                continue;
+            };
+            let rel = child
+                .strip_prefix(base)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let kind = if meta.file_type().is_symlink() {
+                'l'
+            } else if meta.is_dir() {
+                'd'
+            } else {
+                'f'
+            };
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            out.push((rel, kind, meta.len(), modified));
+            if kind == 'd' {
+                walk(base, &child, out);
+            }
+        }
+    }
+    let mut entries = Vec::new();
+    walk(root, root, &mut entries);
+    entries.sort();
+    let mut hash = Sha256::new();
+    for (rel, kind, len, modified) in entries {
+        hash.update((rel.len() as u64).to_be_bytes());
+        hash.update(rel.as_bytes());
+        hash.update([kind as u8]);
+        hash.update(len.to_be_bytes());
+        hash.update(modified.to_be_bytes());
+    }
+    hex(&hash.finalize())
+}
+
+/// A real directory: not a symlink, junction or other reparse point.
+fn real_dir(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink())
+}
+
 /// Holds the latest published generation per journal, outside the journal directory.
-pub trait AnchorStore {
+pub trait AnchorStore: Send {
     fn read(&self, db_id: &str) -> Result<Option<String>, JournalError>;
     fn write(&self, db_id: &str, value: &str) -> Result<(), JournalError>;
 }
@@ -297,6 +501,8 @@ struct Row {
 }
 
 pub struct Journal {
+    dir: PathBuf,
+    limits: QuotaLimits,
     conn: Connection,
     keys: KeySet,
     anchors: Box<dyn AnchorStore>,
@@ -304,6 +510,10 @@ pub struct Journal {
     mode: RecoveryMode,
     /// Generation of our last commit; the database must still match it.
     generation: u64,
+    /// Last record-disposal preview: (token, owner digest, events).
+    pending_disposal: Option<(String, [u8; 32], Vec<String>)>,
+    /// Last archive-disposal preview: (token, archive name).
+    pending_archive: Option<(String, String)>,
     _lock: File,
 }
 
@@ -351,7 +561,26 @@ fn connect(path: &Path) -> Result<Connection, JournalError> {
              row_tag BLOB NOT NULL,
              created_at INTEGER NOT NULL,
              updated_at INTEGER NOT NULL,
-             PRIMARY KEY(owner, event_id)) WITHOUT ROWID;",
+             PRIMARY KEY(owner, event_id)) WITHOUT ROWID;
+         CREATE TABLE IF NOT EXISTS disposals(
+             id INTEGER PRIMARY KEY,
+             owner BLOB NOT NULL,
+             event_id TEXT NOT NULL,
+             key_id TEXT NOT NULL,
+             export TEXT NOT NULL,
+             reason TEXT NOT NULL,
+             actor_local TEXT NOT NULL,
+             at INTEGER NOT NULL,
+             tag BLOB NOT NULL);
+         CREATE TABLE IF NOT EXISTS archive_disposals(
+             name TEXT PRIMARY KEY,
+             export TEXT NOT NULL,
+             reason TEXT NOT NULL,
+             actor_local TEXT NOT NULL,
+             status TEXT NOT NULL CHECK(status IN ('pending','done')),
+             fingerprint TEXT NOT NULL,
+             at INTEGER NOT NULL,
+             tag BLOB NOT NULL);",
     )?;
     Ok(conn)
 }
@@ -450,6 +679,22 @@ fn state_digest(conn: &Connection, keys: &KeySet) -> Result<[u8; 32], JournalErr
             hash.update(&part);
         }
     }
+    drop(rows);
+    drop(statement);
+    // Archive disposal decisions authorise file deletion; they are covered too.
+    let mut statement =
+        conn.prepare("SELECT name, status, tag FROM archive_disposals ORDER BY name")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        for part in [
+            row.get::<_, String>(0)?.into_bytes(),
+            row.get::<_, String>(1)?.into_bytes(),
+            row.get::<_, Vec<u8>>(2)?,
+        ] {
+            hash.update((part.len() as u64).to_be_bytes());
+            hash.update(&part);
+        }
+    }
     let digest: [u8; 32] = hash.finalize().into();
     Ok(keys.tag("journal-state", &digest))
 }
@@ -505,6 +750,31 @@ fn bump_generation(conn: &Connection, keys: &KeySet, db_id: &str) -> Result<u64,
         )],
     )?;
     Ok(next)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn archive_tag(
+    keys: &KeySet,
+    name: &str,
+    export: &str,
+    reason: &str,
+    actor: &str,
+    status: &str,
+    fingerprint: &str,
+    at: i64,
+) -> [u8; 32] {
+    keys.tag_parts(
+        "archive-disposal",
+        &[
+            name.as_bytes(),
+            export.as_bytes(),
+            reason.as_bytes(),
+            actor.as_bytes(),
+            status.as_bytes(),
+            fingerprint.as_bytes(),
+            &at.to_be_bytes(),
+        ],
+    )
 }
 
 fn row_tag(keys: &KeySet, owner: &[u8], event_id: &str, zone: &str, row: &Row) -> Vec<u8> {
@@ -661,7 +931,18 @@ impl Journal {
         ring: &KeyRing<P>,
         anchors: Box<dyn AnchorStore>,
     ) -> Result<Opened, JournalError> {
+        // Refuse links at the paths we create, rename and delete in. (An
+        // attacker who can swap directories as this user between the check
+        // and the operation is outside this design.)
+        if std::fs::symlink_metadata(dir).is_ok() && !real_dir(dir) {
+            return Err(JournalError::UnsafePath);
+        }
         std::fs::create_dir_all(dir).map_err(|_| JournalError::Io)?;
+        for path in [dir.to_path_buf(), dir.join(DB_DIR), dir.join("isolated")] {
+            if std::fs::symlink_metadata(&path).is_ok() && !real_dir(&path) {
+                return Err(JournalError::UnsafePath);
+            }
+        }
         let lock = File::options()
             .create(true)
             .truncate(false)
@@ -683,8 +964,15 @@ impl Journal {
                             // Read everything that can be unavailable before any write.
                             let stored_anchor = anchors.read(&db_id)?;
                             let conn = connect(&db_path)?;
-                            return Self::finish_open(conn, keys, anchors, stored_anchor, lock)
-                                .map(Opened::Ready);
+                            return Self::finish_open(
+                                dir,
+                                conn,
+                                keys,
+                                anchors,
+                                stored_anchor,
+                                lock,
+                            )
+                            .map(Opened::Ready);
                         }
                         Err(KeyError::Unavailable | KeyError::Io) => {
                             return Err(JournalError::KeyUnavailable)
@@ -730,12 +1018,16 @@ impl Journal {
         )?;
         conn.execute_batch("COMMIT")?;
         let mut journal = Self {
+            dir: dir.to_path_buf(),
+            limits: QuotaLimits::default(),
             conn,
             keys,
             anchors,
             db_id,
             mode: RecoveryMode::Normal,
             generation: 0,
+            pending_disposal: None,
+            pending_archive: None,
             _lock: lock,
         };
         journal.publish_anchor(0)?;
@@ -746,6 +1038,7 @@ impl Journal {
     }
 
     fn finish_open(
+        dir: &Path,
         conn: Connection,
         keys: KeySet,
         anchors: Box<dyn AnchorStore>,
@@ -760,12 +1053,16 @@ impl Journal {
             return Err(JournalError::Corrupt);
         }
         let mut journal = Self {
+            dir: dir.to_path_buf(),
+            limits: QuotaLimits::default(),
             conn,
             keys,
             anchors,
             db_id,
             mode: RecoveryMode::Normal,
             generation: 0,
+            pending_disposal: None,
+            pending_archive: None,
             _lock: lock,
         };
         let generation = authenticated_generation(&journal.conn, &journal.keys, &journal.db_id)?;
@@ -798,6 +1095,11 @@ impl Journal {
             if anchor != Some(Some(db)) {
                 let _ = journal.publish_anchor(db);
             }
+        }
+        // Best effort, after the generation is known; retried on every open.
+        let _ = journal.resume_archive_disposals();
+        if meta(&journal.conn, "wal_cleanup_pending")?.is_some() {
+            let _ = journal.finish_wal_cleanup();
         }
         Ok(journal)
     }
@@ -845,6 +1147,9 @@ impl Journal {
     fn isolate(dir: &Path, label: &str) -> Result<PathBuf, JournalError> {
         let isolated = dir.join("isolated");
         std::fs::create_dir_all(&isolated).map_err(|_| JournalError::Io)?;
+        if !real_dir(&isolated) || !real_dir(&dir.join(DB_DIR)) {
+            return Err(JournalError::UnsafePath);
+        }
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis())
@@ -879,6 +1184,35 @@ impl Journal {
         self.mode
     }
 
+    /// Replace the storage policy (product configuration and tests).
+    pub fn set_limits(&mut self, limits: QuotaLimits) {
+        self.limits = limits;
+    }
+
+    fn disk_bytes(&self) -> u64 {
+        tree_bytes(&self.dir.join(DB_DIR)) + tree_bytes(&self.dir.join("isolated"))
+    }
+
+    pub fn quota(&self, owner_scope: &str) -> Result<QuotaReport, JournalError> {
+        let owner = owner_digest(owner_scope);
+        let (active_records, active_bytes, isolated_bytes): (i64, i64, i64) = self.conn.query_row(
+            "SELECT
+                 COALESCE(SUM(zone='active'), 0),
+                 COALESCE(SUM(CASE WHEN zone='active' THEN length(sealed) END), 0),
+                 COALESCE(SUM(CASE WHEN zone='isolated' THEN length(sealed) END), 0)
+             FROM records WHERE owner=?1",
+            params![&owner[..]],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        Ok(QuotaReport {
+            active_records: active_records as u64,
+            active_bytes: active_bytes as u64,
+            isolated_bytes: isolated_bytes as u64,
+            total_disk_bytes: self.disk_bytes(),
+            limits: self.limits,
+        })
+    }
+
     /// Acknowledge verify-only mode (e.g. after the user saw the restore
     /// notice). Records from the restored copy stay read-back-only.
     pub fn finish_verification(&mut self) -> Result<(), JournalError> {
@@ -891,10 +1225,23 @@ impl Journal {
     }
 
     /// Fold the WAL into the main database file.
-    pub fn checkpoint(&self) -> Result<(), JournalError> {
+    /// Returns false when a reader kept it from completing.
+    pub fn checkpoint(&self) -> Result<bool, JournalError> {
+        let busy: i64 = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+        Ok(busy == 0)
+    }
+
+    /// Fold the WAL after a disposal and clear the pending flag once done.
+    fn finish_wal_cleanup(&self) -> Result<bool, JournalError> {
+        if !self.checkpoint()? {
+            return Ok(false);
+        }
         self.conn
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-        Ok(())
+            .execute("DELETE FROM meta WHERE k='wal_cleanup_pending'", [])?;
+        // Fold the flag change too, so the WAL holds nothing from before.
+        self.checkpoint()
     }
 
     /// Run `change` in an IMMEDIATE transaction that also bumps the
@@ -985,6 +1332,26 @@ impl Journal {
             .keys
             .seal(&Self::aad(&owner, &event_id)?, &plain)
             .map_err(|_| JournalError::InvalidInput)?;
+        // An idempotent or refused reserve writes nothing (no generation bump).
+        match read_row_any(&self.conn, &self.keys, &owner, &event_id)? {
+            Some((_, zone)) if zone == "tombstone" => return Err(JournalError::Tombstoned),
+            Some((row, zone)) if zone == "active" && row.payload_tag == payload_tag => {
+                return Ok(ReserveOutcome::AlreadyReserved)
+            }
+            Some(_) => return Err(JournalError::Conflict),
+            None => {}
+        }
+        let limits = self.limits;
+        // Upper bound on growth: payload pages, B-tree splits and the meta
+        // updates, each written to the WAL (page + 24-byte frame header) and
+        // later to the database file.
+        let page: u64 = self.conn.query_row("PRAGMA page_size", [], |r| r.get(0))?;
+        let pages = (sealed.len() as u64).div_ceil(page.saturating_sub(128).max(512)) + 6;
+        let disk_after = self.disk_bytes() + pages * (page + 24) * 2;
+        let disk_ok = disk_after
+            <= limits
+                .max_total_bytes
+                .saturating_sub(limits.emergency_reserve_bytes);
         self.mutate(|tx, keys| {
             let present: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM records WHERE owner=?1 AND event_id=?2)",
@@ -992,11 +1359,11 @@ impl Journal {
                 |r| r.get(0),
             )?;
             let existing = if present {
-                Some(
-                    read_row(tx, keys, &owner, &event_id)?
-                        .map(|row| row.payload_tag)
-                        .unwrap_or_default(),
-                )
+                match read_row_any(tx, keys, &owner, &event_id)? {
+                    Some((_, zone)) if zone == "tombstone" => return Err(JournalError::Tombstoned),
+                    Some((row, zone)) if zone == "active" => Some(row.payload_tag),
+                    _ => Some(Vec::new()), // isolated: never reuse
+                }
             } else {
                 None
             };
@@ -1004,6 +1371,21 @@ impl Journal {
                 Some(stored) if stored == payload_tag => Ok(ReserveOutcome::AlreadyReserved),
                 Some(_) => Err(JournalError::Conflict),
                 None => {
+                    let (count, bytes): (i64, i64) = tx.query_row(
+                        "SELECT COUNT(*), COALESCE(SUM(length(sealed)), 0) FROM records
+                         WHERE owner=?1 AND zone='active'",
+                        params![&owner[..]],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )?;
+                    if count as u64 >= limits.max_active_records_per_owner {
+                        return Err(JournalError::QuotaExceeded(QuotaKind::ActiveRecords));
+                    }
+                    if bytes as u64 + sealed.len() as u64 > limits.max_active_bytes_per_owner {
+                        return Err(JournalError::QuotaExceeded(QuotaKind::ActiveBytes));
+                    }
+                    if !disk_ok {
+                        return Err(JournalError::QuotaExceeded(QuotaKind::DiskBudget));
+                    }
                     let row = Row {
                         sealed,
                         payload_tag,
@@ -1151,6 +1533,374 @@ impl Journal {
             server_state: row.state,
             poll_seq: row.seq,
         }))
+    }
+
+    /// Read-only preview of disposing `events` of `owner`. The returned token is
+    /// bound to the exact current rows; any change makes it stale.
+    pub fn preview_disposal(
+        &mut self,
+        owner_scope: &str,
+        events: &[&str],
+    ) -> Result<DisposalPreview, JournalError> {
+        if events.is_empty() || events.len() > MAX_DISPOSAL_EVENTS {
+            return Err(JournalError::InvalidInput);
+        }
+        let mut events: Vec<String> = events.iter().map(|e| e.to_string()).collect();
+        events.sort();
+        events.dedup();
+        let owner = owner_digest(owner_scope);
+        for event in &events {
+            Self::aad(&owner, event)?; // validates the identifier
+        }
+        let preview = self.compute_preview(&owner, &events)?;
+        self.pending_disposal = Some((preview.token.clone(), owner, preview.events.clone()));
+        Ok(preview)
+    }
+
+    fn compute_preview(
+        &self,
+        owner: &[u8; 32],
+        events: &[String],
+    ) -> Result<DisposalPreview, JournalError> {
+        let snapshot = self.conn.unchecked_transaction()?;
+        if authenticated_generation(&snapshot, &self.keys, &self.db_id)? != Some(self.generation) {
+            return Err(JournalError::VerifyOnly);
+        }
+        let mut included = Vec::new();
+        let mut already_disposed = Vec::new();
+        let (mut bytes, mut risky) = (0u64, 0u64);
+        let mut binding: Vec<Vec<u8>> =
+            vec![owner.to_vec(), self.generation.to_be_bytes().to_vec()];
+        for event in events {
+            let (row, zone) =
+                read_row_any(&snapshot, &self.keys, owner, event)?.ok_or(JournalError::NotFound)?;
+            if zone == "tombstone" {
+                already_disposed.push(event.clone());
+                continue;
+            }
+            bytes += row.sealed.len() as u64;
+            let never_sent = zone == "active" && row.phase == DispatchPhase::Reserved;
+            let settled_undelivered = matches!(
+                row.state,
+                Some(DeliveryState::Rejected | DeliveryState::Conflict)
+            );
+            if !never_sent && !settled_undelivered {
+                risky += 1;
+            }
+            binding.push(event.as_bytes().to_vec());
+            binding.push(row_tag(&self.keys, owner, event, &zone, &row));
+            included.push(event.clone());
+        }
+        let parts: Vec<&[u8]> = binding.iter().map(Vec::as_slice).collect();
+        Ok(DisposalPreview {
+            token: hex(&self.keys.tag_parts("disposal-preview", &parts)),
+            count: included.len() as u64,
+            events: included,
+            sealed_bytes: bytes,
+            may_have_been_delivered: risky,
+            already_disposed,
+        })
+    }
+
+    fn check_confirmation(confirmation: &Disposal) -> Result<(), JournalError> {
+        if valid_text(&confirmation.reason, 500) && valid_text(&confirmation.actor_local, 128) {
+            Ok(())
+        } else {
+            Err(JournalError::InvalidInput)
+        }
+    }
+
+    /// Dispose of the previewed records: in one transaction, write an audit row
+    /// and turn each record into an integrity-protected tombstone without
+    /// ciphertext; then fold the WAL so no copy of the ciphertext remains. The
+    /// cloud copy is never touched. Tombstoned eventIds can never be reused.
+    pub fn dispose(
+        &mut self,
+        owner_scope: &str,
+        confirmation: Disposal,
+    ) -> Result<DisposalOutcome, JournalError> {
+        Self::check_confirmation(&confirmation)?;
+        let owner = owner_digest(owner_scope);
+        let Some((token, pending_owner, events)) = self.pending_disposal.clone() else {
+            return Err(JournalError::StalePreview);
+        };
+        if token != confirmation.token || pending_owner != owner {
+            return Err(JournalError::StalePreview);
+        }
+        let current = self.compute_preview(&owner, &events)?;
+        if current.token != token || current.events != events {
+            return Err(JournalError::StalePreview);
+        }
+        if current.may_have_been_delivered > 0 && !confirmation.acknowledge_possible_delivery {
+            return Err(JournalError::ConfirmationRequired);
+        }
+        let limit = self.limits.max_tombstones_per_owner;
+        let export = confirmation.export.label();
+        let at = now();
+        let disposed = self.mutate(|tx, keys| {
+            let tombstones: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM records WHERE owner=?1 AND zone='tombstone'",
+                params![&owner[..]],
+                |r| r.get(0),
+            )?;
+            if tombstones as u64 + events.len() as u64 > limit {
+                return Err(JournalError::QuotaExceeded(QuotaKind::Tombstones));
+            }
+            for event in &events {
+                let (mut row, _) = read_row_any(tx, keys, &owner, event)?.ok_or(JournalError::NotFound)?;
+                let tag = keys.tag_parts(
+                    "disposal-audit",
+                    &[
+                        &owner,
+                        event.as_bytes(),
+                        keys.id().as_str().as_bytes(),
+                        export.as_bytes(),
+                        confirmation.reason.as_bytes(),
+                        confirmation.actor_local.as_bytes(),
+                        &at.to_be_bytes(),
+                    ],
+                );
+                tx.execute(
+                    "INSERT INTO disposals(owner, event_id, key_id, export, reason, actor_local, at, tag)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![&owner[..], event, keys.id().as_str(), export, confirmation.reason, confirmation.actor_local, at, &tag[..]],
+                )?;
+                row.sealed = Vec::new();
+                tx.execute(
+                    "UPDATE records SET sealed=x'', zone='tombstone', row_tag=?3, updated_at=?4
+                     WHERE owner=?1 AND event_id=?2",
+                    params![&owner[..], event, row_tag(keys, &owner, event, "tombstone", &row), at],
+                )?;
+            }
+            // Old ciphertext stays in the WAL until it is folded; finish on open if needed.
+            tx.execute("INSERT OR REPLACE INTO meta(k, v) VALUES ('wal_cleanup_pending', '1')", [])?;
+            Ok(events.len() as u64)
+        })?;
+        self.pending_disposal = None;
+        let wal_cleanup_complete = self.finish_wal_cleanup().unwrap_or(false);
+        Ok(DisposalOutcome {
+            disposed,
+            wal_cleanup_complete,
+        })
+    }
+
+    /// Disposed eventIds of `owner`, from the audit table.
+    pub fn disposal_audit(&self, owner_scope: &str) -> Result<Vec<String>, JournalError> {
+        let owner = owner_digest(owner_scope);
+        Ok(self
+            .conn
+            .prepare("SELECT event_id FROM disposals WHERE owner=?1 ORDER BY id")?
+            .query_map(params![&owner[..]], |r| r.get(0))?
+            .collect::<Result<_, _>>()?)
+    }
+
+    fn archive_path(&self, name: &str) -> Result<PathBuf, JournalError> {
+        if !valid_archive_name(name) {
+            return Err(JournalError::InvalidInput);
+        }
+        let isolated = self.dir.join("isolated");
+        if !real_dir(&self.dir) || !real_dir(&isolated) {
+            return Err(JournalError::InvalidInput);
+        }
+        let path = isolated.join(name);
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => Ok(path),
+            Ok(_) => Err(JournalError::InvalidInput),
+            Err(_) => Err(JournalError::NotFound),
+        }
+    }
+
+    /// Archives created when a key was unrecoverable. Their contents cannot be
+    /// authenticated, so they are only ever handled whole.
+    pub fn isolated_archives(&self) -> Result<Vec<IsolatedArchive>, JournalError> {
+        if !real_dir(&self.dir.join("isolated")) {
+            return Ok(Vec::new());
+        }
+        let Ok(entries) = std::fs::read_dir(self.dir.join("isolated")) else {
+            return Ok(Vec::new());
+        };
+        let mut out: Vec<IsolatedArchive> = entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir() && !t.is_symlink()))
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|name| !name.starts_with('.'))
+            .map(|name| IsolatedArchive {
+                bytes: tree_bytes(&self.dir.join("isolated").join(&name)),
+                name,
+            })
+            .collect();
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    }
+
+    pub fn preview_archive_disposal(
+        &mut self,
+        name: &str,
+    ) -> Result<DisposalPreview, JournalError> {
+        let path = self.archive_path(name)?;
+        let bytes = tree_bytes(&path);
+        let token = self.archive_token(name, &tree_fingerprint(&path));
+        self.pending_archive = Some((token.clone(), name.to_string()));
+        Ok(DisposalPreview {
+            token,
+            events: Vec::new(),
+            count: 1,
+            sealed_bytes: bytes,
+            // Unverifiable contents: assume some records may have been delivered.
+            may_have_been_delivered: 1,
+            already_disposed: Vec::new(),
+        })
+    }
+
+    /// Dispose of a whole isolated archive: record the decision first, then
+    /// delete; an interrupted deletion is finished on the next open.
+    pub fn dispose_archive(
+        &mut self,
+        name: &str,
+        confirmation: Disposal,
+    ) -> Result<DisposalOutcome, JournalError> {
+        Self::check_confirmation(&confirmation)?;
+        let Some((token, pending_name)) = self.pending_archive.clone() else {
+            return Err(JournalError::StalePreview);
+        };
+        if token != confirmation.token || pending_name != name {
+            return Err(JournalError::StalePreview);
+        }
+        let path = self.archive_path(name)?;
+        let fingerprint = tree_fingerprint(&path);
+        if self.archive_token(name, &fingerprint) != token {
+            return Err(JournalError::StalePreview);
+        }
+        if !confirmation.acknowledge_possible_delivery {
+            return Err(JournalError::ConfirmationRequired);
+        }
+        let at = now();
+        let export = confirmation.export.label();
+        self.mutate(|tx, keys| {
+            let tag = archive_tag(keys, name, export, &confirmation.reason, &confirmation.actor_local, "pending", &fingerprint, at);
+            tx.execute(
+                "INSERT OR REPLACE INTO archive_disposals(name, export, reason, actor_local, status, fingerprint, at, tag)
+                 VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6, ?7)",
+                params![name, export, confirmation.reason, confirmation.actor_local, fingerprint, at, &tag[..]],
+            )?;
+            Ok(())
+        })?;
+        self.pending_archive = None;
+        self.finish_archive_disposal(name)?;
+        Ok(DisposalOutcome {
+            disposed: 1,
+            wal_cleanup_complete: true,
+        })
+    }
+
+    fn archive_token(&self, name: &str, fingerprint: &str) -> String {
+        hex(&self.keys.tag_parts(
+            "archive-disposal-preview",
+            &[
+                name.as_bytes(),
+                fingerprint.as_bytes(),
+                &self.generation.to_be_bytes(),
+            ],
+        ))
+    }
+
+    /// Delete an archive only under an authenticated pending decision whose
+    /// recorded fingerprint still matches the directory, then mark it done.
+    fn finish_archive_disposal(&mut self, name: &str) -> Result<(), JournalError> {
+        type Decision = (String, String, String, String, String, i64, Vec<u8>);
+        let decision: Option<Decision> = self
+            .conn
+            .query_row(
+                "SELECT export, reason, actor_local, status, fingerprint, at, tag
+                 FROM archive_disposals WHERE name=?1",
+                params![name],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((export, reason, actor, status, fingerprint, at, tag)) = decision else {
+            return Err(JournalError::NotFound);
+        };
+        let expected = archive_tag(
+            &self.keys,
+            name,
+            &export,
+            &reason,
+            &actor,
+            &status,
+            &fingerprint,
+            at,
+        );
+        if status != "pending" || expected[..] != tag[..] {
+            return Err(JournalError::Corrupt);
+        }
+        // Move the archive aside with one rename, then delete it. A deletion
+        // interrupted half way resumes on the moved directory, whose partial
+        // contents would no longer match the fingerprint.
+        let deleting = self.dir.join("isolated").join(format!(".deleting-{name}"));
+        match self.archive_path(name) {
+            Ok(path) => {
+                if tree_fingerprint(&path) != fingerprint {
+                    return Err(JournalError::StalePreview);
+                }
+                std::fs::rename(&path, &deleting).map_err(|_| JournalError::Io)?;
+                sync_dir(&self.dir.join("isolated")).map_err(|_| JournalError::Io)?;
+            }
+            Err(JournalError::NotFound) => {}
+            Err(error) => return Err(error),
+        }
+        if real_dir(&deleting) {
+            std::fs::remove_dir_all(&deleting).map_err(|_| JournalError::Io)?;
+        }
+        sync_dir(&self.dir.join("isolated")).map_err(|_| JournalError::Io)?;
+        self.mutate(|tx, keys| {
+            let done = archive_tag(
+                keys,
+                name,
+                &export,
+                &reason,
+                &actor,
+                "done",
+                &fingerprint,
+                at,
+            );
+            tx.execute(
+                "UPDATE archive_disposals SET status='done', tag=?2 WHERE name=?1",
+                params![name, &done[..]],
+            )?;
+            Ok(())
+        })
+    }
+
+    fn resume_archive_disposals(&mut self) -> Result<(), JournalError> {
+        let pending: Vec<String> = self
+            .conn
+            .prepare("SELECT name FROM archive_disposals WHERE status='pending'")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for name in pending {
+            // Unauthenticated or changed decisions are never acted on.
+            let _ = self.finish_archive_disposal(&name);
+        }
+        Ok(())
+    }
+
+    /// `(archive name, status)` of every archive disposal decision.
+    pub fn archive_audit(&self) -> Result<Vec<(String, String)>, JournalError> {
+        Ok(self
+            .conn
+            .prepare("SELECT name, status FROM archive_disposals ORDER BY at, name")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?)
     }
 
     /// What the caller may do with each active record of `owner` after a restart.

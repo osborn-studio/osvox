@@ -409,7 +409,7 @@ async fn run_event_stream(app: AppHandle, token: Option<String>) {
                     match message {
                         Ok(Message::Text(text)) => {
                             if let Ok(event) = serde_json::from_str::<EngineEventEnvelope>(&text) {
-                                let _ = app.emit(ENGINE_EVENT_NAME, event);
+                                let _ = app.emit_to("main", ENGINE_EVENT_NAME, event);
                             }
                         }
                         Ok(Message::Close(_)) => break,
@@ -435,7 +435,7 @@ async fn run_event_stream(app: AppHandle, token: Option<String>) {
 }
 
 fn emit_stream_status(app: &AppHandle, status: EngineStreamStatus) {
-    let _ = app.emit(ENGINE_STREAM_NAME, status);
+    let _ = app.emit_to("main", ENGINE_STREAM_NAME, status);
 }
 
 #[cfg(test)]

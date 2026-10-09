@@ -333,6 +333,13 @@ impl ContextDeliveryOwner {
             }
         }
     }
+    /// Forget a record of the current owner (e.g. once it is final), freeing
+    /// capacity. Outstanding leases for it can no longer be applied.
+    pub fn release(&mut self, event_id: &str) {
+        if let Some(owner) = self.owner.clone() {
+            self.records.remove(&(owner, event_id.to_string()));
+        }
+    }
     pub fn state(&self, event_id: &str) -> Option<DeliveryState> {
         self.owner
             .as_ref()

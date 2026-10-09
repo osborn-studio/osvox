@@ -55,6 +55,10 @@ impl PrincipalKey {
             contract,
         })
     }
+    /// Canonical endpoint origin this principal belongs to.
+    pub fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
     /// Stable, unambiguous key for local queues and eventId uniqueness.
     pub fn scope(&self) -> String {
         serde_json::to_string(&(self.contract, &self.endpoint, &self.org, &self.actor))

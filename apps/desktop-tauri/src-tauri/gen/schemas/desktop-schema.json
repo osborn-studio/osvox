@@ -345,6 +345,834 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the add_recent_dictionary_term command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-add-recent-dictionary-term",
+          "markdownDescription": "Enables the add_recent_dictionary_term command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_list_records command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-list-records",
+          "markdownDescription": "Enables the context_list_records command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_quota command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-quota",
+          "markdownDescription": "Enables the context_quota command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_record_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-record-status",
+          "markdownDescription": "Enables the context_record_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_submit_record command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-submit-record",
+          "markdownDescription": "Enables the context_submit_record command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the copy_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copy-text",
+          "markdownDescription": "Enables the copy_text command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_named_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-named-mode",
+          "markdownDescription": "Enables the create_named_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the delete_named_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-named-mode",
+          "markdownDescription": "Enables the delete_named_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dismiss_recent_utterance command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dismiss-recent-utterance",
+          "markdownDescription": "Enables the dismiss_recent_utterance command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_digest_to_ai_mate_memory command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-digest-to-ai-mate-memory",
+          "markdownDescription": "Enables the export_digest_to_ai_mate_memory command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_digest_to_obsidian command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-digest-to-obsidian",
+          "markdownDescription": "Enables the export_digest_to_obsidian command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-history",
+          "markdownDescription": "Enables the export_history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_migration_bundle command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-migration-bundle",
+          "markdownDescription": "Enables the export_migration_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_agent_engine_health command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-agent-engine-health",
+          "markdownDescription": "Enables the get_agent_engine_health command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_agent_engine_process command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-agent-engine-process",
+          "markdownDescription": "Enables the get_agent_engine_process command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_agent_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-agent-history",
+          "markdownDescription": "Enables the get_agent_history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_agents command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-agents",
+          "markdownDescription": "Enables the get_agents command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_app_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-app-settings",
+          "markdownDescription": "Enables the get_app_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_autostart_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-autostart-status",
+          "markdownDescription": "Enables the get_autostart_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_backend_base_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-backend-base-url",
+          "markdownDescription": "Enables the get_backend_base_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_backend_health command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-backend-health",
+          "markdownDescription": "Enables the get_backend_health command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_daily_digest command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-daily-digest",
+          "markdownDescription": "Enables the get_daily_digest command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_desktop_contract command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-desktop-contract",
+          "markdownDescription": "Enables the get_desktop_contract command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_dictionary command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-dictionary",
+          "markdownDescription": "Enables the get_dictionary command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_engine_model_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-engine-model-policy",
+          "markdownDescription": "Enables the get_engine_model_policy command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_engine_operations command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-engine-operations",
+          "markdownDescription": "Enables the get_engine_operations command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-history",
+          "markdownDescription": "Enables the get_history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_hotkey_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-hotkey-config",
+          "markdownDescription": "Enables the get_hotkey_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_named_modes command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-named-modes",
+          "markdownDescription": "Enables the get_named_modes command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_native_capture_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-native-capture-status",
+          "markdownDescription": "Enables the get_native_capture_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_project_digest command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-project-digest",
+          "markdownDescription": "Enables the get_project_digest command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_provider_qualifications command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-provider-qualifications",
+          "markdownDescription": "Enables the get_provider_qualifications command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_recent_utterance command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-recent-utterance",
+          "markdownDescription": "Enables the get_recent_utterance command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_session_digest command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-session-digest",
+          "markdownDescription": "Enables the get_session_digest command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the import_legacy_voxlog command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-legacy-voxlog",
+          "markdownDescription": "Enables the import_legacy_voxlog command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the import_migration_bundle command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-migration-bundle",
+          "markdownDescription": "Enables the import_migration_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the inject_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-inject-text",
+          "markdownDescription": "Enables the inject_text command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_audio_input_devices command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-audio-input-devices",
+          "markdownDescription": "Enables the list_audio_input_devices command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the mutate_dictionary command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-mutate-dictionary",
+          "markdownDescription": "Enables the mutate_dictionary command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_system_path command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-system-path",
+          "markdownDescription": "Enables the open_system_path command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_capture_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-capture-status",
+          "markdownDescription": "Enables the preview_capture_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_output_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-output-policy",
+          "markdownDescription": "Enables the preview_output_policy command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the query_agent command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-query-agent",
+          "markdownDescription": "Enables the query_agent command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the rebuild_digest command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-rebuild-digest",
+          "markdownDescription": "Enables the rebuild_digest command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the resolve_engine_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-resolve-engine-permission",
+          "markdownDescription": "Enables the resolve_engine_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the retry_recent_utterance command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-retry-recent-utterance",
+          "markdownDescription": "Enables the retry_recent_utterance command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the run_engine_command command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-engine-command",
+          "markdownDescription": "Enables the run_engine_command command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_app_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-app-settings",
+          "markdownDescription": "Enables the save_app_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the send_desktop_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-send-desktop-notification",
+          "markdownDescription": "Enables the send_desktop_notification command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_autostart_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-autostart-enabled",
+          "markdownDescription": "Enables the set_autostart_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_backend_base_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-backend-base-url",
+          "markdownDescription": "Enables the set_backend_base_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_capture_abort_hotkey command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-capture-abort-hotkey",
+          "markdownDescription": "Enables the set_capture_abort_hotkey command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_hotkey_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-hotkey-config",
+          "markdownDescription": "Enables the set_hotkey_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_recent_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-recent-mode",
+          "markdownDescription": "Enables the set_recent_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_agent_engine command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-agent-engine",
+          "markdownDescription": "Enables the start_agent_engine command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_engine_event_stream command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-engine-event-stream",
+          "markdownDescription": "Enables the start_engine_event_stream command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_native_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-native-capture",
+          "markdownDescription": "Enables the start_native_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_agent_engine command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-agent-engine",
+          "markdownDescription": "Enables the stop_agent_engine command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_engine_event_stream command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-engine-event-stream",
+          "markdownDescription": "Enables the stop_engine_event_stream command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_native_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-native-capture",
+          "markdownDescription": "Enables the stop_native_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_git_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-git-history",
+          "markdownDescription": "Enables the sync_git_history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_named_mode_hotkeys command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-named-mode-hotkeys",
+          "markdownDescription": "Enables the sync_named_mode_hotkeys command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_notion_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-notion-history",
+          "markdownDescription": "Enables the sync_notion_history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_obsidian_archive command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-obsidian-archive",
+          "markdownDescription": "Enables the sync_obsidian_archive command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the test_provider_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-test-provider-settings",
+          "markdownDescription": "Enables the test_provider_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the undo_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-undo-output",
+          "markdownDescription": "Enables the undo_output command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_engine_model_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-engine-model-policy",
+          "markdownDescription": "Enables the update_engine_model_policy command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_voice_hud command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-voice-hud",
+          "markdownDescription": "Enables the update_voice_hud command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the upload_voice command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-upload-voice",
+          "markdownDescription": "Enables the upload_voice command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the add_recent_dictionary_term command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-add-recent-dictionary-term",
+          "markdownDescription": "Denies the add_recent_dictionary_term command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_list_records command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-list-records",
+          "markdownDescription": "Denies the context_list_records command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_quota command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-quota",
+          "markdownDescription": "Denies the context_quota command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_record_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-record-status",
+          "markdownDescription": "Denies the context_record_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_submit_record command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-submit-record",
+          "markdownDescription": "Denies the context_submit_record command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copy_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copy-text",
+          "markdownDescription": "Denies the copy_text command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_named_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-named-mode",
+          "markdownDescription": "Denies the create_named_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_named_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-named-mode",
+          "markdownDescription": "Denies the delete_named_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dismiss_recent_utterance command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dismiss-recent-utterance",
+          "markdownDescription": "Denies the dismiss_recent_utterance command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_digest_to_ai_mate_memory command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-digest-to-ai-mate-memory",
+          "markdownDescription": "Denies the export_digest_to_ai_mate_memory command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_digest_to_obsidian command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-digest-to-obsidian",
+          "markdownDescription": "Denies the export_digest_to_obsidian command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-history",
+          "markdownDescription": "Denies the export_history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_migration_bundle command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-migration-bundle",
+          "markdownDescription": "Denies the export_migration_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_agent_engine_health command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-agent-engine-health",
+          "markdownDescription": "Denies the get_agent_engine_health command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_agent_engine_process command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-agent-engine-process",
+          "markdownDescription": "Denies the get_agent_engine_process command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_agent_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-agent-history",
+          "markdownDescription": "Denies the get_agent_history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_agents command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-agents",
+          "markdownDescription": "Denies the get_agents command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_app_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-app-settings",
+          "markdownDescription": "Denies the get_app_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_autostart_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-autostart-status",
+          "markdownDescription": "Denies the get_autostart_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_backend_base_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-backend-base-url",
+          "markdownDescription": "Denies the get_backend_base_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_backend_health command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-backend-health",
+          "markdownDescription": "Denies the get_backend_health command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_daily_digest command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-daily-digest",
+          "markdownDescription": "Denies the get_daily_digest command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_desktop_contract command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-desktop-contract",
+          "markdownDescription": "Denies the get_desktop_contract command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_dictionary command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-dictionary",
+          "markdownDescription": "Denies the get_dictionary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_engine_model_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-engine-model-policy",
+          "markdownDescription": "Denies the get_engine_model_policy command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_engine_operations command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-engine-operations",
+          "markdownDescription": "Denies the get_engine_operations command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-history",
+          "markdownDescription": "Denies the get_history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_hotkey_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-hotkey-config",
+          "markdownDescription": "Denies the get_hotkey_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_named_modes command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-named-modes",
+          "markdownDescription": "Denies the get_named_modes command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_native_capture_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-native-capture-status",
+          "markdownDescription": "Denies the get_native_capture_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_project_digest command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-project-digest",
+          "markdownDescription": "Denies the get_project_digest command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_provider_qualifications command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-provider-qualifications",
+          "markdownDescription": "Denies the get_provider_qualifications command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_recent_utterance command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-recent-utterance",
+          "markdownDescription": "Denies the get_recent_utterance command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_session_digest command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-session-digest",
+          "markdownDescription": "Denies the get_session_digest command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the import_legacy_voxlog command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-legacy-voxlog",
+          "markdownDescription": "Denies the import_legacy_voxlog command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the import_migration_bundle command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-migration-bundle",
+          "markdownDescription": "Denies the import_migration_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the inject_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-inject-text",
+          "markdownDescription": "Denies the inject_text command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_audio_input_devices command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-audio-input-devices",
+          "markdownDescription": "Denies the list_audio_input_devices command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the mutate_dictionary command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-mutate-dictionary",
+          "markdownDescription": "Denies the mutate_dictionary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_system_path command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-system-path",
+          "markdownDescription": "Denies the open_system_path command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_capture_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-capture-status",
+          "markdownDescription": "Denies the preview_capture_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_output_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-output-policy",
+          "markdownDescription": "Denies the preview_output_policy command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the query_agent command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-query-agent",
+          "markdownDescription": "Denies the query_agent command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the rebuild_digest command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-rebuild-digest",
+          "markdownDescription": "Denies the rebuild_digest command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the resolve_engine_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-resolve-engine-permission",
+          "markdownDescription": "Denies the resolve_engine_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the retry_recent_utterance command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-retry-recent-utterance",
+          "markdownDescription": "Denies the retry_recent_utterance command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the run_engine_command command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-engine-command",
+          "markdownDescription": "Denies the run_engine_command command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_app_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-app-settings",
+          "markdownDescription": "Denies the save_app_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the send_desktop_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-send-desktop-notification",
+          "markdownDescription": "Denies the send_desktop_notification command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_autostart_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-autostart-enabled",
+          "markdownDescription": "Denies the set_autostart_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_backend_base_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-backend-base-url",
+          "markdownDescription": "Denies the set_backend_base_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_capture_abort_hotkey command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-capture-abort-hotkey",
+          "markdownDescription": "Denies the set_capture_abort_hotkey command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_hotkey_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-hotkey-config",
+          "markdownDescription": "Denies the set_hotkey_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_recent_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-recent-mode",
+          "markdownDescription": "Denies the set_recent_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_agent_engine command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-agent-engine",
+          "markdownDescription": "Denies the start_agent_engine command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_engine_event_stream command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-engine-event-stream",
+          "markdownDescription": "Denies the start_engine_event_stream command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_native_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-native-capture",
+          "markdownDescription": "Denies the start_native_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_agent_engine command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-agent-engine",
+          "markdownDescription": "Denies the stop_agent_engine command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_engine_event_stream command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-engine-event-stream",
+          "markdownDescription": "Denies the stop_engine_event_stream command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_native_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-native-capture",
+          "markdownDescription": "Denies the stop_native_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_git_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-git-history",
+          "markdownDescription": "Denies the sync_git_history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_named_mode_hotkeys command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-named-mode-hotkeys",
+          "markdownDescription": "Denies the sync_named_mode_hotkeys command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_notion_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-notion-history",
+          "markdownDescription": "Denies the sync_notion_history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_obsidian_archive command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-obsidian-archive",
+          "markdownDescription": "Denies the sync_obsidian_archive command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the test_provider_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-test-provider-settings",
+          "markdownDescription": "Denies the test_provider_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the undo_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-undo-output",
+          "markdownDescription": "Denies the undo_output command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_engine_model_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-engine-model-policy",
+          "markdownDescription": "Denies the update_engine_model_policy command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_voice_hud command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-voice-hud",
+          "markdownDescription": "Denies the update_voice_hud command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the upload_voice command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-upload-voice",
+          "markdownDescription": "Denies the upload_voice command without any pre-configured scope."
+        },
+        {
           "description": "This permission set configures if your\napplication can enable or disable auto\nstarting the application on boot.\n\n#### Granted Permissions\n\nIt allows all to check, enable and\ndisable the automatic start on boot.\n\n\n#### This default permission set includes:\n\n- `allow-enable`\n- `allow-disable`\n- `allow-is-enabled`",
           "type": "string",
           "const": "autostart:default",

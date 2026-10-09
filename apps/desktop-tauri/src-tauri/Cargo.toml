@@ -33,6 +33,7 @@ zeroize = { version = "1.8.2", features = ["derive"] }
 hmac = "0.12.1"
 sha2 = "0.10.9"
 rusqlite = { version = "0.32.1", features = ["bundled"] }
+tauri-plugin-single-instance = "2.4.5"
 
 [target.'cfg(windows)'.dependencies]
 arboard = { version = "3.6.1", default-features = false }
@@ -45,3 +46,7 @@ windows-sys = { version = "0.61.2", features = ["Win32_UI_Input_KeyboardAndMouse
 [lib]
 name = "vox_agent_desktop_tauri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dev-dependencies]
+# Mock runtime for capability tests against the real generated ACL.
+tauri = { version = "2", features = ["tray-icon", "test"] }

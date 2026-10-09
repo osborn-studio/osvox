@@ -12,6 +12,7 @@ pub enum WireError {
     Encoding,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContextEndpoint(reqwest::Url);
 impl ContextEndpoint {
     pub fn parse(value: &str) -> Result<Self, WireError> {
