@@ -72,6 +72,49 @@ enum InputBackupError: Error, LocalizedError {
     }
 }
 
+/// Why locally saved records are not being sent. Shown on every pending row,
+/// so "Saved locally" never sits unexplained. Never carries server text.
+enum InputBackupHoldReason: Equatable {
+    case signInExpired, renewalFailed, credentialMissing, targetDenied, backupDisabled
+    case serverUnconfirmed(Int)
+    case unreachable, queueFull, localStorage, awaitingCheck, deliveryBlocked
+
+    var label: String {
+        switch self {
+        case .signInExpired:
+            return L("飞书登录已失效 · 请在设置里重新登录飞书", "Feishu sign-in expired · Sign in again in Settings")
+        case .renewalFailed:
+            return L("飞书登录续期失败 · 请在设置里重新登录飞书", "Feishu sign-in could not be renewed · Sign in again in Settings")
+        case .credentialMissing:
+            return L("缺少备份凭据 · 请在设置里登录飞书或填写个人凭据", "No backup credential · Sign in to Feishu or add a personal credential in Settings")
+        case .targetDenied:
+            return L("备份目标未配置或未授权 · 请管理员核对目标 ID 和账号权限", "Backup destination not configured or not authorized · Ask your administrator to check it")
+        case .backupDisabled:
+            return L("服务端未启用投递 · 请管理员启用投递服务", "Delivery is disabled on the server · Ask your administrator to enable it")
+        case .serverUnconfirmed(let code):
+            return L("服务端未确认（HTTP \(code)） · 会自动重试", "Server did not confirm (HTTP \(code)) · Retries automatically")
+        case .unreachable:
+            return L("连不上备份服务 · 请检查网络和服务地址，会自动重试", "Cannot reach the backup service · Check the network and server address; retries automatically")
+        case .queueFull:
+            return L("本机回执记录已满 · 请联系管理员核对后迁移", "Local receipt log is full · Ask your administrator to reconcile it")
+        case .localStorage:
+            return L("本机记录写入失败 · 会自动重试", "Could not write local records · Retries automatically")
+        case .awaitingCheck:
+            return L("前一条的投递结果待核对 · 核对后继续发送", "An earlier input awaits a delivery check · Sending resumes after it is checked")
+        case .deliveryBlocked:
+            return L("前一条被服务端阻止 · 请联系管理员核对", "An earlier input was blocked by the server · Ask your administrator to check it")
+        }
+    }
+
+    /// Reasons only a person can resolve (sign in, administrator action).
+    var needsAction: Bool {
+        switch self {
+        case .serverUnconfirmed, .unreachable, .localStorage: return false
+        default: return true
+        }
+    }
+}
+
 struct InputBackupProjectSnapshot: Codable, Equatable {
     let id: String
     let repositoryID: String
@@ -183,6 +226,11 @@ final class InputBackupClient {
     private var pending: [PendingInputBackup] = []
     private var receipts: [InputBackupReceipt] = []
     private(set) var refreshing = false
+    /// Why the current account's queue did not drain on the last attempt;
+    /// nil before any attempt and after a pass that sent successfully.
+    private(set) var holdReason: InputBackupHoldReason?
+    private(set) var lastAttemptAt: Date?
+    var isFlushing: Bool { flushing }
     private var receiptCursor = 0
     private var readable = true
     var ensureCredential: (() async -> Bool)?
@@ -262,6 +310,7 @@ final class InputBackupClient {
         defaults?.set(data, forKey: settingsKey)
         configuration = value
         generation += 1
+        holdReason = nil
         statusText = value == nil ? L("备份已暂停，待同步记录保留", "Backup paused; pending records retained") : L("备份已启用", "Backup enabled")
     }
 
@@ -644,9 +693,14 @@ final class InputBackupClient {
     func flush(configuration: InputBackupConfiguration) async {
         guard readable, !flushing, !pending.isEmpty else { return }
         flushing = true
+        lastAttemptAt = Date()
         let activeGeneration = generation
         if let raw = credential(), Self.credentialToken(raw, for: configuration.endpoint)?.hasPrefix("vox_sso_") == true,
-           let ensureCredential, !(await ensureCredential()) { flushing = false; return }
+           let ensureCredential, !(await ensureCredential()) {
+            holdReason = .renewalFailed
+            flushing = false
+            return
+        }
         guard generation == activeGeneration else { flushing = false; return }
         var acknowledged: [PendingInputBackup] = []
         defer {
@@ -713,6 +767,7 @@ final class InputBackupClient {
                 guard code == 202 else {
                     statusText = Self.failureMessage(data: data, statusCode: code)
                     let detail = data.count <= 4096 ? (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String : nil
+                    holdReason = Self.holdReason(statusCode: code, detail: detail)
                     if [400, 413, 422, 409].contains(code) || (code == 403 && detail == "PROJECT_DENIED") {
                         // Keep the original locally; one poison item must not block
                         // unrelated inputs. Conflict could represent prior acceptance.
@@ -738,18 +793,44 @@ final class InputBackupClient {
                 }
                 if parsed == nil {
                     statusText = InputBackupDeliveryState.unknown.label
+                    holdReason = .awaitingCheck
                     return
                 }
                 if ["blocked", "rejected"].contains(state) {
                     statusText = L("飞书投递被阻止，原文已留在本机；请联系管理员核对", "Delivery blocked; retained locally. Contact your administrator")
+                    holdReason = .deliveryBlocked
                     return
                 }
                 acknowledged.append(item)
+                holdReason = nil
                 statusText = state == "unknown"
                     ? L("服务端已保存，但飞书投递结果未知", "Server saved the input; Feishu delivery is unknown")
                     : L("备份服务已接收；飞书投递状态以服务端为准", "Backup service accepted; Feishu delivery is tracked by the server")
             }
-        } catch { statusText = L("备份暂未完成，记录已保留", "Backup incomplete; records retained") }
+        } catch {
+            statusText = L("备份暂未完成，记录已保留", "Backup incomplete; records retained")
+            holdReason = Self.holdReason(error: error)
+        }
+    }
+
+    /// A refusal for the whole pass, by status and the server's short code only.
+    private static func holdReason(statusCode: Int, detail: String?) -> InputBackupHoldReason {
+        switch (statusCode, detail) {
+        case (401, _): return .signInExpired
+        case (403, "TARGET_DENIED"): return .targetDenied
+        case (503, "BACKUP_DISABLED"): return .backupDisabled
+        default: return .serverUnconfirmed(statusCode)
+        }
+    }
+
+    private static func holdReason(error: Error) -> InputBackupHoldReason {
+        switch error {
+        case InputBackupError.credential: return .credentialMissing
+        case InputBackupError.limit: return .queueFull
+        case InputBackupError.storage: return .localStorage
+        case is URLError: return .unreachable
+        default: return .localStorage
+        }
     }
 
     private static func failureMessage(data: Data, statusCode: Int) -> String {
