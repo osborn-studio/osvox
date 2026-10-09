@@ -41,11 +41,11 @@ function createItem(doc) {
   id.className = "mono-copy";
   body.append(status, detail, id);
   item.append(edge, body);
-  item.parts = { edge, body, glyph, label, detail, id, check: null };
+  item.parts = { edge, body, glyph, label, detail, id, check: null, view: null, original: null };
   return item;
 }
 
-function updateItem(doc, item, dto, onCheck) {
+function updateItem(doc, item, dto, onCheck, onView) {
   const copy = describe(dto);
   const parts = item.parts;
   item.className = `context-record tone-${copy.tone}`;
@@ -70,6 +70,73 @@ function updateItem(doc, item, dto, onCheck) {
     parts.check.remove();
     parts.check = null;
   }
+  // Quarantined records failed authentication: their text is never offered.
+  const wantsView = Boolean(onView && dto.action !== "quarantine");
+  if (wantsView && !parts.view) {
+    const view = doc.createElement("button");
+    view.className = "button quiet";
+    view.type = "button";
+    view.textContent = "View original";
+    view.setAttribute("aria-label", `View the original text of record ${dto.eventId}`);
+    view.addEventListener("click", () => onView(dto.eventId, item));
+    parts.body.append(view);
+    parts.view = view;
+  } else if (!wantsView && parts.view) {
+    parts.view.remove();
+    parts.view = null;
+    hideOriginal(item);
+  }
+}
+
+/** Remove a revealed original from a card. */
+export function hideOriginal(item) {
+  item.parts?.original?.remove();
+  if (item.parts) item.parts.original = null;
+}
+
+/**
+ * Reveal a verified original inside its card, with Copy and Hide. The text
+ * is set with textContent only.
+ */
+export function showOriginal(doc, item, text, { onCopy } = {}) {
+  hideOriginal(item);
+  const box = doc.createElement("div");
+  box.className = "context-original";
+  const body = doc.createElement("p");
+  body.className = "context-original-text";
+  body.textContent = text;
+  const feedback = doc.createElement("span");
+  feedback.className = "inline-note";
+  feedback.setAttribute("role", "status");
+  const copy = doc.createElement("button");
+  copy.className = "button quiet";
+  copy.type = "button";
+  copy.textContent = "Copy";
+  copy.addEventListener("click", async () => {
+    feedback.textContent = (await onCopy?.(text)) ? "Copied." : "Copy failed.";
+  });
+  const hide = doc.createElement("button");
+  hide.className = "text-button";
+  hide.type = "button";
+  hide.textContent = "Hide";
+  hide.addEventListener("click", () => {
+    hideOriginal(item);
+    item.parts.view?.focus();
+  });
+  box.append(body, copy, hide, feedback);
+  item.parts.body.append(box);
+  item.parts.original = box;
+}
+
+/** Explain why no text is shown (e.g. a failed integrity check). */
+export function showOriginalError(doc, item, message) {
+  hideOriginal(item);
+  const box = doc.createElement("p");
+  box.className = "inline-note";
+  box.setAttribute("role", "status");
+  box.textContent = message;
+  item.parts.body.append(box);
+  item.parts.original = box;
 }
 
 /**
@@ -77,7 +144,7 @@ function updateItem(doc, item, dto, onCheck) {
  * "Check again" button inside them) are updated in place, never rebuilt,
  * and only moved when their position actually changes.
  */
-export function renderRecords(doc, list, records, { onCheck } = {}) {
+export function renderRecords(doc, list, records, { onCheck, onView } = {}) {
   const existing = new Map(Array.from(list.children, (child) => [child.dataset.eventId, child]));
   const wanted = new Set(records.map((dto) => dto.eventId));
   for (const [eventId, child] of existing) {
@@ -85,7 +152,7 @@ export function renderRecords(doc, list, records, { onCheck } = {}) {
   }
   records.forEach((dto, index) => {
     const item = existing.get(dto.eventId) ?? createItem(doc);
-    updateItem(doc, item, dto, onCheck);
+    updateItem(doc, item, dto, onCheck, onView);
     const current = list.children[index];
     if (current !== item) list.insertBefore(item, current ?? null);
   });

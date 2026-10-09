@@ -256,3 +256,48 @@ fn a_receipt_verified_for_one_owner_instance_cannot_be_applied_to_another() {
     assert_eq!(second.state("event-1"), Some(DeliveryState::Unknown));
     first.apply_verified(&receipt).unwrap();
 }
+
+mod catalog {
+    use vox_agent_desktop_tauri_lib::context_wire::{
+        decode_projects, WireError, MAX_CATALOG_BYTES,
+    };
+
+    #[test]
+    fn a_valid_catalog_decodes_and_invalid_entries_are_skipped_and_counted() {
+        let body = br#"{"version":1,"projects":[
+            {"id":"p1","name":"Studio","repositoryId":"studio/repo"},
+            {"id":"../p2","name":"Bad id","repositoryId":"studio/repo"},
+            {"id":"p3","name":"Bad repo","repositoryId":"no-slash"},
+            {"id":"p4","name":"","repositoryId":"studio/other"},
+            {"id":"p5","name":"Line\nbreak","repositoryId":"studio/other"}
+        ]}"#;
+        let catalog = decode_projects(body).unwrap();
+        assert_eq!(catalog.projects.len(), 1);
+        assert_eq!(catalog.projects[0].snapshot.id(), "p1");
+        assert_eq!(catalog.projects[0].snapshot.repository(), "studio/repo");
+        assert_eq!(catalog.projects[0].name, "Studio");
+        assert_eq!(catalog.omitted, 4);
+    }
+
+    #[test]
+    fn wrong_versions_shapes_and_sizes_are_refused() {
+        for body in [
+            &br#"{"version":2,"projects":[]}"#[..],
+            br#"{"projects":[]}"#,
+            br#"{"version":1,"projects":{}}"#,
+            br#"[]"#,
+        ] {
+            assert_eq!(decode_projects(body).err(), Some(WireError::InvalidReceipt));
+        }
+        let big = vec![b' '; MAX_CATALOG_BYTES + 1];
+        assert_eq!(decode_projects(&big).err(), Some(WireError::TooLarge));
+        let many = format!(
+            r#"{{"version":1,"projects":[{}]}}"#,
+            vec![r#"{"id":"p","name":"n","repositoryId":"a/b"}"#; 501].join(",")
+        );
+        assert_eq!(
+            decode_projects(many.as_bytes()).err(),
+            Some(WireError::TooLarge)
+        );
+    }
+}

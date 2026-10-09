@@ -4,7 +4,13 @@ import { createComposer, isSubmitShortcut, utf8Bytes, MAX_TEXT_BYTES } from "./c
 import { createPaneController, paneForShortcut } from "./layout.js";
 import { composerMessage } from "./status-copy.js";
 import { COORDINATOR_TARGET, GROUP_TARGET, agentTarget, sameTarget } from "./targets.js";
-import { announcement, renderRecords, upsertRecord } from "./timeline.js";
+import {
+  announcement,
+  renderRecords,
+  showOriginal,
+  showOriginalError,
+  upsertRecord,
+} from "./timeline.js";
 
 export const RECORD_EVENT = "vox-agent://context-record";
 
@@ -28,6 +34,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     agentFlow: byId(doc, "agent-flow"),
     records: byId(doc, "context-records"),
     recordsEmpty: byId(doc, "context-empty"),
+    loadOlder: byId(doc, "context-load-older"),
     live: byId(doc, "context-live"),
     inspectorTitle: byId(doc, "inspector-title"),
     contextPanel: byId(doc, "context-panel"),
@@ -35,6 +42,11 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     sessionStatus: byId(doc, "context-session-status"),
     destination: byId(doc, "context-destination"),
     quota: byId(doc, "context-quota"),
+    project: byId(doc, "context-project"),
+    refreshProjects: byId(doc, "context-refresh-projects"),
+    inspectRepository: byId(doc, "context-inspect-repository"),
+    projectNote: byId(doc, "context-project-note"),
+    repositoryNote: byId(doc, "context-repository-note"),
     composer: byId(doc, "agent-query"),
     composerLabel: byId(doc, "composer-label"),
     composerStatus: byId(doc, "composer-status"),
@@ -56,6 +68,13 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   let records = [];
   let summary = { configured: false, signedIn: false, destinations: [] };
   let submitting = false;
+  // Bumped by clear() (sign-out, identity change): replies to requests made
+  // before it are dropped.
+  let viewEpoch = 0;
+  let nextCursor = null;
+  let projects = [];
+  let catalogTicket = 0;
+  let inspectTicket = 0;
   // Per record, only the most recently issued status request may apply, so
   // an older reply can never overwrite a newer state.
   const latest = new Map();
@@ -72,8 +91,59 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   }
 
   function showRecords() {
-    renderRecords(doc, el.records, records, { onCheck: checkRecord });
+    renderRecords(doc, el.records, records, { onCheck: checkRecord, onView: viewOriginal });
     el.recordsEmpty.hidden = records.length > 0;
+    el.loadOlder.hidden = !nextCursor;
+  }
+
+  const ORIGINAL_ERRORS = {
+    "integrity-failed": "This original failed its integrity check. It is not shown or copied.",
+    "verify-only": "Local records are being verified after a restore. Try again after verification.",
+    "not-found": "This original is no longer stored on this device.",
+  };
+
+  /** Whether the record is still shown and may still offer its original. */
+  const originalAllowed = (eventId, epoch) =>
+    epoch === viewEpoch && records.some((r) => r.eventId === eventId && r.action !== "quarantine");
+
+  /** Explicit user action: fetch the verified original and show it in place. */
+  async function viewOriginal(eventId, item) {
+    const epoch = viewEpoch;
+    try {
+      const original = await invoke("context_read_original", { eventId });
+      if (!originalAllowed(eventId, epoch)) return;
+      showOriginal(doc, item, original.text, {
+        // Copy re-reads and re-verifies the original instead of trusting
+        // what is on screen, and refuses once the record is no longer valid.
+        onCopy: async () => {
+          if (!originalAllowed(eventId, epoch)) return false;
+          try {
+            const fresh = await invoke("context_read_original", { eventId });
+            if (!originalAllowed(eventId, epoch)) return false;
+            await doc.defaultView.navigator.clipboard.writeText(fresh.text);
+            return true;
+          } catch {
+            return false;
+          }
+        },
+      });
+    } catch (error) {
+      if (epoch === viewEpoch) {
+        showOriginalError(doc, item, ORIGINAL_ERRORS[error] ?? "The original could not be read.");
+      }
+    }
+  }
+
+  async function loadPage(cursor) {
+    const epoch = viewEpoch;
+    const page = await invoke("context_page_records", { cursor, limit: 20 });
+    if (epoch !== viewEpoch) return;
+    for (const dto of page.records) {
+      // Older pages never overwrite records already shown.
+      if (!records.some((r) => r.eventId === dto.eventId)) records = [...records, dto];
+    }
+    nextCursor = page.nextCursor ?? null;
+    showRecords();
   }
 
   function applyRecord(dto) {
@@ -87,9 +157,10 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   async function refreshRecord(eventId) {
     if (typeof eventId !== "string" || !EVENT_ID.test(eventId)) return;
     const ticket = issue(eventId);
+    const epoch = viewEpoch;
     try {
       const dto = await invoke("context_record_status", { eventId });
-      if (current(eventId, ticket)) applyRecord(dto);
+      if (epoch === viewEpoch && current(eventId, ticket)) applyRecord(dto);
     } catch {
       // Keep the last known state; the next event or check retries.
     }
@@ -98,9 +169,10 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   async function checkRecord(eventId, button) {
     button.disabled = true;
     const ticket = issue(eventId);
+    const epoch = viewEpoch;
     try {
       const dto = await invoke("context_check_record", { eventId });
-      if (current(eventId, ticket)) applyRecord(dto);
+      if (epoch === viewEpoch && current(eventId, ticket)) applyRecord(dto);
     } catch (error) {
       el.composerStatus.textContent = composerMessage({ status: "failed", code: String(error) });
     } finally {
@@ -138,6 +210,85 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     updateBytes();
   }
 
+  const PROJECT_HELP =
+    "Select a project before typing; clear the draft to switch. Input started before the projects load stays unattributed.";
+
+  function option(value, label) {
+    const node = doc.createElement("option");
+    node.value = value;
+    node.textContent = label;
+    return node;
+  }
+
+  /** The project menu always reflects the draft's frozen attribution. */
+  function renderProjects() {
+    const frozen = composer.isFrozen(GROUP_TARGET);
+    const current = composer.project(GROUP_TARGET);
+    const options = [option("", "No project selected")];
+    for (const project of projects) options.push(option(project.id, `${project.name} · ${project.repository}`));
+    // Only a frozen draft can keep a project the catalog no longer lists.
+    if (frozen && current && !projects.some((p) => p.id === current.id)) {
+      options.push(option(current.id, `${current.repository} (original project)`));
+    }
+    el.project.replaceChildren(...options);
+    el.project.value = current?.id ?? "";
+    el.project.disabled = frozen || !summary.configured;
+    el.inspectRepository.disabled = frozen || !summary.configured;
+    el.projectNote.textContent = frozen
+      ? `Attribution fixed for this input: ${current ? current.repository : "unspecified"}`
+      : PROJECT_HELP;
+  }
+
+  async function refreshProjects() {
+    const ticket = ++catalogTicket;
+    const epoch = viewEpoch;
+    if (!summary.configured || !summary.signedIn) {
+      projects = [];
+      composer.revalidateProject(GROUP_TARGET, []);
+      renderProjects();
+      return;
+    }
+    try {
+      const catalog = await invoke("context_list_projects");
+      if (ticket !== catalogTicket || epoch !== viewEpoch) return;
+      projects = catalog.projects;
+      composer.revalidateProject(
+        GROUP_TARGET,
+        projects.map((p) => p.id),
+      );
+      el.repositoryNote.textContent = catalog.omitted
+        ? `${catalog.omitted} project entries were invalid and are not shown.`
+        : "";
+    } catch {
+      if (ticket !== catalogTicket || epoch !== viewEpoch) return;
+      // Without a fresh catalog no new draft may use a possibly revoked project.
+      projects = [];
+      composer.revalidateProject(GROUP_TARGET, []);
+      el.repositoryNote.textContent = "Projects could not be loaded. Existing drafts keep their attribution.";
+    }
+    renderProjects();
+  }
+
+  async function inspectRepository() {
+    if (composer.isFrozen(GROUP_TARGET)) return;
+    const ticket = ++inspectTicket;
+    el.inspectRepository.disabled = true;
+    try {
+      const result = await invoke("context_inspect_repository");
+      if (ticket !== inspectTicket || result.cancelled) return;
+      const matches = projects.filter((p) => result.repositories.includes(p.repository));
+      el.repositoryNote.textContent = matches.length
+        ? `Matching projects: ${matches.map((p) => `${p.name} · ${p.repository}`).join("; ")}. Choose one in the project menu; attribution was not changed automatically.`
+        : "No matching authorized project; attribution unchanged.";
+    } catch {
+      if (ticket === inspectTicket) {
+        el.repositoryNote.textContent = "This folder cannot be inspected read-only. Select a project manually.";
+      }
+    } finally {
+      renderProjects();
+    }
+  }
+
   function updateBytes() {
     const bytes = utf8Bytes(el.composer.value);
     el.composerBytes.textContent = target.kind === "group" ? `${bytes} / ${MAX_TEXT_BYTES} bytes` : "";
@@ -162,8 +313,11 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     el.recordButton.disabled = true;
     el.composerStatus.textContent = composerMessage({ status: "saving" });
     const submittedTo = target;
+    const epoch = viewEpoch;
     const result = await composer.submitContext(submittedTo, text, { destination: el.destination.value });
     el.recordButton.disabled = false;
+    renderProjects();
+    if (epoch !== viewEpoch) return;
     if (result.record && EVENT_ID.test(result.record.eventId ?? "")) {
       // The reply is the state at commit time; anything newer wins.
       if (!latest.has(result.record.eventId)) applyRecord(result.record);
@@ -198,10 +352,10 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       }),
     );
     el.destination.disabled = summary.destinations.length === 0;
+    refreshProjects();
     if (!summary.configured) return;
     try {
-      for (const dto of await invoke("context_list_records")) records = upsertRecord(records, dto);
-      showRecords();
+      await loadPage(null);
       const quota = await invoke("context_quota");
       el.quota.textContent = `${quota.activeRecords} of ${quota.maxActiveRecords} records stored on this device`;
     } catch {
@@ -217,10 +371,19 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     el.agentsList.hidden = expanded;
   });
   el.recordButton.addEventListener("click", submit);
+  el.loadOlder.addEventListener("click", () => loadPage(nextCursor).catch(() => {}));
   el.composer.addEventListener("input", () => {
     composer.setDraft(target, el.composer.value);
     updateBytes();
+    if (target.kind === "group") renderProjects();
   });
+  el.project.addEventListener("change", () => {
+    const chosen = projects.find((p) => p.id === el.project.value) ?? null;
+    composer.selectProject(GROUP_TARGET, chosen);
+    renderProjects(); // reverts the menu if the change was refused
+  });
+  el.refreshProjects.addEventListener("click", refreshProjects);
+  el.inspectRepository.addEventListener("click", inspectRepository);
   el.composer.addEventListener("keydown", (event) => {
     if (isSubmitShortcut(event)) {
       event.preventDefault();
@@ -261,10 +424,17 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     selectAgent: (agent) => selectTarget(agentTarget(agent)),
     /** Clear drafts and visible records (sign-out or identity change). */
     clear() {
+      viewEpoch += 1;
+      latest.clear();
+      catalogTicket += 1;
+      inspectTicket += 1;
+      nextCursor = null;
       composer.clearAll();
       records = [];
+      projects = [];
       el.composer.value = "";
       showRecords();
+      renderProjects();
     },
   };
 }

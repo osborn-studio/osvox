@@ -9,7 +9,9 @@
 //! which decides between a controlled resend and read-back only
 //! (ADR 2026-10-08-backup-idempotency-retention-v1).
 use crate::context_delivery::BackupPayload;
-use crate::context_wire::{encode_submission, ContextEndpoint, MAX_RECEIPT_BYTES};
+use crate::context_wire::{
+    encode_submission, ContextEndpoint, MAX_CATALOG_BYTES, MAX_RECEIPT_BYTES,
+};
 use serde::Deserialize;
 
 /// Maximum error body read to extract a server code.
@@ -121,11 +123,17 @@ async fn read_bounded(
 }
 
 async fn classify(response: reqwest::Response, expected: u16) -> Result<Outcome, TransportError> {
+    classify_limited(response, expected, MAX_RECEIPT_BYTES).await
+}
+
+async fn classify_limited(
+    response: reqwest::Response,
+    expected: u16,
+    limit: usize,
+) -> Result<Outcome, TransportError> {
     let status = response.status().as_u16();
     if status == expected {
-        return read_bounded(response, MAX_RECEIPT_BYTES)
-            .await
-            .map(Outcome::Receipt);
+        return read_bounded(response, limit).await.map(Outcome::Receipt);
     }
     if !REFUSAL_STATUSES.contains(&status) {
         return Err(TransportError::UnexpectedStatus(status));
@@ -176,4 +184,22 @@ pub async fn readback(
         .await
         .map_err(|error| classify_send_error(&error))?;
     classify(response, 200).await
+}
+
+/// GET the authorized project catalog. Success is `200`; the body is
+/// unverified until `context_wire::decode_projects`.
+pub async fn fetch_projects(
+    endpoint: &ContextEndpoint,
+    token: &str,
+) -> Result<Outcome, TransportError> {
+    let client = endpoint
+        .transport_client()
+        .map_err(|_| TransportError::Invalid)?;
+    let response = client
+        .get(endpoint.projects_url())
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| classify_send_error(&error))?;
+    classify_limited(response, 200, MAX_CATALOG_BYTES).await
 }

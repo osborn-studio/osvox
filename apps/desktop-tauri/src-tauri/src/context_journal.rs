@@ -454,6 +454,26 @@ impl std::fmt::Debug for StoredRecord {
     }
 }
 
+/// A retained original, returned only after every integrity check passed.
+pub struct Original {
+    pub payload: BackupPayload,
+    pub created_at: i64,
+}
+
+const MAX_PAGE: usize = 200;
+
+fn parse_cursor(cursor: &str) -> Option<(i64, String)> {
+    let rest = cursor.strip_prefix("c1.")?;
+    let (at, event) = rest.split_once('.')?;
+    let at: i64 = at.parse().ok()?;
+    let valid = !event.is_empty()
+        && event.len() <= 128
+        && event
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    valid.then(|| (at, event.to_string()))
+}
+
 pub enum Opened {
     Ready(Journal),
     /// The previous journal's key was unrecoverable; it was moved to `archive`.
@@ -498,6 +518,9 @@ struct Row {
     phase: DispatchPhase,
     state: Option<DeliveryState>,
     seq: u64,
+    /// Ordering key for paging; authenticated so it cannot be edited to
+    /// duplicate or hide records across pages.
+    created_at: i64,
 }
 
 pub struct Journal {
@@ -791,6 +814,7 @@ fn row_tag(keys: &KeySet, owner: &[u8], event_id: &str, zone: &str, row: &Row) -
             row.phase.label().as_bytes(),
             state.as_bytes(),
             &row.seq.to_be_bytes(),
+            &row.created_at.to_be_bytes(),
             zone.as_bytes(),
         ],
     )
@@ -813,10 +837,12 @@ fn read_row_any(
         i64,
         Vec<u8>,
         String,
+        i64,
     );
     let raw: Option<Raw> = conn
         .query_row(
-            "SELECT key_id, sealed, payload_tag, phase, server_state, poll_seq, row_tag, zone
+            "SELECT key_id, sealed, payload_tag, phase, server_state, poll_seq, row_tag, zone,
+                    created_at
              FROM records WHERE owner=?1 AND event_id=?2",
             params![owner, event_id],
             |r| {
@@ -829,11 +855,13 @@ fn read_row_any(
                     r.get(5)?,
                     r.get(6)?,
                     r.get(7)?,
+                    r.get(8)?,
                 ))
             },
         )
         .optional()?;
-    let Some((key_id, sealed, payload_tag, phase, state, seq, stored_tag, zone)) = raw else {
+    let Some((key_id, sealed, payload_tag, phase, state, seq, stored_tag, zone, created_at)) = raw
+    else {
         return Ok(None);
     };
     if key_id != keys.id().as_str() {
@@ -845,6 +873,7 @@ fn read_row_any(
         phase: DispatchPhase::parse(&phase)?,
         state: state.as_deref().map(parse_state).transpose()?,
         seq: u64::try_from(seq).map_err(|_| JournalError::Corrupt)?,
+        created_at,
     };
     if row_tag(keys, owner, event_id, &zone, &row) != stored_tag {
         return Err(JournalError::Corrupt);
@@ -872,10 +901,10 @@ fn quarantine_row(
     owner: &[u8],
     event_id: &str,
 ) -> Result<(), JournalError> {
-    let (sealed, payload_tag): (Vec<u8>, Vec<u8>) = conn.query_row(
-        "SELECT sealed, payload_tag FROM records WHERE owner=?1 AND event_id=?2",
+    let (sealed, payload_tag, created_at): (Vec<u8>, Vec<u8>, i64) = conn.query_row(
+        "SELECT sealed, payload_tag, created_at FROM records WHERE owner=?1 AND event_id=?2",
         params![owner, event_id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
     let row = Row {
         sealed,
@@ -883,6 +912,7 @@ fn quarantine_row(
         phase: DispatchPhase::Restored,
         state: None,
         seq: 0,
+        created_at,
     };
     conn.execute(
         "UPDATE records SET key_id=?3, phase='restored', server_state=NULL, poll_seq=0,
@@ -1386,14 +1416,15 @@ impl Journal {
                     if !disk_ok {
                         return Err(JournalError::QuotaExceeded(QuotaKind::DiskBudget));
                     }
+                    let at = now();
                     let row = Row {
                         sealed,
                         payload_tag,
                         phase: DispatchPhase::Reserved,
                         state: None,
                         seq: 0,
+                        created_at: at,
                     };
-                    let at = now();
                     tx.execute(
                         "INSERT INTO records(owner, event_id, key_id, sealed, payload_tag, phase,
                                              row_tag, created_at, updated_at)
@@ -1499,8 +1530,19 @@ impl Journal {
         owner_scope: &str,
         event_id: &str,
     ) -> Result<Option<StoredRecord>, JournalError> {
+        self.load_on(&self.conn, owner_scope, event_id)
+    }
+
+    /// `load` on a given connection or transaction, so callers can read and
+    /// verify within one snapshot.
+    fn load_on(
+        &self,
+        conn: &Connection,
+        owner_scope: &str,
+        event_id: &str,
+    ) -> Result<Option<StoredRecord>, JournalError> {
         let owner = owner_digest(owner_scope);
-        let Some(row) = read_row(&self.conn, &self.keys, &owner, event_id)? else {
+        let Some(row) = read_row(conn, &self.keys, &owner, event_id)? else {
             return Ok(None);
         };
         let plain = self
@@ -1901,6 +1943,77 @@ impl Journal {
             .prepare("SELECT name, status FROM archive_disposals ORDER BY at, name")?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?)
+    }
+
+    /// Record ids of `owner`, newest first. The cursor only marks a position;
+    /// it grants nothing and is validated like any other input.
+    pub fn page(
+        &self,
+        owner_scope: &str,
+        cursor: Option<&str>,
+        limit: usize,
+    ) -> Result<(Vec<String>, Option<String>), JournalError> {
+        if limit == 0 || limit > MAX_PAGE {
+            return Err(JournalError::InvalidInput);
+        }
+        let after = match cursor {
+            Some(value) => Some(parse_cursor(value).ok_or(JournalError::InvalidInput)?),
+            None => None,
+        };
+        let owner = owner_digest(owner_scope);
+        let (at, event) = after.unwrap_or((i64::MAX, "\u{10FFFF}".to_string()));
+        let rows: Vec<(String, i64)> = self
+            .conn
+            .prepare(
+                "SELECT event_id, created_at FROM records
+                 WHERE owner=?1 AND zone IN ('active','isolated')
+                   AND (created_at < ?2 OR (created_at = ?2 AND event_id < ?3))
+                 ORDER BY created_at DESC, event_id DESC LIMIT ?4",
+            )?
+            .query_map(params![&owner[..], at, event, (limit + 1) as i64], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
+            .collect::<Result<_, _>>()?;
+        let more = rows.len() > limit;
+        let page: Vec<(String, i64)> = rows.into_iter().take(limit).collect();
+        let next = if more {
+            page.last().map(|(event, at)| format!("c1.{at}.{event}"))
+        } else {
+            None
+        };
+        Ok((page.into_iter().map(|(event, _)| event).collect(), next))
+    }
+
+    /// The retained original of one record, for an explicit user action. It
+    /// is returned only if the database still matches our generation, the row
+    /// authenticates for this owner and key, the ciphertext opens under its
+    /// owner/event associated data, and the payload digest matches. Anything
+    /// else returns an error and no text.
+    pub fn read_original(
+        &self,
+        owner_scope: &str,
+        event_id: &str,
+    ) -> Result<Original, JournalError> {
+        // One read snapshot for the generation check, the row, its
+        // authentication and decryption, and its timestamp.
+        let snapshot = self.conn.unchecked_transaction()?;
+        if authenticated_generation(&snapshot, &self.keys, &self.db_id)? != Some(self.generation) {
+            return Err(JournalError::VerifyOnly);
+        }
+        let record = self
+            .load_on(&snapshot, owner_scope, event_id)?
+            .ok_or(JournalError::NotFound)?;
+        let owner = owner_digest(owner_scope);
+        let created_at: i64 = snapshot.query_row(
+            "SELECT created_at FROM records WHERE owner=?1 AND event_id=?2",
+            params![&owner[..], event_id],
+            |r| r.get(0),
+        )?;
+        drop(snapshot);
+        Ok(Original {
+            payload: record.payload,
+            created_at,
+        })
     }
 
     /// What the caller may do with each active record of `owner` after a restart.

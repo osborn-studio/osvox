@@ -77,6 +77,10 @@
     "allow-context-list-records",
     "allow-context-quota",
     "allow-context-session-summary",
-    "allow-context-check-record"
+    "allow-context-check-record",
+    "allow-context-list-projects",
+    "allow-context-inspect-repository",
+    "allow-context-page-records",
+    "allow-context-read-original"
   ]
 }

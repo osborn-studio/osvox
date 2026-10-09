@@ -1,6 +1,6 @@
 //! Bounded cloud Context wire adapter. No credentials or network side effects.
 use crate::context_delivery::{
-    BackupPayload, DeliveryState, ReceiptLease, ReceiptSource, SubmissionLease,
+    BackupPayload, DeliveryState, ProjectSnapshot, ReceiptLease, ReceiptSource, SubmissionLease,
 };
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +43,11 @@ impl ContextEndpoint {
         self.0
             .join(&format!("v1/input-backups/{}", payload.event_id()))
             .expect("validated event id")
+    }
+    pub fn projects_url(&self) -> reqwest::Url {
+        self.0
+            .join("v1/context-projects")
+            .expect("fixed relative URL")
     }
     /// All requests made with this client reject redirects, including same-origin
     /// ones, and ignore proxy environment variables so a bearer token can never be
@@ -136,6 +141,80 @@ impl VerifiedReceipt {
     pub(crate) fn payload(&self) -> &BackupPayload {
         &self.payload
     }
+}
+
+/// Maximum project catalog body accepted from the server.
+pub const MAX_CATALOG_BYTES: usize = 65_536;
+const MAX_PROJECTS: usize = 500;
+
+/// One authorized project: the frozen snapshot used for attribution and a
+/// display name. The catalog never grants anything by itself; the server
+/// re-checks authorization on every submission.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ProjectEntry {
+    pub snapshot: ProjectSnapshot,
+    pub name: String,
+}
+
+pub struct ProjectCatalog {
+    pub projects: Vec<ProjectEntry>,
+    /// Entries that failed validation and were left out.
+    pub omitted: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCatalog {
+    version: u32,
+    projects: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawProject {
+    id: String,
+    name: String,
+    repository_id: String,
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.chars().count() <= 120 && !name.chars().any(char::is_control)
+}
+
+/// Decode `GET /v1/context-projects` (version 1).
+pub fn decode_projects(bytes: &[u8]) -> Result<ProjectCatalog, WireError> {
+    if bytes.len() > MAX_CATALOG_BYTES {
+        return Err(WireError::TooLarge);
+    }
+    let raw: RawCatalog = serde_json::from_slice(bytes).map_err(|_| WireError::InvalidReceipt)?;
+    if raw.version != 1 {
+        return Err(WireError::InvalidReceipt);
+    }
+    if raw.projects.len() > MAX_PROJECTS {
+        return Err(WireError::TooLarge);
+    }
+    let mut catalog = ProjectCatalog {
+        projects: Vec::new(),
+        omitted: 0,
+    };
+    for value in raw.projects {
+        let entry = serde_json::from_value::<RawProject>(value)
+            .ok()
+            .filter(|p| valid_name(&p.name))
+            .and_then(|p| {
+                ProjectSnapshot::new(p.id, p.repository_id)
+                    .ok()
+                    .map(|snapshot| ProjectEntry {
+                        snapshot,
+                        name: p.name.trim().to_string(),
+                    })
+            });
+        match entry {
+            Some(entry) => catalog.projects.push(entry),
+            None => catalog.omitted += 1,
+        }
+    }
+    Ok(catalog)
 }
 
 /// Maximum receipt body accepted from the server.

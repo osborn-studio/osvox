@@ -153,6 +153,12 @@ impl MockCloud {
                             );
                         }
                     }
+                } else if line.starts_with("GET /v1/context-projects ") {
+                    respond(
+                        &mut stream,
+                        "200 OK",
+                        r#"{"version":1,"projects":[{"id":"p1","name":"Studio","repositoryId":"studio/repo"},{"id":"bad id","name":"x","repositoryId":"a/b"}]}"#,
+                    );
                 } else if let Some(rest) = line.strip_prefix("GET /v1/input-backups/") {
                     let event = rest.split(' ').next().unwrap().to_string();
                     match cloud.records.get_mut(&event) {
@@ -572,4 +578,46 @@ fn a_user_check_reads_back_but_never_posts() {
     assert_eq!(cloud.raw_posts(), 1);
     assert!(rt().block_on(service.check("event-1")).unwrap().is_some());
     assert_eq!(cloud.raw_posts(), 1, "a check only reads back");
+}
+
+#[test]
+fn the_project_catalog_is_fetched_verified_and_needs_a_session() {
+    let cloud = MockCloud::start();
+    let d = dirs();
+    let service = service(&cloud.endpoint(), &d.root, &MemoryStore::default(), true);
+    let catalog = rt().block_on(service.projects()).unwrap();
+    assert_eq!(catalog.projects.len(), 1);
+    assert_eq!(catalog.projects[0].snapshot.repository(), "studio/repo");
+    assert_eq!(catalog.omitted, 1);
+    let other = dirs();
+    let signed_out = self::service(
+        &cloud.endpoint(),
+        &other.root,
+        &MemoryStore::default(),
+        false,
+    );
+    assert_eq!(
+        rt().block_on(signed_out.projects()).err(),
+        Some(ServiceError::NotSignedIn)
+    );
+}
+
+#[test]
+fn records_page_through_the_service_and_originals_come_back_verified() {
+    let cloud = MockCloud::start();
+    let d = dirs();
+    let service = service(&cloud.endpoint(), &d.root, &MemoryStore::default(), true);
+    for i in 0..3 {
+        service.reserve(&payload(&format!("event-{i}"))).unwrap();
+    }
+    let (first, cursor) = service.page(None, 2).unwrap();
+    let (rest, end) = service.page(cursor.as_deref(), 2).unwrap();
+    assert_eq!(first.len() + rest.len(), 3);
+    assert_eq!(end, None);
+    let original = service.original("event-1").unwrap();
+    assert_eq!(original.payload.text(), "synthetic context");
+    assert!(matches!(
+        service.original("missing"),
+        Err(ServiceError::Journal(_))
+    ));
 }

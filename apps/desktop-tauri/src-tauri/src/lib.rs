@@ -6,6 +6,7 @@ pub mod context_delivery;
 pub mod context_journal;
 pub mod context_keys;
 pub mod context_policy;
+pub mod context_repository;
 pub mod context_service;
 pub mod context_session;
 pub mod context_transport;
@@ -112,6 +113,9 @@ pub fn run() {
             None,
         ))
         .plugin(tauri_plugin_notification::init())
+        // Native folder picker, used only from Rust (context_inspect_repository);
+        // no dialog permission is granted to any WebView.
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(
             GlobalShortcutBuilder::new()
@@ -203,6 +207,10 @@ pub fn run() {
             context_commands::context_quota,
             context_commands::context_session_summary,
             context_commands::context_check_record,
+            context_commands::context_list_projects,
+            context_commands::context_inspect_repository,
+            context_commands::context_page_records,
+            context_commands::context_read_original,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");

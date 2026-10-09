@@ -16,7 +16,14 @@ import {
   validateText,
 } from "../src/context/composer.js";
 import { composerMessage, describe } from "../src/context/status-copy.js";
-import { announcement, renderRecords, upsertRecord } from "../src/context/timeline.js";
+import {
+  announcement,
+  hideOriginal,
+  renderRecords,
+  showOriginal,
+  showOriginalError,
+  upsertRecord,
+} from "../src/context/timeline.js";
 import { createPaneController, paneForShortcut } from "../src/context/layout.js";
 import { FakeDocument, memoryStorage } from "./helpers/fake-dom.mjs";
 
@@ -359,4 +366,164 @@ test("a new record is inserted first without moving existing cards out of order"
   renderRecords(doc, list, [dto({ eventId: "new" }), dto({ eventId: "a" })], {});
   assert.deepEqual(list.children.map((c) => c.dataset.eventId), ["new", "a"]);
   assert.equal(list.children[1], cardA);
+});
+
+
+// ---------- T15 project attribution ----------
+
+const P1 = { id: "p1", repository: "studio/repo" };
+const P2 = { id: "p2", repository: "studio/other" };
+
+test("the project is frozen when the draft starts and cannot be changed until it is cleared", () => {
+  const composer = createComposer({ invoke: async () => ({}), makeEventId: ids });
+  assert.equal(composer.selectProject(GROUP_TARGET, P1), true);
+  composer.setDraft(GROUP_TARGET, "w");
+  assert.equal(composer.isFrozen(GROUP_TARGET), true);
+  assert.equal(composer.selectProject(GROUP_TARGET, P2), false);
+  assert.deepEqual(composer.project(GROUP_TARGET), P1);
+  composer.setDraft(GROUP_TARGET, "");
+  assert.equal(composer.isFrozen(GROUP_TARGET), false);
+  assert.equal(composer.selectProject(GROUP_TARGET, P2), true);
+});
+
+test("starting a draft without a project freezes 'no project' too", () => {
+  const composer = createComposer({ invoke: async () => ({}), makeEventId: ids });
+  composer.setDraft(GROUP_TARGET, "typed before the catalog loaded");
+  assert.equal(composer.selectProject(GROUP_TARGET, P1), false);
+  assert.equal(composer.project(GROUP_TARGET), null);
+});
+
+test("the submission carries the frozen snapshot, and a save that clears the draft unfreezes it", async () => {
+  const { calls, invoke } = spyInvoke([{ eventId: "x" }]);
+  const composer = createComposer({ invoke, makeEventId: ids });
+  composer.selectProject(GROUP_TARGET, { ...P1, name: "Studio", path: "C:/secret" });
+  composer.setDraft(GROUP_TARGET, "note");
+  await composer.submitContext(GROUP_TARGET, "note", { destination: "team" });
+  assert.deepEqual(calls[0].args.input.project, P1, "id and repository only");
+  assert.equal(composer.isFrozen(GROUP_TARGET), false);
+});
+
+test("a submit without prior typing (e.g. voice) freezes the current selection at submit time", async () => {
+  const { calls, invoke } = spyInvoke(["journal-unavailable"]);
+  const composer = createComposer({ invoke, makeEventId: ids });
+  composer.selectProject(GROUP_TARGET, P1);
+  await composer.submitContext(GROUP_TARGET, "from voice", { destination: "team" });
+  assert.deepEqual(calls[0].args.input.project, P1);
+  assert.equal(composer.isFrozen(GROUP_TARGET), true, "kept frozen while the failed draft remains");
+});
+
+test("invalid projects are refused and attribution is per target and cleared together", () => {
+  const composer = createComposer({ invoke: async () => ({}), makeEventId: ids });
+  assert.equal(composer.selectProject(GROUP_TARGET, { id: "", repository: "x/y" }), false);
+  assert.equal(composer.selectProject(GROUP_TARGET, P1), true);
+  assert.equal(composer.project(COORDINATOR_TARGET), null);
+  composer.clearAll();
+  assert.equal(composer.project(GROUP_TARGET), null);
+});
+
+
+// ---------- T17 retained originals ----------
+
+test("every card except a quarantined one offers View original", () => {
+  const doc = new FakeDocument();
+  const list = doc.createElement("div");
+  const viewed = [];
+  renderRecords(doc, list, [dto({ eventId: "a" }), dto({ eventId: "q", action: "quarantine" })], {
+    onView: (eventId) => viewed.push(eventId),
+  });
+  const buttons = (card) => card.all().filter((n) => n.tagName === "BUTTON").map((b) => b.textContent);
+  assert.deepEqual(buttons(list.children[0]), ["View original"]);
+  assert.deepEqual(buttons(list.children[1]), []);
+  list.children[0].all().find((n) => n.textContent === "View original").click();
+  assert.deepEqual(viewed, ["a"]);
+});
+
+test("a revealed original survives re-renders, copies with feedback, and hides back to its button", async () => {
+  const doc = new FakeDocument();
+  const list = doc.createElement("div");
+  renderRecords(doc, list, [dto({ eventId: "a" })], { onView: () => {} });
+  const card = list.children[0];
+  const copied = [];
+  showOriginal(doc, card, "<b>synthetic</b> 中文", { onCopy: async (text) => (copied.push(text), true) });
+  renderRecords(doc, list, [dto({ eventId: "a", serverState: "delivered", action: "final" })], { onView: () => {} });
+  const textNode = card.all().find((n) => n.className === "context-original-text");
+  assert.equal(textNode.textContent, "<b>synthetic</b> 中文", "text only, never parsed");
+  await card.all().find((n) => n.textContent === "Copy").listeners.get("click")[0]();
+  assert.deepEqual(copied, ["<b>synthetic</b> 中文"]);
+  assert.match(card.text, /Copied\./);
+  card.all().find((n) => n.textContent === "Hide").click();
+  assert.equal(card.all().some((n) => n.className === "context-original"), false);
+  assert.equal(doc.activeElement?.textContent, "View original");
+});
+
+test("an integrity failure shows a message and no text", () => {
+  const doc = new FakeDocument();
+  const list = doc.createElement("div");
+  renderRecords(doc, list, [dto({ eventId: "a" })], { onView: () => {} });
+  const card = list.children[0];
+  showOriginalError(doc, card, "This original failed its integrity check. It is not shown or copied.");
+  assert.match(card.text, /integrity check/);
+  assert.equal(card.all().some((n) => n.className === "context-original-text"), false);
+  hideOriginal(card);
+  assert.doesNotMatch(card.text, /integrity check/);
+});
+
+test("a record that becomes quarantined loses its revealed original", () => {
+  const doc = new FakeDocument();
+  const list = doc.createElement("div");
+  renderRecords(doc, list, [dto({ eventId: "a" })], { onView: () => {} });
+  showOriginal(doc, list.children[0], "secret", {});
+  renderRecords(doc, list, [dto({ eventId: "a", action: "quarantine" })], { onView: () => {} });
+  assert.doesNotMatch(list.children[0].text, /secret/);
+});
+
+
+test("an unfrozen selection is dropped when the catalog no longer lists it; a frozen one is kept", () => {
+  const composer = createComposer({ invoke: async () => ({}), makeEventId: ids });
+  composer.selectProject(GROUP_TARGET, P1);
+  composer.revalidateProject(GROUP_TARGET, ["p2"]);
+  assert.equal(composer.project(GROUP_TARGET), null, "revoked before typing: not attached");
+  composer.selectProject(GROUP_TARGET, P2);
+  composer.setDraft(GROUP_TARGET, "typing");
+  composer.revalidateProject(GROUP_TARGET, []);
+  assert.deepEqual(composer.project(GROUP_TARGET), P2, "a frozen draft keeps its original project");
+});
+
+test("a late save never clears a draft that was cleared and retyped meanwhile", async () => {
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const composer = createComposer({
+    invoke: async (_c, args) => {
+      await gate;
+      return { eventId: args.input.eventId };
+    },
+    makeEventId: ids,
+  });
+  composer.setDraft(GROUP_TARGET, "same");
+  const pending = composer.submitContext(GROUP_TARGET, "same", { destination: "team" });
+  composer.setDraft(GROUP_TARGET, "");
+  composer.setDraft(GROUP_TARGET, "same");
+  release();
+  const result = await pending;
+  assert.equal(result.cleared, false);
+  assert.equal(composer.draft(GROUP_TARGET), "same");
+});
+
+test("a late save after clearAll never clears the new session's draft", async () => {
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const composer = createComposer({
+    invoke: async (_c, args) => {
+      await gate;
+      return { eventId: args.input.eventId };
+    },
+    makeEventId: ids,
+  });
+  composer.setDraft(GROUP_TARGET, "same");
+  const pending = composer.submitContext(GROUP_TARGET, "same", { destination: "team" });
+  composer.clearAll();
+  composer.setDraft(GROUP_TARGET, "same");
+  release();
+  assert.equal((await pending).cleared, false);
+  assert.equal(composer.draft(GROUP_TARGET), "same");
 });

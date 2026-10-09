@@ -121,3 +121,23 @@ test("a running agent uses the running badge, not the human-action warning", () 
   assert.match(main, /"Agent Running", "running"/);
   assert.match(css, /\.badge\.running \{/);
 });
+
+test("the project menu sits in the Context panel and the repository check is read-only by design", () => {
+  const panel = section("context-panel");
+  assert.match(panel, /id="context-project"/);
+  assert.match(panel, /id="context-inspect-repository"[^>]*attribution stays unchanged/);
+  assert.match(ui, /invoke\("context_inspect_repository"\)/);
+  assert.ok(!/context_inspect_repository", \{/.test(ui), "the WebView never passes a path");
+  assert.match(ui, /attribution was not changed automatically/);
+  assert.match(ui, /\(original project\)/);
+});
+
+test("replies made before clear() are dropped, and copying re-verifies the original", () => {
+  assert.match(ui, /viewEpoch \+= 1;/);
+  for (const fn of ["refreshRecord", "checkRecord", "viewOriginal", "loadPage", "refreshProjects"]) {
+    const body = ui.slice(ui.indexOf(`function ${fn}`), ui.indexOf("\n  }\n", ui.indexOf(`function ${fn}`)));
+    assert.match(body, /viewEpoch/, fn);
+  }
+  assert.match(ui, /const fresh = await invoke\("context_read_original"/);
+  assert.match(ui, /Only a frozen draft can keep a project/);
+});

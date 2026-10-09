@@ -70,6 +70,11 @@ pub enum CommandError {
     Conflict,
     Tombstoned,
     VerifyOnly,
+    CatalogUnavailable,
+    RepositoryUnavailable,
+    NotARepository,
+    /// A stored original failed its integrity check; nothing is shown or copied.
+    IntegrityFailed,
     Internal,
 }
 
@@ -78,6 +83,7 @@ impl From<ServiceError> for CommandError {
         match error {
             ServiceError::NotSignedIn | ServiceError::WrongEndpoint => CommandError::NotSignedIn,
             ServiceError::DestinationNotAllowed => CommandError::InvalidInput,
+            ServiceError::CatalogUnavailable => CommandError::CatalogUnavailable,
             ServiceError::Unverified => CommandError::Unverified,
             ServiceError::JournalUnavailable => CommandError::JournalUnavailable,
             ServiceError::Busy => CommandError::Busy,
@@ -90,6 +96,8 @@ impl From<ServiceError> for CommandError {
             ServiceError::Journal(JournalError::VerifyOnly) => CommandError::VerifyOnly,
             ServiceError::Journal(JournalError::InvalidInput) => CommandError::InvalidInput,
             ServiceError::Journal(JournalError::KeyUnavailable) => CommandError::JournalUnavailable,
+            ServiceError::Journal(JournalError::Corrupt) => CommandError::IntegrityFailed,
+            ServiceError::Journal(JournalError::NotFound) => CommandError::NotFound,
             _ => CommandError::Internal,
         }
     }
@@ -305,6 +313,162 @@ pub async fn context_check_record(
     Ok(record_dto(&event_id, &status, next.as_ref()))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDto {
+    pub id: String,
+    pub name: String,
+    pub repository: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectCatalogDto {
+    pub projects: Vec<ProjectDto>,
+    pub omitted: usize,
+}
+
+/// Projects the signed-in user may attribute records to.
+#[tauri::command]
+pub async fn context_list_projects(
+    state: State<'_, ContextState>,
+) -> Result<ProjectCatalogDto, CommandError> {
+    let catalog = state.service()?.projects().await?;
+    Ok(ProjectCatalogDto {
+        omitted: catalog.omitted,
+        projects: catalog
+            .projects
+            .into_iter()
+            .map(|p| ProjectDto {
+                id: p.snapshot.id().to_string(),
+                repository: p.snapshot.repository().to_string(),
+                name: p.name,
+            })
+            .collect(),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryInspectionDto {
+    /// True when the user closed the folder dialog.
+    pub cancelled: bool,
+    pub repositories: Vec<String>,
+    pub branch: Option<String>,
+}
+
+/// Read-only local repository check. The folder is chosen in a native
+/// dialog opened here, so the WebView never supplies a path; only remote
+/// slugs and the branch name are returned, never the path itself.
+#[tauri::command]
+pub async fn context_inspect_repository(
+    app: AppHandle,
+) -> Result<RepositoryInspectionDto, CommandError> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app.dialog().file().blocking_pick_folder();
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(RepositoryInspectionDto {
+            cancelled: true,
+            repositories: Vec::new(),
+            branch: None,
+        });
+    };
+    let inspection =
+        tauri::async_runtime::spawn_blocking(move || crate::context_repository::inspect(&path))
+            .await
+            .map_err(|_| CommandError::Internal)?
+            .map_err(|error| match error {
+                crate::context_repository::RepositoryError::NotARepository => {
+                    CommandError::NotARepository
+                }
+                _ => CommandError::RepositoryUnavailable,
+            })?;
+    Ok(RepositoryInspectionDto {
+        cancelled: false,
+        repositories: inspection.repositories,
+        branch: inspection.branch,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordPageDto {
+    pub records: Vec<RecordDto>,
+    pub next_cursor: Option<String>,
+}
+
+fn valid_event_id(event_id: &str) -> bool {
+    !event_id.is_empty()
+        && event_id.len() <= 128
+        && event_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// A page of records, newest first.
+#[tauri::command]
+pub fn context_page_records(
+    state: State<'_, ContextState>,
+    cursor: Option<String>,
+    limit: Option<u32>,
+) -> Result<RecordPageDto, CommandError> {
+    if cursor.as_ref().is_some_and(|c| c.len() > 200) {
+        return Err(CommandError::InvalidInput);
+    }
+    let service = state.service()?;
+    let limit = limit.unwrap_or(20).clamp(1, 100) as usize;
+    let (events, next_cursor) = service.page(cursor.as_deref(), limit)?;
+    let records = events
+        .iter()
+        .filter_map(|event_id| {
+            service
+                .status(event_id)
+                .ok()
+                .map(|s| record_dto(event_id, &s, None))
+        })
+        .collect();
+    Ok(RecordPageDto {
+        records,
+        next_cursor,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OriginalDto {
+    pub event_id: String,
+    pub text: String,
+    pub project: Option<ProjectInputDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectInputDto {
+    pub id: String,
+    pub repository: String,
+}
+
+/// The retained original of one record, only after the journal verified it.
+/// Called on an explicit "View original"; the main window only (ACL).
+#[tauri::command]
+pub fn context_read_original(
+    state: State<'_, ContextState>,
+    event_id: String,
+) -> Result<OriginalDto, CommandError> {
+    if !valid_event_id(&event_id) {
+        return Err(CommandError::InvalidInput);
+    }
+    let original = state.service()?.original(&event_id)?;
+    Ok(OriginalDto {
+        event_id,
+        text: original.payload.text().to_string(),
+        project: original.payload.project().map(|p| ProjectInputDto {
+            id: p.id().to_string(),
+            repository: p.repository().to_string(),
+        }),
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuotaDto {
@@ -395,6 +559,10 @@ mod tests {
         );
         assert_eq!(
             CommandError::from(ServiceError::Journal(JournalError::Corrupt)),
+            CommandError::IntegrityFailed
+        );
+        assert_eq!(
+            CommandError::from(ServiceError::Journal(JournalError::Io)),
             CommandError::Internal
         );
     }

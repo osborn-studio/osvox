@@ -28,8 +28,8 @@ use crate::context_policy::{decide, Effect, Next, Observation, Operation, Record
 use crate::context_session::{
     DestinationKey, SessionAuthority, SessionError, SessionLease, TokenStore,
 };
-use crate::context_transport::{readback, submit, Outcome, TransportError};
-use crate::context_wire::{verify_readback, ContextEndpoint};
+use crate::context_transport::{fetch_projects, readback, submit, Outcome, TransportError};
+use crate::context_wire::{decode_projects, verify_readback, ContextEndpoint, ProjectCatalog};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -57,6 +57,8 @@ pub enum ServiceError {
     Capacity,
     /// The payload names a destination this service was not configured for.
     DestinationNotAllowed,
+    /// The project catalog could not be fetched or verified.
+    CatalogUnavailable,
 }
 
 impl From<JournalError> for ServiceError {
@@ -212,20 +214,57 @@ impl<S: TokenStore> ContextService<S> {
             .journal
             .as_ref()
             .ok_or(ServiceError::JournalUnavailable)?;
-        let record = journal
-            .load(&scope, event_id)?
-            .ok_or(ServiceError::NotFound)?;
         let action = journal
             .recovery(&scope)?
             .into_iter()
             .find(|(e, _)| e == event_id)
             .map(|(_, a)| a)
             .ok_or(ServiceError::NotFound)?;
+        if action == RecoveryAction::Quarantine {
+            // Never decrypted: its stored data failed authentication.
+            return Ok(RecordStatus {
+                phase: DispatchPhase::Restored,
+                server_state: None,
+                action,
+            });
+        }
+        let record = journal
+            .load(&scope, event_id)?
+            .ok_or(ServiceError::NotFound)?;
         Ok(RecordStatus {
             phase: record.phase,
             server_state: record.server_state,
             action,
         })
+    }
+
+    /// A page of record ids, newest first.
+    pub fn page(
+        &self,
+        cursor: Option<&str>,
+        limit: usize,
+    ) -> Result<(Vec<String>, Option<String>), ServiceError> {
+        let mut inner = self.lock();
+        let scope = self.queue_or_verified_scope(&mut inner)?;
+        let journal = inner
+            .journal
+            .as_ref()
+            .ok_or(ServiceError::JournalUnavailable)?;
+        Ok(journal.page(&scope, cursor, limit)?)
+    }
+
+    /// The verified original of one record, for an explicit user action.
+    pub fn original(
+        &self,
+        event_id: &str,
+    ) -> Result<crate::context_journal::Original, ServiceError> {
+        let mut inner = self.lock();
+        let scope = self.queue_or_verified_scope(&mut inner)?;
+        let journal = inner
+            .journal
+            .as_ref()
+            .ok_or(ServiceError::JournalUnavailable)?;
+        Ok(journal.read_original(&scope, event_id)?)
     }
 
     pub fn list(&self) -> Result<Vec<(String, RecoveryAction)>, ServiceError> {
@@ -254,6 +293,37 @@ impl<S: TokenStore> ContextService<S> {
                 inner.session.queue_scope().ok_or(ServiceError::NotSignedIn)
             }
             other => other,
+        }
+    }
+
+    /// The projects this verified session may attribute records to. Fetched
+    /// under the current session lease; a result that arrives after the
+    /// identity changed is discarded.
+    pub async fn projects(&self) -> Result<ProjectCatalog, ServiceError> {
+        let (lease, token) = {
+            let mut inner = self.lock();
+            self.scope(&mut inner)?;
+            let lease = inner.session.lease().map_err(ServiceError::Session)?;
+            let token = Zeroizing::new(
+                inner
+                    .session
+                    .token(&lease)
+                    .map_err(ServiceError::Session)?
+                    .expose_for_request()
+                    .to_string(),
+            );
+            (lease, token)
+        };
+        let result = fetch_projects(&self.endpoint, &token).await;
+        if self.lock().session.token(&lease).is_err() {
+            return Err(ServiceError::Session(SessionError::StaleLease));
+        }
+        match result {
+            Ok(Outcome::Receipt(bytes)) => {
+                decode_projects(&bytes).map_err(|_| ServiceError::CatalogUnavailable)
+            }
+            Ok(Outcome::Rejected { status: 401, .. }) => Err(ServiceError::NotSignedIn),
+            _ => Err(ServiceError::CatalogUnavailable),
         }
     }
 

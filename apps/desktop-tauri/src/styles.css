@@ -784,6 +784,22 @@ button.agent-row[aria-pressed="true"],
   justify-self: start;
 }
 
+.context-original {
+  display: grid;
+  gap: var(--space-xs);
+  justify-items: start;
+  padding: var(--space-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--app-background);
+}
+
+.context-original-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .composer-status {
   min-height: 1em;
   margin: var(--space-xs) 0 0;

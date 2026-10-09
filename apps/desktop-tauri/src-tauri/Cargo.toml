@@ -34,6 +34,7 @@ hmac = "0.12.1"
 sha2 = "0.10.9"
 rusqlite = { version = "0.32.1", features = ["bundled"] }
 tauri-plugin-single-instance = "2.4.5"
+tauri-plugin-dialog = "2.7.3"
 
 [target.'cfg(windows)'.dependencies]
 arboard = { version = "3.6.1", default-features = false }

@@ -156,6 +156,7 @@
             <section id="context-flow" class="context-flow" aria-labelledby="timeline-title">
               <p class="inline-note">Your inputs to the team and their delivery status. This is not the group's full message history.</p>
               <div id="context-records" class="context-records" role="list" aria-label="Context records"></div>
+              <button id="context-load-older" class="button quiet" type="button" hidden>Load older records</button>
               <p id="context-empty" class="timeline-empty">No records yet. What you record is saved on this device first, then sent.</p>
               <p id="context-live" class="visually-hidden" role="status" aria-live="polite"></p>
             </section>
@@ -617,6 +618,13 @@
               <div class="section-heading"><h3>Delivery</h3><span id="context-session-status" class="badge neutral" role="status">Checking</span></div>
               <label class="field"><span>Destination</span><select id="context-destination" disabled></select></label>
               <p id="context-quota" class="inspector-copy"></p>
+            </section>
+            <section class="inspector-section">
+              <div class="section-heading"><h3>Project</h3><button id="context-refresh-projects" class="text-button" type="button">Refresh projects</button></div>
+              <label class="field"><span>Project for this input</span><select id="context-project"></select></label>
+              <button id="context-inspect-repository" class="button quiet" type="button" aria-label="Inspect a local repository read-only; attribution stays unchanged">Inspect local repository</button>
+              <p id="context-project-note" class="inspector-copy" role="status"></p>
+              <p id="context-repository-note" class="inspector-copy" role="status" aria-live="polite"></p>
             </section>
             <section class="inspector-section">
               <div class="section-heading"><h3>What the states mean</h3></div>

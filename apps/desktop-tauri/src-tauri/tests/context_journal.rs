@@ -605,3 +605,136 @@ fn a_symlinked_journal_root_or_isolated_directory_is_refused() {
     );
     assert!(std::fs::read_dir(&outside).unwrap().next().is_none());
 }
+
+mod originals {
+    use super::*;
+
+    #[test]
+    fn records_page_newest_first_with_an_opaque_cursor() {
+        let env = env();
+        let mut journal = env.open();
+        for i in 0..5 {
+            journal
+                .reserve("A", &payload(&format!("e{i}"), "x"))
+                .unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        journal.reserve("B", &payload("other", "x")).unwrap();
+        let (first, cursor) = journal.page("A", None, 2).unwrap();
+        assert_eq!(first.len(), 2);
+        let cursor = cursor.expect("more pages");
+        let (second, cursor2) = journal.page("A", Some(&cursor), 2).unwrap();
+        let (third, end) = journal.page("A", cursor2.as_deref(), 2).unwrap();
+        let all: Vec<String> = first.into_iter().chain(second).chain(third).collect();
+        assert_eq!(all.len(), 5, "every record of A exactly once: {all:?}");
+        assert!(!all.contains(&"other".to_string()));
+        assert_eq!(end, None);
+        assert_eq!(
+            journal.page("A", Some("not a cursor"), 2).err(),
+            Some(JournalError::InvalidInput)
+        );
+        assert_eq!(
+            journal.page("A", None, 0).err(),
+            Some(JournalError::InvalidInput)
+        );
+        assert_eq!(
+            journal.page("A", None, 201).err(),
+            Some(JournalError::InvalidInput)
+        );
+    }
+
+    #[test]
+    fn the_original_is_returned_only_after_owner_ciphertext_and_digest_checks() {
+        let env = env();
+        let mut journal = env.open();
+        journal.reserve("A", &payload("event-1", SECRET)).unwrap();
+        let original = journal.read_original("A", "event-1").unwrap();
+        assert_eq!(original.payload.text(), SECRET);
+        assert_eq!(
+            original.payload.project().unwrap().repository(),
+            "studio/repo"
+        );
+        assert_eq!(
+            journal.read_original("B", "event-1").err(),
+            Some(JournalError::NotFound)
+        );
+        assert_eq!(
+            journal.read_original("A", "missing").err(),
+            Some(JournalError::NotFound)
+        );
+    }
+
+    #[test]
+    fn a_corrupt_or_swapped_ciphertext_is_never_decrypted_or_returned() {
+        let env = env();
+        let mut journal = env.open();
+        journal.reserve("A", &payload("event-1", "one")).unwrap();
+        journal.reserve("A", &payload("event-2", "two")).unwrap();
+        drop(journal);
+        // Swap the two ciphertexts: each row tag and AAD binds its own event.
+        env.sql(
+            "UPDATE records SET sealed = (SELECT sealed FROM records r2 WHERE r2.event_id='event-2')
+             WHERE event_id='event-1'",
+        );
+        let journal = env.open();
+        assert!(journal.read_original("A", "event-1").is_err());
+        assert!(
+            journal.read_original("A", "event-2").is_ok()
+                || journal.mode() == RecoveryMode::VerifyOnly
+        );
+    }
+
+    #[test]
+    fn a_disposed_record_has_no_original() {
+        use vox_agent_desktop_tauri_lib::context_journal::{Disposal, ExportChoice};
+        let env = env();
+        let mut journal = env.open();
+        journal.reserve("A", &payload("event-1", "x")).unwrap();
+        let preview = journal.preview_disposal("A", &["event-1"]).unwrap();
+        journal
+            .dispose(
+                "A",
+                Disposal {
+                    token: preview.token,
+                    export: ExportChoice::Exported,
+                    acknowledge_possible_delivery: true,
+                    reason: "synthetic".into(),
+                    actor_local: "local".into(),
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            journal.read_original("A", "event-1").err(),
+            Some(JournalError::NotFound)
+        );
+        assert!(journal.page("A", None, 10).unwrap().0.is_empty());
+    }
+
+    #[test]
+    fn reading_refuses_a_database_changed_underneath() {
+        let env = env();
+        let mut journal = env.open();
+        journal.reserve("A", &payload("event-1", "x")).unwrap();
+        env.sql("UPDATE meta SET v='999' WHERE k='generation'");
+        assert_eq!(
+            journal.read_original("A", "event-1").err(),
+            Some(JournalError::VerifyOnly)
+        );
+    }
+}
+
+#[test]
+fn an_edited_paging_timestamp_is_detected() {
+    let env = env();
+    let mut journal = env.open();
+    journal.reserve("A", &payload("event-1", "x")).unwrap();
+    drop(journal);
+    env.sql("UPDATE records SET created_at = created_at - 1000");
+    let journal = env.open();
+    // The row no longer authenticates: it is quarantined, never read or sent.
+    assert_eq!(
+        journal.recovery("A").unwrap()[0].1,
+        RecoveryAction::Quarantine
+    );
+    assert!(journal.read_original("A", "event-1").is_err());
+}
