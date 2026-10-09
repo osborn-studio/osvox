@@ -54,6 +54,8 @@ test("the voice HUD gets only whitelisted permissions and no Context or credenti
   for (const forbidden of [
     "allow-context-submit-record",
     "allow-context-list-records",
+    "allow-context-sign-in",
+    "allow-context-conversations",
     "allow-save-app-settings",
     "allow-test-provider-settings",
     "allow-set-backend-base-url",

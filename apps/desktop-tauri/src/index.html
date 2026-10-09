@@ -624,6 +624,18 @@
 
         <div class="inspector-scroll">
           <div id="context-panel">
+            <section class="inspector-section" aria-labelledby="context-account-title">
+              <div class="section-heading"><h3 id="context-account-title" data-i18n="account.title">Feishu account</h3></div>
+              <p id="context-account-line" class="inspector-copy">Not signed in</p>
+              <button id="context-sign-in" class="button quiet" type="button" data-i18n="account.signIn" hidden>Sign in with Feishu</button>
+              <button id="context-sign-out" class="text-button" type="button" data-i18n="account.signOut" hidden>Sign out</button>
+              <p id="context-account-note" class="inspector-copy" role="status" aria-live="polite"></p>
+            </section>
+            <section class="inspector-section" aria-labelledby="context-conversations-title">
+              <div class="section-heading"><h3 id="context-conversations-title" data-i18n="conversations.title">Feishu conversations</h3><button id="context-refresh-conversations" class="text-button" type="button" data-i18n="conversations.refresh" disabled>Refresh</button></div>
+              <ul id="context-conversations" class="context-conversations" aria-labelledby="context-conversations-title"></ul>
+              <p id="context-conversations-note" class="inspector-copy" role="status" aria-live="polite"></p>
+            </section>
             <section class="inspector-section">
               <div class="section-heading"><h3 data-i18n="delivery.title">Delivery</h3><span id="context-session-status" class="badge neutral" role="status">Checking</span></div>
               <label class="field"><span data-i18n="delivery.destination">Destination</span><select id="context-destination" disabled></select></label>

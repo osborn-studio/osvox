@@ -14,6 +14,9 @@ async function scan(label) {
   const result = await window.axe.run(document, RULES);
   return {
     state: label,
+    // Contrast axe could not decide (e.g. content outside the viewport);
+    // run again at a taller viewport until this is empty.
+    undecidedContrast: result.incomplete.filter((v) => v.id === "color-contrast").flatMap((v) => v.nodes.map((n) => n.target.join(" "))),
     violations: result.violations.map((v) => ({
       id: v.id,
       impact: v.impact,

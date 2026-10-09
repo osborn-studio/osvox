@@ -301,6 +301,33 @@ impl<S: TokenStore> ContextService<S> {
         }
     }
 
+    pub fn endpoint(&self) -> &ContextEndpoint {
+        &self.endpoint
+    }
+
+    /// Lease and token of the verified session, for account requests outside
+    /// the record pipeline (T24). Check `still_current` with the lease after
+    /// the request; the token copy is zeroized on drop.
+    pub fn credentials(&self) -> Result<(SessionLease, Zeroizing<String>), ServiceError> {
+        let mut inner = self.lock();
+        self.scope(&mut inner)?;
+        let lease = inner.session.lease().map_err(ServiceError::Session)?;
+        let token = Zeroizing::new(
+            inner
+                .session
+                .token(&lease)
+                .map_err(ServiceError::Session)?
+                .expose_for_request()
+                .to_string(),
+        );
+        Ok((lease, token))
+    }
+
+    /// Whether a lease from `credentials` still names the current session.
+    pub fn still_current(&self, lease: &SessionLease) -> bool {
+        self.lock().session.token(lease).is_ok()
+    }
+
     /// The projects this verified session may attribute records to. Fetched
     /// under the current session lease; a result that arrives after the
     /// identity changed is discarded.

@@ -55,6 +55,10 @@ impl PrincipalKey {
             contract,
         })
     }
+    /// Server user id of this principal.
+    pub fn actor(&self) -> &str {
+        &self.actor
+    }
     /// Canonical endpoint origin this principal belongs to.
     pub fn endpoint(&self) -> &str {
         &self.endpoint

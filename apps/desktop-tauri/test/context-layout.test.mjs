@@ -150,8 +150,9 @@ test("revealed originals are cleared on collapse, blur, hidden window, target sw
   assert.match(ui, /visibilitychange/);
   const select = ui.slice(ui.indexOf("function selectTarget"), ui.indexOf("function updateBytes"));
   assert.match(select, /hideRevealed\(\)/);
-  const clearBody = ui.slice(ui.indexOf("    clear() {"), ui.indexOf("    },", ui.indexOf("    clear() {")));
+  const clearBody = ui.slice(ui.indexOf("function resetView"), ui.indexOf("\n  }\n", ui.indexOf("function resetView")));
   assert.match(clearBody, /hideRevealed\(\)/);
+  assert.match(ui, /clear: resetView/);
 });
 
 test("blur and collapse never clear team drafts or delete records", () => {
@@ -201,4 +202,50 @@ test("Context settings show diagnostics and a language choice", () => {
   assert.ok(settings !== undefined);
   assert.match(html, /id="context-language"[\s\S]*value="zh">中文/);
   assert.match(ui, /invoke\("context_diagnostics"\)/);
+});
+
+test("Windows high contrast keeps status edges, badges and focus visible (T40b)", () => {
+  const block = css.slice(css.indexOf("@media (forced-colors: active)"));
+  assert.ok(block.length > 0, "forced-colors block");
+  for (const needle of [".card-edge", "forced-color-adjust: none", ".badge", "Highlight", "GrayText"]) {
+    assert.ok(block.includes(needle), needle);
+  }
+  assert.doesNotMatch(block, /#[0-9a-f]{3,8}\b|rgb\(/i, "system colours only");
+});
+
+/** WCAG relative luminance contrast of two #rrggbb colours. */
+function contrast(a, b) {
+  const lum = (hex) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) =>
+      c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+    );
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+
+function tokens(block) {
+  return Object.fromEntries([...block.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2].toLowerCase()]));
+}
+
+test("text tokens meet 4.5:1 on every surface in both appearances (DESIGN 165, T40b)", () => {
+  const light = tokens(css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {"))));
+  const darkStart = css.indexOf("@media (prefers-color-scheme: dark)");
+  const dark = { ...light, ...tokens(css.slice(darkStart, css.indexOf("}\n}", darkStart))) };
+  for (const [name, set] of [["light", light], ["dark", dark]]) {
+    for (const text of ["label", "secondary-label", "tertiary-label"]) {
+      for (const surface of ["app-background", "surface", "surface-raised"]) {
+        const ratio = contrast(set[text], set[surface]);
+        assert.ok(ratio >= 4.5, `${name} ${text} on ${surface}: ${ratio.toFixed(2)}`);
+      }
+    }
+    assert.ok(contrast(set["on-accent"], set.accent) >= 4.5, `${name} on-accent`);
+    assert.ok(contrast(set["on-success"], set.success) >= 4.5, `${name} on-success`);
+  }
+  assert.match(css.slice(css.indexOf(".button.success {")), /^\.button\.success \{[^}]*background: var\(--success\);/, "Approve keeps its success fill (DESIGN)");
+  for (const selector of [".button {", ".send-button {", ".button.success {", ".button.danger {"]) {
+    const rule = css.slice(css.indexOf(selector), css.indexOf("}", css.indexOf(selector)));
+    assert.doesNotMatch(rule, /^\s*color: (white|var\(--(danger|success|warning)\));/m, selector);
+  }
 });

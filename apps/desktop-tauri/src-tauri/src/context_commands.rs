@@ -5,14 +5,17 @@
 //! an identity, a token or a delivery state. The service is configured only
 //! from Rust (sign-in, T24a; DPAPI key provider, T07b); until then every
 //! command answers `not-configured`.
+use crate::context_account::{discover_for, AccountError, AccountSlot, ConversationKind};
 use crate::context_delivery::{BackupPayload, DeliveryState, ProjectSnapshot};
 use crate::context_journal::{DispatchPhase, JournalError, RecoveryAction};
 use crate::context_policy::{Next, Stop, UserAction};
 use crate::context_service::{ContextService, RecordStatus, ServiceError};
+use crate::context_wire::ContextEndpoint;
 use crate::secrets::NativeSecretStore;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
 pub const RECORD_EVENT: &str = "vox-agent://context-record";
@@ -22,20 +25,25 @@ pub const RECORD_EVENT: &str = "vox-agent://context-record";
 /// record has at most one, sleeps included.
 #[derive(Default)]
 pub struct ContextState {
-    service: Mutex<Option<Arc<ContextService<NativeSecretStore>>>>,
+    account: AccountSlot<NativeSecretStore>,
     drivers: Arc<Mutex<HashSet<String>>>,
+    /// The Context server, set once by Rust at startup; never from IPC.
+    endpoint: OnceLock<ContextEndpoint>,
 }
+
+/// How long the loopback listener waits for the browser (plan C-12: 60 s).
+const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(60);
 
 impl ContextState {
     pub fn configure(&self, service: ContextService<NativeSecretStore>) {
-        *self.service.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(service));
+        self.account.configure(service);
+    }
+    /// Startup only. A second value is ignored.
+    pub fn set_endpoint(&self, endpoint: ContextEndpoint) {
+        let _ = self.endpoint.set(endpoint);
     }
     fn service(&self) -> Result<Arc<ContextService<NativeSecretStore>>, CommandError> {
-        self.service
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone()
-            .ok_or(CommandError::NotConfigured)
+        self.account.current().ok_or(CommandError::NotConfigured)
     }
 }
 
@@ -274,12 +282,18 @@ pub struct SessionSummaryDto {
     pub configured: bool,
     pub signed_in: bool,
     pub destinations: Vec<String>,
+    /// Whether this build has a Context server to sign in to.
+    pub sign_in_available: bool,
+    /// The Feishu display name, for "Signed in as …"; never an id.
+    pub display_name: Option<String>,
 }
 
 /// What the Context panel may show about the session: no identity details,
 /// no token, only whether records can be made and to which destinations.
 #[tauri::command]
 pub fn context_session_summary(state: State<'_, ContextState>) -> SessionSummaryDto {
+    let sign_in_available = state.endpoint.get().is_some();
+    let display_name = state.account.display_name();
     match state.service() {
         Ok(service) => SessionSummaryDto {
             configured: true,
@@ -289,11 +303,15 @@ pub fn context_session_summary(state: State<'_, ContextState>) -> SessionSummary
                 .iter()
                 .map(|d| d.as_str().to_string())
                 .collect(),
+            sign_in_available,
+            display_name,
         },
         Err(_) => SessionSummaryDto {
             configured: false,
             signed_in: false,
             destinations: Vec::new(),
+            sign_in_available,
+            display_name: None,
         },
     }
 }
@@ -504,6 +522,121 @@ pub fn diagnostics(service: Option<&ContextService<NativeSecretStore>>) -> Diagn
         active_records: service
             .and_then(|s| s.quota().ok())
             .map(|q| q.active_records),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountDto {
+    pub signed_in: bool,
+    pub display_name: Option<String>,
+}
+
+/// Feishu sign-in through the loopback callback (T24a/T24). The browser URL
+/// is validated in Rust and opened by Rust; the WebView passes nothing.
+/// Until the journal key provider exists (T07b) records stay unavailable,
+/// but the session and conversation discovery work.
+#[tauri::command]
+pub async fn context_sign_in(
+    app: AppHandle,
+    state: State<'_, ContextState>,
+) -> Result<AccountDto, AccountError> {
+    use tauri_plugin_opener::OpenerExt;
+    let endpoint = state
+        .endpoint
+        .get()
+        .cloned()
+        .ok_or(AccountError::NotAvailable)?;
+    let ticket = state.account.begin_sign_in()?;
+    let opener = |url: &reqwest::Url| {
+        app.opener()
+            .open_url(url.as_str(), None::<&str>)
+            .map_err(|_| ())
+    };
+    let signed = crate::context_login::sign_in(&endpoint, opener, SIGN_IN_TIMEOUT).await?;
+    let display_name =
+        state
+            .account
+            .publish(&ticket, endpoint, signed, NativeSecretStore::default())?;
+    Ok(AccountDto {
+        signed_in: true,
+        display_name,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignOutDto {
+    /// Whether the server confirmed it ended the session. The local sign-out
+    /// (memory and credential store) happens either way.
+    pub server_confirmed: bool,
+    /// False if the credential store could not delete the saved session.
+    pub store_cleared: bool,
+}
+
+#[tauri::command]
+pub async fn context_sign_out(state: State<'_, ContextState>) -> Result<SignOutDto, AccountError> {
+    // Local sign-out (memory and credential store) completes before the
+    // server is contacted; the network call cannot delay or undo it.
+    let ended = state.account.end(NativeSecretStore::default);
+    let server_confirmed = match &ended.logout {
+        Some((endpoint, token)) => crate::context_account::logout(endpoint, token).await,
+        None => false,
+    };
+    Ok(SignOutDto {
+        server_confirmed,
+        store_cleared: ended.store_cleared,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationDto {
+    pub id: String,
+    pub kind: ConversationKind,
+    pub name: String,
+    pub can_send: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationsDto {
+    pub conversations: Vec<ConversationDto>,
+    pub omitted: usize,
+}
+
+/// Feishu conversations the signed-in user may see. A session the server no
+/// longer accepts, or a listing for another user, ends the account here.
+#[tauri::command]
+pub async fn context_conversations(
+    state: State<'_, ContextState>,
+) -> Result<ConversationsDto, AccountError> {
+    let service = state.service().map_err(|_| AccountError::NotSignedIn)?;
+    match discover_for(&service).await {
+        Ok(found) => Ok(ConversationsDto {
+            conversations: found
+                .conversations
+                .into_iter()
+                .map(|c| ConversationDto {
+                    id: c.id,
+                    kind: c.kind,
+                    name: c.name,
+                    can_send: c.can_send,
+                })
+                .collect(),
+            omitted: found.omitted,
+        }),
+        Err(error) => {
+            if matches!(
+                error,
+                AccountError::SignInRequired
+                    | AccountError::IdentityChanged
+                    | AccountError::AccountDisabled
+            ) {
+                state.account.end_if(&service);
+            }
+            Err(error)
+        }
     }
 }
 

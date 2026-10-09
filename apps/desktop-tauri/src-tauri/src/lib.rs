@@ -1,6 +1,7 @@
 mod audio;
 mod bridge;
 mod commands;
+pub mod context_account;
 pub mod context_commands;
 pub mod context_delivery;
 pub mod context_journal;
@@ -95,6 +96,20 @@ fn setup_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The Context server comes only from the process environment at startup
+/// (`VOX_AGENT_CONTEXT_ENDPOINT`, https or loopback http origin). Without it,
+/// sign-in reports `not-available`. The production origin is fixed by T49p.
+fn context_state() -> context_commands::ContextState {
+    let state = context_commands::ContextState::default();
+    if let Some(endpoint) = std::env::var("VOX_AGENT_CONTEXT_ENDPOINT")
+        .ok()
+        .and_then(|value| context_wire::ContextEndpoint::parse(&value).ok())
+    {
+        state.set_endpoint(endpoint);
+    }
+    state
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -108,7 +123,7 @@ pub fn run() {
             }
         }))
         .manage(AppState::default())
-        .manage(context_commands::ContextState::default())
+        .manage(context_state())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -213,6 +228,9 @@ pub fn run() {
             context_commands::context_page_records,
             context_commands::context_read_original,
             context_commands::context_diagnostics,
+            context_commands::context_sign_in,
+            context_commands::context_sign_out,
+            context_commands::context_conversations,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");

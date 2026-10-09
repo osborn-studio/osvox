@@ -79,6 +79,9 @@ const APP_COMMANDS: &[&str] = &[
     "context_page_records",
     "context_read_original",
     "context_diagnostics",
+    "context_sign_in",
+    "context_sign_out",
+    "context_conversations",
 ];
 
 fn main() {

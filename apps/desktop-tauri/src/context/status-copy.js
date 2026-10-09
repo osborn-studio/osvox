@@ -67,6 +67,7 @@ const NEXT = {
   "user-check-delivery": CHECK_GROUP(false),
   "poll-ask-check-delivery": CHECK_GROUP(true),
   "user-administrator-recovery": ADMIN,
+  "poll-ask-administrator-recovery": ADMIN,
   "stop-conflict": CONFLICT,
   "stop-permission-denied": record(
     L("Permission denied", "没有权限"),
@@ -157,14 +158,25 @@ const VERIFYING = record(
   "?",
   true,
 );
+const PHASE = {
+  reserved: LOCAL,
+  dispatching: VERIFYING,
+  restored: VERIFYING,
+  accepted: STATE.pending,
+};
+// Labels whose meaning comes from another field: an automatic poll, resend
+// or a final stop is described by the server state; a locally unknown
+// delivery state by the dispatch phase.
+const DEFERRED_NEXT = Object.freeze(["poll", "resend", "stop-final"]);
+const DEFERRED_SERVER_STATE = Object.freeze(["local-unknown"]);
+
 const UNKNOWN_STATUS = record(L("Status unavailable", "状态暂不可用"), L("No status has been reported yet.", "尚未收到状态。"), "idle", "○");
 
 function entry(dto) {
   if (dto.action === "quarantine") return QUARANTINE;
   if (dto.next && NEXT[dto.next]) return NEXT[dto.next];
   if (dto.serverState && STATE[dto.serverState]) return STATE[dto.serverState];
-  if (dto.phase === "reserved") return LOCAL;
-  if (dto.phase === "dispatching" || dto.phase === "restored") return VERIFYING;
+  if (dto.phase && PHASE[dto.phase]) return PHASE[dto.phase];
   return UNKNOWN_STATUS;
 }
 
@@ -199,6 +211,14 @@ const COMPOSER = {
   "verify-only": L("Local records are being verified after a restore. Your draft is kept.", "恢复后正在核对本机记录，草稿已保留。"),
   busy: L("This record is being updated. Try again in a moment.", "这条记录正在更新，请稍后再试。"),
   "invalid-input": L("The text or project is not valid. Your draft is kept.", "文字或项目无效，草稿已保留。"),
+  "not-found": L("This record is no longer stored on this device.", "本机已不再保存这条记录。"),
+  "catalog-unavailable": L("Projects could not be loaded. Your draft is kept.", "无法加载项目目录，草稿已保留。"),
+  "repository-unavailable": L("This folder cannot be read. Select a project manually.", "无法读取此目录，请手动选择项目。"),
+  "not-a-repository": L("This folder is not a Git repository. Select a project manually.", "此目录不是 Git 仓库，请手动选择项目。"),
+  "integrity-failed": L(
+    "A stored record failed its integrity check. It is kept aside and not sent.",
+    "本机记录未通过完整性校验，已隔离且不会发送。",
+  ),
   internal: L("Something went wrong. Your draft is kept.", "出现问题，草稿已保留。"),
 };
 
@@ -210,6 +230,18 @@ export function composerMessage(result, { maxBytes = 8192, lang = "en" } = {}) {
   }
   const key = result.status === "failed" ? result.code : result.status;
   return pick(COMPOSER[key] ?? COMPOSER.internal, lang);
+}
+
+/** Which labels have copy, for the Rust-to-catalog completeness test (T39b). */
+export function catalogCoverage() {
+  return {
+    next: Object.keys(NEXT),
+    deferredNext: [...DEFERRED_NEXT],
+    serverState: Object.keys(STATE),
+    deferredServerState: [...DEFERRED_SERVER_STATE],
+    phase: Object.keys(PHASE),
+    composer: Object.keys(COMPOSER),
+  };
 }
 
 /** Every catalog entry, for completeness tests. */

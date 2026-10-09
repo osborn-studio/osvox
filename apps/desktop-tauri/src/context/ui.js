@@ -1,5 +1,6 @@
 // Page wiring for the Context flow (T11–T14). Logic lives in the sibling
 // modules; this file only connects them to elements and IPC.
+import { ENDS_ACCOUNT, accountError, accountView, renderConversations, signOutMessage } from "./account.js";
 import { createComposer, isSubmitShortcut, utf8Bytes, MAX_TEXT_BYTES } from "./composer.js";
 import { createPaneController, paneForShortcut } from "./layout.js";
 import { readLanguage, t, translateStatic, writeLanguage } from "./i18n.js";
@@ -61,6 +62,13 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     diagnostics: byId(doc, "context-diagnostics"),
     diagnosticsStatus: byId(doc, "context-diagnostics-status"),
     refreshDiagnostics: byId(doc, "context-refresh-diagnostics"),
+    accountLine: byId(doc, "context-account-line"),
+    signIn: byId(doc, "context-sign-in"),
+    signOut: byId(doc, "context-sign-out"),
+    accountNote: byId(doc, "context-account-note"),
+    conversations: byId(doc, "context-conversations"),
+    refreshConversations: byId(doc, "context-refresh-conversations"),
+    conversationsNote: byId(doc, "context-conversations-note"),
   };
   let lang = readLanguage(storage);
 
@@ -98,6 +106,12 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   let composerResult = null;
   let repositoryNote = null;
   let diagnostics = null;
+  // Notes are kept as functions of the language so a switch redraws them.
+  let accountNote = null;
+  let conversationsNote = null;
+  let conversations = [];
+  let conversationTicket = 0;
+  let signingIn = false;
   let catalogTicket = 0;
   let inspectTicket = 0;
   // Per record, only the most recently issued status request may apply, so
@@ -391,12 +405,20 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     }
   }
 
+  let summaryTicket = 0;
+
+  /** Only the latest summary request, made in the current view, applies. */
   async function refreshSummary() {
+    const ticket = ++summaryTicket;
+    const epoch = viewEpoch;
+    let next;
     try {
-      summary = await invoke("context_session_summary");
+      next = await invoke("context_session_summary");
     } catch {
-      summary = { configured: false, signedIn: false, destinations: [] };
+      next = { configured: false, signedIn: false, destinations: [] };
     }
+    if (ticket !== summaryTicket || epoch !== viewEpoch) return;
+    summary = next;
     renderSummary();
     refreshProjects();
     if (!summary.configured) return;
@@ -420,6 +442,113 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     el.destination.replaceChildren(...summary.destinations.map((name) => option(name, name)));
     if (summary.destinations.includes(chosen)) el.destination.value = chosen;
     el.destination.disabled = summary.destinations.length === 0;
+    renderAccount();
+  }
+
+  // ---------- T24: Feishu account and conversation discovery ----------
+
+  function setAccountNote(note) {
+    accountNote = note;
+    el.accountNote.textContent = note ? note(lang) : "";
+  }
+
+  function setConversationsNote(note) {
+    conversationsNote = note;
+    el.conversationsNote.textContent = note ? note(lang) : "";
+  }
+
+  function renderAccount() {
+    const view = accountView(summary, lang);
+    el.accountLine.textContent = view.line;
+    el.signIn.hidden = !view.signIn;
+    el.signOut.hidden = !view.signOut;
+    el.refreshConversations.disabled = !summary.signedIn;
+  }
+
+  function renderConversationList() {
+    renderConversations(doc, el.conversations, conversations, lang);
+  }
+
+  /** Rust opens the browser and owns the result; the page passes nothing. */
+  async function signIn() {
+    if (signingIn) return;
+    signingIn = true;
+    el.signIn.disabled = true;
+    const epoch = viewEpoch;
+    setAccountNote((l) => t("account.signingIn", l));
+    try {
+      await invoke("context_sign_in");
+      if (epoch !== viewEpoch) return;
+      setAccountNote(null);
+      await refreshSummary();
+      refreshConversations();
+    } catch (error) {
+      if (epoch === viewEpoch) setAccountNote((l) => accountError(String(error), l));
+    } finally {
+      signingIn = false;
+      el.signIn.disabled = false;
+    }
+  }
+
+  /**
+   * The view is cleared at the click, before Rust is asked: revealed
+   * originals, drafts and pending replies never outlive the request, and the
+   * server logout (network) cannot delay it.
+   */
+  async function signOut() {
+    el.signOut.disabled = true;
+    resetView();
+    summary = { ...summary, signedIn: false, displayName: null, destinations: [] };
+    renderSummary();
+    const epoch = viewEpoch;
+    try {
+      const result = await invoke("context_sign_out");
+      if (epoch === viewEpoch) setAccountNote((l) => signOutMessage(result, l));
+    } catch (error) {
+      if (epoch === viewEpoch) setAccountNote((l) => accountError(String(error), l));
+    } finally {
+      el.signOut.disabled = false;
+      await refreshSummary();
+    }
+  }
+
+  async function refreshConversations() {
+    const ticket = ++conversationTicket;
+    const epoch = viewEpoch;
+    if (!summary.signedIn) {
+      conversations = [];
+      setConversationsNote(null);
+      renderConversationList();
+      return;
+    }
+    setConversationsNote((l) => t("conversations.loading", l));
+    try {
+      const found = await invoke("context_conversations");
+      if (ticket !== conversationTicket || epoch !== viewEpoch) return;
+      conversations = found.conversations;
+      const omitted = found.omitted;
+      setConversationsNote(
+        conversations.length === 0
+          ? (l) => t("conversations.empty", l)
+          : omitted
+            ? (l) => t("conversations.omitted", l, { count: omitted })
+            : null,
+      );
+    } catch (error) {
+      if (ticket !== conversationTicket || epoch !== viewEpoch) return;
+      const code = String(error);
+      conversations = [];
+      if (ENDS_ACCOUNT.has(code)) {
+        // Rust has already ended the account; clear this view to match.
+        resetView();
+        setConversationsNote(null);
+        setAccountNote((l) => accountError(code, l));
+        refreshSummary();
+      } else {
+        setConversationsNote((l) => accountError(code, l));
+      }
+    }
+    renderConversationList();
   }
 
   function renderQuota() {
@@ -532,17 +661,46 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     renderComposerStatus();
     if (repositoryNote) setRepositoryNote(repositoryNote.key, repositoryNote.vars);
     if (diagnostics) renderDiagnostics();
+    renderConversationList();
+    setAccountNote(accountNote);
+    setConversationsNote(conversationsNote);
   }
 
   el.language.addEventListener("change", () => setLanguage(el.language.value));
+  el.signIn.addEventListener("click", signIn);
+  el.signOut.addEventListener("click", signOut);
+  el.refreshConversations.addEventListener("click", refreshConversations);
   el.refreshDiagnostics.addEventListener("click", refreshDiagnostics);
 
   const initial = target;
   target = COORDINATOR_TARGET; // force the first selectTarget to apply the group view
   selectTarget(initial);
   setLanguage(lang);
-  refreshSummary();
+  refreshSummary().then(refreshConversations);
   refreshDiagnostics();
+
+  /** Clear drafts and visible records (sign-out or identity change). */
+  function resetView() {
+    hideRevealed();
+    viewEpoch += 1;
+    latest.clear();
+    catalogTicket += 1;
+    inspectTicket += 1;
+    conversationTicket += 1;
+    nextCursor = null;
+    composer.clearAll();
+    records = [];
+    projects = [];
+    conversations = [];
+    quota = null;
+    setComposerStatus(null);
+    setRepositoryNote(null);
+    setConversationsNote(null);
+    el.composer.value = "";
+    showRecords();
+    renderProjects();
+    renderConversationList();
+  }
 
   return {
     currentTarget: () => target,
@@ -563,22 +721,6 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     },
     selectAgent: (agent) => selectTarget(agentTarget(agent)),
     /** Clear drafts and visible records (sign-out or identity change). */
-    clear() {
-      hideRevealed();
-      viewEpoch += 1;
-      latest.clear();
-      catalogTicket += 1;
-      inspectTicket += 1;
-      nextCursor = null;
-      composer.clearAll();
-      records = [];
-      projects = [];
-      quota = null;
-      setComposerStatus(null);
-      setRepositoryNote(null);
-      el.composer.value = "";
-      showRecords();
-      renderProjects();
-    },
+    clear: resetView,
   };
 }

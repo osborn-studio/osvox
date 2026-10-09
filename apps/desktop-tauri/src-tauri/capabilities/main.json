@@ -82,6 +82,9 @@
     "allow-context-inspect-repository",
     "allow-context-page-records",
     "allow-context-read-original",
-    "allow-context-diagnostics"
+    "allow-context-diagnostics",
+    "allow-context-sign-in",
+    "allow-context-sign-out",
+    "allow-context-conversations"
   ]
 }

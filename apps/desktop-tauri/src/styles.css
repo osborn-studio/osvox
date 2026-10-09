@@ -9,9 +9,14 @@
   --line-strong: #c2cbd4;
   --label: #171a1f;
   --secondary-label: #626a74;
-  --tertiary-label: #8b929a;
+  /* Tertiary text still meets 4.5:1 on every light surface (DESIGN 165). */
+  --tertiary-label: #656c74;
   --accent: #2e6eb8;
+  /* Text on an accent fill; 4.5:1 or better in both appearances. */
+  --on-accent: #ffffff;
   --success: #598f4f;
+  /* Text on a success fill (Approve); 4.5:1 or better in both appearances. */
+  --on-success: #171a1f;
   --warning: #d8850a;
   --danger: #d94047;
   --idle: #aaa9a6;
@@ -43,9 +48,11 @@
     --line-strong: #4b4f55;
     --label: #f1f3f5;
     --secondary-label: #b0b5bc;
-    --tertiary-label: #858b93;
+    --tertiary-label: #959ba2;
     --accent: #5294db;
+    --on-accent: #17191c;
     --success: #6bb265;
+    --on-success: #17191c;
     --warning: #e9941a;
     --danger: #e6484d;
     --idle: #6b6b70;
@@ -276,9 +283,12 @@ small {
   background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
 }
 
+/* Selected: raised surface + weight + aria-current. The label keeps the
+   primary text colour; accent blue is not an approved text colour on the
+   raised surface in dark mode (DESIGN: 4.5:1 in both appearances). */
 .nav-item.active {
   background: var(--surface-raised);
-  color: var(--accent);
+  color: var(--label);
   font-weight: 600;
 }
 
@@ -288,7 +298,7 @@ small {
 }
 
 .nav-item.active .nav-glyph {
-  color: var(--accent);
+  color: var(--label);
 }
 
 kbd {
@@ -296,7 +306,7 @@ kbd {
   padding: 1px 4px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  color: var(--tertiary-label);
+  color: var(--secondary-label);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
   font-size: 9px;
@@ -371,11 +381,14 @@ button.agent-row {
 button.agent-row[aria-pressed="true"],
 .target-item[aria-pressed="true"] {
   background: var(--surface-raised);
-  color: var(--accent);
+  color: var(--label);
   font-weight: 600;
 }
 
 .disclosure-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   border: 0;
   padding: 0;
   background: transparent;
@@ -823,6 +836,21 @@ button.agent-row[aria-pressed="true"],
   font-size: 12px;
 }
 
+.context-conversations {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.context-conversations li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .card-content {
   min-width: 0;
   flex: 1;
@@ -948,33 +976,39 @@ button.agent-row[aria-pressed="true"],
   text-transform: uppercase;
 }
 
+/* The word is the status; the tone colours only the dot and border, since
+   functional colours are not approved text colours (DESIGN). */
 .badge::before {
   width: 5px;
   height: 5px;
   margin-right: 5px;
   border-radius: 999px;
-  background: currentColor;
+  background: var(--badge-tone, currentColor);
   content: "";
 }
 
 .badge.running {
-  color: var(--accent);
+  --badge-tone: var(--accent);
+  color: var(--label);
   border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
 }
 
 .badge.live {
-  color: var(--success);
+  --badge-tone: var(--success);
+  color: var(--label);
   border-color: color-mix(in srgb, var(--success) 35%, var(--line));
 }
 
 .badge.warn {
-  color: var(--warning);
+  --badge-tone: var(--warning);
+  color: var(--label);
   border-color: color-mix(in srgb, var(--warning) 40%, var(--line));
 }
 
 .badge.danger,
 .badge.fail {
-  color: var(--danger);
+  --badge-tone: var(--danger);
+  color: var(--label);
   border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
 }
 
@@ -987,7 +1021,7 @@ button.agent-row[aria-pressed="true"],
   padding: 5px 11px;
   border: 1px solid color-mix(in srgb, var(--accent) 74%, var(--line));
   border-radius: var(--radius-sm);
-  color: white;
+  color: var(--on-accent);
   background: var(--accent);
   font-weight: 600;
   cursor: pointer;
@@ -1004,14 +1038,17 @@ button.agent-row[aria-pressed="true"],
   background: var(--surface);
 }
 
+/* Approve keeps its success fill (DESIGN: permission card) with text that
+   meets 4.5:1 on it. Danger: functional colours are not approved text
+   colours, so the word carries the meaning and the border the tone. */
 .button.success {
-  color: white;
+  color: var(--on-success);
   border-color: var(--success);
   background: var(--success);
 }
 
 .button.danger {
-  color: var(--danger);
+  color: var(--label);
   border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
   background: var(--surface);
 }
@@ -1620,7 +1657,7 @@ textarea::placeholder {
 
 .send-button {
   border: 1px solid var(--accent);
-  color: white;
+  color: var(--on-accent);
   background: var(--accent);
   font-weight: 700;
 }
@@ -1806,5 +1843,41 @@ details p {
   :root {
     --pane-sidebar: 210px;
     --pane-inspector: 260px;
+  }
+}
+
+/* T40b: Windows high contrast (forced colors). Statuses stay readable by
+   glyph and word; edges, badges and focus keep system-colour outlines so
+   nothing that carried meaning disappears with the theme colours. */
+@media (forced-colors: active) {
+  .card-edge {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .badge,
+  .context-record,
+  .context-original {
+    border-color: CanvasText;
+  }
+
+  .badge::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid Highlight;
+  }
+
+  button:disabled {
+    opacity: 1;
+    color: GrayText;
+    border-color: GrayText;
   }
 }

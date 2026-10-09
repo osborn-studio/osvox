@@ -197,6 +197,7 @@ fn context_code_never_logs() {
         ("context_wire", include_str!("../src/context_wire.rs")),
         ("context_session", include_str!("../src/context_session.rs")),
         ("context_login", include_str!("../src/context_login.rs")),
+        ("context_account", include_str!("../src/context_account.rs")),
         (
             "context_delivery",
             include_str!("../src/context_delivery.rs"),

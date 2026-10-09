@@ -103,6 +103,82 @@ export const STRINGS = Object.freeze({
     "Inspect a local repository read-only; attribution stays unchanged",
     "只读核对本机仓库；归属不会改变",
   ),
+  "account.title": L("Feishu account", "飞书账号"),
+  "account.signIn": L("Sign in with Feishu", "用飞书登录"),
+  "account.signOut": L("Sign out", "退出登录"),
+  "account.signingIn": L(
+    "Finish signing in in your browser. This waits up to one minute.",
+    "请在浏览器中完成登录，最多等待一分钟。",
+  ),
+  "account.signedInAs": L("Signed in as {name}", "已登录：{name}"),
+  "account.signedInNoName": L("Signed in", "已登录"),
+  "account.signedOut": L("Not signed in", "未登录"),
+  "account.notAvailable": L(
+    "Sign-in is not available in this build: no Context server is configured.",
+    "当前版本无法登录：未配置 Context 服务。",
+  ),
+  "account.signedOutDone": L("Signed out. The server session was ended.", "已退出登录，服务端会话已结束。"),
+  "account.signedOutLocalOnly": L(
+    "Signed out on this device. The server did not confirm ending the session; it expires on its own.",
+    "已在本机退出登录。服务端未确认结束会话，会话将自行过期。",
+  ),
+  "account.signedOutStoreFailed": L(
+    "Signed out, but the saved sign-in could not be removed from the credential store.",
+    "已退出登录，但无法从凭据存储中删除已保存的登录信息。",
+  ),
+  "account.error.not-available": L(
+    "Sign-in is not available in this build: no Context server is configured.",
+    "当前版本无法登录：未配置 Context 服务。",
+  ),
+  "account.error.sign-in-in-progress": L("A sign-in is already in progress.", "已有一次登录正在进行。"),
+  "account.error.already-signed-in": L("Already signed in. Sign out first to switch accounts.", "已登录。如需切换账号，请先退出。"),
+  "account.error.cancelled": L("The sign-in was cancelled because you signed out.", "已退出登录，本次登录已取消。"),
+  "account.error.not-signed-in": L("Sign in to see your conversations.", "登录后可查看会话。"),
+  "account.error.sign-in-required": L(
+    "The server no longer accepts this sign-in. You were signed out; sign in again.",
+    "服务端已不再接受当前登录，已退出，请重新登录。",
+  ),
+  "account.error.account-disabled": L(
+    "This account is disabled on the server. Ask an administrator.",
+    "该账号已在服务端停用，请联系管理员。",
+  ),
+  "account.error.organization-not-configured": L(
+    "Your Feishu organization is not set up on this server. Ask an administrator.",
+    "你的飞书组织尚未在此服务端配置，请联系管理员。",
+  ),
+  "account.error.not-permitted": L(
+    "This account may not list Feishu conversations.",
+    "当前账号无权查看飞书会话。",
+  ),
+  "account.error.identity-changed": L(
+    "The server reported a different account. You were signed out; sign in again.",
+    "服务端返回了不同的账号，已退出，请重新登录。",
+  ),
+  "account.error.rate-limited": L("Too many attempts. Wait a minute and try again.", "尝试过于频繁，请稍候一分钟再试。"),
+  "account.error.login-unavailable": L("Sign-in is unavailable on the server right now.", "服务端暂时无法登录。"),
+  "account.error.conversations-unavailable": L(
+    "Conversations are unavailable on the server right now.",
+    "服务端暂时无法提供会话列表。",
+  ),
+  "account.error.denied": L("The sign-in was declined in the browser.", "已在浏览器中拒绝登录。"),
+  "account.error.timeout": L("The browser did not finish signing in in time. Try again.", "浏览器未在规定时间内完成登录，请重试。"),
+  "account.error.expired": L("This sign-in attempt expired. Start again.", "本次登录已过期，请重新开始。"),
+  "account.error.network": L("The server could not be reached.", "无法连接服务端。"),
+  "account.error.browser-unavailable": L("No browser could be opened for sign-in.", "无法打开浏览器进行登录。"),
+  "account.error.store-unavailable": L(
+    "The sign-in could not be saved in the credential store. You are not signed in.",
+    "无法将登录信息保存到凭据存储，未登录。",
+  ),
+  "account.error.invalid-response": L("The server answered in an unexpected way.", "服务端返回了无法识别的结果。"),
+  "conversations.title": L("Feishu conversations", "飞书会话"),
+  "conversations.refresh": L("Refresh", "刷新"),
+  "conversations.loading": L("Loading conversations…", "正在加载会话…"),
+  "conversations.empty": L("No conversations are available to this account.", "当前账号没有可用的会话。"),
+  "conversations.omitted": L("{count} entries were invalid and are not shown.", "{count} 个条目无效，未显示。"),
+  "conversations.personal": L("Personal", "个人"),
+  "conversations.group": L("Group", "群"),
+  "conversations.canSend": L("can send text", "可发送文字"),
+  "conversations.viewOnly": L("view only", "仅查看"),
 });
 
 const STORAGE_KEY = "vox-agent.context.language";

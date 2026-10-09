@@ -25,14 +25,24 @@ const MAX_BAD_ATTEMPTS: u32 = 32;
 /// Total time allowed to receive one request head.
 const HEAD_DEADLINE: Duration = Duration::from_secs(2);
 const MAX_RESPONSE_BYTES: usize = 16_384;
+const MAX_ERROR_BYTES: usize = 4_096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoginError {
     /// The loopback listener could not be opened.
     Listener,
     Network,
-    /// The server refused (e.g. rate limit, not configured).
+    /// The server refused with a status this client does not classify.
     Refused(u16),
+    /// The account exists but is disabled or moved to another organization.
+    AccountDisabled,
+    /// The Feishu tenant is not mapped to an organization on this server.
+    OrganizationNotConfigured,
+    RateLimited,
+    /// Feishu sign-in is not set up on this server.
+    NotConfigured,
+    /// The sign-in attempt expired on the server; start again.
+    Expired,
     /// The user or provider declined the sign-in.
     Denied,
     Timeout,
@@ -328,11 +338,39 @@ async fn post_json(
     let response = request.send().await.map_err(|_| LoginError::Network)?;
     let status = response.status().as_u16();
     if status != 200 {
-        return Err(LoginError::Refused(status));
+        // Only a short, known code is read from the body; the body itself is
+        // never kept or shown.
+        let code = read_bounded(response, MAX_ERROR_BYTES)
+            .await
+            .ok()
+            .and_then(|body| refusal_code(&body));
+        return Err(classify_refusal(status, code.as_deref()));
     }
     read_bounded(response, MAX_RESPONSE_BYTES)
         .await
         .map_err(|_| LoginError::InvalidResponse)
+}
+
+/// `{"detail": "CODE"}` or `{"detail": {"code": "CODE"}}`, as FastAPI sends.
+pub(crate) fn refusal_code(body: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let detail = value.get("detail")?;
+    let code = detail
+        .as_str()
+        .or_else(|| detail.get("code").and_then(serde_json::Value::as_str))?;
+    (code.len() <= 64 && code.bytes().all(|b| b.is_ascii_uppercase() || b == b'_'))
+        .then(|| code.to_string())
+}
+
+fn classify_refusal(status: u16, code: Option<&str>) -> LoginError {
+    match (status, code) {
+        (403, Some("ACCOUNT_DISABLED")) => LoginError::AccountDisabled,
+        (403, Some("ORGANIZATION_NOT_CONFIGURED")) => LoginError::OrganizationNotConfigured,
+        (410, _) => LoginError::Expired,
+        (429, _) => LoginError::RateLimited,
+        (503, Some("FEISHU_LOGIN_NOT_CONFIGURED")) => LoginError::NotConfigured,
+        _ => LoginError::Refused(status),
+    }
 }
 
 /// Run the whole sign-in. `open_browser` opens the (validated) URL in the

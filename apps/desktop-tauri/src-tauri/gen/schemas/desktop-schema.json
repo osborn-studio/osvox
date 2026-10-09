@@ -357,6 +357,12 @@
           "markdownDescription": "Enables the context_check_record command without any pre-configured scope."
         },
         {
+          "description": "Enables the context_conversations command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-conversations",
+          "markdownDescription": "Enables the context_conversations command without any pre-configured scope."
+        },
+        {
           "description": "Enables the context_diagnostics command without any pre-configured scope.",
           "type": "string",
           "const": "allow-context-diagnostics",
@@ -409,6 +415,18 @@
           "type": "string",
           "const": "allow-context-session-summary",
           "markdownDescription": "Enables the context_session_summary command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_sign_in command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-sign-in",
+          "markdownDescription": "Enables the context_sign_in command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_sign_out command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-sign-out",
+          "markdownDescription": "Enables the context_sign_out command without any pre-configured scope."
         },
         {
           "description": "Enables the context_submit_record command without any pre-configured scope.",
@@ -813,6 +831,12 @@
           "markdownDescription": "Denies the context_check_record command without any pre-configured scope."
         },
         {
+          "description": "Denies the context_conversations command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-conversations",
+          "markdownDescription": "Denies the context_conversations command without any pre-configured scope."
+        },
+        {
           "description": "Denies the context_diagnostics command without any pre-configured scope.",
           "type": "string",
           "const": "deny-context-diagnostics",
@@ -865,6 +889,18 @@
           "type": "string",
           "const": "deny-context-session-summary",
           "markdownDescription": "Denies the context_session_summary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_sign_in command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-sign-in",
+          "markdownDescription": "Denies the context_sign_in command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_sign_out command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-sign-out",
+          "markdownDescription": "Denies the context_sign_out command without any pre-configured scope."
         },
         {
           "description": "Denies the context_submit_record command without any pre-configured scope.",
