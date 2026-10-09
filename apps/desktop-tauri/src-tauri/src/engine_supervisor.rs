@@ -6,6 +6,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::engine_local;
+use zeroize::Zeroizing;
+
 const ENGINE_HOST: &str = "127.0.0.1";
 const ENGINE_PORT: u16 = 18_900;
 
@@ -39,31 +42,67 @@ fn bundled_engine_name() -> &'static str {
     }
 }
 
+/// Which engine sources a build may launch (T29a). A release build starts
+/// only the engine bundled beside the desktop executable: no environment
+/// override and no `vox-engine` found on PATH, so a planted binary or a
+/// developer install can never be picked up silently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LaunchPolicy {
+    pub allow_override: bool,
+    pub allow_path_fallback: bool,
+}
+
+impl LaunchPolicy {
+    pub const fn for_flags(debug_build: bool, dev_engine_feature: bool) -> Self {
+        let dev = debug_build || dev_engine_feature;
+        Self {
+            allow_override: dev,
+            allow_path_fallback: dev,
+        }
+    }
+
+    pub const fn for_build() -> Self {
+        Self::for_flags(cfg!(debug_assertions), cfg!(feature = "dev-engine"))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LaunchError {
+    /// Release build without the bundled engine: shown, never worked around.
+    EngineNotBundled(PathBuf),
+}
+
 pub fn resolve_launch_plan(
     override_executable: Option<OsString>,
     desktop_executable: PathBuf,
     bundled_exists: bool,
-) -> EngineLaunchPlan {
-    if let Some(executable) = override_executable.filter(|value| !value.is_empty()) {
-        return EngineLaunchPlan {
-            executable: PathBuf::from(executable),
-            arguments: EngineLaunchPlan::bundled_arguments(),
-        };
+    policy: LaunchPolicy,
+) -> Result<EngineLaunchPlan, LaunchError> {
+    if policy.allow_override {
+        if let Some(executable) = override_executable.filter(|value| !value.is_empty()) {
+            return Ok(EngineLaunchPlan {
+                executable: PathBuf::from(executable),
+                arguments: EngineLaunchPlan::bundled_arguments(),
+            });
+        }
     }
     let bundled = desktop_executable
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .join(bundled_engine_name());
     if bundled_exists {
-        return EngineLaunchPlan {
+        return Ok(EngineLaunchPlan {
             executable: bundled,
             arguments: EngineLaunchPlan::bundled_arguments(),
-        };
+        });
     }
-    EngineLaunchPlan {
+    if !policy.allow_path_fallback {
+        return Err(LaunchError::EngineNotBundled(bundled));
+    }
+    Ok(EngineLaunchPlan {
         executable: PathBuf::from("vox-engine"),
         arguments: EngineLaunchPlan::cli_arguments(),
-    }
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -138,7 +177,17 @@ impl EngineSupervisor {
             std::env::var_os("VOXAGENT_ENGINE_EXECUTABLE"),
             desktop_executable,
             bundled.is_file(),
-        );
+            LaunchPolicy::for_build(),
+        )
+        .map_err(|LaunchError::EngineNotBundled(path)| {
+            let message = format!(
+                "The Vox Agent engine is missing from this installation ({}). Reinstall Vox Agent.",
+                path.display()
+            );
+            inner.status.state = "error".to_string();
+            inner.status.last_error = Some(message.clone());
+            message
+        })?;
         let log_path = PathBuf::from(&inner.status.log_path);
         if let Some(parent) = log_path.parent() {
             fs::create_dir_all(parent)
@@ -157,13 +206,20 @@ impl EngineSupervisor {
         let mut command = Command::new(&plan.executable);
         command
             .args(&plan.arguments)
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::from(stdout))
             .stderr(Stdio::from(stderr));
         if std::env::var_os("VOXAGENT_VOICE_MEMORY_DB").is_none() {
             command.env("VOXAGENT_VOICE_MEMORY_DB", memory_db);
         }
-        let child = command.spawn().map_err(|error| {
+        // T29: a fresh secret per launch, written to the engine's stdin pipe
+        // (never a file, argument or environment value).
+        let token = engine_local::generate_token();
+        command.env(engine_local::TOKEN_SOURCE_ENV, "stdin");
+        // The launched engine is the local personal edition; requests to it
+        // carry launch signatures, never the reusable admin bearer.
+        command.env("VOXAGENT_EDITION", "personal");
+        let mut child = command.spawn().map_err(|error| {
             let message = format!(
                 "failed to start Vox Agent engine at {}: {error}",
                 plan.executable.display()
@@ -172,6 +228,20 @@ impl EngineSupervisor {
             inner.status.last_error = Some(message.clone());
             message
         })?;
+        let delivered = child.stdin.take().map(|mut pipe| {
+            use std::io::Write;
+            let line = Zeroizing::new(format!("{}\n", token.as_str()));
+            pipe.write_all(line.as_bytes()).and_then(|_| pipe.flush())
+        });
+        if !matches!(delivered, Some(Ok(()))) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let message = "failed to hand the launch secret to the Vox Agent engine".to_string();
+            inner.status.state = "error".to_string();
+            inner.status.last_error = Some(message.clone());
+            return Err(message);
+        }
+        engine_local::begin_launch(token);
         let pid = child.id();
         inner.status = EngineProcessStatus {
             state: "running".to_string(),
@@ -206,6 +276,7 @@ impl EngineSupervisor {
             inner.status.pid = None;
             return Ok(inner.status.clone());
         };
+        forget_launch();
         child
             .kill()
             .map_err(|error| format!("failed to stop Vox Agent engine: {error}"))?;
@@ -221,11 +292,47 @@ impl EngineSupervisor {
 
     pub async fn health(&self) -> Result<ManagedEngineHealth, String> {
         let process = self.status()?;
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(2))
-            .build()
+        // T29b: the listener must prove it holds this launch's secret before
+        // any signed request is sent to it; a failure revokes trust.
+        let token = engine_local::launch_token();
+        if let Some(token) = token.as_deref() {
+            let attempt = engine_local::begin_handshake();
+            let result = engine_local::verify_listener(&engine_base_url(), token).await;
+            engine_local::record_handshake(token, attempt, result.is_ok());
+            if let Err(error) = result {
+                let reason = match error {
+                    engine_local::HandshakeError::Unreachable => "engine is not reachable yet",
+                    engine_local::HandshakeError::IdentityUnverified => {
+                        "another program is answering on the engine port; it was not trusted"
+                    }
+                };
+                return Ok(ManagedEngineHealth {
+                    process,
+                    reachable: false,
+                    service_status: None,
+                    version: None,
+                    error: Some(reason.to_string()),
+                });
+            }
+        }
+        let client = engine_local::loopback_client(Duration::from_secs(2))
             .map_err(|error| format!("failed to create engine health client: {error}"))?;
-        match client.get(&process.health_url).send().await {
+        let mut request = client.get(&process.health_url);
+        if token.is_some() {
+            match engine_local::signed_header("GET", "/health") {
+                Some(value) => request = request.header(engine_local::AUTH_HEADER, value),
+                None => {
+                    return Ok(ManagedEngineHealth {
+                        process,
+                        reachable: false,
+                        service_status: None,
+                        version: None,
+                        error: Some("engine launch changed during the health check".to_string()),
+                    })
+                }
+            }
+        }
+        match request.send().await {
             Ok(response) if response.status().is_success() => {
                 let payload = response
                     .json::<serde_json::Value>()
@@ -269,9 +376,19 @@ impl Drop for EngineSupervisor {
             if let Some(mut child) = inner.child.take() {
                 let _ = child.kill();
                 let _ = child.wait();
+                forget_launch();
             }
         }
     }
+}
+
+/// The launched engine is gone: drop its secret.
+fn forget_launch() {
+    engine_local::end_launch();
+}
+
+fn engine_base_url() -> String {
+    format!("http://{ENGINE_HOST}:{ENGINE_PORT}")
 }
 
 fn refresh_process(inner: &mut SupervisorInner) -> Result<(), String> {
@@ -287,6 +404,7 @@ fn refresh_process(inner: &mut SupervisorInner) -> Result<(), String> {
         }
         Some(exit) => {
             inner.child = None;
+            forget_launch();
             inner.status.state = "exited".to_string();
             inner.status.pid = None;
             inner.status.exit_code = exit.code();
@@ -311,7 +429,10 @@ fn engine_health_url() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve_launch_plan, EngineLaunchPlan};
+    use super::{resolve_launch_plan, EngineLaunchPlan, LaunchError, LaunchPolicy};
+
+    const DEV: LaunchPolicy = LaunchPolicy::for_flags(true, false);
+    const RELEASE: LaunchPolicy = LaunchPolicy::for_flags(false, false);
     use std::ffi::OsString;
     use std::path::PathBuf;
 
@@ -321,7 +442,9 @@ mod tests {
             Some(OsString::from(r"C:\Program Files\Vox Agent\engine.exe")),
             PathBuf::from(r"C:\Program Files\Vox Agent\Vox Agent.exe"),
             false,
-        );
+            DEV,
+        )
+        .unwrap();
 
         assert_eq!(
             plan.executable,
@@ -332,7 +455,13 @@ mod tests {
 
     #[test]
     fn selects_bundled_engine_when_it_exists_beside_the_desktop_binary() {
-        let plan = resolve_launch_plan(None, PathBuf::from("/opt/Vox Agent/Vox Agent"), true);
+        let plan = resolve_launch_plan(
+            None,
+            PathBuf::from("/opt/Vox Agent/Vox Agent"),
+            true,
+            RELEASE,
+        )
+        .unwrap();
 
         assert_eq!(
             plan.executable,
@@ -343,9 +472,41 @@ mod tests {
 
     #[test]
     fn falls_back_to_installed_vox_engine_command_for_development() {
-        let plan = resolve_launch_plan(None, PathBuf::from("/tmp/vox-agent"), false);
+        let plan = resolve_launch_plan(None, PathBuf::from("/tmp/vox-agent"), false, DEV).unwrap();
 
         assert_eq!(plan.executable, PathBuf::from("vox-engine"));
         assert_eq!(plan.arguments, EngineLaunchPlan::cli_arguments());
+    }
+
+    #[test]
+    fn a_release_build_never_uses_an_override_or_path_and_reports_a_missing_engine() {
+        let desktop = PathBuf::from("/opt/Vox Agent/Vox Agent");
+        let bundled = PathBuf::from("/opt/Vox Agent").join(super::bundled_engine_name());
+        let planted = Some(OsString::from("/tmp/planted-engine"));
+        assert_eq!(
+            resolve_launch_plan(planted.clone(), desktop.clone(), false, RELEASE),
+            Err(LaunchError::EngineNotBundled(bundled.clone()))
+        );
+        let plan = resolve_launch_plan(planted, desktop, true, RELEASE).unwrap();
+        assert_eq!(
+            plan.executable, bundled,
+            "the override is ignored even when the bundled engine exists"
+        );
+    }
+
+    #[test]
+    fn only_debug_or_the_dev_engine_feature_relax_the_policy() {
+        assert_eq!(LaunchPolicy::for_flags(false, false), RELEASE);
+        assert_eq!(LaunchPolicy::for_flags(true, false), DEV);
+        assert_eq!(LaunchPolicy::for_flags(false, true), DEV);
+        let source = include_str!("../Cargo.toml");
+        let default = source
+            .lines()
+            .find(|l| l.trim_start().starts_with("default"))
+            .unwrap_or("");
+        assert!(
+            !default.contains("dev-engine"),
+            "dev-engine is never a default feature"
+        );
     }
 }

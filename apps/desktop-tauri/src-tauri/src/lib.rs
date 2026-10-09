@@ -14,6 +14,7 @@ pub mod context_session;
 pub mod context_transport;
 pub mod context_wire;
 mod contracts;
+pub mod engine_local;
 mod engine_operations;
 mod engine_supervisor;
 mod git_sync;

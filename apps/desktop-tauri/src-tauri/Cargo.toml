@@ -7,6 +7,12 @@ description = "Cross-platform desktop shell for Vox Agent"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[features]
+# Development only: lets a build launch an engine from VOXAGENT_ENGINE_EXECUTABLE
+# or `vox-engine` on PATH (debug builds already may). Never a default; release
+# packaging must not enable it (T29a).
+dev-engine = []
+
 [dependencies]
 base64 = "0.22"
 cpal = "0.18.1"

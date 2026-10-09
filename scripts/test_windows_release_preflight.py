@@ -4,12 +4,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from test_windows_preflight_stages import add_release_engine  # noqa: E402
 from verify_windows_release_preflight import qualify
 
 
 class PreflightTests(unittest.TestCase):
     def fixture(self, root, version='4.2.7', bundle=None, cargo_version=None,
-                cargo_lock_version=None, npm_lock_version=None, root_lock_version=None):
+                cargo_lock_version=None, npm_lock_version=None, root_lock_version=None,
+                release_engine=True):
         shell = root / 'apps/desktop-tauri'
         (shell / 'src-tauri').mkdir(parents=True)
         (shell / 'package.json').write_text(json.dumps({'version': version}))
@@ -39,6 +41,9 @@ class PreflightTests(unittest.TestCase):
             'bundle': {'active': True, 'resources': ['bin/voxagent-engine.exe']}
             if bundle is None else bundle,
         }))
+        # The full SKU ships the engine through the release config (T02/T29).
+        if release_engine:
+            add_release_engine(shell / 'src-tauri')
 
     def test_macos_never_qualifies_windows(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -51,13 +56,13 @@ class PreflightTests(unittest.TestCase):
     def test_version_and_missing_runtime_block_clean_machine_delivery(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            self.fixture(root, '4.1.0', {'active': True, 'targets': 'all'})
+            self.fixture(root, '4.1.0', {'active': True, 'targets': 'all'}, release_engine=False)
             result = qualify(root, '4.2.7', 'Windows')
             self.assertEqual(set(result['blockers']), {
                 'npm_version_mismatch', 'tauri_version_mismatch',
                 'cargo_version_mismatch', 'cargo_lock_version_mismatch',
                 'npm_lock_version_mismatch', 'root_npm_lock_version_mismatch',
-                'bundled_runtime_not_declared',
+                'bundled_runtime_not_declared', 'release_config_missing', 'bundled_engine_not_declared',
             })
 
     def test_static_pass_still_has_no_installation_or_parity_claim(self):

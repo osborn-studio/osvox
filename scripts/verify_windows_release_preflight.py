@@ -136,6 +136,42 @@ def _artifact(tauri: Path, path: Path, blockers: list):
     return item
 
 
+ENGINE_BIN = 'voxagent-engine'
+RELEASE_CONFIG = 'tauri.release-engine.conf.json'
+
+
+def _engine_manifest(path: Path, artifact: dict) -> list:
+    """The frozen engine must carry the manifest build_windows_engine.py wrote,
+    naming this exact file, target and digest (T02/T29)."""
+    manifest = path.with_name(f'{ENGINE_BIN}.manifest.json')
+    try:
+        data = json.loads(manifest.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return [f'bundled_engine_manifest_missing:{path.name}']
+    if not (isinstance(data, dict) and data.get('file') == path.name
+            and data.get('target') == WINDOWS_TRIPLE and data.get('sha256') == artifact.get('sha256')):
+        return [f'bundled_engine_manifest_mismatch:{path.name}']
+    return []
+
+
+def _with_release_config(tauri: Path, bundle: dict):
+    """Merge the externalBin of the release config that `tauri build --config`
+    adds, so the sku stage checks what packaging will actually bundle."""
+    path = tauri / RELEASE_CONFIG
+    if not path.exists():
+        return bundle, None, []
+    try:
+        extra = json.loads(path.read_text(encoding='utf-8')).get('bundle', {}).get('externalBin', [])
+    except (OSError, ValueError, AttributeError):
+        return bundle, RELEASE_CONFIG, ['release_config_unreadable']
+    if not isinstance(extra, list):
+        return bundle, RELEASE_CONFIG, ['release_config_unreadable']
+    # Tauri applies --config as a JSON merge patch: the array replaces the base.
+    merged = dict(bundle)
+    merged['externalBin'] = extra
+    return merged, RELEASE_CONFIG, []
+
+
 def check_sku(repo: Path, tauri: Path, bundle: dict, sku: str):
     """Packaging checks. Every declared file must exist (and PE images must be
     x64); the full SKU additionally requires a bundled runtime declaration."""
@@ -163,7 +199,10 @@ def check_sku(repo: Path, tauri: Path, bundle: dict, sku: str):
         elif not path.is_file():
             blockers.append(f'bundled_file_missing:{expected}')
         else:
-            artifacts.append(_artifact(tauri, path, blockers))
+            artifact = _artifact(tauri, path, blockers)
+            artifacts.append(artifact)
+            if Path(entry).name == ENGINE_BIN:
+                blockers.extend(_engine_manifest(path, artifact))
     for pattern in resources:
         files, outside = _resolve_pattern(tauri, repo, pattern)
         if outside:
@@ -213,9 +252,22 @@ def qualify(repo: Path, version: str, host: str, sku: str = 'full', stages=STAGE
         found = [] if host == 'Windows' else ['windows_host_required']
         stage_status['host'] = 'BLOCKED' if found else 'PASS'
         blockers += found
+    release_config = None
     if 'sku' in stages:
-        found, artifacts = (check_sku(repo, shell / 'src-tauri', bundle, sku)
-                            if isinstance(bundle, dict) else (['invalid_bundle_configuration'], []))
+        if isinstance(bundle, dict):
+            packaged, release_config, found = _with_release_config(shell / 'src-tauri', bundle)
+            more, artifacts = check_sku(repo, shell / 'src-tauri', packaged, sku)
+            found = found + more
+            if sku == 'full':
+                # The full SKU ships the engine the launcher requires (T29a).
+                if release_config is None:
+                    found.append('release_config_missing')
+                engines = [e for e in packaged.get('externalBin') or [] if isinstance(e, str)
+                           and Path(e).name == ENGINE_BIN]
+                if not engines:
+                    found.append('bundled_engine_not_declared')
+        else:
+            found, artifacts = ['invalid_bundle_configuration'], []
         stage_status['sku'] = 'BLOCKED' if found else 'PASS'
         blockers += found
     return {
@@ -223,6 +275,7 @@ def qualify(repo: Path, version: str, host: str, sku: str = 'full', stages=STAGE
         'requested_version': version, 'sku': sku, 'stages': stage_status,
         'source_versions': versions, 'windows_host': host == 'Windows',
         'bundled_artifacts': artifacts,
+        'release_config': release_config,
         'status': 'BLOCKED' if blockers else 'PASS',
         'blockers': blockers,
         'limitations': ['File presence, hashes and PE architecture do not prove the runtime launches.',

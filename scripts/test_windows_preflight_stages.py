@@ -24,6 +24,21 @@ def pe_bytes(machine: int, magic: int = 0x20B) -> bytes:
     return bytes(dos) + b'PE\0\0' + coff + optional + b'\0' * 40
 
 
+def add_release_engine(tauri: Path) -> str:
+    """Give a fixture the engine the full SKU requires: the release config,
+    an x64 PE engine named for Tauri externalBin, and its matching manifest."""
+    import hashlib
+    (tauri / 'tauri.release-engine.conf.json').write_text(
+        json.dumps({'bundle': {'externalBin': ['binaries/voxagent-engine']}}))
+    name = f'voxagent-engine-{TRIPLE}.exe'
+    (tauri / 'binaries').mkdir(exist_ok=True)
+    (tauri / f'binaries/{name}').write_bytes(pe_bytes(0x8664))
+    digest = hashlib.sha256((tauri / f'binaries/{name}').read_bytes()).hexdigest()
+    (tauri / 'binaries/voxagent-engine.manifest.json').write_text(json.dumps(
+        {'file': name, 'target': TRIPLE, 'sha256': digest, 'source_commit': 'a' * 40}))
+    return f'binaries/{name}'
+
+
 def make_repo(root: Path, version='4.2.8', bundle=None):
     shell = root / 'apps/desktop-tauri'
     (shell / 'src-tauri').mkdir(parents=True)
@@ -96,20 +111,88 @@ class StageTests(unittest.TestCase):
 
     def test_full_sku_valid_x64_binary_and_resource_pass_with_hashes(self):
         with tempfile.TemporaryDirectory() as temp:
-            tauri = make_repo(Path(temp), bundle={'active': True, 'externalBin': ['binaries/vox-engine'],
-                                                  'resources': ['runtime/**/*']})
-            (tauri / 'binaries').mkdir()
-            (tauri / f'binaries/vox-engine-{TRIPLE}.exe').write_bytes(pe_bytes(0x8664))
+            tauri = make_repo(Path(temp), bundle={'active': True, 'resources': ['runtime/**/*']})
+            engine = add_release_engine(tauri)
             (tauri / 'runtime/lib').mkdir(parents=True)
             (tauri / 'runtime/lib/helper.dll').write_bytes(pe_bytes(0x8664))
             (tauri / 'runtime/lib/data.bin').write_bytes(b'data')
             result = qualify(Path(temp), '4.2.8', 'Windows', sku='full', stages=('source', 'host', 'sku'))
             self.assertEqual(result['status'], 'PASS', result['blockers'])
             paths = {item['path']: item for item in result['bundled_artifacts']}
-            self.assertEqual(set(paths), {f'binaries/vox-engine-{TRIPLE}.exe', 'runtime/lib/helper.dll',
-                                          'runtime/lib/data.bin'})
+            self.assertEqual(set(paths), {engine, 'runtime/lib/helper.dll', 'runtime/lib/data.bin'})
             self.assertEqual(len(paths['runtime/lib/data.bin']['sha256']), 64)
             self.assertEqual(paths['runtime/lib/helper.dll']['machine'], 'x64')
+
+    # T02/T29: the engine is declared in the release config passed to
+    # `tauri build --config`; the preflight checks what packaging will bundle.
+    def release_engine(self, root: Path, manifest=None, binary=True):
+        tauri = make_repo(root, version='4.2.9')
+        (tauri / 'tauri.release-engine.conf.json').write_text(
+            json.dumps({'bundle': {'externalBin': ['binaries/voxagent-engine']}}))
+        name = f'voxagent-engine-{TRIPLE}.exe'
+        if binary:
+            (tauri / 'binaries').mkdir()
+            (tauri / f'binaries/{name}').write_bytes(pe_bytes(0x8664))
+        if manifest is not None:
+            import hashlib
+            digest = hashlib.sha256((tauri / f'binaries/{name}').read_bytes()).hexdigest()
+            data = {'file': name, 'target': TRIPLE, 'sha256': digest, 'source_commit': 'a' * 40}
+            data.update(manifest)
+            (tauri / 'binaries/voxagent-engine.manifest.json').write_text(json.dumps(data))
+        return tauri
+
+    def test_the_release_engine_config_is_what_the_full_sku_checks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            self.release_engine(Path(temp), binary=False)
+            result = qualify(Path(temp), '4.2.9', 'Windows', sku='full', stages=('sku',))
+            self.assertNotIn('bundled_runtime_not_declared', result['blockers'])
+            self.assertIn(f'bundled_file_missing:binaries/voxagent-engine-{TRIPLE}.exe', result['blockers'])
+            self.assertEqual(result['release_config'], 'tauri.release-engine.conf.json')
+
+    def test_the_bundled_engine_needs_a_matching_manifest(self):
+        name = f'voxagent-engine-{TRIPLE}.exe'
+        for manifest, blocker in [
+            (None, f'bundled_engine_manifest_missing:{name}'),
+            ({'sha256': '0' * 64}, f'bundled_engine_manifest_mismatch:{name}'),
+            ({'target': 'aarch64-pc-windows-msvc'}, f'bundled_engine_manifest_mismatch:{name}'),
+            ({'file': 'other.exe'}, f'bundled_engine_manifest_mismatch:{name}'),
+        ]:
+            with tempfile.TemporaryDirectory() as temp:
+                self.release_engine(Path(temp), manifest=manifest)
+                result = qualify(Path(temp), '4.2.9', 'Windows', sku='full', stages=('sku',))
+                self.assertIn(blocker, result['blockers'], manifest)
+        with tempfile.TemporaryDirectory() as temp:
+            self.release_engine(Path(temp), manifest={})
+            result = qualify(Path(temp), '4.2.9', 'Windows', sku='full', stages=('source', 'host', 'sku'))
+            self.assertEqual(result['status'], 'PASS', result['blockers'])
+
+    def test_the_full_sku_requires_the_engine_itself(self):
+        with tempfile.TemporaryDirectory() as temp:
+            tauri = make_repo(Path(temp), version='4.2.9',
+                              bundle={'active': True, 'resources': ['runtime/*']})
+            (tauri / 'runtime').mkdir()
+            (tauri / 'runtime/data.bin').write_bytes(b'data')
+            result = qualify(Path(temp), '4.2.9', 'Windows', sku='full', stages=('sku',))
+            self.assertIn('release_config_missing', result['blockers'])
+            self.assertIn('bundled_engine_not_declared', result['blockers'])
+
+    def test_the_release_config_replaces_external_bin_like_tauri_merge(self):
+        # Tauri merges --config with JSON merge patch: arrays are replaced.
+        with tempfile.TemporaryDirectory() as temp:
+            tauri = self.release_engine(Path(temp), manifest={})
+            config = json.loads((tauri / 'tauri.conf.json').read_text())
+            config['bundle']['externalBin'] = ['binaries/stale-helper']
+            (tauri / 'tauri.conf.json').write_text(json.dumps(config))
+            result = qualify(Path(temp), '4.2.9', 'Windows', sku='full', stages=('sku',))
+            self.assertEqual(result['status'], 'PASS', result['blockers'])
+            self.assertNotIn('binaries/stale-helper', json.dumps(result))
+
+    def test_an_unreadable_release_config_blocks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            tauri = make_repo(Path(temp), version='4.2.9')
+            (tauri / 'tauri.release-engine.conf.json').write_text('{not json')
+            result = qualify(Path(temp), '4.2.9', 'Windows', sku='preview', stages=('sku',))
+            self.assertIn('release_config_unreadable', result['blockers'])
 
     def test_resource_pattern_matching_nothing_blocks(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -127,12 +210,14 @@ class StageTests(unittest.TestCase):
     def test_repository_build_outputs_referenced_with_parent_paths_are_allowed(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            make_repo(root, bundle={'active': True, 'resources': ['../../../dist/engine/*']})
+            tauri = make_repo(root, bundle={'active': True, 'resources': ['../../../dist/engine/*']})
+            engine = add_release_engine(tauri)
             (root / 'dist/engine').mkdir(parents=True)
             (root / 'dist/engine/engine.dll').write_bytes(pe_bytes(0x8664))
             result = qualify(root, '4.2.8', 'Windows', sku='full', stages=('sku',))
             self.assertEqual(result['status'], 'PASS', result['blockers'])
-            self.assertEqual([a['path'] for a in result['bundled_artifacts']], ['../../../dist/engine/engine.dll'])
+            self.assertEqual([a['path'] for a in result['bundled_artifacts']],
+                             [engine, '../../../dist/engine/engine.dll'])
 
     def test_truncated_or_incomplete_pe_images_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -166,13 +251,14 @@ class StageTests(unittest.TestCase):
     def test_double_star_matches_files_in_nested_directories(self):
         with tempfile.TemporaryDirectory() as temp:
             tauri = make_repo(Path(temp), bundle={'active': True, 'resources': ['engine/**']})
+            engine = add_release_engine(tauri)
             (tauri / 'engine/lib').mkdir(parents=True)
             (tauri / 'engine/top.bin').write_bytes(b'1')
             (tauri / 'engine/lib/nested.bin').write_bytes(b'2')
             result = qualify(Path(temp), '4.2.8', 'Windows', sku='full', stages=('sku',))
             self.assertEqual(result['status'], 'PASS', result['blockers'])
             self.assertEqual(sorted(a['path'] for a in result['bundled_artifacts']),
-                             ['engine/lib/nested.bin', 'engine/top.bin'])
+                             sorted([engine, 'engine/lib/nested.bin', 'engine/top.bin']))
 
     def test_resource_map_destinations_must_be_relative_strings(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -188,6 +274,7 @@ class StageTests(unittest.TestCase):
                 self.assertIn('invalid_bundle_declaration', result['blockers'], bad)
             make['bundle']['resources'] = {'data.bin': 'resources/data.bin'}
             (tauri / 'tauri.conf.json').write_text(json.dumps(make))
+            add_release_engine(tauri)
             self.assertEqual(qualify(Path(temp), '4.2.8', 'Windows', sku='full', stages=('sku',))['status'], 'PASS')
 
     def test_cli_source_stage_passes_for_this_repository_on_any_host(self):
