@@ -399,6 +399,30 @@
           "markdownDescription": "Enables the context_page_records command without any pre-configured scope."
         },
         {
+          "description": "Enables the context_private_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-private-create",
+          "markdownDescription": "Enables the context_private_create command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_private_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-private-get",
+          "markdownDescription": "Enables the context_private_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_private_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-private-list",
+          "markdownDescription": "Enables the context_private_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_private_step command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-private-step",
+          "markdownDescription": "Enables the context_private_step command without any pre-configured scope."
+        },
+        {
           "description": "Enables the context_quota command without any pre-configured scope.",
           "type": "string",
           "const": "allow-context-quota",
@@ -877,6 +901,30 @@
           "type": "string",
           "const": "deny-context-page-records",
           "markdownDescription": "Denies the context_page_records command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_private_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-private-create",
+          "markdownDescription": "Denies the context_private_create command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_private_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-private-get",
+          "markdownDescription": "Denies the context_private_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_private_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-private-list",
+          "markdownDescription": "Denies the context_private_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_private_step command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-private-step",
+          "markdownDescription": "Denies the context_private_step command without any pre-configured scope."
         },
         {
           "description": "Denies the context_quota command without any pre-configured scope.",
