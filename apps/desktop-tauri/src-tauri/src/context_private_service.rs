@@ -48,6 +48,8 @@ pub enum PrivateServiceError {
     StaleIdentity,
     Busy,
     NotFound,
+    /// The record changed since the user saw it; show the current one first.
+    StaleRevision,
     /// The mutation's phase does not allow this step.
     NotAllowed,
     InvalidInput,
@@ -68,6 +70,21 @@ impl From<PrivateError> for PrivateServiceError {
             PrivateError::NotFound => Self::NotFound,
             PrivateError::NotAllowed => Self::NotAllowed,
             other => Self::Journal(other),
+        }
+    }
+}
+
+/// Proof that the user explicitly asked to withdraw this record (a separate
+/// confirmation in the UI). Built only by the IPC layer from a confirm action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserConfirmed {
+    record_id: String,
+}
+
+impl UserConfirmed {
+    pub fn withdrawal_of(record_id: &str) -> Self {
+        Self {
+            record_id: record_id.to_string(),
         }
     }
 }
@@ -178,6 +195,26 @@ struct RawPage {
     next_cursor: Option<String>,
     omitted_records: bool,
     evidence_kind: String,
+}
+
+/// `{"version":1,"valid":bool,"requiresUserReview":true,"meaning":
+/// "current-authorized-private-revisions-only","evidenceKind":"user-statement"}`.
+pub fn decode_reference_check(bytes: &[u8]) -> Option<bool> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Raw {
+        version: u32,
+        valid: bool,
+        requires_user_review: bool,
+        meaning: String,
+        evidence_kind: String,
+    }
+    let raw: Raw = serde_json::from_slice(bytes).ok()?;
+    (raw.version == 1
+        && raw.requires_user_review
+        && raw.meaning == "current-authorized-private-revisions-only"
+        && raw.evidence_kind == "user-statement")
+        .then_some(raw.valid)
 }
 
 /// Decode a list or search page and check every item against the query.
@@ -308,6 +345,138 @@ impl<S: PrivateStore> PrivateService<S> {
     /// Forget the visible state (sign-out, panel closed). Saved mutations stay.
     pub fn clear_view(&self) {
         self.lock().cache.clear();
+    }
+
+    /// The record the user is looking at, as last seen by this session: an
+    /// edit or withdrawal is written against exactly that revision (T20).
+    fn seen<'a>(
+        inner: &'a Inner<S>,
+        record_id: &str,
+        seen_revision: u32,
+    ) -> Result<&'a PrivateRecord, PrivateServiceError> {
+        let record = inner
+            .cache
+            .get(record_id)
+            .ok_or(PrivateServiceError::NotFound)?;
+        if record.withdrawn {
+            return Err(PrivateServiceError::NotAllowed);
+        }
+        if record.revision != seen_revision {
+            // A newer revision arrived since the user looked: show it first.
+            return Err(PrivateServiceError::StaleRevision);
+        }
+        Ok(record)
+    }
+
+    /// Queue an edit of a record the user saw at `seen_revision`. Returns its
+    /// mutation key; a server revision conflict keeps the text (see `kept`).
+    pub fn edit<A: PrivateSession>(
+        &self,
+        session: &A,
+        record_id: &str,
+        seen_revision: u32,
+        text: &str,
+        tags: Vec<Tag>,
+    ) -> Result<String, PrivateServiceError> {
+        let (_, owner, _) = session.current()?;
+        let mut inner = self.lock();
+        Self::journal_for(&mut inner, &owner)?;
+        let event_id = Self::seen(&inner, record_id, seen_revision)?
+            .event_id
+            .clone();
+        let mutation = PrivateMutation::Edit {
+            record_id: record_id.to_string(),
+            event_id,
+            request_id: new_identifier("pr_")?,
+            expected_revision: seen_revision,
+            text: Zeroizing::new(text.to_string()),
+            tags,
+        };
+        mutation.validate()?;
+        if mutation
+            .request()
+            .body
+            .as_ref()
+            .is_some_and(|b| b.len() > MAX_REQUEST_BYTES)
+        {
+            return Err(PrivateServiceError::InvalidInput);
+        }
+        let key = mutation.key();
+        let journal = &mut inner.journal.as_mut().expect("opened").1;
+        journal.reserve(&owner, mutation)?;
+        Ok(key)
+    }
+
+    /// Queue a withdrawal. Only an explicit user action may withdraw: the
+    /// caller must pass the confirmation the user gave for this record.
+    pub fn withdraw<A: PrivateSession>(
+        &self,
+        session: &A,
+        record_id: &str,
+        seen_revision: u32,
+        confirmed: UserConfirmed,
+    ) -> Result<String, PrivateServiceError> {
+        if confirmed.record_id != record_id {
+            return Err(PrivateServiceError::NotAllowed);
+        }
+        let (_, owner, _) = session.current()?;
+        let mut inner = self.lock();
+        Self::journal_for(&mut inner, &owner)?;
+        let event_id = Self::seen(&inner, record_id, seen_revision)?
+            .event_id
+            .clone();
+        let mutation = PrivateMutation::Withdraw {
+            record_id: record_id.to_string(),
+            event_id,
+            request_id: new_identifier("pr_")?,
+            expected_revision: seen_revision,
+        };
+        mutation.validate()?;
+        let key = mutation.key();
+        let journal = &mut inner.journal.as_mut().expect("opened").1;
+        journal.reserve(&owner, mutation)?;
+        Ok(key)
+    }
+
+    /// The text and tags a conflicted or refused edit/create kept, so the user
+    /// can apply them again on top of the current record.
+    pub fn kept<A: PrivateSession>(
+        &self,
+        session: &A,
+        key: &str,
+    ) -> Result<(Zeroizing<String>, Vec<Tag>), PrivateServiceError> {
+        let (_, owner, _) = session.current()?;
+        let mut inner = self.lock();
+        let journal = Self::journal_for(&mut inner, &owner)?;
+        let entry = journal
+            .entry(&owner, key)
+            .ok_or(PrivateServiceError::NotFound)?;
+        if !matches!(entry.phase, Phase::Conflict(_) | Phase::Rejected(_)) {
+            return Err(PrivateServiceError::NotAllowed);
+        }
+        match &entry.mutation {
+            PrivateMutation::Create { text, tags, .. }
+            | PrivateMutation::Edit { text, tags, .. } => Ok((text.clone(), tags.clone())),
+            PrivateMutation::Withdraw { .. } => Err(PrivateServiceError::NotAllowed),
+        }
+    }
+
+    /// Remove a settled mutation the user dismissed (never an unsettled one).
+    pub fn dismiss<A: PrivateSession>(
+        &self,
+        session: &A,
+        key: &str,
+    ) -> Result<(), PrivateServiceError> {
+        let (_, owner, _) = session.current()?;
+        let mut inner = self.lock();
+        if inner
+            .in_flight
+            .contains_key(&(owner.clone(), key.to_string()))
+        {
+            return Err(PrivateServiceError::Busy);
+        }
+        Self::journal_for(&mut inner, &owner)?.dismiss(&owner, key)?;
+        Ok(())
     }
 
     /// Queue a new private record. Returns its mutation key.
@@ -537,6 +706,111 @@ impl<S: PrivateStore> PrivateService<S> {
         inner.cache.observe(record.clone());
         // Show the newest revision seen, never an older one.
         Ok(inner.cache.get(record_id).cloned().unwrap_or(record))
+    }
+
+    /// Whether these exact revisions are still the current, authorized
+    /// private records (`/v1/context-private-reference-check`). Used before a
+    /// weekly draft that quotes them is copied (T22). At most 100, unique ids.
+    pub async fn reference_check<A: PrivateSession>(
+        &self,
+        session: &A,
+        sources: &[(String, u32)],
+    ) -> Result<crate::context_weekly_draft::PrivateCheck, PrivateServiceError> {
+        let mut ids = HashSet::new();
+        let ok = (1..=100).contains(&sources.len())
+            && sources.iter().all(|(id, revision)| {
+                (1..=crate::context_private::MAX_REVISION).contains(revision)
+                    && id.len() <= 128
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                    && ids.insert(id.clone())
+            });
+        if !ok {
+            return Err(PrivateServiceError::InvalidInput);
+        }
+        let (lease, owner, token) = session.current()?;
+        {
+            let mut inner = self.lock();
+            Self::journal_for(&mut inner, &owner)?;
+        }
+        let body = serde_json::json!({
+            "sources": sources.iter().map(|(id, revision)| serde_json::json!({"id": id, "revision": revision})).collect::<Vec<_>>(),
+        });
+        let request = WireRequest {
+            method: crate::context_private::Method::Post,
+            path: "v1/context-private-reference-check".into(),
+            body: Some(Zeroizing::new(serde_json::to_vec(&body).expect("json"))),
+        };
+        let reply = call(&self.endpoint, &token, &request, MAX_RECORD_BYTES).await;
+        let (status, body) = reply.ok_or(PrivateServiceError::Network)?;
+        let inner = self.lock();
+        if !Self::may_commit(&inner, session, &lease, &owner) {
+            return Err(PrivateServiceError::StaleIdentity);
+        }
+        if status != 200 {
+            return Err(refused(status, &body));
+        }
+        crate::context_weekly_draft::PrivateCheck::from_reply(sources.to_vec(), &body)
+            .ok_or(PrivateServiceError::InvalidResponse)
+    }
+
+    /// Copy a weekly draft (T22). This is the only way to copy: it reads every
+    /// page of the draft's week again now, for the signed-in owner, and checks
+    /// the picked private revisions now; the draft's text is returned only if
+    /// both still match what the user reviewed.
+    pub async fn copy_draft<A: PrivateSession>(
+        &self,
+        session: &A,
+        draft: &crate::context_weekly_draft::WeeklyDraft,
+    ) -> Result<
+        Result<Zeroizing<String>, crate::context_weekly_draft::CopyBlocked>,
+        PrivateServiceError,
+    > {
+        use crate::context_sources::{
+            fetch_draft_page, CollectEvent, SourceCollector, SourceError,
+        };
+        let (lease, owner, token) = session.current()?;
+        if owner != draft.owner() {
+            return Err(PrivateServiceError::StaleIdentity);
+        }
+        let mut fresh = SourceCollector::new(&owner, draft.week().clone());
+        while let Some(request) = fresh.next_request() {
+            let page = fetch_draft_page(
+                &self.endpoint,
+                &token,
+                draft.week(),
+                request.cursor.as_deref(),
+            )
+            .await;
+            if !session.still_current(&lease) {
+                return Err(PrivateServiceError::StaleIdentity);
+            }
+            match fresh.apply(&request, page) {
+                CollectEvent::Appended(_) => {}
+                CollectEvent::Failed(SourceError::SignInRequired) => {
+                    return Err(PrivateServiceError::NotSignedIn)
+                }
+                CollectEvent::Failed(SourceError::Network) => {
+                    return Err(PrivateServiceError::Network)
+                }
+                CollectEvent::Failed(_) | CollectEvent::Restarted | CollectEvent::Stale => {
+                    return Ok(Err(
+                        crate::context_weekly_draft::CopyBlocked::TeamCannotConfirm,
+                    ));
+                }
+            }
+        }
+        let refs = draft.private_refs();
+        let check = if refs.is_empty() {
+            None
+        } else {
+            Some(self.reference_check(session, &refs).await?)
+        };
+        if !session.still_current(&lease) {
+            return Err(PrivateServiceError::StaleIdentity);
+        }
+        Ok(draft.copy(&fresh, check))
     }
 
     /// One page of the user's own private records (list or text search).

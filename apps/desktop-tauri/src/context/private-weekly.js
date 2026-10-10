@@ -60,6 +60,39 @@ export const RECHECK = Object.freeze({
   cannot_confirm: L("Could not confirm the sources · load all pages again before copying.", "无法确认来源 · 复制前请重新加载全部分页。"),
 });
 
+/** `CopyBlocked` codes: why a weekly draft cannot be copied yet. */
+export const COPY_BLOCKED = Object.freeze({
+  team_changed: L("Team sources changed since review · review the draft again.", "团队来源自核对后已变化 · 请重新核对草稿。"),
+  team_cannot_confirm: L(
+    "Could not confirm the team sources · load all pages again.",
+    "无法确认团队来源 · 请重新加载全部分页。",
+  ),
+  private_changed: L(
+    "A private note you picked changed or was withdrawn · pick again.",
+    "你选择的私人记录已修改或撤回 · 请重新选择。",
+  ),
+  private_not_checked: L("Checking your private notes before copying…", "复制前正在核对你的私人记录…"),
+});
+
+/** `DraftError` codes. */
+export const DRAFT_ERRORS = Object.freeze({
+  invalid_private_pick: L(
+    "Only current private notes from this week can be added, each once.",
+    "只能加入本周的当前私人记录，且每条只加一次。",
+  ),
+  incomplete_sources: L(
+    "Load every page of the week before writing a draft.",
+    "请先加载本周全部分页，再生成草稿。",
+  ),
+  too_many_picks: L("Too many private notes for one draft.", "单份草稿选择的私人记录过多。"),
+  too_long: L("The draft is too long.", "草稿过长。"),
+});
+
+export const STALE_REVISION = L(
+  "This note changed since you opened it · showing the current version first.",
+  "此记录在你打开后已变化 · 先显示当前版本。",
+);
+
 export function privatePhase(phase, lang) {
   return pick(PRIVATE_PHASES[phase] ?? PRIVATE_PHASES.unknown, lang);
 }

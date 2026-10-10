@@ -18,6 +18,7 @@ pub mod context_service;
 pub mod context_session;
 pub mod context_sources;
 pub mod context_transport;
+pub mod context_weekly_draft;
 pub mod context_wire;
 mod contracts;
 pub mod engine_local;
@@ -245,6 +246,10 @@ pub fn run() {
             context_private_commands::context_private_step,
             context_private_commands::context_private_list,
             context_private_commands::context_private_get,
+            context_private_commands::context_private_edit,
+            context_private_commands::context_private_withdraw,
+            context_private_commands::context_private_kept,
+            context_private_commands::context_private_dismiss,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");

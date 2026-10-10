@@ -87,6 +87,10 @@ const APP_COMMANDS: &[&str] = &[
     "context_private_step",
     "context_private_list",
     "context_private_get",
+    "context_private_edit",
+    "context_private_withdraw",
+    "context_private_kept",
+    "context_private_dismiss",
 ];
 
 fn main() {

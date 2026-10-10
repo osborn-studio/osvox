@@ -96,3 +96,26 @@ fn dtos_carry_codes_and_the_record_only() {
     let json = serde_json::to_value(&dto).unwrap();
     assert!(json.get("revisionChangedAt").is_some() && json.get("revision_changed_at").is_none());
 }
+
+#[test]
+fn a_withdrawal_needs_an_explicit_confirm() {
+    use vox_agent_desktop_tauri_lib::context_private_commands::{
+        withdraw_confirmation, PrivateEditInput, PrivateWithdrawInput,
+    };
+    let unconfirmed: PrivateWithdrawInput = serde_json::from_str(
+        r#"{"recordId":"0f8fad5b-d9cb-469f-a165-70867728950e","seenRevision":2,"confirm":false}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        withdraw_confirmation(&unconfirmed).err(),
+        Some(PrivateServiceError::NotAllowed)
+    );
+    assert!(
+        serde_json::from_str::<PrivateWithdrawInput>(r#"{"recordId":"r","seenRevision":2}"#)
+            .is_err()
+    );
+    assert!(serde_json::from_str::<PrivateEditInput>(
+        r#"{"recordId":"r","seenRevision":1,"text":"x","tags":[],"expectedRevision":5}"#
+    )
+    .is_err());
+}

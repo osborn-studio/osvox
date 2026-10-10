@@ -40,11 +40,17 @@ from engine.model_cache import (  # noqa: E402
 )
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
+def _sha256(path: Path, limit: int | None = None) -> str:
+    """SHA-256 of a file; with `limit`, refuse a file that reads past it."""
+    digest, total = hashlib.sha256(), 0
     with open(path, "rb") as handle:
-        while chunk := handle.read(1 << 20):
+        while chunk := handle.read(1 << 20 if limit is None else min(1 << 20, limit + 1 - total)):
+            total += len(chunk)
+            if limit is not None and total > limit:
+                raise ModelCacheError(f"file grew while pinning: {path.name}")
             digest.update(chunk)
+    if limit is not None and total != limit:
+        raise ModelCacheError(f"file changed while pinning: {path.name}")
     return digest.hexdigest()
 
 
@@ -78,15 +84,24 @@ def _archive_entries(archive: Path, prefix: str) -> list[dict]:
 
 def _file_entries(folder: Path, names: list[str]) -> list[dict]:
     """Size and SHA-256 of downloaded single files (regular files only)."""
-    entries = []
+    if not 0 < len(names) <= MAX_FILES:
+        raise ModelCacheError("file count exceeds the manifest limits")
+    sizes, total = {}, 0
+    # Limits are checked from the file system before any byte is read.
     for name in names:
         if "/" in name or "\\" in name or name in (".", ".."):
             raise ModelCacheError(f"file name must be a plain name: {name}")
-        path = folder / name
-        info = os.lstat(path)
+        info = os.lstat(folder / name)
         if not stat.S_ISREG(info.st_mode):
             raise ModelCacheError(f"not a regular file: {name}")
-        entries.append({"path": name, "size": info.st_size, "sha256": _sha256(path)})
+        total += info.st_size
+        if info.st_size > MAX_FILE_BYTES or total > MAX_TOTAL_BYTES:
+            raise ModelCacheError("files exceed the manifest limits")
+        sizes[name] = info.st_size
+    entries = []
+    for name in names:
+        digest = _sha256(folder / name, limit=sizes[name])
+        entries.append({"path": name, "size": sizes[name], "sha256": digest})
     return entries
 
 

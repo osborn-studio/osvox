@@ -405,10 +405,28 @@
           "markdownDescription": "Enables the context_private_create command without any pre-configured scope."
         },
         {
+          "description": "Enables the context_private_dismiss command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-private-dismiss",
+          "markdownDescription": "Enables the context_private_dismiss command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_private_edit command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-private-edit",
+          "markdownDescription": "Enables the context_private_edit command without any pre-configured scope."
+        },
+        {
           "description": "Enables the context_private_get command without any pre-configured scope.",
           "type": "string",
           "const": "allow-context-private-get",
           "markdownDescription": "Enables the context_private_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_private_kept command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-private-kept",
+          "markdownDescription": "Enables the context_private_kept command without any pre-configured scope."
         },
         {
           "description": "Enables the context_private_list command without any pre-configured scope.",
@@ -421,6 +439,12 @@
           "type": "string",
           "const": "allow-context-private-step",
           "markdownDescription": "Enables the context_private_step command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_private_withdraw command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-private-withdraw",
+          "markdownDescription": "Enables the context_private_withdraw command without any pre-configured scope."
         },
         {
           "description": "Enables the context_quota command without any pre-configured scope.",
@@ -909,10 +933,28 @@
           "markdownDescription": "Denies the context_private_create command without any pre-configured scope."
         },
         {
+          "description": "Denies the context_private_dismiss command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-private-dismiss",
+          "markdownDescription": "Denies the context_private_dismiss command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_private_edit command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-private-edit",
+          "markdownDescription": "Denies the context_private_edit command without any pre-configured scope."
+        },
+        {
           "description": "Denies the context_private_get command without any pre-configured scope.",
           "type": "string",
           "const": "deny-context-private-get",
           "markdownDescription": "Denies the context_private_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_private_kept command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-private-kept",
+          "markdownDescription": "Denies the context_private_kept command without any pre-configured scope."
         },
         {
           "description": "Denies the context_private_list command without any pre-configured scope.",
@@ -925,6 +967,12 @@
           "type": "string",
           "const": "deny-context-private-step",
           "markdownDescription": "Denies the context_private_step command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_private_withdraw command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-private-withdraw",
+          "markdownDescription": "Denies the context_private_withdraw command without any pre-configured scope."
         },
         {
           "description": "Denies the context_quota command without any pre-configured scope.",

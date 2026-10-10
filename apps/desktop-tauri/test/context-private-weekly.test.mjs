@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
+  COPY_BLOCKED,
   COVERAGE,
+  DRAFT_ERRORS,
+  STALE_REVISION,
   PRIVATE_PHASES,
   RECHECK,
   SOURCE_ERRORS,
@@ -59,4 +62,16 @@ test("phases that keep the user's text say so, and copy needs an unchanged reche
   assert.equal(privatePhase("whatever", "en"), privatePhase("unknown", "en"));
   assert.equal(sourceError("SOMETHING", "zh"), sourceError("invalid_response", "zh"));
   assert.deepEqual(["unchanged", "changed", "cannot_confirm"].filter(canCopy), ["unchanged"]);
+});
+
+const draftRs = read("../src-tauri/src/context_weekly_draft.rs");
+
+test("every copy-gate reason and draft error has text in both languages", () => {
+  assert.deepEqual(Object.keys(COPY_BLOCKED).sort(), variants(draftRs, "CopyBlocked").sort());
+  assert.deepEqual(Object.keys(DRAFT_ERRORS).sort(), variants(draftRs, "DraftError").sort());
+  for (const table of [COPY_BLOCKED, DRAFT_ERRORS, { STALE_REVISION }]) {
+    for (const [key, text] of Object.entries(table)) {
+      assert.ok(text.en && text.zh && text.en !== text.zh, key);
+    }
+  }
 });

@@ -184,7 +184,7 @@ impl std::fmt::Debug for Source {
 }
 
 impl Source {
-    fn digest(&self) -> String {
+    pub(crate) fn digest(&self) -> String {
         let mut hash = Sha256::new();
         hash.update(b"vox-weekly-source-v1\0");
         hash.update(self.event_id.as_bytes());
@@ -486,6 +486,18 @@ impl SourceCollector {
 
     pub fn sources(&self) -> &[Source] {
         &self.sources
+    }
+
+    /// The sources the user excluded (eventIds).
+    pub fn excluded_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.excluded.iter().cloned().collect();
+        ids.sort();
+        ids
+    }
+
+    /// Whether the server left records out on any page read.
+    pub fn omitted(&self) -> bool {
+        self.omitted
     }
 
     pub fn included(&self) -> impl Iterator<Item = &Source> {

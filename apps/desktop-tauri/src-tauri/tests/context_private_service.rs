@@ -704,3 +704,266 @@ async fn listed_items_are_rechecked_against_newer_revisions_and_the_search_text(
     search.text = Some("SYNTHETIC".into());
     assert!(decode_list_page(body("list").to_string().as_bytes(), &search).is_ok());
 }
+
+// ------------------------------------------------------------ T20
+
+use vox_agent_desktop_tauri_lib::context_private_service::{decode_reference_check, UserConfirmed};
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edit_is_written_against_the_revision_the_user_saw() {
+    let (endpoint, seen) = server(Box::new(|line, body| {
+        if line.starts_with(&format!("GET /v1/context-private/{RECORD} ")) {
+            (200, body_of("get").to_string())
+        } else if line.starts_with(&format!("PUT /v1/context-private/{RECORD} ")) {
+            let sent: Value = serde_json::from_str(body).unwrap();
+            if sent["expectedRevision"] == 1 && sent["text"] == "synthetic edit" {
+                (200, body_of("edit").to_string())
+            } else {
+                (409, body_of("edit_stale_revision").to_string())
+            }
+        } else {
+            (404, "{}".into())
+        }
+    }));
+    let service = PrivateService::new(endpoint, Some(Store::default()));
+    let session = Session::new(OWNER);
+    // Only a record this session has seen can be edited.
+    assert_eq!(
+        service.edit(&session, RECORD, 1, "synthetic edit", vec![]),
+        Err(PrivateServiceError::NotFound)
+    );
+    service.get(&session, RECORD).await.unwrap();
+    assert_eq!(
+        service.edit(&session, RECORD, 2, "x", vec![]),
+        Err(PrivateServiceError::StaleRevision)
+    );
+    let key = service
+        .edit(&session, RECORD, 1, "synthetic edit", vec![])
+        .unwrap();
+    assert!(key.starts_with("request:pr_"));
+    assert!(matches!(
+        service.step(&session, &key, false).await.unwrap(),
+        StepResult::Phase(Phase::Applied { revision: 2, .. })
+    ));
+    let put = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|r| r.line.starts_with("PUT "))
+        .cloned()
+        .unwrap();
+    let sent: Value = serde_json::from_str(&put.body).unwrap();
+    assert_eq!(sent["expectedRevision"], 1);
+    assert!(sent["requestId"].as_str().unwrap().starts_with("pr_"));
+    // The cache now holds revision 2; an edit from the old view is stale.
+    assert_eq!(
+        service.edit(&session, RECORD, 1, "again", vec![]),
+        Err(PrivateServiceError::StaleRevision)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revision_conflict_keeps_the_text_for_recovery() {
+    let (endpoint, _) = server(Box::new(|line, _| {
+        if line.starts_with("GET ") {
+            (200, body_of("get").to_string())
+        } else {
+            (409, body_of("edit_stale_revision").to_string())
+        }
+    }));
+    let service = PrivateService::new(endpoint, Some(Store::default()));
+    let session = Session::new(OWNER);
+    service.get(&session, RECORD).await.unwrap();
+    let key = service
+        .edit(
+            &session,
+            RECORD,
+            1,
+            "my careful wording",
+            vec![Tag::Decision],
+        )
+        .unwrap();
+    assert_eq!(
+        service.step(&session, &key, false).await.unwrap(),
+        StepResult::Phase(Phase::Conflict("PRIVATE_CONTEXT_REVISION_CONFLICT".into()))
+    );
+    let (text, tags) = service.kept(&session, &key).unwrap();
+    assert_eq!(
+        (text.as_str(), tags),
+        ("my careful wording", vec![Tag::Decision])
+    );
+    service.dismiss(&session, &key).unwrap();
+    assert_eq!(
+        service.phase(&session, &key),
+        Err(PrivateServiceError::NotFound)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_withdrawal_needs_the_users_confirmation_for_that_record() {
+    let (endpoint, seen) = server(Box::new(|line, _| {
+        if line.starts_with("GET ") {
+            (200, body_of("edit").to_string())
+        } else if line.starts_with(&format!("POST /v1/context-private/{RECORD}/withdraw ")) {
+            (200, body_of("withdraw").to_string())
+        } else {
+            (404, "{}".into())
+        }
+    }));
+    let service = PrivateService::new(endpoint, Some(Store::default()));
+    let session = Session::new(OWNER);
+    service.get(&session, RECORD).await.unwrap();
+    let other = UserConfirmed::withdrawal_of("11111111-1111-4111-8111-111111111111");
+    assert_eq!(
+        service.withdraw(&session, RECORD, 2, other),
+        Err(PrivateServiceError::NotAllowed)
+    );
+    let key = service
+        .withdraw(&session, RECORD, 2, UserConfirmed::withdrawal_of(RECORD))
+        .unwrap();
+    assert!(matches!(
+        service.step(&session, &key, false).await.unwrap(),
+        StepResult::Phase(Phase::Applied { revision: 3, .. })
+    ));
+    assert!(seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|r| r.line.contains("/withdraw ")));
+    assert_eq!(
+        service.kept(&session, &key),
+        Err(PrivateServiceError::NotAllowed)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reference_checks_use_the_real_contract() {
+    let (endpoint, seen) = server(Box::new(|line, body| {
+        assert!(line.starts_with("POST /v1/context-private-reference-check "));
+        let sent: Value = serde_json::from_str(body).unwrap();
+        if sent["sources"][0]["revision"] == 2 {
+            (200, body_of("reference_check_current").to_string())
+        } else {
+            (200, body_of("reference_check_stale").to_string())
+        }
+    }));
+    let service = PrivateService::new(endpoint, Some(Store::default()));
+    let session = Session::new(OWNER);
+    // The check is a value for exactly these revisions, used up by one copy.
+    let current = service
+        .reference_check(&session, &[(RECORD.into(), 2)])
+        .await
+        .unwrap();
+    let stale = service
+        .reference_check(&session, &[(RECORD.into(), 1)])
+        .await
+        .unwrap();
+    assert_ne!(current, stale);
+    let sent: Value = serde_json::from_str(&seen.lock().unwrap()[0].body).unwrap();
+    assert_eq!(
+        sent,
+        serde_json::json!({"sources": [{"id": RECORD, "revision": 2}]})
+    );
+    for bad in [
+        vec![],
+        vec![(RECORD.to_string(), 0)],
+        vec![(RECORD.to_string(), 1), (RECORD.to_string(), 2)],
+    ] {
+        assert_eq!(
+            service.reference_check(&session, &bad).await,
+            Err(PrivateServiceError::InvalidInput)
+        );
+    }
+    let mut odd = body("reference_check_current");
+    odd["meaning"] = "complete".into();
+    assert!(decode_reference_check(odd.to_string().as_bytes()).is_none());
+}
+
+// ------------------------------------------------------------ T22 copy
+
+fn weekly_draft_body(monday: &str) -> Value {
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../test/fixtures/context-extended-wire-v1.json"
+    ))
+    .unwrap()
+    .replace("<week-monday>", monday)
+    .replace("<timestamp>", STAMP);
+    let fixture: Value = serde_json::from_str(&text).unwrap();
+    fixture["inputs_weekly"]["http_cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "weekly_draft")
+        .unwrap()["response"]["body"]
+        .clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn copying_a_draft_reads_the_week_and_checks_private_notes_now() {
+    use vox_agent_desktop_tauri_lib::context_sources::{decode_draft_page, week, SourceCollector};
+    use vox_agent_desktop_tauri_lib::context_weekly_draft::{CopyBlocked, Lang, WeeklyDraft};
+    let page = Arc::new(Mutex::new(weekly_draft_body("2026-10-05")));
+    let valid = Arc::new(Mutex::new(true));
+    let (served, check) = (page.clone(), valid.clone());
+    let (endpoint, seen) = server(Box::new(move |line, _| {
+        if line.starts_with("GET /v1/context-weekly-draft?week=2026-10-05 ") {
+            (200, served.lock().unwrap().to_string())
+        } else if line.starts_with("POST /v1/context-private-reference-check ") {
+            let body = if *check.lock().unwrap() {
+                body("reference_check_current")
+            } else {
+                body("reference_check_stale")
+            };
+            (200, body.to_string())
+        } else {
+            (404, "{}".into())
+        }
+    }));
+    let service = PrivateService::new(endpoint, Some(Store::default()));
+    let session = Session::new(OWNER);
+    let w = week("2026-10-05").unwrap();
+    let mut reviewed = SourceCollector::new(OWNER, w.clone());
+    let request = reviewed.next_request().unwrap();
+    reviewed.apply(
+        &request,
+        decode_draft_page(page.lock().unwrap().to_string().as_bytes(), &w),
+    );
+    let note = vox_agent_desktop_tauri_lib::context_private::decode_record(
+        body("edit").to_string().as_bytes(),
+    )
+    .unwrap();
+    let draft = WeeklyDraft::compose(&reviewed, &[note], Lang::En).unwrap();
+
+    let copied = service.copy_draft(&session, &draft).await.unwrap().unwrap();
+    assert_eq!(copied.as_str(), draft.text());
+    {
+        let seen = seen.lock().unwrap();
+        assert!(seen[0]
+            .line
+            .starts_with("GET /v1/context-weekly-draft?week=2026-10-05 "));
+        let sent: Value = serde_json::from_str(&seen[1].body).unwrap();
+        assert_eq!(
+            sent,
+            serde_json::json!({"sources": [{"id": RECORD, "revision": 2}]})
+        );
+    }
+    // Every copy reads again: a source changed since review blocks it.
+    page.lock().unwrap()["sources"][0]["text"] = "changed elsewhere".into();
+    assert_eq!(
+        service.copy_draft(&session, &draft).await.unwrap().err(),
+        Some(CopyBlocked::TeamChanged)
+    );
+    page.lock().unwrap()["sources"][0]["text"] = "team note 2".into();
+    *valid.lock().unwrap() = false;
+    assert_eq!(
+        service.copy_draft(&session, &draft).await.unwrap().err(),
+        Some(CopyBlocked::PrivateChanged)
+    );
+    // Another account cannot copy this draft.
+    session.switch(OTHER);
+    assert_eq!(
+        service.copy_draft(&session, &draft).await.err(),
+        Some(PrivateServiceError::StaleIdentity)
+    );
+}

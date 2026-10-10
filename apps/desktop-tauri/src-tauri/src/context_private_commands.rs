@@ -14,7 +14,7 @@ use tauri::State;
 use crate::context_commands::ContextState;
 use crate::context_private::{Phase, PrivateRecord, SealedPrivateStore, Tag};
 use crate::context_private_service::{
-    ListPage, ListQuery, PrivateService, PrivateServiceError, StepResult,
+    ListPage, ListQuery, PrivateService, PrivateServiceError, StepResult, UserConfirmed,
 };
 
 #[derive(Default)]
@@ -314,4 +314,121 @@ pub async fn context_private_get(
     let service = state.service()?;
     let session = session(&context)?;
     Ok(record_dto(&service.get(&*session, &record_id).await?))
+}
+
+/// No `Debug`: it holds private text.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PrivateEditInput {
+    pub record_id: String,
+    /// The revision the user was looking at when editing.
+    pub seen_revision: u32,
+    pub text: String,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PrivateWithdrawInput {
+    pub record_id: String,
+    pub seen_revision: u32,
+    /// Must be `true`: set only by the explicit confirm control.
+    pub confirm: bool,
+}
+
+/// No `Debug`: it holds private text.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptDto {
+    pub key: String,
+    pub text: String,
+    pub tags: Vec<&'static str>,
+}
+
+pub fn parse_tags(tags: &[String]) -> Result<Vec<Tag>, PrivateServiceError> {
+    if tags.len() > crate::context_private::MAX_TAGS {
+        return Err(PrivateServiceError::InvalidInput);
+    }
+    tags.iter().map(|t| parse_tag(t)).collect()
+}
+
+/// The explicit confirmation a withdrawal needs, from the WebView's confirm
+/// control; anything but `confirm: true` is refused.
+pub fn withdraw_confirmation(
+    input: &PrivateWithdrawInput,
+) -> Result<UserConfirmed, PrivateServiceError> {
+    if input.confirm {
+        Ok(UserConfirmed::withdrawal_of(&input.record_id))
+    } else {
+        Err(PrivateServiceError::NotAllowed)
+    }
+}
+
+/// Queue an edit of a record at the revision the user saw.
+#[tauri::command]
+pub fn context_private_edit(
+    input: PrivateEditInput,
+    state: State<'_, PrivateState>,
+    context: State<'_, ContextState>,
+) -> Result<PhaseDto, PrivateServiceError> {
+    let service = state.service()?;
+    let session = session(&context)?;
+    let tags = parse_tags(&input.tags)?;
+    let key = service.edit(
+        &*session,
+        &input.record_id,
+        input.seen_revision,
+        &input.text,
+        tags,
+    )?;
+    Ok(phase_dto(&key, &Phase::Reserved))
+}
+
+/// Queue a withdrawal the user explicitly confirmed.
+#[tauri::command]
+pub fn context_private_withdraw(
+    input: PrivateWithdrawInput,
+    state: State<'_, PrivateState>,
+    context: State<'_, ContextState>,
+) -> Result<PhaseDto, PrivateServiceError> {
+    let confirmed = withdraw_confirmation(&input)?;
+    let service = state.service()?;
+    let session = session(&context)?;
+    let key = service.withdraw(&*session, &input.record_id, input.seen_revision, confirmed)?;
+    Ok(phase_dto(&key, &Phase::Reserved))
+}
+
+/// The text a conflicted or refused mutation kept, to apply it again.
+#[tauri::command]
+pub fn context_private_kept(
+    key: String,
+    state: State<'_, PrivateState>,
+    context: State<'_, ContextState>,
+) -> Result<KeptDto, PrivateServiceError> {
+    if !valid_key(&key) {
+        return Err(PrivateServiceError::InvalidInput);
+    }
+    let service = state.service()?;
+    let session = session(&context)?;
+    let (text, tags) = service.kept(&*session, &key)?;
+    Ok(KeptDto {
+        key,
+        text: text.to_string(),
+        tags: tags.into_iter().map(tag_wire).collect(),
+    })
+}
+
+/// Remove a settled mutation the user dismissed.
+#[tauri::command]
+pub fn context_private_dismiss(
+    key: String,
+    state: State<'_, PrivateState>,
+    context: State<'_, ContextState>,
+) -> Result<(), PrivateServiceError> {
+    if !valid_key(&key) {
+        return Err(PrivateServiceError::InvalidInput);
+    }
+    let service = state.service()?;
+    let session = session(&context)?;
+    service.dismiss(&*session, &key)
 }

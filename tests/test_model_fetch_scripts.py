@@ -173,3 +173,16 @@ def test_the_shipped_manifests_pin_the_sherpa_models():
         manifest = ModelManifest.parse((manifests / f"{model_id}.json").read_text(encoding="utf-8"))
         assert manifest.id == model_id
         assert manifest.source["kind"] == "files"
+
+
+def test_files_mode_checks_limits_before_hashing(tmp_path, monkeypatch):
+    folder = tmp_path / "downloaded"
+    folder.mkdir()
+    (folder / "big.bin").write_bytes(b"x" * 100)
+    monkeypatch.setattr(pin_model_manifest, "MAX_FILE_BYTES", 10)
+    monkeypatch.setattr(pin_model_manifest, "_sha256", lambda path: (_ for _ in ()).throw(AssertionError("hashed")))
+    code = pin_model_manifest.main([
+        "--files-dir", str(folder), "--file", "big.bin", "--base-url", HF_BASE, "--id", "silero-vad",
+        "--provider", "p", "--revision", "r", "--license", "MIT", "--out", str(tmp_path / "out.json"),
+    ])
+    assert code != 0 and not (tmp_path / "out.json").exists()

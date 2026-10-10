@@ -90,6 +90,10 @@
     "allow-context-private-create",
     "allow-context-private-step",
     "allow-context-private-list",
-    "allow-context-private-get"
+    "allow-context-private-get",
+    "allow-context-private-edit",
+    "allow-context-private-withdraw",
+    "allow-context-private-kept",
+    "allow-context-private-dismiss"
   ]
 }
