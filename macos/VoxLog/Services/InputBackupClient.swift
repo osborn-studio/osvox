@@ -75,7 +75,9 @@ enum InputBackupError: Error, LocalizedError {
 /// Why locally saved records are not being sent. Shown on every pending row,
 /// so "Saved locally" never sits unexplained. Never carries server text.
 enum InputBackupHoldReason: Equatable {
-    case signInExpired, renewalFailed, credentialMissing, targetDenied, backupDisabled
+    case signInExpired, credentialMissing, targetDenied, backupDisabled
+    /// Automatic renewal failed and is retried; the sign-in itself is kept.
+    case renewalRetrying(FeishuRenewalProblem?)
     case serverUnconfirmed(Int)
     case unreachable, queueFull, localStorage, awaitingCheck, deliveryBlocked
 
@@ -83,8 +85,23 @@ enum InputBackupHoldReason: Equatable {
         switch self {
         case .signInExpired:
             return L("飞书登录已失效 · 请在设置里重新登录飞书", "Feishu sign-in expired · Sign in again in Settings")
-        case .renewalFailed:
-            return L("飞书登录续期失败 · 请在设置里重新登录飞书", "Feishu sign-in could not be renewed · Sign in again in Settings")
+        case .renewalRetrying(let problem):
+            switch problem {
+            case .refused(_, "MEMBERSHIP_CHECK_UNAVAILABLE"):
+                return L("服务端暂时无法向飞书核对成员资格 · 会自动重试；持续出现请联系管理员",
+                         "The server cannot check your Feishu membership right now · Retries automatically; tell your administrator if it persists")
+            case .refused(_, "RENEWAL_RATE_LIMIT"):
+                return L("登录续期过于频繁 · 稍后会自动重试", "Sign-in renewed too often · Retries shortly")
+            case .refused(let status, _) where (400..<500).contains(status):
+                return L("服务端拒绝了飞书登录续期（HTTP \(status)） · 会自动重试；持续出现请联系管理员",
+                         "The server refused the Feishu sign-in renewal (HTTP \(status)) · Retries automatically; tell your administrator if it persists")
+            case .refused(let status, _):
+                return L("飞书登录续期暂时失败（HTTP \(status)） · 会自动重试", "Feishu sign-in renewal failed for now (HTTP \(status)) · Retries automatically")
+            case .unavailable:
+                return L("暂时无法完成飞书登录续期 · 会自动重试", "The Feishu sign-in renewal could not be completed for now · Retries automatically")
+            case nil:
+                return L("飞书登录正在处理 · 完成后自动继续发送", "The Feishu sign-in is being processed · Sending resumes when it completes")
+            }
         case .credentialMissing:
             return L("缺少备份凭据 · 请在设置里登录飞书或填写个人凭据", "No backup credential · Sign in to Feishu or add a personal credential in Settings")
         case .targetDenied:
@@ -109,7 +126,7 @@ enum InputBackupHoldReason: Equatable {
     /// Reasons only a person can resolve (sign in, administrator action).
     var needsAction: Bool {
         switch self {
-        case .serverUnconfirmed, .unreachable, .localStorage: return false
+        case .serverUnconfirmed, .unreachable, .localStorage, .renewalRetrying: return false
         default: return true
         }
     }
@@ -234,6 +251,9 @@ final class InputBackupClient {
     private var receiptCursor = 0
     private var readable = true
     var ensureCredential: (() async -> Bool)?
+    /// Why sending waits when `ensureCredential` fails (sign in again, or a
+    /// renewal that is being retried). Without it, renewal is assumed retried.
+    var credentialHold: (() -> InputBackupHoldReason)?
     private var flushing = false
     private var generation = 0
     var configurationRevision: Int { generation }
@@ -697,7 +717,7 @@ final class InputBackupClient {
         let activeGeneration = generation
         if let raw = credential(), Self.credentialToken(raw, for: configuration.endpoint)?.hasPrefix("vox_sso_") == true,
            let ensureCredential, !(await ensureCredential()) {
-            holdReason = .renewalFailed
+            holdReason = credentialHold?() ?? .renewalRetrying(nil)
             flushing = false
             return
         }
