@@ -13,6 +13,37 @@ struct FeishuAccountProfile: Codable, Sendable {
 
 private enum FeishuAccountError: Error { case rejected, unavailable, notConfigured, browserUnavailable }
 
+/// A refusal the sign-in server explained: its status and code, never its text.
+struct FeishuRefusal: Error, Equatable {
+    let status: Int
+    let code: String?
+
+    static func parse(status: Int, body: Data) -> FeishuRefusal {
+        struct Envelope: Decodable {
+            struct Object: Decodable { let code: String }
+            let detail: String?
+            let object: Object?
+            enum CodingKeys: String, CodingKey { case detail }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                detail = try? c.decode(String.self, forKey: .detail)
+                object = try? c.decode(Object.self, forKey: .detail)
+            }
+        }
+        let raw = body.count <= 4096 ? (try? JSONDecoder().decode(Envelope.self, from: body)) : nil
+        let code = raw?.detail ?? raw?.object?.code
+        let safe = code.flatMap { $0.range(of: "^[A-Z][A-Z0-9_]{0,63}$", options: .regularExpression) != nil ? $0 : nil }
+        return FeishuRefusal(status: status, code: safe)
+    }
+}
+
+/// Why the last automatic renewal did not succeed, while it is being retried.
+enum FeishuRenewalProblem: Equatable {
+    /// No usable answer (no connection, timeout, unreadable reply, Keychain).
+    case unavailable
+    case refused(status: Int, code: String?)
+}
+
 private struct FeishuLoginStart: Decodable {
     let requestId: String
     let pollSecret: String
@@ -176,6 +207,8 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
     }
     private func expireSession() async {
         invalidate(.expired)
+        signInEnded = true
+        renewalProblem = nil
         status = L("飞书登录已撤销或失效，请重新登录。", "Feishu sign-in was revoked or expired. Please sign in again.")
         mutations += 1
         defer { mutations -= 1 }
@@ -331,6 +364,10 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
     private var renewal: Task<Bool, Never>?
     private var renewalID: UUID?
     private var retryRenewalAfter: Date?
+    /// Set while a failed renewal is being retried; cleared by any success.
+    private(set) var renewalProblem: FeishuRenewalProblem?
+    /// The server ended this sign-in (401): only then must the user sign in again.
+    private var signInEnded = false
     nonisolated static let teamEndpoint = InputBackupConfiguration.teamEndpoint
 
     nonisolated static func defaultEndpoint(saved: String? = UserDefaults.standard.string(forKey: "vox_feishu_login_endpoint"),
@@ -382,9 +419,19 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
 
     private func remember(_ raw: String, result: FeishuLoginResult) {
         retryRenewalAfter = nil
+        renewalProblem = nil
+        signInEnded = false
         savedEnvelope = raw
         refreshCredential = result.refreshToken
         accessExpiresAt = result.expiresIn.map { Date().addingTimeInterval(max(0, min($0, 3600)) - 30) }
+    }
+
+    /// Why backups are waiting on the sign-in, for the pending rows. "Sign in
+    /// again" only after the server ended the sign-in or the user signed out;
+    /// a stored sign-in that is still being restored or renewed is retried.
+    func backupHold() -> InputBackupHoldReason {
+        if signInEnded || signingOut || cleanupRequired { return .signInExpired }
+        return .renewalRetrying(renewalProblem)
     }
 
     /// Single flight across timeline, backup, wake-up and periodic maintenance.
@@ -426,6 +473,7 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
         } catch {
             guard epoch == sessionEpoch, !Task.isCancelled else { return false }
             if case FeishuAccountError.rejected = error { await expireSession(); return false }
+            renewalProblem = (error as? FeishuRefusal).map { .refused(status: $0.status, code: $0.code) } ?? .unavailable
             retryRenewalAfter = Date().addingTimeInterval(60)
             status = L("登录续期暂不可用，凭据与待发送记录已保留，将自动重试。", "Renewal unavailable. Credentials and pending records retained; will retry.")
             return accessExpiresAt.map { $0 > Date() } ?? false
@@ -472,9 +520,8 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
         let (data, response) = try await effects.send(req)
         if response == 401 { throw FeishuAccountError.rejected }
         if response == 503, let detail = try? JSONDecoder().decode([String: String].self, from: data), detail["detail"] == "FEISHU_LOGIN_NOT_CONFIGURED" { throw FeishuAccountError.notConfigured }
-        guard data.count <= 1_048_576, response == 200 else {
-            throw InputBackupError.credential
-        }
+        guard response == 200 else { throw FeishuRefusal.parse(status: response, body: data) }
+        guard data.count <= 1_048_576 else { throw InputBackupError.credential }
         return data
     }
 
@@ -647,7 +694,9 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
             bindDiscovery()
         } catch {
             guard active == sessionEpoch, operation == op, !Task.isCancelled else { return }
-            if case FeishuAccountError.rejected = error { await expireSession() }
+            if case FeishuAccountError.rejected = error { await expireSession() } else {
+                renewalProblem = (error as? FeishuRefusal).map { .refused(status: $0.status, code: $0.code) } ?? .unavailable
+            }
             status = (error is FeishuAccountError && { if case FeishuAccountError.rejected = error { return true }; return false }())
                 ? L("飞书登录已失效，请重新登录。", "Feishu sign-in expired. Please sign in again.")
                 : L("暂时无法恢复登录，凭据已保留，将自动重试。", "Sign-in temporarily unavailable. Credentials retained; will retry.")

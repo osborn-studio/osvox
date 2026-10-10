@@ -26,6 +26,7 @@ import Foundation
     var renewable = false
     var lifetime: Double = 3600
     var renewStatus = 200
+    var renewBody: String?
     var meStatus = 200
     var suppressed = false
     var expiryOffset: Double = 0
@@ -48,7 +49,7 @@ import Foundation
             case "begin": return (Data(#"{"requestId":"r","pollSecret":"p","browserURL":"https://fixture.test/v1/auth/feishu/browser"}"#.utf8), 200)
             case "messages" where self.messagesPrincipalRequired: return (Data(#"{"detail":"FEISHU_PRINCIPAL_REQUIRED"}"#.utf8), 403)
             case "me": return (Data(self.result.utf8), self.meStatus)
-            case "renew": return (Data(self.result.utf8), self.renewStatus)
+            case "renew": return (Data(((self.renewStatus == 200 ? nil : self.renewBody) ?? self.result).utf8), self.renewStatus)
             case "link-previous": return (Data(#"{"sameIdentity":true}"#.utf8), 200)
             case "poll": return (Data("{\"status\":\"ready\",\"profile\":\(self.profile)}".utf8), 200)
             case "conversations": return (Data(self.discovery.utf8), self.discoveryStatus)
@@ -242,6 +243,38 @@ import Foundation
             await a.restore(); precondition(a.profile == nil && f.credential == before && !a.busy)
             f.renewStatus = 200; f.meStatus = 200; f.saveFails = false
             await a.restore(); precondition(a.profile != nil)
+        }
+        // A renewal the server cannot answer now is retried with its reason;
+        // only refusals that retrying cannot change end the session.
+        for (status, body, expires) in [(503, #"{"detail":"MEMBERSHIP_CHECK_UNAVAILABLE"}"#, false),
+                                        (429, #"{"detail":"RENEWAL_RATE_LIMIT"}"#, false),
+                                        (403, #"{"detail":"FORBIDDEN_BY_PROXY"}"#, false),
+                                        (401, #"{"detail":"ACCOUNT_DISABLED"}"#, true)] {
+            let f = Fixture(); let (a, _) = try f.make()
+            f.profile = #"{"name":"Alice","tenantKey":"team","openId":"ou_alice","appId":"cli_test","userId":"alice","orgId":"org"}"#
+            f.renewable = true; f.lifetime = 100
+            await f.candidate(a); await a.confirm(backup: backup)
+            precondition(a.backupHold() == .renewalRetrying(nil))
+            f.renewStatus = status; f.renewBody = body
+            _ = await a.ensureSession()
+            if expires {
+                precondition(a.backupHold() == .signInExpired && f.credential == nil, "\(status) ends the session")
+            } else {
+                let code = body.contains("MEMBERSHIP") ? "MEMBERSHIP_CHECK_UNAVAILABLE" : body.contains("PROXY") ? "FORBIDDEN_BY_PROXY" : "RENEWAL_RATE_LIMIT"
+                precondition(a.backupHold() == .renewalRetrying(.refused(status: status, code: code)), "\(status) is retried")
+                precondition(f.credential != nil, "credential kept while retrying")
+            }
+        }
+        // A stored sign-in whose restore failed for now is retried, not "sign in again".
+        do {
+            let f = Fixture(); let (a, _) = try f.make()
+            f.profile = #"{"name":"Alice","tenantKey":"team","openId":"ou_alice","appId":"cli_test","userId":"alice","orgId":"org"}"#
+            f.renewable = true; f.renewStatus = 503; f.meStatus = 503
+            f.renewBody = #"{"detail":"MEMBERSHIP_CHECK_UNAVAILABLE"}"#
+            f.credential = String(decoding: try JSONEncoder().encode(["token":"vox_sso_expired", "refreshToken":"vox_refresh_fixture", "origin":"https://fixture.test"]), as: UTF8.self)
+            await a.restore()
+            precondition(a.profile == nil && f.credential != nil)
+            if case .renewalRetrying = a.backupHold() {} else { preconditionFailure("restore pending must not ask to sign in again") }
         }
         // Concurrent renewal callers share a request; logout defeats late renewal.
         do {
