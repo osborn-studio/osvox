@@ -579,10 +579,15 @@ pub struct SignOutDto {
 }
 
 #[tauri::command]
-pub async fn context_sign_out(state: State<'_, ContextState>) -> Result<SignOutDto, AccountError> {
+pub async fn context_sign_out(
+    state: State<'_, ContextState>,
+    private: State<'_, crate::context_private_commands::PrivateState>,
+) -> Result<SignOutDto, AccountError> {
     // Local sign-out (memory and credential store) completes before the
-    // server is contacted; the network call cannot delay or undo it.
+    // server is contacted; the network call cannot delay or undo it. Visible
+    // private plaintext goes with it (T23b); saved private mutations stay.
     let ended = state.account.end(NativeSecretStore::default);
+    private.clear_view();
     let server_confirmed = match &ended.logout {
         Some((endpoint, token)) => crate::context_account::logout(endpoint, token).await,
         None => false,
@@ -614,6 +619,7 @@ pub struct ConversationsDto {
 #[tauri::command]
 pub async fn context_conversations(
     state: State<'_, ContextState>,
+    private: State<'_, crate::context_private_commands::PrivateState>,
 ) -> Result<ConversationsDto, AccountError> {
     let service = state.service().map_err(|_| AccountError::NotSignedIn)?;
     match discover_for(&service).await {
@@ -637,6 +643,15 @@ pub async fn context_conversations(
                     | AccountError::IdentityChanged
                     | AccountError::AccountDisabled
             ) {
+                // Only if this service is still the account (a late refusal never
+                // ends a newer sign-in); its private plaintext goes with it.
+                if state
+                    .account
+                    .current()
+                    .is_some_and(|current| Arc::ptr_eq(&current, &service))
+                {
+                    private.clear_view();
+                }
                 state.account.end_if(&service);
             }
             Err(error)

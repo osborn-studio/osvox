@@ -27,6 +27,12 @@ impl PrivateState {
     pub fn configure(&self, service: PrivateService<SealedPrivateStore>) {
         let _ = self.service.set(Arc::new(service));
     }
+    /// Drop visible private plaintext (T23b); saved mutations stay.
+    pub fn clear_view(&self) {
+        if let Some(service) = self.service.get() {
+            service.clear_view();
+        }
+    }
     fn service(&self) -> Result<Arc<PrivateService<SealedPrivateStore>>, PrivateServiceError> {
         self.service
             .get()
@@ -431,4 +437,11 @@ pub fn context_private_dismiss(
     let service = state.service()?;
     let session = session(&context)?;
     service.dismiss(&*session, &key)
+}
+
+/// Drop the visible private plaintext: the panel collapsed, the window was
+/// hidden or locked, or the user signed out. Unsettled mutations stay saved.
+#[tauri::command]
+pub fn context_private_clear_view(state: State<'_, PrivateState>) {
+    state.clear_view();
 }

@@ -29,7 +29,7 @@ import secrets
 import shutil
 import stat
 import tarfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -311,6 +311,8 @@ class InstallResult:
     revision: str
     downloaded: int
     reused: bool
+    #: Files copied from a local verified copy instead of downloaded (T32).
+    reused_files: int = 0
 
 
 def _sync_dir(path: Path) -> None:
@@ -430,17 +432,116 @@ def _extract_archive(archive: Path, staging: Path, manifest: ModelManifest) -> N
         raise ModelCacheError(f"archive is missing manifest files: {sorted(missing)[:3]}")
 
 
-def install(manifest: ModelManifest, root: Path, fetch: Fetcher) -> InstallResult:
+def _plain_chain(folder: Path, relative: str) -> Path | None:
+    """`folder/relative` if no component from `folder` down is a link
+    (symlink or Windows reparse point), else None."""
+    path = Path(folder)
+    if is_link(path):
+        return None
+    for part in relative.split("/"):
+        path = path / part
+        if is_link(path):
+            return None
+    return path
+
+
+def _open_regular(path: Path) -> int:
+    """Open without following a final link; refuse anything but a regular file."""
+    # Non-blocking, so a FIFO or device cannot hang the install before the
+    # type check; it changes nothing for regular files.
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise OSError("not a regular file")
+    return fd
+
+
+def _copy_from(path: Path, dest: Path, max_bytes: int) -> tuple[int, str]:
+    """Copy at most max_bytes + 1 bytes from one open handle; return what was
+    copied (count and SHA-256) so the caller checks the bytes it got."""
+    digest, written = hashlib.sha256(), 0
+    with os.fdopen(_open_regular(path), "rb") as src, open(dest, "wb") as out:
+        while written <= max_bytes:
+            chunk = src.read(min(1 << 20, max_bytes + 1 - written))
+            if not chunk:
+                break
+            digest.update(chunk)
+            out.write(chunk)
+            written += len(chunk)
+    return written, digest.hexdigest()
+
+
+def local_fetcher(folder: Path) -> Fetcher:
+    """Offline import (T32): serve `<folder>/<file name>` for each requested
+    URL. Bytes are verified exactly like a download; links are refused."""
+    folder = Path(folder)
+
+    def fetch(url: str, dest: Path, max_bytes: int) -> None:
+        name = url.rsplit("/", 1)[-1]
+        source = _plain_chain(folder, name) if name and "\\" not in name else None
+        try:
+            if source is None:
+                raise OSError("link or bad name")
+            _copy_from(source, dest, max_bytes)
+        except OSError as exc:
+            raise ModelCacheError(f"not in the offline folder: {name}") from exc
+
+    return fetch
+
+
+def _reuse_dirs(model_dir: Path, revision: str, extra: Sequence[Path]) -> list[Path]:
+    """Where identical files may already be: this revision, other installed
+    revisions of the model, then caller-given folders (e.g. legacy bundles).
+    Hidden folders (staging, retired) and links are never sources."""
+    found = []
+    candidates = [model_dir / revision]
+    try:
+        candidates += sorted(p for p in model_dir.iterdir() if _plain_name(p.name) and p.name != revision)
+    except OSError:
+        pass
+    inside = os.path.realpath(model_dir)
+    for folder in map(Path, extra):
+        real = os.path.realpath(folder)
+        if folder.name.startswith(".") or real == inside or real.startswith(inside + os.sep):
+            continue
+        candidates.append(folder)
+    for folder in candidates:
+        if folder.is_dir() and not is_link(folder) and folder not in found:
+            found.append(folder)
+    return found
+
+
+def _reuse(entry: FileEntry, target: Path, folders: Sequence[Path]) -> bool:
+    """Copy an identical file into staging, verifying the bytes copied from a
+    single no-follow open; a mismatch leaves nothing behind."""
+    for folder in folders:
+        for relative in dict.fromkeys((entry.path, entry.path.rsplit("/", 1)[-1])):
+            candidate = _plain_chain(folder, relative)
+            if candidate is None:
+                continue
+            try:
+                copied = _copy_from(candidate, target, entry.size)
+            except OSError:
+                target.unlink(missing_ok=True)
+                continue
+            if copied == (entry.size, entry.sha256) and _matches(target, entry):
+                return True
+            target.unlink(missing_ok=True)
+    return False
+
+
+def install(manifest: ModelManifest, root: Path, fetch: Fetcher, *, reuse_dirs: Sequence[Path] = ()) -> InstallResult:
     """Make `manifest` the verified active revision, downloading only what is
     missing or damaged. Raises before activation on any mismatch."""
 
     root = Path(root)
     _check_root(root)
     with _InstallLock(root, manifest.id):
-        return _install_locked(manifest, root, fetch)
+        return _install_locked(manifest, root, fetch, reuse_dirs)
 
 
-def _install_locked(manifest: ModelManifest, root: Path, fetch: Fetcher) -> InstallResult:
+def _install_locked(manifest: ModelManifest, root: Path, fetch: Fetcher, reuse_dirs: Sequence[Path]) -> InstallResult:
     model_dir = root / manifest.id
     if is_link(model_dir):
         raise ModelCacheError("model directory must not be a symlink")
@@ -462,9 +563,23 @@ def _install_locked(manifest: ModelManifest, root: Path, fetch: Fetcher) -> Inst
 
     staging = model_dir / f".staging-{secrets.token_hex(8)}"
     staging.mkdir()
-    downloaded = 0
+    downloaded = reused = 0
+    folders = _reuse_dirs(model_dir, manifest.revision, reuse_dirs)
     try:
         if manifest.source["kind"] == "archive":
+            # Only download the archive when some file is not here already.
+            for entry in manifest.files:
+                target = staging / entry.path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if not _reuse(entry, target, folders):
+                    break
+                reused += 1
+            else:
+                folders = None
+        if manifest.source["kind"] == "archive" and folders is not None:
+            reused = 0
+            shutil.rmtree(staging)
+            staging.mkdir()
             archive = staging / ".archive"
             fetch(manifest.source["url"], archive, manifest.source["size"])
             downloaded += 1
@@ -472,13 +587,12 @@ def _install_locked(manifest: ModelManifest, root: Path, fetch: Fetcher) -> Inst
                 raise ModelCacheError("downloaded archive does not match the manifest")
             _extract_archive(archive, staging, manifest)
             archive.unlink()
-        else:
+        elif manifest.source["kind"] == "files":
             for entry in manifest.files:
                 target = staging / entry.path
                 target.parent.mkdir(parents=True, exist_ok=True)
-                previous = final / entry.path
-                if final.is_dir() and not is_link(final) and _matches(previous, entry):
-                    shutil.copyfile(previous, target)
+                if _reuse(entry, target, folders):
+                    reused += 1
                     continue
                 fetch(manifest.source["baseUrl"] + entry.path, target, entry.size)
                 downloaded += 1
@@ -505,4 +619,4 @@ def _install_locked(manifest: ModelManifest, root: Path, fetch: Fetcher) -> Inst
     finally:
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
-    return InstallResult(manifest.revision, downloaded, False)
+    return InstallResult(manifest.revision, downloaded, False, reused)

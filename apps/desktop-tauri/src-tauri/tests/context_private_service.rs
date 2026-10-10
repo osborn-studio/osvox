@@ -967,3 +967,118 @@ async fn copying_a_draft_reads_the_week_and_checks_private_notes_now() {
         Some(PrivateServiceError::StaleIdentity)
     );
 }
+
+// ------------------------------------------------------------ T23b
+
+#[tokio::test(flavor = "multi_thread")]
+async fn clearing_the_view_drops_late_results_but_keeps_saved_mutations() {
+    let service = Arc::new(Mutex::new(None::<Arc<PrivateService<Store>>>));
+    let clear = service.clone();
+    let (endpoint, _) = server(Box::new(move |line, _| {
+        // The panel collapses while the request is in flight.
+        if let Some(s) = clear.lock().unwrap().as_ref() {
+            s.clear_view();
+        }
+        if line.starts_with("GET /v1/context-private?") {
+            (200, body_of("list").to_string())
+        } else {
+            (200, body_of("get").to_string())
+        }
+    }));
+    let private = Arc::new(PrivateService::new(endpoint, Some(Store::default())));
+    let session = Session::new(OWNER);
+    let key = private
+        .create(&session, "unsent note", vec![], None, None)
+        .unwrap();
+    *service.lock().unwrap() = Some(private.clone());
+    assert_eq!(
+        private.get(&session, RECORD).await,
+        Err(PrivateServiceError::ViewCleared)
+    );
+    assert_eq!(
+        private.list(&session, &query()).await,
+        Err(PrivateServiceError::ViewCleared)
+    );
+    // The cleared cache does not know the record: an edit needs it shown again.
+    assert_eq!(
+        private.edit(&session, RECORD, 1, "x", vec![]),
+        Err(PrivateServiceError::NotFound)
+    );
+    // The unsent mutation is still saved.
+    assert_eq!(private.phase(&session, &key).unwrap(), Phase::Reserved);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clear_at_any_point_of_a_copy_or_refresh_cancels_it() {
+    use vox_agent_desktop_tauri_lib::context_sources::{decode_draft_page, week, SourceCollector};
+    use vox_agent_desktop_tauri_lib::context_weekly_draft::{Lang, WeeklyDraft};
+    let holder = Arc::new(Mutex::new(None::<Arc<PrivateService<Store>>>));
+    let clear_on = Arc::new(Mutex::new(String::new()));
+    let (h, c) = (holder.clone(), clear_on.clone());
+    let (endpoint, _) = server(Box::new(move |line, body| {
+        if !c.lock().unwrap().is_empty() && line.starts_with(c.lock().unwrap().as_str()) {
+            if let Some(s) = h.lock().unwrap().as_ref() {
+                s.clear_view();
+            }
+        }
+        if line.starts_with("GET /v1/context-weekly-draft") {
+            (200, weekly_draft_body("2026-10-05").to_string())
+        } else if line.starts_with("POST /v1/context-private-reference-check ") {
+            (200, body_of("reference_check_current").to_string())
+        } else if line.starts_with("POST /v1/context-private ") {
+            (200, with_event(body_of("create"), &sent_event(body)))
+        } else {
+            (200, body_of("get").to_string())
+        }
+    }));
+    let service = Arc::new(PrivateService::new(endpoint, Some(Store::default())));
+    *holder.lock().unwrap() = Some(service.clone());
+    let session = Session::new(OWNER);
+    let w = week("2026-10-05").unwrap();
+    let mut reviewed = SourceCollector::new(OWNER, w.clone());
+    let request = reviewed.next_request().unwrap();
+    reviewed.apply(
+        &request,
+        decode_draft_page(weekly_draft_body("2026-10-05").to_string().as_bytes(), &w),
+    );
+    let note = vox_agent_desktop_tauri_lib::context_private::decode_record(
+        body("edit").to_string().as_bytes(),
+    )
+    .unwrap();
+    let draft = WeeklyDraft::compose(&reviewed, &[note], Lang::En).unwrap();
+
+    // Cleared while the team pages are re-read: the later reference check
+    // must not revive the copy.
+    *clear_on.lock().unwrap() = "GET /v1/context-weekly-draft".into();
+    assert_eq!(
+        service.copy_draft(&session, &draft).await.err(),
+        Some(PrivateServiceError::ViewCleared)
+    );
+    *clear_on.lock().unwrap() = "POST /v1/context-private-reference-check".into();
+    assert_eq!(
+        service.copy_draft(&session, &draft).await.err(),
+        Some(PrivateServiceError::ViewCleared)
+    );
+    *clear_on.lock().unwrap() = String::new();
+    assert!(service.copy_draft(&session, &draft).await.unwrap().is_ok());
+
+    // A send whose reply arrives after a clear still records its proof; the
+    // following refresh, cleared again, shows nothing.
+    let key = service
+        .create(&session, "synthetic note", vec![Tag::Question], None, None)
+        .unwrap();
+    *clear_on.lock().unwrap() = "POST /v1/context-private ".into();
+    assert_eq!(
+        service.step(&session, &key, false).await,
+        Err(PrivateServiceError::ViewCleared)
+    );
+    assert!(matches!(
+        service.phase(&session, &key).unwrap(),
+        Phase::Applied { .. }
+    ));
+    *clear_on.lock().unwrap() = format!("GET /v1/context-private/{RECORD}");
+    assert_eq!(
+        service.step(&session, &key, false).await,
+        Err(PrivateServiceError::ViewCleared)
+    );
+}

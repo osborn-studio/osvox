@@ -46,6 +46,9 @@ pub enum PrivateServiceError {
     JournalUnavailable,
     /// The session changed while the request was in flight; nothing applied.
     StaleIdentity,
+    /// The view was cleared (collapse, lock, sign-out) while the request was in
+    /// flight; its result is not shown. Saved mutations are unaffected.
+    ViewCleared,
     Busy,
     NotFound,
     /// The record changed since the user saw it; show the current one first.
@@ -266,6 +269,8 @@ struct Inner<S: PrivateStore> {
     /// cleanup never removes a newer operation's mark.
     in_flight: HashMap<(String, String), u64>,
     next_operation: u64,
+    /// Advanced by `clear_view`: a result started before it is never shown.
+    view_epoch: u64,
 }
 
 pub struct PrivateService<S: PrivateStore> {
@@ -306,6 +311,7 @@ impl<S: PrivateStore> PrivateService<S> {
                 cache: RecordCache::default(),
                 in_flight: HashMap::new(),
                 next_operation: 0,
+                view_epoch: 0,
             }),
         }
     }
@@ -342,9 +348,18 @@ impl<S: PrivateStore> PrivateService<S> {
         Ok(&mut inner.journal.as_mut().expect("opened above").1)
     }
 
-    /// Forget the visible state (sign-out, panel closed). Saved mutations stay.
+    /// Forget the visible plaintext (sign-out, panel collapsed, window hidden or
+    /// locked; T23b). Saved mutations stay, unsettled ones included; results
+    /// of requests started before this are dropped instead of shown.
     pub fn clear_view(&self) {
-        self.lock().cache.clear();
+        let mut inner = self.lock();
+        inner.cache.clear();
+        inner.view_epoch += 1;
+        // Decrypted mutation text goes too: the journal is closed and reopened
+        // (decrypting from the sealed store) by the next operation.
+        if let Some((_, journal)) = inner.journal.take() {
+            inner.idle_store = Some(journal.into_store());
+        }
     }
 
     /// The record the user is looking at, as last seen by this session: an
@@ -535,7 +550,7 @@ impl<S: PrivateStore> PrivateService<S> {
     ) -> Result<StepResult, PrivateServiceError> {
         let (lease, owner, token) = session.current()?;
         let slot = (owner.clone(), key.to_string());
-        let (action, request, id) = {
+        let (action, request, id, epoch) = {
             let mut inner = self.lock();
             let journal = Self::journal_for(&mut inner, &owner)?;
             let entry = journal
@@ -580,7 +595,7 @@ impl<S: PrivateStore> PrivateService<S> {
             inner.next_operation += 1;
             let id = inner.next_operation;
             inner.in_flight.insert(slot.clone(), id);
-            (action, request, id)
+            (action, request, id, inner.view_epoch)
         };
         let _flight = Flight {
             service: self,
@@ -590,7 +605,7 @@ impl<S: PrivateStore> PrivateService<S> {
         match action {
             Action::Refresh(record_id) => {
                 let record = self
-                    .get_with(session, &lease, &owner, &token, &record_id)
+                    .get_with(session, &lease, &owner, &token, &record_id, epoch)
                     .await?;
                 Ok(StepResult::Current(record))
             }
@@ -602,6 +617,23 @@ impl<S: PrivateStore> PrivateService<S> {
                     .map(|(status, body)| (*status, body.as_slice()));
                 let mut inner = self.lock();
                 let inner = &mut *inner;
+                let reopened = inner.journal.is_none() && inner.idle_store.is_some();
+                if reopened {
+                    // A clear closed the journal meanwhile: reopen it to save
+                    // what the reply proved (the cleared view stays empty).
+                    Self::journal_for(inner, &owner)?;
+                }
+                // Whoever reopened the journal, this operation still holds the
+                // request: take its entry back from the RESTARTED marking.
+                if inner.in_flight.get(&(owner.clone(), key.to_string())) == Some(&id)
+                    && matches!(action, Action::Send)
+                {
+                    if let Some((journal_owner, journal)) = inner.journal.as_mut() {
+                        if *journal_owner == owner {
+                            journal.reclaim_in_flight(&owner, key);
+                        }
+                    }
+                }
                 let Some((journal_owner, journal)) = inner.journal.as_mut() else {
                     return Err(PrivateServiceError::StaleIdentity);
                 };
@@ -614,7 +646,7 @@ impl<S: PrivateStore> PrivateService<S> {
                 // session ended meanwhile; the result is returned only to the
                 // session that asked.
                 let mut scratch = RecordCache::default();
-                let cache = if session.still_current(&lease) {
+                let cache = if session.still_current(&lease) && inner.view_epoch == epoch {
                     &mut inner.cache
                 } else {
                     &mut scratch
@@ -623,8 +655,20 @@ impl<S: PrivateStore> PrivateService<S> {
                     Action::Send => journal.finish_send(&owner, key, reply, cache),
                     _ => journal.finish_readback(&owner, key, reply, cache),
                 }?;
-                if !session.still_current(&lease) {
-                    return Err(PrivateServiceError::StaleIdentity);
+                let still_current = session.still_current(&lease);
+                if reopened || !still_current || inner.view_epoch != epoch {
+                    // The proof is saved; the view was cleared or the session
+                    // ended, so the decrypted journal does not stay in memory.
+                    if inner.view_epoch != epoch || !still_current {
+                        if let Some((_, journal)) = inner.journal.take() {
+                            inner.idle_store = Some(journal.into_store());
+                        }
+                    }
+                    return Err(if still_current {
+                        PrivateServiceError::ViewCleared
+                    } else {
+                        PrivateServiceError::StaleIdentity
+                    });
                 }
                 let phase = journal
                     .phase(&owner, key)
@@ -642,11 +686,12 @@ impl<S: PrivateStore> PrivateService<S> {
         record_id: &str,
     ) -> Result<PrivateRecord, PrivateServiceError> {
         let (lease, owner, token) = session.current()?;
-        {
+        let epoch = {
             let mut inner = self.lock();
             Self::journal_for(&mut inner, &owner)?;
-        }
-        self.get_with(session, &lease, &owner, &token, record_id)
+            inner.view_epoch
+        };
+        self.get_with(session, &lease, &owner, &token, record_id, epoch)
             .await
     }
 
@@ -658,9 +703,18 @@ impl<S: PrivateStore> PrivateService<S> {
         session: &A,
         lease: &A::Lease,
         owner: &str,
-    ) -> bool {
-        inner.journal.as_ref().map(|(o, _)| o.as_str()) == Some(owner)
-            && session.still_current(lease)
+        epoch: u64,
+    ) -> Result<(), PrivateServiceError> {
+        // A clear comes first: it also closes the journal.
+        if inner.view_epoch != epoch {
+            return Err(PrivateServiceError::ViewCleared);
+        }
+        if inner.journal.as_ref().map(|(o, _)| o.as_str()) != Some(owner)
+            || !session.still_current(lease)
+        {
+            return Err(PrivateServiceError::StaleIdentity);
+        }
+        Ok(())
     }
 
     async fn get_with<A: PrivateSession>(
@@ -670,6 +724,7 @@ impl<S: PrivateStore> PrivateService<S> {
         owner: &str,
         token: &str,
         record_id: &str,
+        epoch: u64,
     ) -> Result<PrivateRecord, PrivateServiceError> {
         let probe = PrivateMutation::Withdraw {
             record_id: record_id.to_string(),
@@ -697,9 +752,7 @@ impl<S: PrivateStore> PrivateService<S> {
             None
         };
         let mut inner = self.lock();
-        if !Self::may_commit(&inner, session, lease, owner) {
-            return Err(PrivateServiceError::StaleIdentity);
-        }
+        Self::may_commit(&inner, session, lease, owner, epoch)?;
         let Some(record) = record else {
             return Err(refused(status, &body));
         };
@@ -730,10 +783,24 @@ impl<S: PrivateStore> PrivateService<S> {
             return Err(PrivateServiceError::InvalidInput);
         }
         let (lease, owner, token) = session.current()?;
-        {
+        let epoch = {
             let mut inner = self.lock();
             Self::journal_for(&mut inner, &owner)?;
-        }
+            inner.view_epoch
+        };
+        self.reference_check_with(session, &lease, &owner, &token, sources, epoch)
+            .await
+    }
+
+    async fn reference_check_with<A: PrivateSession>(
+        &self,
+        session: &A,
+        lease: &A::Lease,
+        owner: &str,
+        token: &str,
+        sources: &[(String, u32)],
+        epoch: u64,
+    ) -> Result<crate::context_weekly_draft::PrivateCheck, PrivateServiceError> {
         let body = serde_json::json!({
             "sources": sources.iter().map(|(id, revision)| serde_json::json!({"id": id, "revision": revision})).collect::<Vec<_>>(),
         });
@@ -742,12 +809,10 @@ impl<S: PrivateStore> PrivateService<S> {
             path: "v1/context-private-reference-check".into(),
             body: Some(Zeroizing::new(serde_json::to_vec(&body).expect("json"))),
         };
-        let reply = call(&self.endpoint, &token, &request, MAX_RECORD_BYTES).await;
+        let reply = call(&self.endpoint, token, &request, MAX_RECORD_BYTES).await;
         let (status, body) = reply.ok_or(PrivateServiceError::Network)?;
         let inner = self.lock();
-        if !Self::may_commit(&inner, session, &lease, &owner) {
-            return Err(PrivateServiceError::StaleIdentity);
-        }
+        Self::may_commit(&inner, session, lease, owner, epoch)?;
         if status != 200 {
             return Err(refused(status, &body));
         }
@@ -774,6 +839,12 @@ impl<S: PrivateStore> PrivateService<S> {
         if owner != draft.owner() {
             return Err(PrivateServiceError::StaleIdentity);
         }
+        // One epoch for the whole copy: a clear at any point cancels it.
+        let epoch = {
+            let mut inner = self.lock();
+            Self::journal_for(&mut inner, &owner)?;
+            inner.view_epoch
+        };
         let mut fresh = SourceCollector::new(&owner, draft.week().clone());
         while let Some(request) = fresh.next_request() {
             let page = fetch_draft_page(
@@ -805,11 +876,13 @@ impl<S: PrivateStore> PrivateService<S> {
         let check = if refs.is_empty() {
             None
         } else {
-            Some(self.reference_check(session, &refs).await?)
+            Some(
+                self.reference_check_with(session, &lease, &owner, &token, &refs, epoch)
+                    .await?,
+            )
         };
-        if !session.still_current(&lease) {
-            return Err(PrivateServiceError::StaleIdentity);
-        }
+        let inner = self.lock();
+        Self::may_commit(&inner, session, &lease, &owner, epoch)?;
         Ok(draft.copy(&fresh, check))
     }
 
@@ -821,10 +894,11 @@ impl<S: PrivateStore> PrivateService<S> {
     ) -> Result<ListPage, PrivateServiceError> {
         let window = query.validate()?;
         let (lease, owner, token) = session.current()?;
-        {
+        let epoch = {
             let mut inner = self.lock();
             Self::journal_for(&mut inner, &owner)?;
-        }
+            inner.view_epoch
+        };
         let request = list_request(query);
         let reply = call(&self.endpoint, &token, &request, MAX_PAGE_BYTES).await;
         let (status, body) = reply.ok_or(PrivateServiceError::Network)?;
@@ -834,9 +908,7 @@ impl<S: PrivateStore> PrivateService<S> {
             None
         };
         let mut inner = self.lock();
-        if !Self::may_commit(&inner, session, &lease, &owner) {
-            return Err(PrivateServiceError::StaleIdentity);
-        }
+        Self::may_commit(&inner, session, &lease, &owner, epoch)?;
         let Some(page) = page else {
             return Err(refused(status, &body));
         };

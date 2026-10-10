@@ -64,6 +64,7 @@ test("the voice HUD gets only whitelisted permissions and no Context or credenti
     "allow-context-private-withdraw",
     "allow-context-private-kept",
     "allow-context-private-dismiss",
+    "allow-context-private-clear-view",
     "allow-save-app-settings",
     "allow-test-provider-settings",
     "allow-set-backend-base-url",

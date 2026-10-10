@@ -773,6 +773,20 @@ impl<S: PrivateStore> PrivateJournal<S> {
         self.store
     }
 
+    /// After this process reopened its own journal while a request it sent
+    /// is still in flight, the reopen marked that entry `Unknown("RESTARTED")`.
+    /// The caller, which holds that request, takes it back as `Dispatching`
+    /// so the reply can be recorded. The saved phase is already `Dispatching`.
+    pub fn reclaim_in_flight(&mut self, owner: &str, key: &str) -> bool {
+        match self.position(owner, key) {
+            Some(index) if self.entries[index].phase == Phase::Unknown("RESTARTED".into()) => {
+                self.entries[index].phase = Phase::Dispatching;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// The phase of a mutation, if this owner has it.
     pub fn phase(&self, owner: &str, key: &str) -> Option<&Phase> {
         self.entry(owner, key).map(|e| &e.phase)

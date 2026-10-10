@@ -91,6 +91,7 @@ const APP_COMMANDS: &[&str] = &[
     "context_private_withdraw",
     "context_private_kept",
     "context_private_dismiss",
+    "context_private_clear_view",
 ];
 
 fn main() {

@@ -399,6 +399,12 @@
           "markdownDescription": "Enables the context_page_records command without any pre-configured scope."
         },
         {
+          "description": "Enables the context_private_clear_view command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-private-clear-view",
+          "markdownDescription": "Enables the context_private_clear_view command without any pre-configured scope."
+        },
+        {
           "description": "Enables the context_private_create command without any pre-configured scope.",
           "type": "string",
           "const": "allow-context-private-create",
@@ -925,6 +931,12 @@
           "type": "string",
           "const": "deny-context-page-records",
           "markdownDescription": "Denies the context_page_records command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_private_clear_view command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-private-clear-view",
+          "markdownDescription": "Denies the context_private_clear_view command without any pre-configured scope."
         },
         {
           "description": "Denies the context_private_create command without any pre-configured scope.",

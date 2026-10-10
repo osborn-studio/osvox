@@ -186,3 +186,45 @@ def test_files_mode_checks_limits_before_hashing(tmp_path, monkeypatch):
         "--provider", "p", "--revision", "r", "--license", "MIT", "--out", str(tmp_path / "out.json"),
     ])
     assert code != 0 and not (tmp_path / "out.json").exists()
+
+
+def test_offline_import_and_legacy_reuse_avoid_downloads(tmp_path):
+    files = {"model.int8.onnx": b"weights" * 30, "tokens.txt": b"<unk> 0\n"}
+    folder = tmp_path / "copied"
+    folder.mkdir()
+    for name, data in files.items():
+        (folder / name).write_bytes(data)
+    manifests = tmp_path / "manifests"
+    manifests.mkdir()
+    pin_model_manifest.main([
+        "--files-dir", str(folder), "--file", "model.int8.onnx", "--file", "tokens.txt", "--base-url", HF_BASE,
+        "--id", "sensevoice-int8", "--provider", "p", "--revision", "r1", "--license", "l",
+        "--out", str(manifests / "sensevoice-int8.json"),
+    ])
+
+    def no_network(url, dest, max_bytes):
+        raise AssertionError(f"downloaded {url}")
+
+    # Offline: from the copied folder, verified, no network.
+    models = tmp_path / "models"
+    assert fetch_sherpa_model.main(["--dest", str(models), "--from", str(folder)], manifests_dir=manifests,
+                                   fetch=no_network, legacy_dirs=[]) == 0
+    assert active_revision(models, "sensevoice-int8") == "r1"
+
+    # Upgrade: an old unverified bundle with identical bytes is adopted.
+    legacy = tmp_path / "old-bundle"
+    legacy.mkdir()
+    for name, data in files.items():
+        (legacy / name).write_bytes(data)
+    fresh = tmp_path / "fresh"
+    assert fetch_sherpa_model.main(["--dest", str(fresh)], manifests_dir=manifests, fetch=no_network,
+                                   legacy_dirs=[legacy]) == 0
+    assert active_revision(fresh, "sensevoice-int8") == "r1"
+    assert sorted(p.name for p in legacy.iterdir()) == ["model.int8.onnx", "tokens.txt"], "legacy left as it was"
+
+    # A corrupted copy is refused, nothing activated.
+    (folder / "tokens.txt").write_bytes(b"truncated")
+    broken = tmp_path / "broken"
+    assert fetch_sherpa_model.main(["--dest", str(broken), "--from", str(folder)], manifests_dir=manifests,
+                                   fetch=no_network, legacy_dirs=[]) != 0
+    assert active_revision(broken, "sensevoice-int8") is None

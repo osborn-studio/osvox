@@ -250,6 +250,7 @@ pub fn run() {
             context_private_commands::context_private_withdraw,
             context_private_commands::context_private_kept,
             context_private_commands::context_private_dismiss,
+            context_private_commands::context_private_clear_view,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");

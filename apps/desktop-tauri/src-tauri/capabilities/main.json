@@ -94,6 +94,7 @@
     "allow-context-private-edit",
     "allow-context-private-withdraw",
     "allow-context-private-kept",
-    "allow-context-private-dismiss"
+    "allow-context-private-dismiss",
+    "allow-context-private-clear-view"
   ]
 }

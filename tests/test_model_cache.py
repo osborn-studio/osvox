@@ -429,3 +429,140 @@ def test_hugging_face_cdn_redirects_are_allowed():
         assert redirect_allowed(f"https://{host}/repos/x"), host
     for bad in ("https://evil.cdn.hf.co.example/x", "https://aws.cdn.hf.co.evil/x", "http://us.aws.cdn.hf.co/x"):
         assert not redirect_allowed(bad), bad
+
+
+# ---------------------------------------------------------------- T32
+
+
+def test_offline_import_installs_from_a_local_folder_and_verifies(tmp_path):
+    from engine.model_cache import local_fetcher
+
+    folder = tmp_path / "usb"
+    (folder / "sub").mkdir(parents=True)
+    for path, data in FILES.items():
+        (folder / path.rsplit("/", 1)[-1]).write_bytes(data)
+    manifest = ModelManifest.parse(json.dumps(manifest_dict()))
+    result = install(manifest, tmp_path / "models", local_fetcher(folder))
+    assert result.downloaded == 3 and verify_active(tmp_path / "models", manifest).ok
+
+    # A corrupted or truncated copy is refused and nothing is activated.
+    (folder / "tokens.txt").write_bytes(b"corrupt")
+    other = tmp_path / "models2"
+    with pytest.raises(ModelCacheError):
+        install(manifest, other, local_fetcher(folder))
+    assert active_revision(other, "sensevoice-int8") is None
+    (folder / "tokens.txt").unlink()
+    with pytest.raises(ModelCacheError, match="offline folder"):
+        install(manifest, other, local_fetcher(folder))
+
+
+def test_offline_import_refuses_links_in_the_folder(tmp_path):
+    from engine.model_cache import local_fetcher
+
+    folder = tmp_path / "usb"
+    folder.mkdir()
+    real = tmp_path / "real.txt"
+    real.write_bytes(FILES["tokens.txt"])
+    (folder / "tokens.txt").symlink_to(real)
+    for path, data in FILES.items():
+        name = path.rsplit("/", 1)[-1]
+        if name != "tokens.txt":
+            (folder / name).write_bytes(data)
+    manifest = ModelManifest.parse(json.dumps(manifest_dict()))
+    with pytest.raises(ModelCacheError):
+        install(manifest, tmp_path / "models", local_fetcher(folder))
+
+
+def test_identical_files_are_reused_instead_of_downloaded(tmp_path):
+    manifest = ModelManifest.parse(json.dumps(manifest_dict()))
+    root = tmp_path / "models"
+    install(manifest, root, Fetcher())
+    # A new revision sharing two files downloads only the changed one.
+    changed = dict(FILES, **{"tokens.txt": b"a\nb\nc\n"})
+    newer = ModelManifest.parse(json.dumps(manifest_dict(files=changed, revision="2024-08-01")))
+    fetcher = Fetcher(files=changed)
+    result = install(newer, root, fetcher)
+    assert result.downloaded == 1 and fetcher.requests[0].endswith("/tokens.txt")
+    assert result.reused_files == 2
+    assert verify_active(root, newer).ok
+
+
+def test_a_legacy_unverified_folder_is_adopted_only_when_it_matches(tmp_path):
+    manifest = ModelManifest.parse(json.dumps(manifest_dict()))
+    legacy = tmp_path / "legacy"
+    (legacy / "sub").mkdir(parents=True)
+    for path, data in FILES.items():
+        (legacy / path).write_bytes(data)
+    fetcher = Fetcher()
+    result = install(manifest, tmp_path / "models", fetcher, reuse_dirs=[legacy])
+    assert result.downloaded == 0 and result.reused_files == 3 and fetcher.requests == []
+    assert verify_active(tmp_path / "models", manifest).ok
+    assert (legacy / "tokens.txt").exists(), "the legacy folder is copied, never moved"
+
+    # A damaged legacy file is not adopted: that file is downloaded instead.
+    (legacy / "tokens.txt").write_bytes(b"damaged")
+    fetcher = Fetcher()
+    result = install(manifest, tmp_path / "other", fetcher, reuse_dirs=[legacy])
+    assert result.downloaded == 1 and fetcher.requests[0].endswith("/tokens.txt")
+
+
+def test_an_archive_source_is_not_downloaded_when_every_file_is_already_here(tmp_path):
+    blob = _archive(good_members())
+    manifest = archive_manifest(blob)
+    legacy = tmp_path / "legacy"
+    (legacy / "sub").mkdir(parents=True)
+    for path, data in FILES.items():
+        (legacy / path).write_bytes(data)
+    fetcher = Fetcher(files={"bundle.tar.bz2": blob})
+    result = install(manifest, tmp_path / "models", fetcher, reuse_dirs=[legacy])
+    assert fetcher.requests == [] and result.reused_files == 3
+    assert verify_active(tmp_path / "models", manifest).ok
+
+
+def test_reuse_and_offline_import_refuse_links_anywhere_in_the_path(tmp_path):
+    from engine.model_cache import local_fetcher
+
+    real = tmp_path / "real"
+    (real / "sub").mkdir(parents=True)
+    for path, data in FILES.items():
+        (real / path).write_bytes(data)
+    legacy = tmp_path / "legacy"
+    legacy.mkdir()
+    (legacy / "sub").symlink_to(real / "sub", target_is_directory=True)
+    for path, data in FILES.items():
+        if "/" not in path:
+            (legacy / path).write_bytes(data)
+    manifest = ModelManifest.parse(json.dumps(manifest_dict()))
+    fetcher = Fetcher()
+    install(manifest, tmp_path / "models", fetcher, reuse_dirs=[legacy])
+    # sub/config.json sits behind a linked directory: downloaded, not reused.
+    assert [u.rsplit("/", 1)[-1] for u in fetcher.requests] == ["config.json"]
+
+    offline = tmp_path / "offline-link"
+    offline.symlink_to(real, target_is_directory=True)
+    with pytest.raises(ModelCacheError, match="offline folder"):
+        install(manifest, tmp_path / "models2", local_fetcher(offline))
+
+
+def test_staging_and_retired_folders_are_never_reuse_sources(tmp_path):
+    manifest = ModelManifest.parse(json.dumps(manifest_dict()))
+    root = tmp_path / "models"
+    model_dir = root / "sensevoice-int8"
+    hidden = model_dir / ".retired-abc"
+    (hidden / "sub").mkdir(parents=True)
+    for path, data in FILES.items():
+        (hidden / path).write_bytes(data)
+    fetcher = Fetcher()
+    install(manifest, root, fetcher, reuse_dirs=[hidden, model_dir])
+    assert len(fetcher.requests) == 3
+
+
+@pytest.mark.skipif(os.name == "nt", reason="FIFOs are POSIX")
+def test_a_fifo_in_a_reuse_folder_never_hangs_the_install(tmp_path):
+    legacy = tmp_path / "legacy"
+    legacy.mkdir()
+    os.mkfifo(legacy / "tokens.txt")
+    manifest = ModelManifest.parse(json.dumps(manifest_dict()))
+    fetcher = Fetcher()
+    install(manifest, tmp_path / "models", fetcher, reuse_dirs=[legacy])
+    assert len(fetcher.requests) == 3
