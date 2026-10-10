@@ -1082,3 +1082,60 @@ async fn a_clear_at_any_point_of_a_copy_or_refresh_cancels_it() {
         Err(PrivateServiceError::ViewCleared)
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_team_only_draft_copies_after_a_fresh_read_without_a_private_journal() {
+    use vox_agent_desktop_tauri_lib::context_private_service::copy_team_draft;
+    use vox_agent_desktop_tauri_lib::context_sources::{decode_draft_page, week, SourceCollector};
+    use vox_agent_desktop_tauri_lib::context_weekly_draft::{CopyBlocked, Lang, WeeklyDraft};
+    let page = Arc::new(Mutex::new(weekly_draft_body("2026-10-05")));
+    let served = page.clone();
+    let (endpoint, _) = server(Box::new(move |line, _| {
+        assert!(
+            line.starts_with("GET /v1/context-weekly-draft?week=2026-10-05 "),
+            "{line}"
+        );
+        (200, served.lock().unwrap().to_string())
+    }));
+    let session = Session::new(OWNER);
+    let w = week("2026-10-05").unwrap();
+    let mut reviewed = SourceCollector::new(OWNER, w.clone());
+    let request = reviewed.next_request().unwrap();
+    reviewed.apply(
+        &request,
+        decode_draft_page(page.lock().unwrap().to_string().as_bytes(), &w),
+    );
+    let draft = WeeklyDraft::compose(&reviewed, &[], Lang::Zh).unwrap();
+    assert_eq!(
+        copy_team_draft(&endpoint, &session, &draft)
+            .await
+            .unwrap()
+            .unwrap()
+            .as_str(),
+        draft.text()
+    );
+    page.lock().unwrap()["sources"][0]["text"] = "changed".into();
+    assert_eq!(
+        copy_team_draft(&endpoint, &session, &draft)
+            .await
+            .unwrap()
+            .err(),
+        Some(CopyBlocked::TeamChanged)
+    );
+    session.switch(OTHER);
+    assert_eq!(
+        copy_team_draft(&endpoint, &session, &draft).await.err(),
+        Some(PrivateServiceError::StaleIdentity)
+    );
+    // A draft with private picks must go through the private check.
+    session.switch(OWNER);
+    let note = vox_agent_desktop_tauri_lib::context_private::decode_record(
+        body("edit").to_string().as_bytes(),
+    )
+    .unwrap();
+    let with_pick = WeeklyDraft::compose(&reviewed, &[note], Lang::En).unwrap();
+    assert_eq!(
+        copy_team_draft(&endpoint, &session, &with_pick).await.err(),
+        Some(PrivateServiceError::NotAllowed)
+    );
+}

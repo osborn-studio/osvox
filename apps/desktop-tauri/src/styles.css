@@ -1881,3 +1881,55 @@ details p {
     border-color: GrayText;
   }
 }
+
+/* Private notes and weekly draft (T18b-T23b): neutral list rows, no
+   decoration color; status is words in role=status lines. */
+.private-notes,
+.weekly-sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.private-note,
+.weekly-source {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-sm);
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.private-text,
+.weekly-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tag-options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+}
+
+.tag-options legend {
+  color: var(--secondary-label);
+  padding: 0;
+}
+
+.tag-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+#weekly-draft,
+.private-edit {
+  width: 100%;
+  font: inherit;
+}

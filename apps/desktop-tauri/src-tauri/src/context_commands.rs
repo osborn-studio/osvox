@@ -582,12 +582,17 @@ pub struct SignOutDto {
 pub async fn context_sign_out(
     state: State<'_, ContextState>,
     private: State<'_, crate::context_private_commands::PrivateState>,
+    weekly: State<'_, crate::context_weekly_commands::WeeklyState>,
 ) -> Result<SignOutDto, AccountError> {
     // Local sign-out (memory and credential store) completes before the
     // server is contacted; the network call cannot delay or undo it. Visible
-    // private plaintext goes with it (T23b); saved private mutations stay.
-    let ended = state.account.end(NativeSecretStore::default);
+    // private plaintext and the weekly draft go with it (T23b); saved private
+    // mutations stay.
+    // Private and weekly state go first: a copy in flight then either
+    // completed before this point or is refused.
     private.clear_view();
+    weekly.clear();
+    let ended = state.account.end(NativeSecretStore::default);
     let server_confirmed = match &ended.logout {
         Some((endpoint, token)) => crate::context_account::logout(endpoint, token).await,
         None => false,
@@ -620,6 +625,7 @@ pub struct ConversationsDto {
 pub async fn context_conversations(
     state: State<'_, ContextState>,
     private: State<'_, crate::context_private_commands::PrivateState>,
+    weekly: State<'_, crate::context_weekly_commands::WeeklyState>,
 ) -> Result<ConversationsDto, AccountError> {
     let service = state.service().map_err(|_| AccountError::NotSignedIn)?;
     match discover_for(&service).await {
@@ -651,6 +657,7 @@ pub async fn context_conversations(
                     .is_some_and(|current| Arc::ptr_eq(&current, &service))
                 {
                     private.clear_view();
+                    weekly.clear();
                 }
                 state.account.end_if(&service);
             }

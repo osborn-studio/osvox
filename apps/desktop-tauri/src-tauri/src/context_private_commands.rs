@@ -33,6 +33,27 @@ impl PrivateState {
             service.clear_view();
         }
     }
+    /// Records this session has shown, for a weekly draft's private picks.
+    pub(crate) fn shown_records<A: crate::context_private_service::PrivateSession>(
+        &self,
+        session: &A,
+        ids: &[String],
+    ) -> Result<Vec<PrivateRecord>, PrivateServiceError> {
+        self.service()?.shown_records(session, ids)
+    }
+
+    /// Copy a weekly draft with private picks (fresh team read + reference check).
+    pub(crate) async fn copy_draft<A: crate::context_private_service::PrivateSession>(
+        &self,
+        session: &A,
+        draft: &crate::context_weekly_draft::WeeklyDraft,
+    ) -> Result<
+        Result<zeroize::Zeroizing<String>, crate::context_weekly_draft::CopyBlocked>,
+        PrivateServiceError,
+    > {
+        self.service()?.copy_draft(session, draft).await
+    }
+
     fn service(&self) -> Result<Arc<PrivateService<SealedPrivateStore>>, PrivateServiceError> {
         self.service
             .get()

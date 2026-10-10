@@ -71,6 +71,11 @@ export class FakeElement {
     }
     return false;
   }
+  /** Only the universal selector, as `scrub()` uses it. */
+  querySelectorAll(selector) {
+    if (selector !== "*") throw new Error(`unsupported selector ${selector}`);
+    return this.all().slice(1);
+  }
   /** Depth-first list of this element and its descendants. */
   all() {
     return [this, ...this.children.flatMap((child) => child.all())];

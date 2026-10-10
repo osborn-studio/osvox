@@ -832,9 +832,6 @@ impl<S: PrivateStore> PrivateService<S> {
         Result<Zeroizing<String>, crate::context_weekly_draft::CopyBlocked>,
         PrivateServiceError,
     > {
-        use crate::context_sources::{
-            fetch_draft_page, CollectEvent, SourceCollector, SourceError,
-        };
         let (lease, owner, token) = session.current()?;
         if owner != draft.owner() {
             return Err(PrivateServiceError::StaleIdentity);
@@ -845,33 +842,23 @@ impl<S: PrivateStore> PrivateService<S> {
             Self::journal_for(&mut inner, &owner)?;
             inner.view_epoch
         };
-        let mut fresh = SourceCollector::new(&owner, draft.week().clone());
-        while let Some(request) = fresh.next_request() {
-            let page = fetch_draft_page(
-                &self.endpoint,
-                &token,
-                draft.week(),
-                request.cursor.as_deref(),
-            )
-            .await;
-            if !session.still_current(&lease) {
-                return Err(PrivateServiceError::StaleIdentity);
+        let fresh = match read_week_fresh(
+            &self.endpoint,
+            &token,
+            session,
+            &lease,
+            &owner,
+            draft.week(),
+        )
+        .await?
+        {
+            Ok(fresh) => fresh,
+            Err(_) => {
+                return Ok(Err(
+                    crate::context_weekly_draft::CopyBlocked::TeamCannotConfirm,
+                ))
             }
-            match fresh.apply(&request, page) {
-                CollectEvent::Appended(_) => {}
-                CollectEvent::Failed(SourceError::SignInRequired) => {
-                    return Err(PrivateServiceError::NotSignedIn)
-                }
-                CollectEvent::Failed(SourceError::Network) => {
-                    return Err(PrivateServiceError::Network)
-                }
-                CollectEvent::Failed(_) | CollectEvent::Restarted | CollectEvent::Stale => {
-                    return Ok(Err(
-                        crate::context_weekly_draft::CopyBlocked::TeamCannotConfirm,
-                    ));
-                }
-            }
-        }
+        };
         let refs = draft.private_refs();
         let check = if refs.is_empty() {
             None
@@ -953,6 +940,99 @@ fn item_matches(record: &PrivateRecord, query: &ListQuery, (start, end): (i64, i
             .as_ref()
             .is_none_or(|p| record.project_id.as_ref() == Some(p))
         && text_ok
+}
+
+/// Read every page of `week` now, for `owner`, under `lease` (T21/T22). The
+/// inner error says why the read cannot vouch for the week (a page failed or
+/// the listing moved); sign-in loss and network failure are outer errors.
+pub(crate) async fn read_week_fresh<A: PrivateSession>(
+    endpoint: &ContextEndpoint,
+    token: &str,
+    session: &A,
+    lease: &A::Lease,
+    owner: &str,
+    week: &crate::context_sources::Week,
+) -> Result<
+    Result<crate::context_sources::SourceCollector, crate::context_sources::SourceError>,
+    PrivateServiceError,
+> {
+    use crate::context_sources::{fetch_draft_page, CollectEvent, SourceCollector, SourceError};
+    let mut fresh = SourceCollector::new(owner, week.clone());
+    while let Some(request) = fresh.next_request() {
+        let page = fetch_draft_page(endpoint, token, week, request.cursor.as_deref()).await;
+        if !session.still_current(lease) {
+            return Err(PrivateServiceError::StaleIdentity);
+        }
+        match fresh.apply(&request, page) {
+            CollectEvent::Appended(_) => {}
+            CollectEvent::Failed(SourceError::SignInRequired) => {
+                return Err(PrivateServiceError::NotSignedIn)
+            }
+            CollectEvent::Failed(SourceError::Network) => return Err(PrivateServiceError::Network),
+            CollectEvent::Failed(error) => return Ok(Err(error)),
+            CollectEvent::Restarted | CollectEvent::Stale => {
+                return Ok(Err(SourceError::InvalidCursor))
+            }
+        }
+    }
+    Ok(Ok(fresh))
+}
+
+/// Copy a weekly draft without private picks (T22). Reads every page of the
+/// week again now for the signed-in owner and returns the text only if the
+/// team sources still match the draft. Drafts with private picks go through
+/// `PrivateService::copy_draft`, which also checks those revisions.
+pub async fn copy_team_draft<A: PrivateSession>(
+    endpoint: &ContextEndpoint,
+    session: &A,
+    draft: &crate::context_weekly_draft::WeeklyDraft,
+) -> Result<Result<Zeroizing<String>, crate::context_weekly_draft::CopyBlocked>, PrivateServiceError>
+{
+    if !draft.private_refs().is_empty() {
+        return Err(PrivateServiceError::NotAllowed);
+    }
+    let (lease, owner, token) = session.current()?;
+    if owner != draft.owner() {
+        return Err(PrivateServiceError::StaleIdentity);
+    }
+    let fresh =
+        match read_week_fresh(endpoint, &token, session, &lease, &owner, draft.week()).await? {
+            Ok(fresh) => fresh,
+            Err(_) => {
+                return Ok(Err(
+                    crate::context_weekly_draft::CopyBlocked::TeamCannotConfirm,
+                ))
+            }
+        };
+    if !session.still_current(&lease) {
+        return Err(PrivateServiceError::StaleIdentity);
+    }
+    Ok(draft.copy(&fresh, None))
+}
+
+/// The private records this session has shown, by id, for composing a weekly
+/// draft from the user's explicit picks.
+impl<S: PrivateStore> PrivateService<S> {
+    pub fn shown_records<A: PrivateSession>(
+        &self,
+        session: &A,
+        ids: &[String],
+    ) -> Result<Vec<PrivateRecord>, PrivateServiceError> {
+        let (_, owner, _) = session.current()?;
+        let inner = self.lock();
+        if inner.journal.as_ref().map(|(o, _)| o.as_str()) != Some(owner.as_str()) {
+            return Err(PrivateServiceError::NotFound);
+        }
+        ids.iter()
+            .map(|id| {
+                inner
+                    .cache
+                    .get(id)
+                    .cloned()
+                    .ok_or(PrivateServiceError::NotFound)
+            })
+            .collect()
+    }
 }
 
 fn list_request(query: &ListQuery) -> WireRequest {

@@ -75,3 +75,19 @@ test("every copy-gate reason and draft error has text in both languages", () => 
     }
   }
 });
+
+import { PRIVATE_ERRORS, WEEKLY_ERRORS, PANEL } from "../src/context/private-weekly.js";
+const serviceRs = read("../src-tauri/src/context_private_service.rs");
+const weeklyRs = read("../src-tauri/src/context_weekly_commands.rs");
+
+test("every private service and weekly command error has text in both languages", () => {
+  assert.deepEqual(Object.keys(PRIVATE_ERRORS).sort(), variants(serviceRs, "PrivateServiceError").sort());
+  assert.deepEqual(Object.keys(WEEKLY_ERRORS).sort(), variants(weeklyRs, "WeeklyError").sort());
+  for (const table of [PRIVATE_ERRORS, WEEKLY_ERRORS, PANEL.tags, PANEL.delivery]) {
+    for (const [key, text] of Object.entries(table)) {
+      assert.ok(text.en && text.zh && text.en !== text.zh, key);
+    }
+  }
+  const sourcesRs = read("../src-tauri/src/context_sources.rs");
+  assert.deepEqual(Object.keys(PANEL.delivery).sort(), variants(sourcesRs, "DeliveryStatus").sort());
+});

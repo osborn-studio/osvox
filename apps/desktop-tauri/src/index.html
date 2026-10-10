@@ -648,6 +648,30 @@
               <p id="context-project-note" class="inspector-copy" role="status"></p>
               <p id="context-repository-note" class="inspector-copy" role="status" aria-live="polite"></p>
             </section>
+            <section class="inspector-section" id="private-section" aria-labelledby="private-title">
+              <div class="section-heading"><h3 id="private-title" data-i18n="private.title">Private notes</h3><button id="private-refresh" class="text-button" type="button" data-i18n="private.refresh">Load this week</button></div>
+              <p class="inspector-copy" data-i18n="private.clearNotice">Unsaved private input and weekly drafts are cleared when you collapse this panel, sign out or the screen locks.</p>
+              <p id="private-unavailable" class="inspector-copy" hidden data-i18n="private.unavailable">Private notes need this device's protected key store, which is not available yet.</p>
+              <label class="field"><span data-i18n="private.label">New private note</span><textarea id="private-text" rows="3" maxlength="8192"></textarea></label>
+              <fieldset class="tag-options"><legend data-i18n="private.tags">Tags</legend><label class="tag-option"><input type="checkbox" data-private-tag="decision" /><span data-i18n="tag.decision">decision</span></label><label class="tag-option"><input type="checkbox" data-private-tag="progress" /><span data-i18n="tag.progress">progress</span></label><label class="tag-option"><input type="checkbox" data-private-tag="blocker" /><span data-i18n="tag.blocker">blocker</span></label><label class="tag-option"><input type="checkbox" data-private-tag="question" /><span data-i18n="tag.question">question</span></label><label class="tag-option"><input type="checkbox" data-private-tag="verification" /><span data-i18n="tag.verification">verification</span></label></fieldset>
+              <button id="private-save" class="button quiet" type="button" data-i18n="private.save">Save privately</button>
+              <p id="private-status" class="inspector-copy" role="status" aria-live="polite"></p>
+              <ul id="private-list" class="private-notes" aria-labelledby="private-title"></ul>
+              <p id="private-empty" class="inspector-copy" data-i18n="private.empty">No private notes loaded.</p>
+              <p id="private-omitted" class="inspector-copy" hidden data-i18n="private.omitted">Some notes are left out because you can no longer see them.</p>
+            </section>
+            <section class="inspector-section" id="weekly-section" aria-labelledby="weekly-title">
+              <div class="section-heading"><h3 id="weekly-title" data-i18n="weekly.title">Weekly draft</h3></div>
+              <p class="inspector-copy" data-i18n="weekly.boundary">Weeks run Monday to Monday in Asia/Shanghai time, as on macOS.</p>
+              <label class="field"><span data-i18n="weekly.week">Week starting (Monday)</span><input id="weekly-week" type="date" /></label>
+              <button id="weekly-load" class="button quiet" type="button" data-i18n="weekly.load">Load sources</button>
+              <p id="weekly-coverage" class="inspector-copy" role="status"></p>
+              <ul id="weekly-sources" class="weekly-sources" aria-labelledby="weekly-title"></ul>
+              <button id="weekly-compose" class="button quiet" type="button" data-i18n="weekly.compose" disabled>Write draft</button>
+              <label id="weekly-draft-field" class="field" hidden><span data-i18n="weekly.draft">Draft (you can edit it)</span><textarea id="weekly-draft" rows="8"></textarea></label>
+              <button id="weekly-copy" class="button quiet" type="button" data-i18n="weekly.copy" disabled>Check and copy</button>
+              <p id="weekly-status" class="inspector-copy" role="status" aria-live="polite"></p>
+            </section>
             <section class="inspector-section">
               <div class="section-heading"><h3 data-i18n="legend.title">What the states mean</h3></div>
               <dl class="state-legend">

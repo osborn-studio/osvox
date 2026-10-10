@@ -145,7 +145,7 @@ test("replies made before clear() are dropped, and copying re-verifies the origi
 });
 
 test("revealed originals are cleared on collapse, blur, hidden window, target switch and clear()", () => {
-  assert.match(ui, /onChange: \(_name, collapsed\) => \{\s*if \(collapsed\) hideRevealed\(\);/);
+  assert.match(ui, /onChange: \((?:_name|name), collapsed\) => \{\s*if \(collapsed\) hideRevealed\(\);/);
   assert.match(ui, /addEventListener\("blur", hideRevealed\)/);
   assert.match(ui, /visibilitychange/);
   const select = ui.slice(ui.indexOf("function selectTarget"), ui.indexOf("function updateBytes"));
@@ -153,6 +153,18 @@ test("revealed originals are cleared on collapse, blur, hidden window, target sw
   const clearBody = ui.slice(ui.indexOf("function resetView"), ui.indexOf("\n  }\n", ui.indexOf("function resetView")));
   assert.match(clearBody, /hideRevealed\(\)/);
   assert.match(ui, /clear: resetView/);
+});
+
+test("T23b: private notes and the weekly draft clear on inspector collapse, hidden window and account end, not on blur", () => {
+  assert.match(ui, /if \(collapsed && name === "inspector"\) clearPrivateSide\(\);/);
+  const hidden = ui.slice(ui.indexOf('addEventListener?.("visibilitychange"'), ui.indexOf("/** Diagnostics labels"));
+  assert.match(hidden, /clearPrivateSide\(\)/);
+  const clearBody = ui.slice(ui.indexOf("function resetView"), ui.indexOf("\n  }\n", ui.indexOf("function resetView")));
+  assert.match(clearBody, /clearPrivateSide\(\)/);
+  assert.doesNotMatch(ui, /addEventListener\("blur", clearPrivateSide\)/);
+  const clear = ui.slice(ui.indexOf("function clearPrivateSide"), ui.indexOf("\n  }\n", ui.indexOf("function clearPrivateSide")));
+  assert.match(clear, /privatePanel\?\.clear\(\)/);
+  assert.match(clear, /weeklyPanel\?\.clear\(\)/);
 });
 
 test("blur and collapse never clear team drafts or delete records", () => {

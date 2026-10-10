@@ -110,3 +110,75 @@ export function sourceError(code, lang) {
 export function canCopy(recheck) {
   return recheck === "unchanged";
 }
+
+/** `PrivateServiceError` codes (snake_case, as serde writes them). */
+export const PRIVATE_ERRORS = Object.freeze({
+  not_signed_in: L("Sign in to use private notes.", "登录后才能使用私人记录。"),
+  journal_unavailable: L(
+    "Private notes need this device's protected key store, which is not available yet.",
+    "私人记录需要本机受保护的密钥存储，目前尚不可用。",
+  ),
+  stale_identity: L("The account changed; nothing from the earlier account is shown.", "账号已变化，之前账号的内容不会显示。"),
+  view_cleared: L("The panel was cleared; load again to see your notes.", "面板已清空，请重新加载查看记录。"),
+  busy: L("This note is already being saved.", "这条记录正在保存。"),
+  not_found: L("Load your notes again first.", "请先重新加载你的记录。"),
+  stale_revision: STALE_REVISION,
+  not_allowed: L("That is not possible for this note now.", "这条记录现在不能这样操作。"),
+  invalid_input: L("Check the text (1–8192 characters) and tags.", "请检查文字（1–8192 字）和标签。"),
+  journal: L("This device could not save the note. Your text is kept.", "本机未能保存这条记录，文字已保留。"),
+  refused: L("The server refused this request.", "服务器拒绝了这个请求。"),
+  invalid_response: L("The server's reply was invalid and was not shown.", "服务器回复无效，未显示。"),
+  network: L("No connection to the server.", "无法连接服务器。"),
+});
+
+/** `WeeklyError` codes. */
+export const WEEKLY_ERRORS = Object.freeze({
+  not_signed_in: L("Sign in to load your weekly sources.", "登录后才能加载周报来源。"),
+  invalid_week: L("Choose a Monday from 1992 onward.", "请选择 1992 年以后的星期一。"),
+  not_loaded: L("Load the week's sources first.", "请先加载本周来源。"),
+  stale: L("The panel was cleared or the account changed; load again.", "面板已清空或账号已变化，请重新加载。"),
+  sources: L("The sources could not be read.", "无法读取来源。"),
+  draft: L("The draft could not be written.", "无法生成草稿。"),
+  private: L("Your private notes could not be checked.", "无法核对你的私人记录。"),
+  clipboard: L("Could not copy to the clipboard.", "无法复制到剪贴板。"),
+});
+
+export function privateError(error, lang) {
+  return pick(PRIVATE_ERRORS[error?.error] ?? PRIVATE_ERRORS.invalid_response, lang);
+}
+
+export function weeklyError(error, lang) {
+  if (error?.error === "draft" && DRAFT_ERRORS[error.detail]) return pick(DRAFT_ERRORS[error.detail], lang);
+  if (error?.error === "private") return privateError(error.detail, lang);
+  return pick(WEEKLY_ERRORS[error?.error] ?? WEEKLY_ERRORS.sources, lang);
+}
+
+/** Labels the two panels render at run time. */
+export const PANEL = Object.freeze({
+  saved: L("Saved", "已保存"),
+  edit: L("Edit", "编辑"),
+  editLabel: L("Edit this private note", "编辑这条私人记录"),
+  saveEdit: L("Save edit", "保存修改"),
+  cancel: L("Cancel", "取消"),
+  withdraw: L("Withdraw", "撤回"),
+  confirmWithdraw: L("Confirm withdraw", "确认撤回"),
+  include: L("Use in weekly draft", "用于周报草稿"),
+  includeSource: L("Include this source in the draft", "将此来源加入草稿"),
+  copied: L("Copied. Sources were checked just now.", "已复制，来源刚刚核对过。"),
+  counts: L("{included} included · {excluded} excluded · {pages} pages", "已含 {included} · 已排除 {excluded} · {pages} 页"),
+  tags: Object.freeze({
+    decision: L("decision", "决定"),
+    progress: L("progress", "进展"),
+    blocker: L("blocker", "阻碍"),
+    question: L("question", "问题"),
+    verification: L("verification", "核实"),
+  }),
+  delivery: Object.freeze({
+    pending: L("queued", "排队中"),
+    sending: L("sending", "发送中"),
+    unknown: L("result unknown", "结果未知"),
+    delivered: L("delivered", "已投递"),
+    blocked: L("blocked", "被阻止"),
+    rejected: L("rejected", "被拒绝"),
+  }),
+});

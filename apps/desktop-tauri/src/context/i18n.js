@@ -179,6 +179,33 @@ export const STRINGS = Object.freeze({
   "conversations.group": L("Group", "群"),
   "conversations.canSend": L("can send text", "可发送文字"),
   "conversations.viewOnly": L("view only", "仅查看"),
+  "private.title": L("Private notes", "私人记录"),
+  "private.refresh": L("Load this week", "加载本周"),
+  "private.clearNotice": L(
+    "Unsaved private input and weekly drafts are cleared when you collapse this panel, sign out or the screen locks.",
+    "收起此面板、退出登录或锁屏时，未保存的私人输入和周报草稿会清空。",
+  ),
+  "private.unavailable": L(
+    "Private notes need this device's protected key store, which is not available yet.",
+    "私人记录需要本机受保护的密钥存储，目前尚不可用。",
+  ),
+  "private.label": L("New private note", "新私人记录"),
+  "private.tags": L("Tags", "标签"),
+  "private.save": L("Save privately", "私人保存"),
+  "private.empty": L("No private notes loaded.", "尚未加载私人记录。"),
+  "private.omitted": L("Some notes are left out because you can no longer see them.", "部分记录你已无权查看，未显示。"),
+  "tag.decision": L("decision", "决定"),
+  "tag.progress": L("progress", "进展"),
+  "tag.blocker": L("blocker", "阻碍"),
+  "tag.question": L("question", "问题"),
+  "tag.verification": L("verification", "核实"),
+  "weekly.title": L("Weekly draft", "周报草稿"),
+  "weekly.boundary": L("Weeks run Monday to Monday in Asia/Shanghai time, as on macOS.", "周界按 Asia/Shanghai 时间周一至下周一计算，与 macOS 一致。"),
+  "weekly.week": L("Week starting (Monday)", "周起始日（星期一）"),
+  "weekly.load": L("Load sources", "加载来源"),
+  "weekly.compose": L("Write draft", "生成草稿"),
+  "weekly.draft": L("Draft (you can edit it)", "草稿（可编辑）"),
+  "weekly.copy": L("Check and copy", "核对并复制"),
 });
 
 const STORAGE_KEY = "vox-agent.context.language";

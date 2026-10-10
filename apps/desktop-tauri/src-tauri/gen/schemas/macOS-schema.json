@@ -495,6 +495,42 @@
           "markdownDescription": "Enables the context_submit_record command without any pre-configured scope."
         },
         {
+          "description": "Enables the context_weekly_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-weekly-clear",
+          "markdownDescription": "Enables the context_weekly_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_weekly_compose command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-weekly-compose",
+          "markdownDescription": "Enables the context_weekly_compose command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_weekly_copy command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-weekly-copy",
+          "markdownDescription": "Enables the context_weekly_copy command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_weekly_edit command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-weekly-edit",
+          "markdownDescription": "Enables the context_weekly_edit command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_weekly_exclude command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-weekly-exclude",
+          "markdownDescription": "Enables the context_weekly_exclude command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_weekly_load command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-weekly-load",
+          "markdownDescription": "Enables the context_weekly_load command without any pre-configured scope."
+        },
+        {
           "description": "Enables the copy_text command without any pre-configured scope.",
           "type": "string",
           "const": "allow-copy-text",
@@ -1027,6 +1063,42 @@
           "type": "string",
           "const": "deny-context-submit-record",
           "markdownDescription": "Denies the context_submit_record command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_weekly_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-weekly-clear",
+          "markdownDescription": "Denies the context_weekly_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_weekly_compose command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-weekly-compose",
+          "markdownDescription": "Denies the context_weekly_compose command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_weekly_copy command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-weekly-copy",
+          "markdownDescription": "Denies the context_weekly_copy command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_weekly_edit command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-weekly-edit",
+          "markdownDescription": "Denies the context_weekly_edit command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_weekly_exclude command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-weekly-exclude",
+          "markdownDescription": "Denies the context_weekly_exclude command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_weekly_load command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-weekly-load",
+          "markdownDescription": "Denies the context_weekly_load command without any pre-configured scope."
         },
         {
           "description": "Denies the copy_text command without any pre-configured scope.",

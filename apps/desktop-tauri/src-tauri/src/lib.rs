@@ -18,6 +18,7 @@ pub mod context_service;
 pub mod context_session;
 pub mod context_sources;
 pub mod context_transport;
+pub mod context_weekly_commands;
 pub mod context_weekly_draft;
 pub mod context_wire;
 mod contracts;
@@ -134,6 +135,7 @@ pub fn run() {
         .manage(AppState::default())
         .manage(context_state())
         .manage(context_private_commands::PrivateState::default())
+        .manage(context_weekly_commands::WeeklyState::default())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -251,6 +253,12 @@ pub fn run() {
             context_private_commands::context_private_kept,
             context_private_commands::context_private_dismiss,
             context_private_commands::context_private_clear_view,
+            context_weekly_commands::context_weekly_load,
+            context_weekly_commands::context_weekly_exclude,
+            context_weekly_commands::context_weekly_compose,
+            context_weekly_commands::context_weekly_edit,
+            context_weekly_commands::context_weekly_copy,
+            context_weekly_commands::context_weekly_clear,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");

@@ -95,6 +95,12 @@
     "allow-context-private-withdraw",
     "allow-context-private-kept",
     "allow-context-private-dismiss",
-    "allow-context-private-clear-view"
+    "allow-context-private-clear-view",
+    "allow-context-weekly-load",
+    "allow-context-weekly-exclude",
+    "allow-context-weekly-compose",
+    "allow-context-weekly-edit",
+    "allow-context-weekly-copy",
+    "allow-context-weekly-clear"
   ]
 }

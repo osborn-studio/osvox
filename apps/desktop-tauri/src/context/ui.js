@@ -4,6 +4,8 @@ import { ENDS_ACCOUNT, accountError, accountView, renderConversations, signOutMe
 import { createComposer, isSubmitShortcut, utf8Bytes, MAX_TEXT_BYTES } from "./composer.js";
 import { createPaneController, paneForShortcut } from "./layout.js";
 import { readLanguage, t, translateStatic, writeLanguage } from "./i18n.js";
+import { createPrivatePanel } from "./private-panel.js";
+import { createWeeklyPanel } from "./weekly-panel.js";
 import { composerMessage } from "./status-copy.js";
 import { COORDINATOR_TARGET, GROUP_TARGET, agentTarget, sameTarget } from "./targets.js";
 import {
@@ -80,6 +82,17 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     hideAllOriginals(el.records);
   }
 
+  // T23b: private notes and the weekly draft are cleared, in the page and in
+  // Rust, when the panel collapses, the window is hidden or locked, or the
+  // account ends (product design 3.2: not on a mere window switch). Saved
+  // private mutations stay.
+  let privatePanel = null;
+  let weeklyPanel = null;
+  function clearPrivateSide() {
+    privatePanel?.clear();
+    weeklyPanel?.clear();
+  }
+
   const panes = createPaneController({
     root: el.root,
     panes: {
@@ -87,11 +100,48 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       inspector: { panel: el.inspector, toggle: el.toggleInspector },
     },
     storage,
-    onChange: (_name, collapsed) => {
+    onChange: (name, collapsed) => {
       if (collapsed) hideRevealed();
+      if (collapsed && name === "inspector") clearPrivateSide();
     },
   });
   const composer = createComposer({ invoke });
+  privatePanel = createPrivatePanel({
+    doc,
+    invoke,
+    lang: () => lang,
+    el: {
+      text: byId(doc, "private-text"),
+      tags: [...(doc.querySelectorAll?.("[data-private-tag]") ?? [])].map((box) => {
+        box.dataset.tag = box.getAttribute("data-private-tag");
+        return box;
+      }),
+      save: byId(doc, "private-save"),
+      refresh: byId(doc, "private-refresh"),
+      status: byId(doc, "private-status"),
+      list: byId(doc, "private-list"),
+      empty: byId(doc, "private-empty"),
+      omitted: byId(doc, "private-omitted"),
+      unavailable: byId(doc, "private-unavailable"),
+    },
+  });
+  weeklyPanel = createWeeklyPanel({
+    doc,
+    invoke,
+    lang: () => lang,
+    privatePicks: () => privatePanel.picks(),
+    el: {
+      week: byId(doc, "weekly-week"),
+      load: byId(doc, "weekly-load"),
+      coverage: byId(doc, "weekly-coverage"),
+      list: byId(doc, "weekly-sources"),
+      compose: byId(doc, "weekly-compose"),
+      draft: byId(doc, "weekly-draft"),
+      draftField: byId(doc, "weekly-draft-field"),
+      copy: byId(doc, "weekly-copy"),
+      status: byId(doc, "weekly-status"),
+    },
+  });
   let target = GROUP_TARGET;
   let records = [];
   let summary = { configured: false, signedIn: false, destinations: [] };
@@ -595,7 +645,10 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   listen(RECORD_EVENT, (event) => refreshRecord(event?.payload?.eventId));
   doc.defaultView?.addEventListener("blur", hideRevealed);
   doc.addEventListener?.("visibilitychange", () => {
-    if (doc.visibilityState === "hidden") hideRevealed();
+    if (doc.visibilityState === "hidden") {
+      hideRevealed();
+      clearPrivateSide();
+    }
   });
 
   /** Diagnostics labels: never paths, tokens, text or server bodies. */
@@ -664,6 +717,8 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     renderConversationList();
     setAccountNote(accountNote);
     setConversationsNote(conversationsNote);
+    privatePanel.render();
+    weeklyPanel.render();
   }
 
   el.language.addEventListener("change", () => setLanguage(el.language.value));
@@ -682,6 +737,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   /** Clear drafts and visible records (sign-out or identity change). */
   function resetView() {
     hideRevealed();
+    clearPrivateSide();
     viewEpoch += 1;
     latest.clear();
     catalogTicket += 1;

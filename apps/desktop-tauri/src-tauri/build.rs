@@ -92,6 +92,12 @@ const APP_COMMANDS: &[&str] = &[
     "context_private_kept",
     "context_private_dismiss",
     "context_private_clear_view",
+    "context_weekly_load",
+    "context_weekly_exclude",
+    "context_weekly_compose",
+    "context_weekly_edit",
+    "context_weekly_copy",
+    "context_weekly_clear",
 ];
 
 fn main() {
