@@ -15,6 +15,7 @@ import signal
 import socket
 import stat
 import subprocess
+import sys
 import time
 import uuid
 
@@ -86,6 +87,14 @@ def qualify(base, receipt):
     if (helper_stat.st_uid != 0 or helper_stat.st_mode & 0o022
             or not helper_stat.st_mode & stat.S_ISUID or SOFTNET.is_symlink()):
         raise RuntimeError("Network helper must be root-owned, setuid and not writable")
+    # Verify every uncompressed disk layer and NVRAM before executing image code.
+    verification = subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("verify_macos_base.py")),
+         "--base", base], env=environment(), capture_output=True, text=True,
+        check=True, timeout=900,
+    )
+    receipt["base_image_verification"] = json.loads(verification.stdout)
+    receipt["probe_script_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     receipt["passes"] = []
     canary = "osvox-isolation-" + uuid.uuid4().hex
     listener = socket.socket()
@@ -139,6 +148,9 @@ for service in services:
 with urllib.request.urlopen('https://api.github.com/zen',timeout=15) as response:
     assert response.status == 200
     response.read(4096)
+swift_version=subprocess.check_output(['/usr/bin/swift','--version'],text=True).strip()
+sdk_version=subprocess.check_output(['/usr/bin/xcrun','--sdk','macosx','--show-sdk-version'],text=True).strip()
+runner_version=subprocess.check_output(['/Users/admin/actions-runner/bin/Runner.Listener','--version'],text=True).strip()
 gateway=subprocess.check_output(['/sbin/route','-n','get','default'],text=True)
 gateway=[x.split(':',1)[1].strip() for x in gateway.splitlines() if 'gateway:' in x][0]
 denied=[]
@@ -158,7 +170,7 @@ else:
     raise RuntimeError('IPv6 path bypasses IPv4 isolation policy')
 finally:
     v6.close()
-print(json.dumps({{'files_unshared':True,'denied_targets':denied,'ipv6_unavailable':True,'public_https_available':True}}))
+print(json.dumps({{'files_unshared':True,'denied_targets':denied,'ipv6_unavailable':True,'public_https_available':True,'swift_version':swift_version,'sdk_version':sdk_version,'runner_version':runner_version}}))
 """
                 result = guest(name, code, timeout=30)
                 if len(result.stdout) > 32768:
@@ -195,6 +207,9 @@ print(json.dumps({{'files_unshared':True,'denied_targets':denied,'ipv6_unavailab
 
 
 def main():
+    def terminate(signum, frame):
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, terminate)
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True, choices=[BASE_NAME])
     args = parser.parse_args()

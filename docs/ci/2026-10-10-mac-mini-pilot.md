@@ -117,8 +117,45 @@ reports the documented AGENTS/CLAUDE direction as a known false positive; neithe
 instruction file was changed. Loop uses a separate OSSTACK_HOME because this CLI
 checkout is not declared as the stable control-plane deployment.
 
-Organization Actions net usage readback was $186.01 on October 10. No osvox runs
+Organization Actions net usage readback was $186.70 on October 10. No osvox runs
 were queued or active at that readback. Other repositories' inflight reservations
 and billing lag must be reconciled before cloud comparisons/dispatches. Existing
 shared $200 hard cap and Windows $185 cutoff remain unchanged. No workflow push,
 PR, dispatch, production deployment or published asset was created by this pilot.
+
+## Resumable transport and qualification preparation
+
+The native Tart pull remained at 0% with repeated connection-loss errors. It was
+stopped only after snapshots of its owned partial image were preserved. A second
+native attempt at concurrency 16 also stalled and was stopped with another
+snapshot. Neither original pull remains running.
+
+`scripts/ci/pull_pinned_macos_image.py` now downloads the same pinned public GHCR
+manifest's 72 unique blobs (26,897,076,025 bytes) with bounded curl retries,
+persistent partial files and size/SHA-256 checks. Anonymous registry credentials
+are passed through stdin, never command arguments or logs. After every blob is
+verified, a temporary read-only loopback OCI endpoint lets official Tart assemble
+the unchanged manifest. HTTP without TLS is restricted to 127.0.0.1; original
+public downloads remain HTTPS. Raw disk chunks and NVRAM are separately verified
+against pinned upstream digests before the first guest can boot.
+
+The finite download worker was launched with `--workers 24 --qualify-after-pull`.
+It may perform only image assembly and local two-guest qualification after
+successful download. It cannot register a runner, push workflows, dispatch CI or
+enable production routing. Slow CDN transfers remain the immediate dependency;
+partial bytes survive retry exhaustion for an explicit later resume.
+
+Three unpublished branch-only qualification workflows cover intentional failure,
+running-job cancellation and hosted fallback. The one-off JIT controller accepts
+only an exact allowed workflow/run label, keeps administrative credentials on the
+host, verifies group/repository restrictions and checks the runner version before
+and after the job. It attempts guest, client and exact JIT lease cleanup even when
+an earlier cleanup fails. Incomplete cleanup invalidates qualification. This is
+not the persistent production controller; crash recovery, service identity,
+real GitHub acceptance and same-SHA Python/Swift equivalence remain open.
+
+41 local tests and Ruff passed through osstack Loop after these changes. All three
+workflow YAML files parse. Trigger inspection confirms the existing Verify runs
+only on main pushes and pull requests; Release DMG runs on version tags/manual
+invocation. No qualification workflow has been pushed or executed. Synthetic
+unit tests are not evidence of real VM isolation or GitHub conclusions.

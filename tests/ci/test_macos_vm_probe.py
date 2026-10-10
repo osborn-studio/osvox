@@ -103,3 +103,20 @@ def test_personal_base_is_not_cloned(monkeypatch):
     with pytest.raises(ValueError, match="personal base"):
         probe.qualify("personal-development", {})
     call.assert_not_called()
+
+
+def test_failed_image_verification_prevents_any_vm_boot(monkeypatch):
+    payload = b'synthetic trusted helper'
+    helper = Mock()
+    helper.read_bytes.return_value = payload
+    helper.stat.return_value = SimpleNamespace(st_uid=0, st_mode=0o104750)
+    helper.is_symlink.return_value = False
+    monkeypatch.setattr(probe, 'SOFTNET', helper)
+    monkeypatch.setattr(probe, 'SOFTNET_SHA256', probe.hashlib.sha256(payload).hexdigest())
+    verify = Mock(side_effect=subprocess.CalledProcessError(1, 'image-verifier'))
+    monkeypatch.setattr(probe.subprocess, 'run', verify)
+    call = Mock()
+    monkeypatch.setattr(probe, 'call', call)
+    with pytest.raises(subprocess.CalledProcessError):
+        probe.qualify(probe.BASE_NAME, {})
+    call.assert_not_called()

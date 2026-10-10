@@ -1,0 +1,24 @@
+name: macOS Runner qualification failure
+on:
+  push:
+    branches: [codex/osvox-macos-ci-pilot]
+    paths: [.github/workflows/macos-runner-qualification-failure.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    timeout-minutes: 12
+    runs-on:
+      group: osvox-macos-isolated
+      labels:
+        - self-hosted
+        - macOS
+        - ARM64
+        - osvox-qualification
+        - osvox-run-${{ github.run_id }}
+    steps:
+      - name: Synthetic failure probe
+        shell: bash
+        run: |
+          echo "Synthetic intentional failure"
+          exit 37
