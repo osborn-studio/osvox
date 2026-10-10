@@ -132,3 +132,44 @@ def test_pinning_checks_limits_before_reading(tmp_path, monkeypatch):
         "--revision", "r", "--license", "l", "--strip-prefix", PREFIX, "--out", str(out),
     ])
     assert code != 0 and not out.exists()
+
+
+HF_BASE = "https://huggingface.co/owner/repo/resolve/0123456789abcdef0123456789abcdef01234567/"
+
+
+def test_pinning_single_files_writes_a_files_manifest(tmp_path):
+    folder = tmp_path / "downloaded"
+    folder.mkdir()
+    (folder / "model.int8.onnx").write_bytes(b"weights" * 10)
+    (folder / "tokens.txt").write_bytes(b"<unk> 0\n")
+    out = tmp_path / "sensevoice-int8.json"
+    code = pin_model_manifest.main([
+        "--files-dir", str(folder), "--file", "tokens.txt", "--file", "model.int8.onnx",
+        "--base-url", HF_BASE, "--id", "sensevoice-int8", "--provider", "sherpa-sensevoice",
+        "--revision", "2024-07-17", "--license", "FunASR-Model-License", "--out", str(out),
+    ])
+    assert code == 0
+    manifest = ModelManifest.parse(out.read_text())
+    assert manifest.source == {"kind": "files", "baseUrl": HF_BASE}
+    assert [(f.path, f.size) for f in manifest.files] == [("model.int8.onnx", 70), ("tokens.txt", 8)]
+    assert manifest.files[1].sha256 == hashlib.sha256(b"<unk> 0\n").hexdigest()
+
+
+def test_pinning_files_refuses_links_missing_files_and_both_modes(tmp_path):
+    folder = tmp_path / "downloaded"
+    folder.mkdir()
+    (folder / "real.bin").write_bytes(b"x")
+    (folder / "link.bin").symlink_to(folder / "real.bin")
+    base = ["--base-url", HF_BASE, "--id", "silero-vad", "--provider", "p", "--revision", "r",
+            "--license", "MIT", "--out", str(tmp_path / "out.json")]
+    for extra in (["--file", "link.bin"], ["--file", "missing.bin"], ["--file", "../real.bin"]):
+        assert pin_model_manifest.main(["--files-dir", str(folder), *extra, *base]) != 0
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_the_shipped_manifests_pin_the_sherpa_models():
+    manifests = Path(fetch_sherpa_model.MANIFESTS_DIR)
+    for model_id in (fetch_sherpa_model.SENSEVOICE_CACHE_ID, fetch_sherpa_model.SILERO_VAD_CACHE_ID):
+        manifest = ModelManifest.parse((manifests / f"{model_id}.json").read_text(encoding="utf-8"))
+        assert manifest.id == model_id
+        assert manifest.source["kind"] == "files"

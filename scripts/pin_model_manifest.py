@@ -1,7 +1,9 @@
 """Write a schema-1 model manifest from a locally downloaded archive.
 
-Operator tool for T31. It never downloads: fetch the release archive yourself,
-inspect it, then pin it so installs are verified byte for byte.
+Operator tool for T31. It never downloads: fetch the release archive or the
+single files yourself, inspect them, then pin them so installs are verified
+byte for byte. Files mode (`--files-dir`, `--file`, `--base-url`) pins single
+files fetched from `<base-url><name>`; prefer a base URL pinned to a commit.
 
 Usage:
   .venv/bin/python scripts/pin_model_manifest.py --archive bundle.tar.bz2 \\
@@ -18,6 +20,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import stat
 import sys
 import tarfile
 from pathlib import Path
@@ -72,10 +76,28 @@ def _archive_entries(archive: Path, prefix: str) -> list[dict]:
     return entries
 
 
+def _file_entries(folder: Path, names: list[str]) -> list[dict]:
+    """Size and SHA-256 of downloaded single files (regular files only)."""
+    entries = []
+    for name in names:
+        if "/" in name or "\\" in name or name in (".", ".."):
+            raise ModelCacheError(f"file name must be a plain name: {name}")
+        path = folder / name
+        info = os.lstat(path)
+        if not stat.S_ISREG(info.st_mode):
+            raise ModelCacheError(f"not a regular file: {name}")
+        entries.append({"path": name, "size": info.st_size, "sha256": _sha256(path)})
+    return entries
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--archive", required=True, type=Path)
-    parser.add_argument("--url", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--archive", type=Path, help="pin every regular file of a downloaded archive")
+    mode.add_argument("--files-dir", type=Path, help="pin downloaded single files from this folder")
+    parser.add_argument("--url", help="archive URL (with --archive)")
+    parser.add_argument("--file", action="append", default=[], help="file name in --files-dir (repeatable)")
+    parser.add_argument("--base-url", help="URL prefix the files are fetched from (with --files-dir)")
     parser.add_argument("--id", required=True)
     parser.add_argument("--provider", required=True)
     parser.add_argument("--architecture", default="any")
@@ -85,10 +107,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args(argv)
 
-    prefix = args.strip_prefix.strip("/")
-    prefix = f"{prefix}/" if prefix else ""
     try:
-        files = _archive_entries(args.archive, prefix)
+        if args.archive is not None:
+            if not args.url or args.file or args.base_url:
+                raise ModelCacheError("--archive needs --url and takes no --file/--base-url")
+            prefix = args.strip_prefix.strip("/")
+            prefix = f"{prefix}/" if prefix else ""
+            files = _archive_entries(args.archive, prefix)
+            source = {
+                "kind": "archive",
+                "url": args.url,
+                "size": args.archive.stat().st_size,
+                "sha256": _sha256(args.archive),
+                "stripPrefix": prefix,
+            }
+        else:
+            if not args.file or not args.base_url or args.url or args.strip_prefix:
+                raise ModelCacheError("--files-dir needs --file and --base-url")
+            files = _file_entries(args.files_dir, args.file)
+            source = {"kind": "files", "baseUrl": args.base_url}
         manifest = {
             "schema": 1,
             "id": args.id,
@@ -96,13 +133,7 @@ def main(argv: list[str] | None = None) -> int:
             "architecture": args.architecture,
             "revision": args.revision,
             "license": args.license,
-            "source": {
-                "kind": "archive",
-                "url": args.url,
-                "size": args.archive.stat().st_size,
-                "sha256": _sha256(args.archive),
-                "stripPrefix": prefix,
-            },
+            "source": source,
             "files": sorted(files, key=lambda e: e["path"].encode()),
             "digest": canonical_digest(files),
         }

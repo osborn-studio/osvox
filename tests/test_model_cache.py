@@ -420,3 +420,12 @@ def test_the_pointer_is_written_with_a_single_lf(tmp_path):
     manifest = ModelManifest.parse(json.dumps(manifest_dict()))
     install(manifest, tmp_path, Fetcher())
     assert (tmp_path / "sensevoice-int8" / "ACTIVE").read_bytes() == b"2024-07-17\n"
+
+
+def test_hugging_face_cdn_redirects_are_allowed():
+    from engine.model_cache import redirect_allowed
+
+    for host in ("us.aws.cdn.hf.co", "eu.aws.cdn.hf.co", "cdn-lfs.hf.co", "cas-bridge.xethub.hf.co"):
+        assert redirect_allowed(f"https://{host}/repos/x"), host
+    for bad in ("https://evil.cdn.hf.co.example/x", "https://aws.cdn.hf.co.evil/x", "http://us.aws.cdn.hf.co/x"):
+        assert not redirect_allowed(bad), bad

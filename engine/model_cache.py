@@ -47,6 +47,7 @@ _ALLOWED_HOSTS = ("https://github.com/", "https://huggingface.co/", "https://mod
 _REDIRECT_HOSTS = {
     "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
     "huggingface.co", "cdn-lfs.huggingface.co", "cdn-lfs-us-1.huggingface.co", "cas-bridge.xethub.hf.co",
+    "cdn-lfs.hf.co", "us.aws.cdn.hf.co", "eu.aws.cdn.hf.co",
     "modelscope.cn",
 }
 
