@@ -5,6 +5,8 @@
     "<id-N>": "server-generated identifier, stable within this fixture",
     "<timestamp>": "server wall-clock ISO-8601 time",
     "<cursor>": "opaque pagination cursor; pass back unchanged",
+    "<epoch-ms>": "server time in epoch milliseconds, as a decimal string",
+    "<revision>": "opaque authorization revision of a history traversal",
     "<week-monday>": "Monday of the requested Asia/Shanghai week (YYYY-MM-DD)"
   },
   "private": {
@@ -1027,6 +1029,125 @@
           "status": 404,
           "body": {
             "detail": "RECEIPT_NOT_FOUND"
+          },
+          "cache_control": "no-store"
+        }
+      },
+      {
+        "name": "history_own_first_page",
+        "request": {
+          "method": "GET",
+          "path": "/v1/conversations/<id-4>/messages",
+          "auth": "owner",
+          "query": {
+            "pageSize": "1"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "translationCapability": "explicit_per_item",
+            "conversationId": "<id-4>",
+            "mode": "own_submissions",
+            "policyRevision": "<revision>",
+            "items": [
+              {
+                "messageId": null,
+                "eventId": "conv-3",
+                "source": "submission",
+                "text": "synthetic conv-3",
+                "createdAt": "<epoch-ms>",
+                "updatedAt": "<epoch-ms>",
+                "deleted": false,
+                "updated": false,
+                "placeholder": false,
+                "authorKind": "vox",
+                "authorId": "<id-2>",
+                "authorName": "Alice",
+                "status": "pending",
+                "modelTranslationAllowed": true
+              }
+            ],
+            "nextCursor": "<cursor>",
+            "hasMore": true
+          },
+          "cache_control": "no-store"
+        },
+        "note": "Group without a shared-read policy: own submissions only, not group history."
+      },
+      {
+        "name": "history_own_next_page",
+        "request": {
+          "method": "GET",
+          "path": "/v1/conversations/<id-4>/messages",
+          "auth": "owner",
+          "query": {
+            "pageSize": "1",
+            "cursor": "<cursor>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "translationCapability": "explicit_per_item",
+            "conversationId": "<id-4>",
+            "mode": "own_submissions",
+            "policyRevision": "<revision>",
+            "items": [
+              {
+                "messageId": null,
+                "eventId": "conv-2",
+                "source": "submission",
+                "text": "synthetic conv-2",
+                "createdAt": "<epoch-ms>",
+                "updatedAt": "<epoch-ms>",
+                "deleted": false,
+                "updated": false,
+                "placeholder": false,
+                "authorKind": "vox",
+                "authorId": "<id-2>",
+                "authorName": "Alice",
+                "status": "pending",
+                "modelTranslationAllowed": true
+              }
+            ],
+            "nextCursor": null,
+            "hasMore": false
+          },
+          "cache_control": "no-store"
+        }
+      },
+      {
+        "name": "history_cursor_consumed",
+        "request": {
+          "method": "GET",
+          "path": "/v1/conversations/<id-4>/messages",
+          "auth": "owner",
+          "query": {
+            "pageSize": "1",
+            "cursor": "<cursor>"
+          }
+        },
+        "response": {
+          "status": 409,
+          "body": {
+            "detail": "INVALID_CURSOR"
+          },
+          "cache_control": "no-store"
+        },
+        "note": "A cursor is single use; the client restarts from the first page."
+      },
+      {
+        "name": "history_forged_conversation",
+        "request": {
+          "method": "GET",
+          "path": "/v1/conversations/fc_forged/messages",
+          "auth": "owner"
+        },
+        "response": {
+          "status": 403,
+          "body": {
+            "detail": "CONVERSATION_DENIED"
           },
           "cache_control": "no-store"
         }

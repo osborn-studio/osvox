@@ -59,6 +59,10 @@ class Normalizer:
         if isinstance(value, str):
             if key in {"nextCursor", "cursor"}:
                 return "<cursor>"
+            if key in {"createdAt", "updatedAt"} and value.isdigit():
+                return "<epoch-ms>"
+            if key == "policyRevision":
+                return "<revision>"
             if key == "week" and _WEEK.match(value):
                 try:
                     is_monday = datetime.fromisoformat(value).weekday() == 0
@@ -223,9 +227,9 @@ def _conversations(normalize):
             service.provider = Provider()
             headers = {"owner": {"Authorization": "Bearer " + login(service)["token"]}, "none": {}}
 
-            def call(name, method, path, request=None, auth="owner", note=None):
-                response = http.request(method, path, headers=headers[auth], json=request)
-                cases.append(_record(normalize, name, method, path, response, request, auth, note))
+            def call(name, method, path, request=None, auth="owner", note=None, params=None):
+                response = http.request(method, path, headers=headers[auth], json=request, params=params)
+                cases.append(_record(normalize, name, method, path, response, request, auth, note, params))
                 return response
 
             listing = call("list", "GET", "/v1/conversations").json()["conversations"]
@@ -247,6 +251,18 @@ def _conversations(normalize):
                 worker.run_once()
             sequence.append({"action": "worker_send", "receipt": normalize(http.get(receipt, headers=headers["owner"]).json())})
             call("receipt_other_conversation", "GET", f"/v1/conversations/{group}/receipts/conv-1")
+            # History of a group without a shared-read policy: only this user's own submissions.
+            for event in ("conv-2", "conv-3"):
+                http.post(f"/v1/conversations/{group}/messages", headers=headers["owner"],
+                          json={"eventId": event, "text": f"synthetic {event}"})
+            messages = f"/v1/conversations/{group}/messages"
+            first = call("history_own_first_page", "GET", messages, params={"pageSize": "1"},
+                         note="Group without a shared-read policy: own submissions only, not group history.")
+            cursor = first.json()["nextCursor"]
+            call("history_own_next_page", "GET", messages, params={"pageSize": "1", "cursor": cursor})
+            call("history_cursor_consumed", "GET", messages, params={"pageSize": "1", "cursor": cursor},
+                 note="A cursor is single use; the client restarts from the first page.")
+            call("history_forged_conversation", "GET", "/v1/conversations/fc_forged/messages")
     return cases, sequence
 
 
@@ -260,6 +276,8 @@ def generate() -> dict:
         "placeholders": {"<id-N>": "server-generated identifier, stable within this fixture",
                          "<timestamp>": "server wall-clock ISO-8601 time",
                          "<cursor>": "opaque pagination cursor; pass back unchanged",
+                         "<epoch-ms>": "server time in epoch milliseconds, as a decimal string",
+                         "<revision>": "opaque authorization revision of a history traversal",
                          "<week-monday>": "Monday of the requested Asia/Shanghai week (YYYY-MM-DD)"},
         "private": {"source_contract": "engine.context_private (PrivateContextJournal routes)",
                     "http_cases": private_cases},
