@@ -746,7 +746,16 @@ impl<S: PrivateStore> PrivateJournal<S> {
     /// Open for `owner`, loading that owner's saved entries. An entry saved as
     /// `Dispatching` may have reached the server: it becomes `Unknown`.
     pub fn open(store: S, owner: &str) -> Result<Self, PrivateError> {
-        let mut entries = store.load(owner)?;
+        Self::try_open(store, owner).map_err(|(_, error)| error)
+    }
+
+    /// Like `open`, but gives the store back when loading fails, so a
+    /// temporary failure does not lose it.
+    pub fn try_open(store: S, owner: &str) -> Result<Self, (S, PrivateError)> {
+        let mut entries = match store.load(owner) {
+            Ok(entries) => entries,
+            Err(error) => return Err((store, error)),
+        };
         for entry in &mut entries {
             if entry.phase == Phase::Dispatching {
                 entry.phase = Phase::Unknown("RESTARTED".into());
@@ -757,6 +766,16 @@ impl<S: PrivateStore> PrivateJournal<S> {
 
     pub fn store(&self) -> &S {
         &self.store
+    }
+
+    /// Give the store back (owner switch: reopen it for the new owner).
+    pub fn into_store(self) -> S {
+        self.store
+    }
+
+    /// The phase of a mutation, if this owner has it.
+    pub fn phase(&self, owner: &str, key: &str) -> Option<&Phase> {
+        self.entry(owner, key).map(|e| &e.phase)
     }
 
     pub fn store_mut(&mut self) -> &mut S {

@@ -86,6 +86,10 @@
     "allow-context-diagnostics",
     "allow-context-sign-in",
     "allow-context-sign-out",
-    "allow-context-conversations"
+    "allow-context-conversations",
+    "allow-context-private-create",
+    "allow-context-private-step",
+    "allow-context-private-list",
+    "allow-context-private-get"
   ]
 }

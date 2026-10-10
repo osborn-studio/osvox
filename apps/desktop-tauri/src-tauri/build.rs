@@ -83,6 +83,10 @@ const APP_COMMANDS: &[&str] = &[
     "context_sign_in",
     "context_sign_out",
     "context_conversations",
+    "context_private_create",
+    "context_private_step",
+    "context_private_list",
+    "context_private_get",
 ];
 
 fn main() {

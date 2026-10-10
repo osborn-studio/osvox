@@ -87,7 +87,7 @@ fn date_parts(value: &str) -> Option<(i64, i64, i64)> {
 }
 
 /// Microseconds since the epoch for `YYYY-MM-DDTHH:MM:SS[.ffffff]+00:00`.
-fn utc_micros(value: &str) -> Option<i64> {
+pub(crate) fn utc_micros(value: &str) -> Option<i64> {
     if !crate::context_private::utc_timestamp(value) {
         return None;
     }

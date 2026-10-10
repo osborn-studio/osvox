@@ -45,6 +45,10 @@ impl ContextState {
     fn service(&self) -> Result<Arc<ContextService<NativeSecretStore>>, CommandError> {
         self.account.current().ok_or(CommandError::NotConfigured)
     }
+    /// The verified session's service, for other Rust command modules.
+    pub(crate) fn current_service(&self) -> Option<Arc<ContextService<NativeSecretStore>>> {
+        self.account.current()
+    }
 }
 
 #[derive(Debug, Deserialize)]
