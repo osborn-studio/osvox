@@ -174,7 +174,14 @@ fn files(dir: &Path) -> Vec<PathBuf> {
 
 fn assert_no_markers(dir: &Path, paths: &[PathBuf], m: &Markers) {
     for path in paths {
-        let bytes = std::fs::read(path).unwrap();
+        // Windows enforces the journal's exclusive byte-range lock even for
+        // a read of its empty lock file. An empty file cannot contain a marker;
+        // do not suppress read errors for any file that actually contains data.
+        if std::fs::metadata(path).unwrap().len() == 0 {
+            continue;
+        }
+        let bytes = std::fs::read(path)
+            .unwrap_or_else(|error| panic!("cannot scan {}: {error}", path.display()));
         for marker in [&m.text, &m.repository, &m.token] {
             assert!(
                 !bytes.windows(marker.len()).any(|w| w == marker.as_bytes()),
