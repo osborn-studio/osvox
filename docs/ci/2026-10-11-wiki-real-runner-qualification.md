@@ -19,6 +19,10 @@ Evidence root: `/Volumes/AIMATE_WORK/CI/osvox-dmserver/evidence/` (wiki-isolatio
 
 Run 38149153716 used a two-minute self-hosted diagnostic without repository download. Guest `/tmp` is ext4 (`statfs=61267`), root `/dev/vda1`. The journal parser rejects a separate kernel namespace mount produced by default LXD/Snap: `nsfs`, root `mnt:[4026532428]`, target `/run/snapd/ns/lxd.mnt`. The absolute-path guard applies to every mount row and rejects that legal non-path namespace root. No product guard was loosened.
 
-Full backend followup run 38149390789 retains the original backend steps and adds explicit disposable-guest provisioning: require KVM, stop/mask existing LXD/Snap units, unmount only `/run/snapd/ns/*.mnt` namespace mounts, reject unexpected namespace mounts, require ext4 at `/tmp`. This does not change host services. Qualification applies only to this minimal guest configuration; do not claim general compatibility of the journal parser with arbitrary Linux mount tables.
+Full backend followup run 38149390789 retains the original backend steps and adds explicit disposable-guest provisioning: require KVM, stop/disable existing LXD/Snap units, unmount only `/run/snapd/ns/*.mnt` namespace mounts, reject unexpected namespace mounts, require ext4 at `/tmp`. This does not change host services. Qualification applies only to this minimal guest configuration; do not claim general compatibility of the journal parser with arbitrary Linux mount tables.
 
 Recovery endpoint candidate and cross-repository journal: 45 local tests passed; Fable 5.1 attempt timed out at 120 seconds and is not an approval. Root-owned endpoint installer is staged, not installed. Persistent dispatch still not enabled.
+
+Guest provisioning v1 correctly stopped before tests because `systemctl mask` cannot replace a locally installed Snap unit. Followup run 38149579932 uses `disable --now` and passed the minimal-guest preflight. Complete backend result remains pending. This is not a weakened filesystem check.
+
+Mac pinned-image download process 36827 exhausted its bounded retries for blob d6204174… and exited. Verified/partial caches retained; a single new bounded resume started with 8 workers (log `pinned-blob-resume-20261011-second.log`). Swift isolation remains NOT_RUN until the full pinned image verifies.
