@@ -7,10 +7,18 @@
 - Real backend-suite run https://github.com/osborn-studio/osborn-wiki/actions/runs/38148543726 used runner 69. Source main `01dfd8388f84597c73607400b0022ada5af0ce0c`; qualification commit `937c827d896e698291ded4397137d2016be9bf61`. All backend steps retained unchanged.
 - While that real job occupied the shared slot, osvox VM admission exited with BlockingIOError before creating another VM. This is one real Actions job plus a competing VM request, not two complete repository workflows.
 - Real job failed in `test:intake:formal` with JOURNAL_FILESYSTEM_UNVERIFIED. VM destruction and runner deregistration verified. No production routing enabled.
-- Diagnostic-only followup run https://github.com/osborn-studio/osborn-wiki/actions/runs/38148867085 adds actual guest mount metadata inspection ahead of unchanged tests. Pending at this checkpoint.
+- Diagnostic-only followup run https://github.com/osborn-studio/osborn-wiki/actions/runs/38148867085 adds actual guest mount metadata inspection ahead of unchanged tests. Cancelled while checkout remained blocked; GitHub cancellation, VM destruction and Runner removal verified.
 
 ## Remaining gates
 
 Resolve actual guest filesystem rejection without weakening safety checks, pass full wiki backend suite, qualify persistent dispatch/restart/reconciliation against real jobs, then propose routing through normal approval. osvox Python 3.11/3.12 prior real isolated qualification remains valid; production currently uses hosted Ubuntu. Windows/release/approval/budget settings unchanged.
 
 Evidence root: `/Volumes/AIMATE_WORK/CI/osvox-dmserver/evidence/` (wiki-isolation-qualification.json, wiki-real-qualification-state.json, cross-repo-live-slot-refusal.json). Local cross-repository journal test is not production recovery acceptance.
+
+## Filesystem diagnosis and bounded followup
+
+Run 38149153716 used a two-minute self-hosted diagnostic without repository download. Guest `/tmp` is ext4 (`statfs=61267`), root `/dev/vda1`. The journal parser rejects a separate kernel namespace mount produced by default LXD/Snap: `nsfs`, root `mnt:[4026532428]`, target `/run/snapd/ns/lxd.mnt`. The absolute-path guard applies to every mount row and rejects that legal non-path namespace root. No product guard was loosened.
+
+Full backend followup run 38149390789 retains the original backend steps and adds explicit disposable-guest provisioning: require KVM, stop/mask existing LXD/Snap units, unmount only `/run/snapd/ns/*.mnt` namespace mounts, reject unexpected namespace mounts, require ext4 at `/tmp`. This does not change host services. Qualification applies only to this minimal guest configuration; do not claim general compatibility of the journal parser with arbitrary Linux mount tables.
+
+Recovery endpoint candidate and cross-repository journal: 45 local tests passed; Fable 5.1 attempt timed out at 120 seconds and is not an approval. Root-owned endpoint installer is staged, not installed. Persistent dispatch still not enabled.
