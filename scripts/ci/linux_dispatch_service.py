@@ -20,7 +20,7 @@ from linux_dispatch_observer import GH, atomic_write, snapshot, trusted_config
 
 
 ROOT = Path.home() / ".local/share/osvox-ci/runtime"
-SSH_CONFIG = Path("/Volumes/AIMATE_WORK/CI/osvox-dmserver/ssh/config")
+SSH_CONFIG = ROOT / "ssh/config"
 
 
 def api(path, method="GET", body=None):

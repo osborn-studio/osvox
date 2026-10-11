@@ -20,7 +20,9 @@ User-owned program directory: `~/.local/share/osvox-ci/service-v1`.
 Durable journal/config/evidence: `~/.local/share/osvox-ci/runtime` (0700).
 Configuration: `controller/dispatch-admission.json` with `routing_approved: false`
 and `workflow_sha256: null` until activation. Existing forced SSH endpoints use
-`/Volumes/AIMATE_WORK/CI/osvox-dmserver/ssh/config`; keys stay on the controller.
+`~/.local/share/osvox-ci/runtime/ssh/config`; only the two forced-runtime SSH keys
+and pinned known_hosts were copied into this 0700 local directory on the same
+Mac mini. Admin SSH identity is excluded; keys never leave the controller.
 No system password is stored. LaunchAgent runs while this user's login session
 is available; logged-out startup and host reboot are not qualified.
 
