@@ -32,3 +32,22 @@ Mac pinned-image download process 36827 exhausted its bounded retries for blob d
 Run 38149579932 passed minimal guest/native-storage preparation but checkout failed after three built-in attempts: GnuTLS recv error (-110), TLS connection improperly terminated, and one HTTP 403 from CONNECT proxy. VM destruction and Runner removal confirmed; group 5 contains zero runners afterward. No further full backend retries queued. Current host GitHub DNS resolves public 20.205.243.166; reachability is being checked separately without changing egress policy.
 
 Recovery proof adapter now also requires exact GitHub run/attempt/job/runner identity, terminal job, fresh nonce-bound host proof and confirmed runner absence before resolving quarantine. 53 local tests pass; live persistent recovery is still pending. Installer SHA256: `9ea42e1202856dc1f40f7d5a02b582ed593a8b480004624fb289e7f091bf401b`; user-local sudo requested because root-owned controller cannot be updated remotely without a password. Production routing remains disabled; no budget, approval, Windows or release changes.
+
+### Restricted maintenance installed and read back
+
+The operator installed the SHA-256-bound maintenance installer
+`4a00126dd3a412d6d63b8f714f18e057ffb42ae1c9bb8ba3bd817b8aa1c14c6f`.
+Live SSH readback confirmed `sudo -n ... verify` validates all 16 pinned controller
+files. Extra arguments, an unknown operation, and general `sudo -n /usr/bin/true`
+were rejected. The only new NOPASSWD commands are `verify` and
+`repair-readability`; code replacement is not authorized by this entry point.
+Existing password-protected administrative rights remain unchanged.
+Evidence: `evidence/restricted-maintenance-live-verification.json` under the
+local dmserver controller root. No system password was stored.
+
+Both forced reconciliation endpoints returned nonce-bound
+`QUIESCENT_RECONCILED` with no remote process references or owned workspaces.
+This proves idle reconciliation, not persistent scheduler crash recovery.
+After a fresh host HTTPS 200, wiki run 38149579932 attempt 2 was admitted to
+runner 74 / job 114510055413 using its exact attempt-specific labels. Results
+remain pending; no production routing is enabled by this admission.
