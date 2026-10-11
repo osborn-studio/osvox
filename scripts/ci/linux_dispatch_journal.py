@@ -41,7 +41,7 @@ class LeaseJournal:
     def reserve(self, key, runner_name):
         if not re.fullmatch(r"[1-9][0-9]{0,19}-[1-9][0-9]{0,9}-[1-9][0-9]{0,19}", key):
             raise ValueError("Invalid run-attempt-job key")
-        if not re.fullmatch(r"osvox-prod-[0-9a-f]{32}", runner_name):
+        if not re.fullmatch(r"(?:osvox|wiki)-prod-[0-9a-f]{32}", runner_name):
             raise ValueError("Invalid owned runner name")
         self.db.execute("BEGIN IMMEDIATE")
         try:

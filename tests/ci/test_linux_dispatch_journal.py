@@ -99,6 +99,27 @@ def test_two_controllers_cannot_reserve_same_capacity(tmp_path):
         b.close()
 
 
+def test_cross_repository_capacity_stays_quarantined_after_restart(tmp_path):
+    tmp_path.chmod(0o700)
+    path = tmp_path / "leases.sqlite"
+    wiki_name = "wiki-prod-" + "c" * 32
+    wiki = m.LeaseJournal(path)
+    wiki.reserve("11-1-12", wiki_name)
+    wiki.registered("11-1-12", 17)
+    wiki.close()
+    vox = m.LeaseJournal(path)
+    try:
+        with pytest.raises(RuntimeError):
+            vox.reserve("1-1-2", NAME)
+        p = proof()
+        p.update(lease_key="11-1-12", runner_id=17, runner_name=wiki_name)
+        vox.resolve("11-1-12", p)
+        vox.reserve("1-1-2", NAME)
+        assert vox.pending()[0][3] == NAME
+    finally:
+        vox.close()
+
+
 def test_refuse_public_directory_or_symlink(tmp_path):
     tmp_path.chmod(0o755)
     with pytest.raises(ValueError):
