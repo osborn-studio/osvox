@@ -32,7 +32,10 @@ jobs:
         run: python -m ruff check .
 
   python-test:
-    runs-on: ubuntu-latest
+    # Activate only after the dedicated dispatcher and exact workflow hash are approved.
+    # Turning this off affects NEW jobs; cancel/rerun queued jobs for hosted fallback.
+    runs-on: ${{ vars.OSVOX_LINUX_ISOLATED_RUNNERS == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && fromJSON(format('["self-hosted","Linux","X64","osvox-linux-python","osvox-run-{0}","osvox-attempt-{1}","osvox-python-{2}"]', github.run_id, github.run_attempt, matrix.python-version)) || 'ubuntu-latest' }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

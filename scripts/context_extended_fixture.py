@@ -187,7 +187,8 @@ def _private_and_weekly(normalize):
                 call(w, "weekly_draft", "GET", "/v1/context-weekly-draft", params={"week": monday.isoformat()},
                      note="Week is the Monday of the current Asia/Shanghai week; private records are excluded.")
                 call(w, "weekly_not_monday", "GET", "/v1/context-weekly-draft",
-                     params={"week": (monday + timedelta(days=1)).isoformat()})
+                     # A fixed Tuesday keeps the invalid-input golden case stable across weeks.
+                     params={"week": "2026-10-06"})
                 call(w, "weekly_missing_week", "GET", "/v1/context-weekly-draft")
         finally:
             store.close()
