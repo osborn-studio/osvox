@@ -26,3 +26,9 @@ Recovery endpoint candidate and cross-repository journal: 45 local tests passed;
 Guest provisioning v1 correctly stopped before tests because `systemctl mask` cannot replace a locally installed Snap unit. Followup run 38149579932 uses `disable --now` and passed the minimal-guest preflight. Complete backend result remains pending. This is not a weakened filesystem check.
 
 Mac pinned-image download process 36827 exhausted its bounded retries for blob d6204174… and exited. Verified/partial caches retained; a single new bounded resume started with 8 workers (log `pinned-blob-resume-20261011-second.log`). Swift isolation remains NOT_RUN until the full pinned image verifies.
+
+## Latest stop condition
+
+Run 38149579932 passed minimal guest/native-storage preparation but checkout failed after three built-in attempts: GnuTLS recv error (-110), TLS connection improperly terminated, and one HTTP 403 from CONNECT proxy. VM destruction and Runner removal confirmed; group 5 contains zero runners afterward. No further full backend retries queued. Current host GitHub DNS resolves public 20.205.243.166; reachability is being checked separately without changing egress policy.
+
+Recovery proof adapter now also requires exact GitHub run/attempt/job/runner identity, terminal job, fresh nonce-bound host proof and confirmed runner absence before resolving quarantine. 53 local tests pass; live persistent recovery is still pending. Installer SHA256: `9ea42e1202856dc1f40f7d5a02b582ed593a8b480004624fb289e7f091bf401b`; user-local sudo requested because root-owned controller cannot be updated remotely without a password. Production routing remains disabled; no budget, approval, Windows or release changes.
