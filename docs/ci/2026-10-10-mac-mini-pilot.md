@@ -159,3 +159,20 @@ workflow YAML files parse. Trigger inspection confirms the existing Verify runs
 only on main pushes and pull requests; Release DMG runs on version tags/manual
 invocation. No qualification workflow has been pushed or executed. Synthetic
 unit tests are not evidence of real VM isolation or GitHub conclusions.
+
+## 2026-10-12 local VM qualification completed
+
+The resumed four-worker download verified all 72 compressed blobs (26,897,076,025
+bytes); Tart assembled the pinned base. Independent verification checked all 94
+uncompressed disk layers (50,000,000,000 bytes) and the pinned NVRAM before boot.
+Two fresh 4-vCPU/6-GiB guests passed unshared host files, denied host/LAN/Tailscale/
+metadata egress, no IPv6 bypass, and public HTTPS. Each reported intentional exit
+37, cancellation of a running guest operation and successful guest deletion.
+The second guest did not inherit the first guest's synthetic canary.
+
+Receipt: `/Volumes/AIMATE_WORK/CI/osvox/controller/vm-probe-receipt.json`.
+osstack task `task_5cce7583` verified the receipt, script hash and absent probe VMs;
+`local-isolation-loop.json` records success. Observed tools: Swift 6.4, SDK 27.0,
+Runner 2.337.0. This does not establish project compilation or same-SHA cloud
+parity, nor GitHub failure/cancel/fallback qualification. Those remain open.
+No Swift production routing, GitHub budget or release workflow was changed.
