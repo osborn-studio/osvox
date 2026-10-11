@@ -1,0 +1,20 @@
+name: Linux runner qualification fallback
+on:
+  push:
+    branches: [codex/osvox-linux-ci-pilot]
+    paths: [.github/workflows/linux-runner-qualification-fallback.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    # Repository routing is deliberately disabled during this rollback proof.
+    if: ${{ vars.OSVOX_LINUX_ISOLATED_RUNNERS != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Synthetic fallback probe
+        shell: bash
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -s)" = Linux
+          echo HOSTED_LINUX_FALLBACK_OBSERVED
