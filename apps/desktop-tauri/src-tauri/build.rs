@@ -101,6 +101,23 @@ const APP_COMMANDS: &[&str] = &[
 ];
 
 fn main() {
+    // tauri-build embeds resources for the application, but integration test
+    // executables also need Common Controls v6 before their test harness starts.
+    // Without it MockRuntime links TaskDialogIndirect from comctl32 v5 and the
+    // Windows loader exits with STATUS_ENTRYPOINT_NOT_FOUND (Tauri #13419).
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        let manifest = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
+            .join("tests/windows-test.manifest");
+        println!("cargo:rerun-if-changed={}", manifest.display());
+        println!("cargo:rustc-link-arg-tests=/MANIFEST:EMBED");
+        println!(
+            "cargo:rustc-link-arg-tests=/MANIFESTINPUT:{}",
+            manifest.display()
+        );
+    }
+
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(APP_COMMANDS)),
