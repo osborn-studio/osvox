@@ -51,3 +51,28 @@ This proves idle reconciliation, not persistent scheduler crash recovery.
 After a fresh host HTTPS 200, wiki run 38149579932 attempt 2 was admitted to
 runner 74 / job 114510055413 using its exact attempt-specific labels. Results
 remain pending; no production routing is enabled by this admission.
+
+### Full backend qualification completed (2026-10-12 Asia/Shanghai)
+
+Run 38149579932 attempt 2, job 114510055413, exact source
+674cd59e829348cdeec2d3e7ad41971f36256f16 completed successfully on wikici's
+fresh KVM guest. All original backend steps passed. The nine Node test summaries
+report 2,736 tests / 2,736 pass / zero failures / zero skips. Runner 74 was removed
+and the VM destroyed. Evidence and original logs are retained in
+`evidence/wiki-full-backend-qualified.json` and `logs/wiki-full-backend-success.log`
+under the dmserver control root. This does not qualify Windows or physical storage.
+
+### Real recovery rehearsal in progress
+
+Two dedicated push-only canary branches leave main, approval requirements,
+Windows jobs, releases and budgets unchanged. A durable SQLite journal admits
+one exact run-attempt-job at a time. In osvox run 38154097706 / job 114513372252,
+the local scheduling worker was SIGKILLed during the real running job; the
+bounded SSH lease was intentionally allowed to survive. A fresh journal reader
+refused the queued wiki job while the osvox lease was unresolved. GitHub terminal
+success plus independent nonce-bound remote reconciliation then released the slot
+before wiki run 38154101781 / job 114513384205 began a fresh VM.
+
+Scope: local worker death and cross-repository serial admission, not whole-host
+reboot, network partition, or a qualified unattended production service. Production
+routing remains disabled until the service and workflow integration are qualified.
