@@ -77,6 +77,88 @@ final class InputBackupClientTests: XCTestCase {
         }
     }
 
+    // Why records stay "Saved locally": every pending row shows this reason.
+    func testHoldReasonExplainsWhyTheQueueIsNotDraining() async throws {
+        let cases: [(Int, String, InputBackupHoldReason)] = [
+            (401, #"{"detail":"UNAUTHORIZED"}"#, .signInExpired),
+            (403, #"{"detail":"TARGET_DENIED"}"#, .targetDenied),
+            (503, #"{"detail":"BACKUP_DISABLED"}"#, .backupDisabled),
+            (502, "private upstream error", .serverUnconfirmed(502)),
+        ]
+        for (code, body, expected) in cases {
+            let config = try InputBackupConfiguration(endpoint: "https://backup.example.test", targetID: "archive")
+            let queue = InputBackupClient(directory: try directory(), credential: {
+                try! InputBackupClient.bindCredential("test-token", to: config.endpoint)
+            }, send: { _ in (Data(body.utf8), code) })
+            try queue.configure(config) // deliveryState reads the active configuration
+            try queue.enqueue(eventID: "held-event", text: "test", configuration: config)
+            XCTAssertNil(queue.holdReason, "nothing tried yet")
+            await queue.flush(configuration: config)
+            XCTAssertEqual(queue.holdReason, expected, "\(code)")
+            XCTAssertNotNil(queue.lastAttemptAt)
+            XCTAssertEqual(queue.deliveryState(eventID: "held-event"), .local)
+            XCTAssertFalse(expected.label.contains("private upstream"), "server text is never shown")
+        }
+    }
+
+    func testUnreachableServiceMissingCredentialAndFailedRenewalAreNamed() async throws {
+        let config = try InputBackupConfiguration(endpoint: "https://backup.example.test", targetID: "archive")
+        let offline = InputBackupClient(directory: try directory(), credential: {
+            try! InputBackupClient.bindCredential("test-token", to: config.endpoint)
+        }, send: { _ in throw URLError(.cannotConnectToHost) })
+        try offline.enqueue(eventID: "offline-event", text: "test", configuration: config)
+        await offline.flush(configuration: config)
+        XCTAssertEqual(offline.holdReason, .unreachable)
+
+        var stored: String? = try InputBackupClient.bindCredential("test-token", to: config.endpoint)
+        let missing = InputBackupClient(directory: try directory(), credential: { stored }, send: { _ in
+            XCTFail("no request without a credential")
+            return (Data(), 500)
+        })
+        try missing.enqueue(eventID: "missing-event", text: "test", configuration: config)
+        stored = nil
+        await missing.flush(configuration: config)
+        XCTAssertEqual(missing.holdReason, .credentialMissing)
+
+        let renewal = InputBackupClient(directory: try directory(), credential: {
+            try! InputBackupClient.bindCredential("vox_sso_expired", to: config.endpoint)
+        }, send: { _ in
+            XCTFail("no request after a failed renewal")
+            return (Data(), 500)
+        })
+        renewal.ensureCredential = { false }
+        try renewal.enqueue(eventID: "renewal-event", text: "test", configuration: config)
+        await renewal.flush(configuration: config)
+        XCTAssertEqual(renewal.holdReason, .renewalFailed, "a failed renewal is no longer silent")
+    }
+
+    func testASuccessfulSendClearsTheHoldReason() async throws {
+        let config = try InputBackupConfiguration(endpoint: "https://backup.example.test", targetID: "archive")
+        var code = 401
+        let queue = InputBackupClient(directory: try directory(), credential: {
+            try! InputBackupClient.bindCredential("test-token", to: config.endpoint)
+        }, send: { request in
+            let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+            let id = body["eventId"] as! String
+            return code == 202 ? (Data("{\"eventId\":\"\(id)\",\"status\":\"pending\"}".utf8), 202) : (Data(), code)
+        })
+        try queue.enqueue(eventID: "event-a", text: "a", configuration: config)
+        await queue.flush(configuration: config)
+        XCTAssertEqual(queue.holdReason, .signInExpired)
+        code = 202
+        await queue.flush(configuration: config)
+        XCTAssertNil(queue.holdReason)
+        XCTAssertEqual(queue.pendingCount, 0)
+    }
+
+    func testEveryHoldReasonHasBilingualTextWithAnAction() {
+        let all: [InputBackupHoldReason] = [.signInExpired, .renewalFailed, .credentialMissing, .targetDenied, .backupDisabled,
+                                            .serverUnconfirmed(500), .unreachable, .queueFull, .localStorage, .awaitingCheck, .deliveryBlocked]
+        for reason in all {
+            XCTAssertTrue(reason.label.contains(" · "), "\(reason) names what to do")
+        }
+    }
+
     func testRejectsRemotePlaintextAndURLCredentials() {
         XCTAssertThrowsError(try InputBackupConfiguration(endpoint: "http://remote.test", targetID: "archive"))
         XCTAssertThrowsError(try InputBackupConfiguration(endpoint: "https://user:secret@example.test", targetID: "archive"))
