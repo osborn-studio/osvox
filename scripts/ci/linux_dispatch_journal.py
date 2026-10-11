@@ -61,11 +61,20 @@ class LeaseJournal:
         if type(runner_id) is not int or runner_id < 1:
             raise ValueError("Invalid runner id")
         result = self.db.execute(
-            "UPDATE leases SET runner_id=?, state='lease_unknown' WHERE lease_key=? AND state='registration_unknown'",
+            "UPDATE leases SET runner_id=?, state='registered_not_started' WHERE lease_key=? AND state='registration_unknown'",
             (runner_id, key),
         )
         if result.rowcount != 1:
             raise RuntimeError("Invalid journal transition")
+
+    def launch_intent(self, key):
+        # Commit before handing JIT credentials to SSH. A crash here is uncertain.
+        result = self.db.execute(
+            "UPDATE leases SET state='lease_unknown' WHERE lease_key=? AND state='registered_not_started'",
+            (key,),
+        )
+        if result.rowcount != 1:
+            raise RuntimeError("Invalid launch transition")
 
     def pending(self):
         return self.db.execute(

@@ -37,10 +37,14 @@ must not be conflated with production service active-job recovery.
 
 1. Review and merge this PR with normal approval/check requirements retained.
 2. Approve the merged workflow's exact SHA-256 in the private controller config.
-3. Verify GitHub and forced SSH access from the actual launchd execution context.
-4. Run a bounded real job using this installed service, including in-flight service
+3. Restrict runner group 4 to the osvox repository and only
+   `osborn-studio/osvox/.github/workflows/test-engine.yml@refs/heads/main`
+   (`restricted_to_workflows: true`). The controller rechecks both policies before
+   every JIT registration; labels alone are not authorization.
+4. Verify GitHub and forced SSH access from the actual launchd execution context.
+5. Run a bounded real job using this installed service, including in-flight service
    death/restart, cancellation, and independent final reconciliation.
-5. Only then set `routing_approved: true` and the repository variable to `true`.
+6. Only then set `routing_approved: true` and the repository variable to `true`.
    Start with main pushes only and observe three real runs before widening scope.
 
 The wiki production route is not included: its exact workflow approval and
@@ -54,3 +58,40 @@ but allow reconciliation of any pending lease. Cancel affected queued runs and
 rerun only within authorized hosted budget; do not bypass checks. Never discard
 an unresolved journal or revoke a busy runner to force slot reuse. To stop the
 local service after reconciliation, use `launchctl bootout gui/$(id -u)/com.osborn.osvox-linux-dispatch`.
+
+## Opus audit and additional evidence (2026-10-12)
+
+The supplied-source critical-module review returned actual
+`claude-opus-5-5`, canonical model identical, provider `firstParty`.
+It found a high-severity missing workflow restriction. Readback confirmed group 4
+was repository-selected but `restricted_to_workflows: false`; routing remains
+disabled. This patch checks group policy before registration. A separate durable
+launch intent now distinguishes registrations never launched from uncertain
+started leases. Started leases require the exact GitHub runner ID and name;
+missing assignment remains quarantined for operator investigation, including
+cancellation before assignment after launch intent. Never-launched registrations
+may reconcile terminal unassigned jobs with null/zero runner ID after all cleanup
+proofs pass. The low-priority remote proof lease-binding suggestion remains
+hardening debt: the trusted endpoint proves namespace-wide quiescence under the
+shared capacity lock, not individual lease provenance.
+
+Installed launchd service recovery passed on canary run 38154097706 attempt 2:
+SIGKILL PID 18391, restarted PID 18710, job success, journal resolved, runner 77
+absent, guest destroyed. osstack evidence task `task_7fefeb42` passed. This evidence
+predates the audit hardening and does not validate the new launch state or
+restricted production group policy; activation still requires those gates.
+The full local suite on 89252a1 passed 2,320 tests with 7 skips. Audit hardening
+has 60 focused dispatcher tests. The 180-second full-diff Opus timeout is retained
+as incomplete, not approval; the completed critical-module audit is not a whole
+repository audit.
+
+The remediation re-review returned actual `claude-opus-5-5` / `firstParty` and
+approved the code-level remediation, with operational gates still blocking
+activation. A service-level test additionally proves launch intent is durable at
+SSH handoff and remains quarantined on an SSH exception. Full remediation suite:
+2,332 passed, 7 skipped; one PytestUnraisableExceptionWarning from asynchronous
+subprocess cleanup was retained. The additional handoff test passed separately.
+The workflow has one Python matrix with distinct version labels, no reusable
+routed workflow, and `cancel-in-progress: true`. Cancellation before runner
+assignment after launch intent deliberately requires operator reconciliation;
+that availability tradeoff must be exercised before production activation.

@@ -53,14 +53,20 @@ def reconcile_pending(journal, api, remote):
             if runner_id is None:
                 runner_id = runner["id"]
                 journal.registered(key, runner_id)
-        if runner_id is not None and job.get("runner_id") not in (0, runner_id):
-            raise ValueError("Job was assigned to a different runner")
+        assigned_id, assigned_name = job.get("runner_id"), job.get("runner_name")
+        if state == "lease_unknown":
+            if (type(assigned_id) is not int or assigned_id != runner_id
+                    or assigned_name != name):
+                raise ValueError("Started lease lacks exact job assignment; operator reconciliation required")
+        elif (assigned_id is not None and (type(assigned_id) is not int or assigned_id != 0)) or assigned_name not in (None, ""):
+            raise ValueError("Never-launched registration unexpectedly assigned to a runner")
         nonce = uuid.uuid4().hex
         proof = remote(namespace, nonce)
         if (proof.get("status") != "QUIESCENT_RECONCILED" or proof.get("nonce") != nonce
                 or proof.get("root") != root or proof.get("remote_processes_absent") is not True
                 or proof.get("owned_workspace_absent") is not True
-                or proof.get("recovery", {}).get("workspaces_remaining") != 0):
+                or type(proof.get("recovery", {}).get("workspaces_remaining")) is not int
+                or proof["recovery"]["workspaces_remaining"] != 0):
             raise ValueError("Incomplete or replayed remote proof")
         if owned:
             api(f"orgs/osborn-studio/actions/runners/{runner_id}", method="DELETE")

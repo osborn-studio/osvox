@@ -13,7 +13,7 @@ import subprocess
 import time
 import uuid
 
-from linux_dispatch_admission import REPOSITORY, WORKFLOW, admit
+from linux_dispatch_admission import REPOSITORY, REPOSITORY_ID, WORKFLOW, admit
 from linux_dispatch_journal import LeaseJournal
 from linux_dispatch_reconcile import reconcile_pending
 from linux_dispatch_observer import GH, atomic_write, snapshot, trusted_config
@@ -92,6 +92,24 @@ def lease(run_id, config):
             raise RuntimeError("Lease uncertain: preserve journal")
 
 
+def verify_runner_group(request):
+    """Predictable labels are routing hints, never a workflow authorization boundary."""
+    group = request("orgs/osborn-studio/actions/runner-groups/4")
+    if (type(group.get("id")) is not int or group["id"] != 4
+            or group.get("visibility") != "selected"
+            or group.get("restricted_to_workflows") is not True
+            or group.get("selected_workflows") != [f"{REPOSITORY}/{WORKFLOW}@refs/heads/main"]):
+        raise RuntimeError("Runner group must restrict the exact main workflow")
+    repos = request("orgs/osborn-studio/actions/runner-groups/4/repositories?per_page=100")
+    entries = repos.get("repositories")
+    if (type(repos.get("total_count")) is not int or repos["total_count"] != 1
+            or not isinstance(entries, list) or len(entries) != 1
+            or type(entries[0].get("id")) is not int
+            or entries[0]["id"] != REPOSITORY_ID
+            or entries[0].get("full_name") != REPOSITORY):
+        raise RuntimeError("Runner group must select only osvox")
+
+
 def cycle(
     config, journal, request=api, reconcile_remote=remote, discover=snapshot, start_lease=lease
 ):
@@ -115,6 +133,7 @@ def cycle(
         )
         if not accepted or run["run_attempt"] != attempt:
             continue
+        verify_runner_group(request)
         name = "osvox-prod-" + uuid.uuid4().hex
         journal.reserve(candidate["key"], name)
         jit = request(
@@ -128,6 +147,7 @@ def cycle(
             },
         )
         journal.registered(candidate["key"], jit["runner"]["id"])
+        journal.launch_intent(candidate["key"])
         start_lease(run_id, jit["encoded_jit_config"])
         del jit
         reconcile_pending(journal, request, reconcile_remote)

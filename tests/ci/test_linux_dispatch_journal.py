@@ -75,7 +75,7 @@ time.sleep(60)
         os.kill(p.pid, signal.SIGKILL)
         p.wait(timeout=5)
         j = m.LeaseJournal(tmp_path / "leases.sqlite")
-        assert j.pending()[0][1] == ("lease_unknown" if registered else "registration_unknown")
+        assert j.pending()[0][1] == ("registered_not_started" if registered else "registration_unknown")
         with pytest.raises(RuntimeError):
             j.reserve("3-1-4", "osvox-prod-" + "b" * 32)
         assert j.db.execute("PRAGMA integrity_check").fetchone() == ("ok",)

@@ -15,8 +15,10 @@ def fixture(tmp_path, registered=True):
     journal.reserve("10-1-20", name)
     if registered:
         journal.registered("10-1-20", 30)
+        journal.launch_intent("10-1-20")
     state = {"job": {"id": 20, "run_id": 10, "run_attempt": 1,
-                     "status": "completed", "runner_id": 30},
+                     "status": "completed", "runner_id": 30 if registered else None,
+                     "runner_name": name if registered else None},
              "runners": [{"id": 30, "name": name, "busy": False}], "deleted": []}
 
     def api(path, method="GET"):
@@ -85,3 +87,31 @@ def test_mismatched_or_incomplete_proof_keeps_quarantine(tmp_path, case):
         assert state["deleted"] == []
     finally:
         j.close()
+
+
+@pytest.mark.parametrize("assigned", [None, 0, False, 99])
+def test_started_lease_wrong_or_missing_assignment_stays_quarantined(tmp_path, assigned):
+    j, state, api, remote = fixture(tmp_path)
+    state["job"]["runner_id"] = assigned
+    with pytest.raises(ValueError, match="exact job assignment"):
+        reconcile_pending(j, api, remote)
+    assert j.pending() and not state["deleted"]
+    j.close()
+
+
+def test_started_lease_wrong_name_stays_quarantined(tmp_path):
+    j, state, api, remote = fixture(tmp_path)
+    state["job"]["runner_name"] = "other"
+    with pytest.raises(ValueError, match="exact job assignment"):
+        reconcile_pending(j, api, remote)
+    assert j.pending() and not state["deleted"]
+    j.close()
+
+
+@pytest.mark.parametrize("assigned", [None, 0])
+def test_registered_never_launched_cancellation_can_reconcile(tmp_path, assigned):
+    j, state, api, remote = fixture(tmp_path, registered=False)
+    j.registered("10-1-20", 30)
+    state["job"]["runner_id"] = assigned
+    assert reconcile_pending(j, api, remote) == ["10-1-20"]
+    j.close()
