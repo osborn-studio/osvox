@@ -106,3 +106,19 @@ def test_normalizer_leaves_malformed_values_visible():
     uuid = "12345678-1234-4abc-8abc-123456789abc"
     assert normalize("x" + uuid) == "x" + uuid  # embedded in a longer token
     assert normalize("/v1/context-private/" + uuid) == "/v1/context-private/<id-2>"
+
+
+def test_invalid_week_case_is_stable_across_week_rollover(monkeypatch, fixture):
+    import context_extended_fixture as generator
+    from datetime import datetime, timedelta
+
+    class NextWeek(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            value = datetime.now(tz)
+            return value + timedelta(days=7) if str(tz) == "Asia/Shanghai" else value
+
+    monkeypatch.setattr(generator, "datetime", NextWeek)
+    def invalid_case(value):
+        return next(c for c in value["inputs_weekly"]["http_cases"] if c["name"] == "weekly_not_monday")
+    assert invalid_case(generator.generate()) == invalid_case(fixture)
