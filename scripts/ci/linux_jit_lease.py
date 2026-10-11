@@ -219,6 +219,7 @@ tar -xzf /mnt/osvox-runner/actions-runner-linux-x64-2.338.0.tar.gz
             receipt_path.write_text(json.dumps(receipt, indent=2) + "\n")
             runner_code = """import os,sys,subprocess
 config=sys.stdin.read().strip()
+os.umask(0o022)
 os.chdir('/home/ubuntu/runner')
 os.environ.update({'HTTPS_PROXY':'http://10.0.2.100:3128','HTTP_PROXY':'http://10.0.2.100:3128','NO_PROXY':'localhost,127.0.0.1'})
 raise SystemExit(subprocess.call(['./run.sh','--jitconfig',config]))"""

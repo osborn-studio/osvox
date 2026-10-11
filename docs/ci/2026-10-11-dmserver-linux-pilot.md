@@ -73,3 +73,71 @@ a persistent trusted controller with crash cleanup and resource limits, and
 independent review of the workflow change. Python jobs currently on macOS must
 be audited for platform requirements before any test partition/migration. Swift
 and native macOS checks stay on macOS.
+
+
+## GitHub acceptance results (2026-10-11)
+
+- Intentional exit 37: run 38135746482, failed as expected on Runner 63.
+- Running-step cancellation: run 38135746478, cancelled on Runner 64 after
+  `Synthetic cancel probe` began; queued cancellation was not used as evidence.
+- Authorized hosted Ubuntu fallback: run 38135746461, passed, 4 seconds between
+  job started/completed timestamps; timeout remains 2 minutes. No second hosted
+  fallback run is authorized or needed.
+- Both owned VMs were destroyed. Runners 63 and 64 were automatically removed.
+  Pre/post main branch protection JSON matches exactly. Windows and release
+  workflow files and production routing have not changed.
+- osstack Loop independently verified these receipts successfully. Evidence:
+  `/Volumes/AIMATE_WORK/CI/osvox-dmserver/evidence/github-qualification.json`.
+- Full Python 3.11/3.12 matrix qualification is in progress on run 38136054210.
+  It preserves every existing Python job step, including the model-media/App
+  boundary tests. It is separate from production routing.
+
+## Multi-repository resource contract
+
+The infrastructure is QEMU/KVM, not Docker. Repositories may share an immutable
+verified base image, but not a running guest, writable overlay, runner
+registration, SSH identity, checkout or job credentials. Use distinct groups,
+system users and directory roots. Initially permit one VM across the server.
+The production runtime staged for administrator installation uses the shared
+lock `/var/lock/osborn-ci-vm-capacity.lock` (root:osbornci 0660). Every other
+repository controller must adopt the same lock; repository-local locks alone
+cannot enforce a server-wide limit. This contract has not yet been adopted by
+osborn-wiki; do not claim coordinated activation.
+
+The staged OSVOX production identity is `osvoxci`, root `/var/lib/osvox-ci`,
+with a forced SSH dispatcher accepting only status, qualification and bounded
+single-use leases. Root owns code, base images and authorized_keys. The
+aggregate user slice caps memory at 20 GiB (includes the 16 GiB guest plus
+controller overhead), CPU at 800%, and tasks at 512. The dispatcher fails closed
+if PAM/cgroup placement or the limits are absent. Runtime creation requires a
+local administrator; production remains disabled until dedicated-identity
+qualification, controller recovery review, Python qualification and reviewed
+workflow routing are complete. No sudoers modifications or existing service
+restarts are required.
+
+Cold pilot measurement: approximately 44.7 seconds from lease request/log
+creation to first Python GitHub job start. Python download took 130 seconds;
+dependency installation 82 seconds. These are cold-environment observations,
+not a throughput guarantee or evidence of a 30% speed improvement.
+
+
+### First complete Python trial and correction
+
+Attempt 1, Python 3.11: the full tests/ step passed in 315 seconds on the cold
+8-vCPU/16-GiB guest. The subsequent packaging boundary suite had 14 failures and
+48 passes because Ubuntu's login umask 0002 produced group-writable fixture App
+directories. The product security checks correctly rejected these directories.
+The runner launch environment is corrected to umask 0022; the checks and tests
+are retained. The same 62 packaging checks pass locally under 0022; Linux matrix
+requalification is still required. Python 3.12 was cancelled while queued to
+avoid knowingly repeating the same environment fault. Neither version is
+claimed fully qualified yet. This cold measurement does not substantiate the
+suggestion that Linux is 30% faster: CPU-bound pytest currently took longer than
+the supplied macOS baseline.
+
+The administrator installed the dedicated identity/resource slice. Its forced
+SSH status verifies limits and the shared slot. First dedicated-identity VM
+qualification failed before VM creation: the copied public SHA256SUMS.gpg had
+root-only mode 0600. A checksum-guarded administrator repair adjusts only the
+public manifest/signature read permissions and the runner launch umask. No
+production routing has been enabled; preserve this failed attempt as evidence.
