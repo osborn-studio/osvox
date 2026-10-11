@@ -76,3 +76,20 @@ before wiki run 38154101781 / job 114513384205 began a fresh VM.
 Scope: local worker death and cross-repository serial admission, not whole-host
 reboot, network partition, or a qualified unattended production service. Production
 routing remains disabled until the service and workflow integration are qualified.
+
+### Live recovery rehearsal passed
+
+Both real synthetic Actions jobs completed successfully and both ephemeral VMs
+were destroyed. The persistent journal contains exactly two resolved leases and
+no pending lease. Independent GitHub runner inventories were checked after
+reconciliation. `evidence/live-recovery-qualification.json` records PASSED;
+`controller/verify-live-recovery.py` verifies the journal and both lease receipts.
+The osstack evidence gate is task_44e37321. This closes the bounded worker-SIGKILL
+and cross-repository serial handoff scenario. It does not claim a deployed,
+unattended scheduler service, host-reboot recovery, or production workflow routing.
+
+Mac image pull exhausted its bounded retries while retaining verified and partial
+blobs. The downloader now rotates the existing four public CDN addresses across
+attempts while retaining TLS verification, pinned digest checks, and range resume.
+Nine related tests and Ruff passed (Mac pilot commit 61b0b25); a single resumed
+pull is running. Swift isolation remains unverified until the image is assembled.
