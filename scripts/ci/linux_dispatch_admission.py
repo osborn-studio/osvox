@@ -13,21 +13,32 @@ WORKFLOW = ".github/workflows/test-engine.yml"
 JOBS = {"python-test (3.11)", "python-test (3.12)"}
 
 
-def admit(run, job, workflow_bytes, approved_sha256, enabled=False):
+def policy(namespace):
+    """Fixed controller-owned policies; repository content cannot add destinations."""
+    if namespace == "osvox":
+        return REPOSITORY, REPOSITORY_ID, WORKFLOW, JOBS, 4, 1500
+    if namespace == "wiki":
+        return ("osborn-studio/osborn-wiki", 1375922457, ".github/workflows/ci.yml",
+                {"backend-suite", "web-admission", "journal-native"}, 5, 2400)
+    raise ValueError("Unknown runner namespace")
+
+
+def admit(run, job, workflow_bytes, approved_sha256, enabled=False, *, namespace="osvox"):
+    repository, repository_id, workflow, jobs, _, _ = policy(namespace)
     if enabled is not True:
         return False, "routing_disabled"
     repo = run.get("repository") or {}
     head_repo = run.get("head_repository") or {}
     if not isinstance(repo, dict) or not isinstance(head_repo, dict):
         return False, "invalid_repository_metadata"
-    if repo.get("id") != REPOSITORY_ID or repo.get("full_name") != REPOSITORY:
+    if repo.get("id") != repository_id or repo.get("full_name") != repository:
         return False, "wrong_repository"
-    if head_repo.get("id") != REPOSITORY_ID:
+    if head_repo.get("id") != repository_id:
         return False, "fork_requires_separate_isolation_policy"
     # PR merge-commit execution binding is not qualified yet. Fail closed.
     if run.get("event") != "push":
         return False, "wrong_event"
-    if run.get("path") != WORKFLOW or run.get("status") not in {"queued", "in_progress"}:
+    if run.get("path") != workflow or run.get("status") not in {"queued", "in_progress"}:
         return False, "wrong_workflow_or_state"
     if run.get("event") == "push" and run.get("head_branch") != "main":
         return False, "non_main_push"
@@ -46,7 +57,7 @@ def admit(run, job, workflow_bytes, approved_sha256, enabled=False):
         return False, "stale_job"
     if type(job.get("id")) is not int or job["id"] < 1:
         return False, "invalid_job_identity"
-    if job.get("name") not in JOBS or job.get("status") != "queued":
+    if job.get("name") not in jobs or job.get("status") != "queued":
         return False, "wrong_job_or_state"
     version = job["name"].removeprefix("python-test (").removesuffix(")")
     expected = {
@@ -58,6 +69,10 @@ def admit(run, job, workflow_bytes, approved_sha256, enabled=False):
         f"osvox-attempt-{run['run_attempt']}",
         f"osvox-python-{version}",
     }
+    if namespace == "wiki":
+        expected = {"self-hosted", "Linux", "X64", "wiki-linux-ci",
+                    f"wiki-run-{run['id']}", f"wiki-attempt-{run['run_attempt']}",
+                    f"wiki-job-{job['name']}"}
     labels = job.get("labels", [])
     if not isinstance(labels, list) or any(not isinstance(x, str) for x in labels):
         return False, "invalid_labels"

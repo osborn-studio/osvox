@@ -14,7 +14,8 @@ import subprocess
 import time
 import uuid
 
-from linux_dispatch_admission import REPOSITORY, WORKFLOW, admit, lease_key
+from linux_dispatch_admission import admit, lease_key, policy
+from linux_dispatch_admission import WORKFLOW as WORKFLOW  # Existing observer API.
 
 ROOT = Path('/Volumes/AIMATE_WORK/CI/osvox-dmserver')
 GH = '/opt/homebrew/bin/gh'
@@ -29,23 +30,24 @@ def api(path):
     return json.loads(result.stdout)
 
 
-def snapshot(config):
+def snapshot(config, *, namespace="osvox"):
+    repository, _, workflow, _, _, _ = policy(namespace)
     result = {'mode':'OBSERVE_ONLY', 'production_enabled':False, 'paid_fallback_minutes':0,
               'observed_at':time.time(), 'jobs':[]}
     # Paginate in-progress/queued runs: never assume only the first page exists.
     for status in ('queued', 'in_progress'):
         for page in range(1, 11):
-            runs = api(f'repos/{REPOSITORY}/actions/workflows/test-engine.yml/runs?status={status}&per_page=100&page={page}')['workflow_runs']
+            runs = api(f'repos/{repository}/actions/workflows/{workflow.rsplit("/", 1)[1]}/runs?status={status}&per_page=100&page={page}')['workflow_runs']
             for run in runs:
-                if run.get('path') != WORKFLOW or run.get('event') != 'push':
+                if run.get('path') != workflow or run.get('event') != 'push':
                     continue
-                content = api(f"repos/{REPOSITORY}/contents/{WORKFLOW}?ref={run['head_sha']}")
+                content = api(f"repos/{repository}/contents/{workflow}?ref={run['head_sha']}")
                 raw = base64.b64decode(content['content'], validate=False)
                 for job_page in range(1, 11):
-                    jobs = api(f"repos/{REPOSITORY}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100&page={job_page}")['jobs']
+                    jobs = api(f"repos/{repository}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100&page={job_page}")['jobs']
                     for job in jobs:
                         accepted, reason = admit(run, job, raw, config.get('workflow_sha256'),
-                                                 config.get('routing_approved', False))
+                                                 config.get('routing_approved', False), namespace=namespace)
                         result['jobs'].append({'key':lease_key(run,job), 'name':job['name'],
                                                'admitted':accepted,'reason':reason})
                     if len(jobs) < 100:
