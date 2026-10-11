@@ -1,7 +1,7 @@
 # dmserver dispatcher service — staged activation
 
-This change adds a durable, single-slot controller for osvox main-push Python
-3.11/3.12 checks. PR checks continue on hosted Ubuntu; Windows, Swift and release
+The durable single-slot controller handles osvox main-push Python 3.11/3.12
+checks and the separately approved wiki Linux namespace. PR checks continue on hosted Ubuntu; Windows, Swift and release
 jobs are unchanged. The repository variable `OSVOX_LINUX_ISOLATED_RUNNERS` defaults
 to unset, so merging does not activate self-hosted routing.
 
@@ -134,3 +134,11 @@ reapprove the new hash; otherwise queued self-hosted jobs correctly fail closed.
 For rollback, disable the wiki flag for future jobs, disable wiki admission,
 cancel affected queued jobs, and rerun on hosted Ubuntu after reconciliation.
 Do not change the osvox config, budget, required checks or release workflows.
+
+Config parsing errors disable only the affected namespace and are recorded in
+`config_errors`; they do not stop the other repository's admission or recovery.
+Discovery filters GitHub queries to main pushes, with local validation retained.
+Approved workflow triggers must not include tag pushes: `head_branch` alone is
+not a full ref, so the pinned workflow trigger and exact runner-group head ref
+are both required. The wiki workflow permits main/master branches, no tags;
+local admission rejects master. Do not approve a hash that expands those events.

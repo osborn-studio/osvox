@@ -220,6 +220,8 @@ def test_main_recovers_before_parsing_broken_namespace_config(tmp_path, monkeypa
         pass
 
     monkeypatch.setattr(service, 'trusted_config', config)
+    shared = Mock(return_value={'state': 'DISABLED'})
+    monkeypatch.setattr(service, 'shared_cycle', shared)
     monkeypatch.setattr(service.time, 'sleep', Mock(side_effect=EndLoop))
     try:
         with pytest.raises(EndLoop):
@@ -228,5 +230,25 @@ def test_main_recovers_before_parsing_broken_namespace_config(tmp_path, monkeypa
         import json
         state = json.loads((tmp_path / 'evidence/dispatch-service.json').read_text())
         assert state['state'] == 'ERROR_FAIL_CLOSED' and state['pending_leases'] == 1
+        assert state['config_errors'] == {'wiki': 'ValueError'}
+        assert shared.call_args.args[0] == {'osvox': {}, 'wiki': {}}
+    finally:
+        journal.close()
+
+
+def test_bad_wiki_config_does_not_block_osvox_admission(tmp_path, monkeypatch):
+    tmp_path.chmod(0o700)
+    (tmp_path / 'controller').mkdir(mode=0o700)
+    (tmp_path / 'controller/wiki-admission.json').write_text('{invalid')
+    (tmp_path / 'controller/dispatch-admission.json').write_text('{"routing_approved": true}')
+    configs, errors = service.load_configs(tmp_path)
+    assert configs == {'osvox': {'routing_approved': True}, 'wiki': {}}
+    assert errors == {'wiki': 'JSONDecodeError'}
+    journal = LeaseJournal(tmp_path / 'journal.sqlite')
+    try:
+        def run(config, journal, *, namespace):
+            return 'LEASE_PROCESSED' if config.get('routing_approved') else 'DISABLED'
+        result = service.shared_cycle(configs, journal, ('wiki', 'osvox'), run)
+        assert result['namespaces'] == {'wiki': 'DISABLED', 'osvox': 'LEASE_PROCESSED'}
     finally:
         journal.close()

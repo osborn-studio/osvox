@@ -37,7 +37,7 @@ def snapshot(config, *, namespace="osvox"):
     # Paginate in-progress/queued runs: never assume only the first page exists.
     for status in ('queued', 'in_progress'):
         for page in range(1, 11):
-            runs = api(f'repos/{repository}/actions/workflows/{workflow.rsplit("/", 1)[1]}/runs?status={status}&per_page=100&page={page}')['workflow_runs']
+            runs = api(f'repos/{repository}/actions/workflows/{workflow.rsplit("/", 1)[1]}/runs?status={status}&event=push&branch=main&per_page=100&page={page}')['workflow_runs']
             for run in runs:
                 if run.get('path') != workflow or run.get('event') != 'push':
                     continue

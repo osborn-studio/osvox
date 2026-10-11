@@ -186,6 +186,20 @@ def shared_cycle(configs, journal, order=("osvox", "wiki"), run_cycle=cycle):
     return {"state": state, "namespaces": states}
 
 
+
+def load_configs(root):
+    """A broken policy disables its own admission, never the other repository."""
+    configs, errors = {}, {}
+    for namespace, filename in (("osvox", "dispatch-admission.json"),
+                                ("wiki", "wiki-admission.json")):
+        try:
+            configs[namespace] = trusted_config(root / "controller" / filename)
+        except (RuntimeError, ValueError, TypeError, OSError) as error:
+            configs[namespace] = {}
+            errors[namespace] = type(error).__name__
+    return configs, errors
+
+
 def main():
     os.umask(0o077)
     for directory in (ROOT, ROOT / "controller", ROOT / "evidence", ROOT / "logs"):
@@ -205,15 +219,15 @@ def main():
                 # Recovery must not depend on either repository's config parsing.
                 if journal.pending():
                     reconcile_pending(journal, api, remote)
-                configs = {
-                    "osvox": trusted_config(ROOT / "controller/dispatch-admission.json"),
-                    "wiki": trusted_config(ROOT / "controller/wiki-admission.json"),
-                }
+                configs, config_errors = load_configs(ROOT)
                 result = {
                     **shared_cycle(configs, journal, order),
+                    "config_errors": config_errors,
                     "routing_approved": configs["osvox"].get("routing_approved") is True,
                     "wiki_routing_approved": configs["wiki"].get("routing_approved") is True,
                 }
+                if config_errors and result["state"] in ("DISABLED", "IDLE"):
+                    result["state"] = "ERROR_FAIL_CLOSED"
             except Exception as error:
                 # Do not log credentials, remote output or JIT configuration.
                 result = {"state": "ERROR_FAIL_CLOSED", "error_type": type(error).__name__}
