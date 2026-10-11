@@ -666,6 +666,9 @@ struct ChatWindowView: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(state.label)
             }
+            if selection.isBackupGroup, deliveryStates[message.id] == .local {
+                pendingHoldRow
+            }
         case .agent(let message):
             let agentInfo = agents.first(where: { $0.id == message.agentId })
             AgentTimelineTurn(
@@ -692,6 +695,35 @@ struct ChatWindowView: View {
                 .padding(.horizontal, TF.spacingMD)
             }
         }
+    }
+
+    /// Why a "Saved locally" input has not been sent, the last attempt, and a
+    /// retry. Words and a glyph carry the meaning; no status colour as text.
+    private var pendingHoldRow: some View {
+        let backup = appState.inputBackup
+        let reason = backup.holdReason
+        let text = reason?.label ?? L("等待自动发送 · 每 30 秒重试一次", "Waiting to send · Retries every 30 seconds")
+        return HStack(spacing: TF.spacingSM) {
+            Label(text, systemImage: reason?.needsAction == true ? "exclamationmark.circle" : "arrow.clockwise")
+                .fixedSize(horizontal: false, vertical: true)
+            if let attempt = backup.lastAttemptAt {
+                Text(L("上次尝试 ", "Last try ") + attempt.formatted(date: .omitted, time: .shortened))
+                    .monospacedDigit()
+            }
+            Button(L("立即重试", "Retry now")) {
+                Task {
+                    if let config = backup.configuration { await backup.flush(configuration: config) }
+                }
+            }
+            .buttonStyle(.borderless)
+            .disabled(backup.isFlushing || backup.configuration == nil)
+            .accessibilityLabel(L("立即重试发送本机待发送的输入", "Retry sending inputs saved on this Mac"))
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, TF.spacingMD)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("未发送原因：", "Not sent: ") + text)
     }
 
     private func agentDisplayName(for agentID: String) -> String {
