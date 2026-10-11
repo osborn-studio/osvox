@@ -84,3 +84,31 @@ def test_loopback_registry_only_serves_bound_blobs_and_valid_ranges(monkeypatch,
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_timeout_rotates_cdn_and_preserves_partial_until_hash_verified(monkeypatch, tmp_path):
+    monkeypatch.setattr(pull, 'CACHE', tmp_path)
+    monkeypatch.setattr(pull.time, 'sleep', lambda _: None)
+    body = b'known-download'
+    digest = hashlib.sha256(body).hexdigest()
+    partial = tmp_path / (digest + '.partial')
+    partial.write_bytes(body[:3])
+    addresses = []
+    tokens = Mock()
+    tokens.get.return_value = 'anonymous-test-token'
+
+    def curl(args, **kwargs):
+        addresses.append(args[args.index('--resolve') + 1])
+        assert '--continue-at' in args
+        if len(addresses) == 1:
+            assert partial.read_bytes() == body[:3]
+            partial.write_bytes(body[:6])
+            return SimpleNamespace(returncode=28)
+        assert partial.read_bytes() == body[:6]
+        partial.write_bytes(body)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(pull.subprocess, 'run', curl)
+    final = pull.download(('sha256:' + digest, len(body)), tokens)
+    assert addresses[0] != addresses[1]
+    assert final.read_bytes() == body and not partial.exists()

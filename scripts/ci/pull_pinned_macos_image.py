@@ -80,7 +80,7 @@ def download(item, tokens):
         raise ValueError('Previously verified blob has changed')
     for attempt in range(12):
         token = tokens.get()
-        ip = CDN_IPS[int(name[:8],16) % len(CDN_IPS)]
+        ip = CDN_IPS[(int(name[:8],16) + attempt) % len(CDN_IPS)]
         config = ('url="https://ghcr.io/v2/'+NAMESPACE+'/blobs/'+digest+'"\n'
                   'header="Authorization: Bearer '+token+'"\n')
         result = subprocess.run([
