@@ -9,9 +9,14 @@
   --line-strong: #c2cbd4;
   --label: #171a1f;
   --secondary-label: #626a74;
-  --tertiary-label: #8b929a;
+  /* Tertiary text still meets 4.5:1 on every light surface (DESIGN 165). */
+  --tertiary-label: #656c74;
   --accent: #2e6eb8;
+  /* Text on an accent fill; 4.5:1 or better in both appearances. */
+  --on-accent: #ffffff;
   --success: #598f4f;
+  /* Text on a success fill (Approve); 4.5:1 or better in both appearances. */
+  --on-success: #171a1f;
   --warning: #d8850a;
   --danger: #d94047;
   --idle: #aaa9a6;
@@ -22,6 +27,15 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
+  /* Layout tokens (DESIGN: 4pt grid; panes 260 / flexible / 300). */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --pane-sidebar: 260px;
+  --pane-center-min: 480px;
+  --pane-inspector: 300px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -34,9 +48,11 @@
     --line-strong: #4b4f55;
     --label: #f1f3f5;
     --secondary-label: #b0b5bc;
-    --tertiary-label: #858b93;
+    --tertiary-label: #959ba2;
     --accent: #5294db;
+    --on-accent: #17191c;
     --success: #6bb265;
+    --on-success: #17191c;
     --warning: #e9941a;
     --danger: #e6484d;
     --idle: #6b6b70;
@@ -134,11 +150,33 @@ small {
 }
 
 .cockpit {
+  --sidebar-column: var(--pane-sidebar);
+  --inspector-column: var(--pane-inspector);
   display: grid;
-  grid-template-columns: 248px minmax(520px, 1fr) 326px;
+  grid-template-columns: var(--sidebar-column) minmax(var(--pane-center-min), 1fr) var(--inspector-column);
   width: 100vw;
   height: 100vh;
-  min-width: 960px;
+}
+
+/* Collapsed panes leave the layout; `inert` (set by layout.js) removes them
+   from focus and the accessibility tree. */
+.cockpit[data-sidebar-collapsed="true"] {
+  --sidebar-column: 0px;
+}
+.cockpit[data-inspector-collapsed="true"] {
+  --inspector-column: 0px;
+}
+.cockpit[data-sidebar-collapsed="true"] > .sidebar,
+.cockpit[data-inspector-collapsed="true"] > .inspector {
+  display: none;
+}
+
+/* Narrow windows scroll horizontally instead of truncating controls. */
+@media (max-width: 1039px) {
+  html,
+  body {
+    overflow-x: auto;
+  }
 }
 
 .sidebar,
@@ -245,9 +283,12 @@ small {
   background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
 }
 
+/* Selected: raised surface + weight + aria-current. The label keeps the
+   primary text colour; accent blue is not an approved text colour on the
+   raised surface in dark mode (DESIGN: 4.5:1 in both appearances). */
 .nav-item.active {
   background: var(--surface-raised);
-  color: var(--accent);
+  color: var(--label);
   font-weight: 600;
 }
 
@@ -257,7 +298,7 @@ small {
 }
 
 .nav-item.active .nav-glyph {
-  color: var(--accent);
+  color: var(--label);
 }
 
 kbd {
@@ -265,7 +306,7 @@ kbd {
   padding: 1px 4px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  color: var(--tertiary-label);
+  color: var(--secondary-label);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
   font-size: 9px;
@@ -325,6 +366,53 @@ kbd {
 .agent-row:hover,
 .agent-row.selected {
   background: var(--surface-raised);
+}
+
+button.agent-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.agent-row[aria-pressed="true"],
+.target-item[aria-pressed="true"] {
+  background: var(--surface-raised);
+  color: var(--label);
+  font-weight: 600;
+}
+
+.disclosure-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.disclosure-button::before {
+  content: "▾ ";
+  color: var(--secondary-label);
+}
+
+.disclosure-button[aria-expanded="false"]::before {
+  content: "▸ ";
+}
+
+.pane-toggle {
+  flex: 0 0 auto;
+}
+
+.toolbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .agent-row.selected {
@@ -659,6 +747,110 @@ kbd {
   background: var(--warning);
 }
 
+.card-edge.running {
+  background: var(--accent);
+}
+
+.card-edge.failed {
+  background: var(--danger);
+}
+
+.card-edge.done {
+  background: var(--success);
+}
+
+/* Context records (T14): status edge + glyph + word, never color alone. */
+.context-records {
+  display: grid;
+  gap: var(--space-md);
+  margin: var(--space-md) 0;
+}
+
+.context-record {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.context-record-body {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  min-width: 0;
+}
+
+.context-record-status {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: baseline;
+  margin: 0;
+}
+
+.status-glyph {
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary-label);
+}
+
+.context-record-body .button {
+  justify-self: start;
+}
+
+.context-original {
+  display: grid;
+  gap: var(--space-xs);
+  justify-items: start;
+  padding: var(--space-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--app-background);
+}
+
+.context-original-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.composer-status {
+  min-height: 1em;
+  margin: var(--space-xs) 0 0;
+  color: var(--secondary-label);
+  font-size: 12px;
+}
+
+.state-legend {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.state-legend dt {
+  font-weight: 600;
+}
+
+.state-legend dd {
+  margin: 0;
+  color: var(--secondary-label);
+  font-size: 12px;
+}
+
+.context-conversations {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.context-conversations li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .card-content {
   min-width: 0;
   flex: 1;
@@ -784,28 +976,39 @@ kbd {
   text-transform: uppercase;
 }
 
+/* The word is the status; the tone colours only the dot and border, since
+   functional colours are not approved text colours (DESIGN). */
 .badge::before {
   width: 5px;
   height: 5px;
   margin-right: 5px;
   border-radius: 999px;
-  background: currentColor;
+  background: var(--badge-tone, currentColor);
   content: "";
 }
 
+.badge.running {
+  --badge-tone: var(--accent);
+  color: var(--label);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+
 .badge.live {
-  color: var(--success);
+  --badge-tone: var(--success);
+  color: var(--label);
   border-color: color-mix(in srgb, var(--success) 35%, var(--line));
 }
 
 .badge.warn {
-  color: var(--warning);
+  --badge-tone: var(--warning);
+  color: var(--label);
   border-color: color-mix(in srgb, var(--warning) 40%, var(--line));
 }
 
 .badge.danger,
 .badge.fail {
-  color: var(--danger);
+  --badge-tone: var(--danger);
+  color: var(--label);
   border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
 }
 
@@ -818,7 +1021,7 @@ kbd {
   padding: 5px 11px;
   border: 1px solid color-mix(in srgb, var(--accent) 74%, var(--line));
   border-radius: var(--radius-sm);
-  color: white;
+  color: var(--on-accent);
   background: var(--accent);
   font-weight: 600;
   cursor: pointer;
@@ -835,14 +1038,17 @@ kbd {
   background: var(--surface);
 }
 
+/* Approve keeps its success fill (DESIGN: permission card) with text that
+   meets 4.5:1 on it. Danger: functional colours are not approved text
+   colours, so the word carries the meaning and the border the tone. */
 .button.success {
-  color: white;
+  color: var(--on-success);
   border-color: var(--success);
   background: var(--success);
 }
 
 .button.danger {
-  color: var(--danger);
+  color: var(--label);
   border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
   background: var(--surface);
 }
@@ -1451,7 +1657,7 @@ textarea::placeholder {
 
 .send-button {
   border: 1px solid var(--accent);
-  color: white;
+  color: var(--on-accent);
   background: var(--accent);
   font-weight: 700;
 }
@@ -1616,8 +1822,9 @@ details p {
 }
 
 @media (max-width: 1180px) {
-  .cockpit {
-    grid-template-columns: 224px minmax(520px, 1fr) 286px;
+  :root {
+    --pane-sidebar: 224px;
+    --pane-inspector: 286px;
   }
 
   .workspace-view {
@@ -1630,12 +1837,99 @@ details p {
   }
 }
 
+/* Narrow windows shrink the panes; the user collapses them (layout.js) and
+   the page scrolls rather than hiding a pane behind an "expanded" toggle. */
 @media (max-width: 1020px) {
-  .cockpit {
-    grid-template-columns: 210px minmax(520px, 1fr);
+  :root {
+    --pane-sidebar: 210px;
+    --pane-inspector: 260px;
+  }
+}
+
+/* T40b: Windows high contrast (forced colors). Statuses stay readable by
+   glyph and word; edges, badges and focus keep system-colour outlines so
+   nothing that carried meaning disappears with the theme colours. */
+@media (forced-colors: active) {
+  .card-edge {
+    forced-color-adjust: none;
+    background: CanvasText;
   }
 
-  .inspector {
-    display: none;
+  .badge,
+  .context-record,
+  .context-original {
+    border-color: CanvasText;
   }
+
+  .badge::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid Highlight;
+  }
+
+  button:disabled {
+    opacity: 1;
+    color: GrayText;
+    border-color: GrayText;
+  }
+}
+
+/* Private notes and weekly draft (T18b-T23b): neutral list rows, no
+   decoration color; status is words in role=status lines. */
+.private-notes,
+.weekly-sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.private-note,
+.weekly-source {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-sm);
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.private-text,
+.weekly-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tag-options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+}
+
+.tag-options legend {
+  color: var(--secondary-label);
+  padding: 0;
+}
+
+.tag-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+#weekly-draft,
+.private-edit {
+  width: 100%;
+  font: inherit;
 }

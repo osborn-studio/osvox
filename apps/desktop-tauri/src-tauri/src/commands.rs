@@ -24,7 +24,7 @@ use crate::engine_operations::{
     EngineModelPolicyPatch, EngineOperationsSnapshot, EngineStreamStatus,
 };
 use crate::engine_supervisor::{EngineProcessStatus, ManagedEngineHealth};
-use crate::secrets::{get_secret as keyring_get, set_secret as keyring_set};
+use crate::secrets::{read_secret, set_secret as keyring_set};
 use crate::state::{
     normalize_hotkey_behavior, save_stored_settings, vox_agent_data_dir, AppState, StoredLlmRoutes,
     StoredSettings, StoredSttRoutes,
@@ -199,17 +199,33 @@ pub async fn get_native_capture_status(
     state.audio.status()
 }
 
+/// Start a capture for `owner` (`hotkey` or `ui`, T26). Busy while another
+/// session runs; the caller must not open a second recorder then.
 #[tauri::command]
 pub async fn start_native_capture(
     device_name: Option<String>,
+    owner: crate::capture_session::CaptureOwner,
     state: State<'_, AppState>,
 ) -> Result<NativeCaptureStatus, String> {
-    state.audio.start(device_name)
+    state.audio.start(owner, device_name)
 }
 
+/// Finish the caller's own session and return its audio.
 #[tauri::command]
-pub async fn stop_native_capture(state: State<'_, AppState>) -> Result<NativeAudioResult, String> {
-    state.audio.stop()
+pub async fn stop_native_capture(
+    session_id: u64,
+    state: State<'_, AppState>,
+) -> Result<NativeAudioResult, String> {
+    state.audio.stop(session_id)
+}
+
+/// Cancel the caller's own session; the audio is discarded in Rust.
+#[tauri::command]
+pub async fn cancel_native_capture(
+    session_id: u64,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    state.audio.cancel(session_id)
 }
 
 #[tauri::command]
@@ -365,11 +381,28 @@ pub async fn open_system_path(path: String, app: AppHandle) -> Result<String, St
     crate::system_integration::open_path(&app, &path)
 }
 
+/// Credential-store reads that feed a settings snapshot, passed in explicitly
+/// so a store failure is reported instead of rendered as "not configured".
+struct SnapshotCredentials {
+    notion_token: Result<Option<String>, crate::secrets::SecretError>,
+    provider_keys_error: Option<crate::secrets::SecretError>,
+}
+
+impl SnapshotCredentials {
+    fn read(provider_keys_error: Option<crate::secrets::SecretError>) -> Self {
+        Self {
+            notion_token: read_secret("notion_token"),
+            provider_keys_error,
+        }
+    }
+}
+
 fn settings_snapshot(
     config: &crate::state::AppConfig,
     stored: &StoredSettings,
     hotkey: &crate::state::HotkeyState,
     provider: Option<ProviderSettingsResponse>,
+    credentials: SnapshotCredentials,
 ) -> AppSettingsSnapshot {
     let fallback_llm_config = LlmConfigSnapshot {
         openai_model: stored.openai_llm_model.clone(),
@@ -398,7 +431,18 @@ fn settings_snapshot(
         })
         .unwrap_or((ProviderFlags::default(), Vec::new(), fallback_llm_config));
 
+    let notion_token = credentials.notion_token;
+    let credential_store_error = config
+        .credential_store_error
+        .clone()
+        .or_else(|| {
+            credentials
+                .provider_keys_error
+                .map(|error| error.to_string())
+        })
+        .or_else(|| notion_token.as_ref().err().map(|error| error.to_string()));
     AppSettingsSnapshot {
+        credential_store_error,
         backend_base_url: config.backend_base_url.clone(),
         backend_api_token_present: config
             .api_token
@@ -417,7 +461,7 @@ fn settings_snapshot(
         notion_data_source_id: stored.notion_data_source_id.clone(),
         notion_include_raw_text: stored.notion_include_raw_text,
         notion_sync_direction: stored.notion_sync_direction.clone(),
-        notion_token_present: keyring_get("notion_token").is_some(),
+        notion_token_present: notion_token.as_ref().is_ok_and(Option::is_some),
         git_sync_enabled: stored.git_sync_enabled,
         git_sync_repo_url: stored.git_sync_repo_url.clone(),
         git_sync_local_path: stored.git_sync_local_path.clone(),
@@ -436,23 +480,38 @@ fn settings_snapshot(
     }
 }
 
+/// `Err` means provider keys could not be read from the credential store, so
+/// hydration was skipped; `Ok(None)` means the engine was not reachable.
 async fn hydrate_provider_settings(
     config: &crate::state::AppConfig,
     stored: &StoredSettings,
-) -> Option<ProviderSettingsResponse> {
+) -> Result<Option<ProviderSettingsResponse>, crate::secrets::SecretError> {
     let routes = stored.llm_routes_for(&stored.active_profile);
     let stt_routes = stored.stt_routes_for(&stored.active_profile);
-    let body = serde_json::json!({
+    // Fail closed: if any provider key cannot be read, skip hydration rather
+    // than telling the engine the key is absent (which would clear it).
+    let keys = match crate::secrets::collect_provider_keys(
+        &read_secret,
+        &[
+            "dashscope_key_us",
+            "dashscope_key_cn",
+            "openai_key",
+            "siliconflow_key",
+            "doubao_key",
+            "anthropic_key",
+            "custom_llm_key",
+        ],
+    ) {
+        Ok(keys) => keys,
+        Err(error) => {
+            eprintln!("provider settings hydration skipped: {error}");
+            return Err(error);
+        }
+    };
+    let mut body = serde_json::json!({
         "active_profile": stored.active_profile,
         "digest_enhancement_enabled": stored.digest_enhancement_enabled,
         "digest_enhancement_provider": stored.digest_enhancement_provider,
-        "dashscope_key_us": keyring_get("dashscope_key_us"),
-        "dashscope_key_cn": keyring_get("dashscope_key_cn"),
-        "openai_key": keyring_get("openai_key"),
-        "siliconflow_key": keyring_get("siliconflow_key"),
-        "doubao_key": keyring_get("doubao_key"),
-        "anthropic_key": keyring_get("anthropic_key"),
-        "custom_llm_key": keyring_get("custom_llm_key"),
         "openai_llm_model": stored.openai_llm_model,
         "qwen_llm_model": stored.qwen_llm_model,
         "doubao_model": stored.doubao_model,
@@ -465,9 +524,12 @@ async fn hydrate_provider_settings(
         "stt_main": stt_routes.main,
         "stt_fallback": stt_routes.fallback,
     });
-    bridge::post_json(config, "/v1/settings/providers", &body)
+    if let Some(object) = body.as_object_mut() {
+        object.extend(keys);
+    }
+    Ok(bridge::post_json(config, "/v1/settings/providers", &body)
         .await
-        .ok()
+        .ok())
 }
 
 fn apply_hotkey_state(
@@ -645,8 +707,7 @@ pub async fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettingsS
             .config
             .lock()
             .map_err(|_| "state lock failed".to_string())?;
-        config.api_token = keyring_get("backend_api_token");
-        config.engine_api_token = keyring_get("engine_admin_token");
+        config.refresh_tokens_from_store();
     }
 
     let config = state
@@ -659,18 +720,23 @@ pub async fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettingsS
         .lock()
         .map_err(|_| "state lock failed".to_string())?
         .clone();
-    let provider_payload = hydrate_provider_settings(&config, &stored).await;
+    let provider_result = hydrate_provider_settings(&config, &stored).await;
     let hotkey = state
         .hotkey
         .lock()
         .map_err(|_| "state lock failed".to_string())?
         .clone();
 
+    let (provider_payload, provider_keys_error) = match provider_result {
+        Ok(payload) => (payload, None),
+        Err(error) => (None, Some(error)),
+    };
     Ok(settings_snapshot(
         &config,
         &stored,
         &hotkey,
         provider_payload,
+        SnapshotCredentials::read(provider_keys_error),
     ))
 }
 
@@ -786,11 +852,10 @@ pub async fn save_app_settings(
             .lock()
             .map_err(|_| "state lock failed".to_string())?;
         config.backend_base_url = backend_base_url;
-        config.api_token = keyring_get("backend_api_token");
-        config.engine_api_token = keyring_get("engine_admin_token");
+        config.refresh_tokens_from_store();
     }
 
-    let provider_payload = {
+    let provider_result = {
         let config = state
             .config
             .lock()
@@ -821,11 +886,16 @@ pub async fn save_app_settings(
         .map_err(|_| "state lock failed".to_string())?
         .clone();
 
+    let (provider_payload, provider_keys_error) = match provider_result {
+        Ok(payload) => (payload, None),
+        Err(error) => (None, Some(error)),
+    };
     Ok(settings_snapshot(
         &config,
         &stored,
         &hotkey,
         provider_payload,
+        SnapshotCredentials::read(provider_keys_error),
     ))
 }
 
@@ -1515,7 +1585,8 @@ pub async fn sync_notion_history(
     if !stored.notion_sync_enabled {
         return Err("Notion sync is disabled".to_string());
     }
-    let token = keyring_get("notion_token")
+    let token = read_secret("notion_token")
+        .map_err(|error| format!("Notion token unavailable: {error}"))?
         .ok_or_else(|| "Notion token is missing; save it in Settings first".to_string())?;
     let history = collect_portable_history(&config).await?;
     let mut outcome = crate::notion_sync::sync(
@@ -1991,5 +2062,90 @@ mod tests {
             Some("mode-focus")
         ));
         assert!(!mode_shortcut_conflicts(unique, &main_hotkey, &modes, None));
+    }
+}
+
+#[cfg(test)]
+mod credential_snapshot_tests {
+    use super::*;
+    use crate::secrets::SecretError;
+    use crate::state::{AppConfig, HotkeyState};
+
+    fn snapshot_with(config: AppConfig, credentials: SnapshotCredentials) -> AppSettingsSnapshot {
+        let hotkey = HotkeyState {
+            accelerator: "CommandOrControl+Shift+Space".to_string(),
+            enabled: true,
+            registered: false,
+        };
+        settings_snapshot(
+            &config,
+            &StoredSettings::default(),
+            &hotkey,
+            None,
+            credentials,
+        )
+    }
+
+    #[test]
+    fn snapshot_has_no_credential_error_when_every_store_read_succeeds() {
+        let snapshot = snapshot_with(
+            AppConfig::default(),
+            SnapshotCredentials {
+                notion_token: Ok(Some("n".to_string())),
+                provider_keys_error: None,
+            },
+        );
+        assert_eq!(snapshot.credential_store_error, None);
+        assert!(snapshot.notion_token_present);
+    }
+
+    #[test]
+    fn provider_key_read_failure_is_reported_not_shown_as_unconfigured() {
+        let snapshot = snapshot_with(
+            AppConfig::default(),
+            SnapshotCredentials {
+                notion_token: Ok(None),
+                provider_keys_error: Some(SecretError::Locked),
+            },
+        );
+        assert_eq!(
+            snapshot.credential_store_error.as_deref(),
+            Some("credential store locked or access denied")
+        );
+    }
+
+    #[test]
+    fn notion_read_failure_is_reported() {
+        let snapshot = snapshot_with(
+            AppConfig::default(),
+            SnapshotCredentials {
+                notion_token: Err(SecretError::Backend),
+                provider_keys_error: None,
+            },
+        );
+        assert_eq!(
+            snapshot.credential_store_error.as_deref(),
+            Some("credential store backend failure")
+        );
+        assert!(!snapshot.notion_token_present);
+    }
+
+    #[test]
+    fn control_token_refresh_error_takes_precedence() {
+        let config = AppConfig {
+            credential_store_error: Some("credential store locked or access denied".into()),
+            ..AppConfig::default()
+        };
+        let snapshot = snapshot_with(
+            config,
+            SnapshotCredentials {
+                notion_token: Err(SecretError::Backend),
+                provider_keys_error: Some(SecretError::Backend),
+            },
+        );
+        assert_eq!(
+            snapshot.credential_store_error.as_deref(),
+            Some("credential store locked or access denied")
+        );
     }
 }

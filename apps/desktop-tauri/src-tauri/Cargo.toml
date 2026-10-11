@@ -1,11 +1,17 @@
 [package]
 name = "vox-agent-desktop-tauri"
-version = "4.1.0"
+version = "4.2.9"
 edition = "2021"
 description = "Cross-platform desktop shell for Vox Agent"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+
+[features]
+# Development only: lets a build launch an engine from VOXAGENT_ENGINE_EXECUTABLE
+# or `vox-engine` on PATH (debug builds already may). Never a default; release
+# packaging must not enable it (T29a).
+dev-engine = []
 
 [dependencies]
 base64 = "0.22"
@@ -23,9 +29,22 @@ tauri-plugin-opener = "2.5.4"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake"] }
 urlencoding = "2"
-keyring = "3"
+# Already in the lockfile via rustls / tauri; used directly for the signed
+# update manifest (T42a): Ed25519 verification and version ordering.
+ring = "0.17.14"
+semver = "1.0.27"
+# Platform credential stores must be selected explicitly: keyring 3.x has no
+# default features and silently falls back to an in-process mock otherwise.
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
 tempfile = "3"
 vox-agent-input-output = { path = "../../../crates/input-output" }
+chacha20poly1305 = "0.10.1"
+zeroize = { version = "1.8.2", features = ["derive"] }
+hmac = "0.12.1"
+sha2 = "0.10.9"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+tauri-plugin-single-instance = "2.4.5"
+tauri-plugin-dialog = "2.7.3"
 
 [target.'cfg(windows)'.dependencies]
 arboard = { version = "3.6.1", default-features = false }
@@ -38,3 +57,7 @@ windows-sys = { version = "0.61.2", features = ["Win32_UI_Input_KeyboardAndMouse
 [lib]
 name = "vox_agent_desktop_tauri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dev-dependencies]
+# Mock runtime for capability tests against the real generated ACL.
+tauri = { version = "2", features = ["tray-icon", "test"] }

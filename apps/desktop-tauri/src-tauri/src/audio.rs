@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::capture_session::{CaptureHandle, CaptureOwner, CaptureSessions, SessionError};
+
 const TARGET_SAMPLE_RATE: u32 = 16_000;
 const MAX_CAPTURE_SECONDS: usize = 60 * 60;
 const LEVEL_WINDOW_SAMPLES: usize = 2_048;
@@ -21,6 +23,11 @@ pub struct AudioInputDevice {
 #[serde(rename_all = "camelCase")]
 pub struct NativeCaptureStatus {
     pub recording: bool,
+    /// The running session's number and owner (T26).
+    pub session_id: Option<u64>,
+    pub owner: Option<CaptureOwner>,
+    /// Set when the previous session ended on its own (e.g. `device-lost`).
+    pub ended_reason: Option<&'static str>,
     pub device_name: Option<String>,
     pub sample_rate: Option<u32>,
     pub channels: Option<u16>,
@@ -52,9 +59,28 @@ struct ActiveCapture {
     channels: u16,
 }
 
+impl CaptureHandle for ActiveCapture {
+    fn failed(&self) -> bool {
+        self.callback_error
+            .lock()
+            .map(|error| error.is_some())
+            .unwrap_or(true)
+    }
+
+    fn discard(self) {
+        // Stop the device first so no callback writes after the wipe.
+        drop(self._stream);
+        if let Ok(mut samples) = self.samples.lock() {
+            samples.iter_mut().for_each(|sample| *sample = 0.0);
+            samples.clear();
+            samples.shrink_to_fit();
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct AudioCaptureState {
-    active: Mutex<Option<ActiveCapture>>,
+    sessions: Mutex<CaptureSessions<ActiveCapture>>,
 }
 
 impl AudioCaptureState {
@@ -80,12 +106,13 @@ impl AudioCaptureState {
     }
 
     pub fn status(&self) -> Result<NativeCaptureStatus, String> {
-        let active = self
-            .active
+        let mut sessions = self
+            .sessions
             .lock()
             .map_err(|_| "audio state lock failed".to_string())?;
-        Ok(match active.as_ref() {
-            Some(capture) => {
+        let lost = sessions.reap_failed();
+        Ok(match sessions.current() {
+            Some((id, owner, capture)) => {
                 let samples = capture
                     .samples
                     .lock()
@@ -93,6 +120,9 @@ impl AudioCaptureState {
                 let (rms_level, peak_level) = measured_levels(&samples, LEVEL_WINDOW_SAMPLES);
                 NativeCaptureStatus {
                     recording: true,
+                    session_id: Some(id),
+                    owner: Some(owner),
+                    ended_reason: None,
                     device_name: Some(capture.device_name.clone()),
                     sample_rate: Some(capture.sample_rate),
                     channels: Some(capture.channels),
@@ -103,6 +133,9 @@ impl AudioCaptureState {
             }
             None => NativeCaptureStatus {
                 recording: false,
+                session_id: None,
+                owner: None,
+                ended_reason: lost.then_some("device-lost"),
                 device_name: None,
                 sample_rate: None,
                 channels: None,
@@ -113,133 +146,161 @@ impl AudioCaptureState {
         })
     }
 
-    pub fn start(&self, requested_device: Option<String>) -> Result<NativeCaptureStatus, String> {
-        let mut active = self
-            .active
+    /// Start a capture owned by `owner`. Refused (`capture-busy:*`) while
+    /// another session runs; the device is only opened when idle.
+    pub fn start(
+        &self,
+        owner: CaptureOwner,
+        requested_device: Option<String>,
+    ) -> Result<NativeCaptureStatus, String> {
+        let mut sessions = self
+            .sessions
             .lock()
             .map_err(|_| "audio state lock failed".to_string())?;
-        if active.is_some() {
-            return Err("native microphone capture is already running".to_string());
-        }
-
-        let host = cpal::default_host();
-        let requested = requested_device
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty());
-        let device = match requested {
-            Some(name) => host
-                .input_devices()
-                .map_err(|error| format!("failed to enumerate microphone devices: {error}"))?
-                .find(|device| device.to_string() == name)
-                .ok_or_else(|| format!("microphone device is unavailable: {name}"))?,
-            None => host
-                .default_input_device()
-                .ok_or_else(|| "no default microphone device is available".to_string())?,
-        };
-        let device_name = device.to_string();
-        let supported = device.default_input_config().map_err(|error| {
-            format!("failed to read the microphone format for {device_name}: {error}")
-        })?;
-        let sample_format = supported.sample_format();
-        let config = supported.config();
-        let sample_rate = config.sample_rate;
-        let channels = config.channels;
-        if channels == 0 || sample_rate == 0 {
-            return Err("microphone reported an invalid audio format".to_string());
-        }
-
-        let samples = Arc::new(Mutex::new(Vec::new()));
-        let callback_error = Arc::new(Mutex::new(None));
-        let overflowed = Arc::new(AtomicBool::new(false));
-        let max_samples = sample_rate as usize * channels as usize * MAX_CAPTURE_SECONDS;
-        let stream = build_input_stream(
-            &device,
-            config,
-            sample_format,
-            Arc::clone(&samples),
-            Arc::clone(&callback_error),
-            Arc::clone(&overflowed),
-            max_samples,
-        )?;
-        stream
-            .play()
-            .map_err(|error| format!("failed to start microphone capture: {error}"))?;
-
-        let started_at = Instant::now();
-        *active = Some(ActiveCapture {
-            _stream: stream,
-            samples,
-            callback_error,
-            overflowed,
-            started_at,
-            device_name: device_name.clone(),
-            sample_rate,
-            channels,
-        });
+        let id = sessions
+            .begin(owner, || open_capture(requested_device))
+            .map_err(|error| error.code())?;
+        let (_, _, capture) = sessions
+            .current()
+            .ok_or_else(|| SessionError::DeviceLost.code())?;
         Ok(NativeCaptureStatus {
             recording: true,
-            device_name: Some(device_name),
-            sample_rate: Some(sample_rate),
-            channels: Some(channels),
+            session_id: Some(id),
+            owner: Some(owner),
+            ended_reason: None,
+            device_name: Some(capture.device_name.clone()),
+            sample_rate: Some(capture.sample_rate),
+            channels: Some(capture.channels),
             elapsed_ms: 0,
             rms_level: 0.0,
             peak_level: 0.0,
         })
     }
 
-    pub fn stop(&self) -> Result<NativeAudioResult, String> {
-        let capture = self
-            .active
+    /// Cancel session `session_id`: the stream stops and the audio is wiped
+    /// here; nothing is returned to the WebView.
+    pub fn cancel(&self, session_id: u64) -> Result<(), String> {
+        self.sessions
             .lock()
             .map_err(|_| "audio state lock failed".to_string())?
-            .take()
-            .ok_or_else(|| "native microphone capture is not running".to_string())?;
-        let ActiveCapture {
-            _stream: stream,
-            samples,
-            callback_error,
-            overflowed,
-            started_at: _,
-            device_name,
-            sample_rate,
-            channels,
-        } = capture;
-        drop(stream);
-
-        if let Some(error) = callback_error
-            .lock()
-            .map_err(|_| "audio callback error lock failed".to_string())?
-            .take()
-        {
-            return Err(format!("microphone capture failed: {error}"));
-        }
-        if overflowed.load(Ordering::Relaxed) {
-            return Err("microphone capture exceeded the one-hour safety limit".to_string());
-        }
-        let captured = std::mem::take(
-            &mut *samples
-                .lock()
-                .map_err(|_| "audio sample lock failed".to_string())?,
-        );
-        if captured.is_empty() {
-            return Err("microphone capture produced no audio samples".to_string());
-        }
-
-        let input_frames = captured.len() / channels as usize;
-        let duration_ms = ((input_frames as u128 * 1_000) / sample_rate as u128) as u64;
-        let mono = downmix_and_resample(&captured, channels, sample_rate, TARGET_SAMPLE_RATE)?;
-        let wav = encode_pcm16_wav(&mono, TARGET_SAMPLE_RATE);
-        Ok(NativeAudioResult {
-            audio_base64: base64::engine::general_purpose::STANDARD.encode(&wav),
-            mime_type: "audio/wav".to_string(),
-            duration_ms,
-            sample_rate: TARGET_SAMPLE_RATE,
-            channels: 1,
-            device_name,
-            byte_len: wav.len(),
-        })
+            .cancel(session_id)
+            .map_err(|error| error.code())
     }
+
+    /// Finish session `session_id` and return its audio.
+    pub fn stop(&self, session_id: u64) -> Result<NativeAudioResult, String> {
+        let capture = self
+            .sessions
+            .lock()
+            .map_err(|_| "audio state lock failed".to_string())?
+            .finish(session_id)
+            .map_err(|error| error.code())?;
+        finalize(capture)
+    }
+}
+
+fn open_capture(requested_device: Option<String>) -> Result<ActiveCapture, String> {
+    let host = cpal::default_host();
+    let requested = requested_device
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let device = match requested {
+        Some(name) => host
+            .input_devices()
+            .map_err(|error| format!("failed to enumerate microphone devices: {error}"))?
+            .find(|device| device.to_string() == name)
+            .ok_or_else(|| format!("microphone device is unavailable: {name}"))?,
+        None => host
+            .default_input_device()
+            .ok_or_else(|| "no default microphone device is available".to_string())?,
+    };
+    let device_name = device.to_string();
+    let supported = device.default_input_config().map_err(|error| {
+        format!("failed to read the microphone format for {device_name}: {error}")
+    })?;
+    let sample_format = supported.sample_format();
+    let config = supported.config();
+    let sample_rate = config.sample_rate;
+    let channels = config.channels;
+    if channels == 0 || sample_rate == 0 {
+        return Err("microphone reported an invalid audio format".to_string());
+    }
+
+    let samples = Arc::new(Mutex::new(Vec::new()));
+    let callback_error = Arc::new(Mutex::new(None));
+    let overflowed = Arc::new(AtomicBool::new(false));
+    let max_samples = sample_rate as usize * channels as usize * MAX_CAPTURE_SECONDS;
+    let stream = build_input_stream(
+        &device,
+        config,
+        sample_format,
+        Arc::clone(&samples),
+        Arc::clone(&callback_error),
+        Arc::clone(&overflowed),
+        max_samples,
+    )?;
+    stream
+        .play()
+        .map_err(|error| format!("failed to start microphone capture: {error}"))?;
+
+    Ok(ActiveCapture {
+        _stream: stream,
+        samples,
+        callback_error,
+        overflowed,
+        started_at: Instant::now(),
+        device_name,
+        sample_rate,
+        channels,
+    })
+}
+
+fn finalize(capture: ActiveCapture) -> Result<NativeAudioResult, String> {
+    let ActiveCapture {
+        _stream: stream,
+        samples,
+        callback_error,
+        overflowed,
+        started_at: _,
+        device_name,
+        sample_rate,
+        channels,
+    } = capture;
+    drop(stream);
+
+    if let Some(error) = callback_error
+        .lock()
+        .map_err(|_| "audio callback error lock failed".to_string())?
+        .take()
+    {
+        return Err(format!("microphone capture failed: {error}"));
+    }
+    if overflowed.load(Ordering::Relaxed) {
+        return Err("microphone capture exceeded the one-hour safety limit".to_string());
+    }
+    let captured = std::mem::take(
+        &mut *samples
+            .lock()
+            .map_err(|_| "audio sample lock failed".to_string())?,
+    );
+    if captured.is_empty() {
+        return Err("microphone capture produced no audio samples".to_string());
+    }
+
+    let input_frames = captured.len() / channels as usize;
+    let duration_ms = ((input_frames as u128 * 1_000) / sample_rate as u128) as u64;
+    let mono = downmix_and_resample(&captured, channels, sample_rate, TARGET_SAMPLE_RATE)?;
+    let wav = encode_pcm16_wav(&mono, TARGET_SAMPLE_RATE);
+    Ok(NativeAudioResult {
+        audio_base64: base64::engine::general_purpose::STANDARD.encode(&wav),
+        mime_type: "audio/wav".to_string(),
+        duration_ms,
+        sample_rate: TARGET_SAMPLE_RATE,
+        channels: 1,
+        device_name,
+        byte_len: wav.len(),
+    })
 }
 
 fn measured_levels(samples: &[f32], window_samples: usize) -> (f32, f32) {

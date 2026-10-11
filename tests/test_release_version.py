@@ -10,7 +10,10 @@ from engine import __version__
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_release_version_is_4_1_0_across_engine_package_and_app_bundle():
+RELEASE_VERSION = "4.2.9"
+
+
+def test_release_version_is_one_product_version_across_engine_desktop_and_app_bundle():
     with (ROOT / "pyproject.toml").open("rb") as handle:
         package_version = tomllib.load(handle)["project"]["version"]
     with (ROOT / "macos/VoxLog/Resources/Info.plist").open("rb") as handle:
@@ -32,7 +35,7 @@ def test_release_version_is_4_1_0_across_engine_package_and_app_bundle():
     ) as handle:
         desktop_config = json.load(handle)
 
-    assert package_version == "4.1.0"
+    assert package_version == RELEASE_VERSION
     assert __version__ == package_version
     assert app_info["CFBundleShortVersionString"] == package_version
     assert app_info["CFBundleVersion"] == package_version

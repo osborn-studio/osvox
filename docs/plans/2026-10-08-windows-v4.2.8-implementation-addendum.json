@@ -1,0 +1,12 @@
+{
+  "kind": "implementation_acceptance_overlay_not_completed_work",
+  "target_task": "T41p",
+  "requires_explicit_user_consent_for_real_data_actions": true,
+  "extra_acceptance": [
+    "Context预览安装后卸载：App和自有进程退出，用户数据及模型默认保留",
+    "同用户重装：旧Context记录、owner绑定和eventId可恢复；无重复自动POST",
+    "安装/卸载失败权限场景：原数据不被改写，错误原位可见"
+  ],
+  "verification": "synthetic Windows disposable profile first; named native operator record required",
+  "audited_plan_unchanged": true
+}

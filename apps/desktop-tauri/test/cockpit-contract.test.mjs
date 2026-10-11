@@ -310,7 +310,7 @@ test("Windows provider routes share secure settings without HTML sinks", () => {
   }
 
   const start = javascript.indexOf("function renderProviderFlags");
-  const end = javascript.indexOf("function providerQualificationKind", start);
+  const end = javascript.indexOf("function qualificationLabel", start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   assert.doesNotMatch(javascript.slice(start, end), /innerHTML\s*=/);

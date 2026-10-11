@@ -62,6 +62,27 @@ replay queued messages, or delete snapshots. Repeated grant/revoke of an already
 matching configuration is a no-op. A noncooperating root administrator can still
 race any local file operation; changes require exclusive operator coordination.
 
+## Delivery recovery (blocked and out-of-window unknown)
+
+The worker never retries `blocked` records, and stops retrying `unknown`
+records 3000 seconds after their first attempt. Use the recovery tool only
+after fixing the cause, on the service host:
+
+```bash
+python -m engine.backup_delivery_recovery --db <input-backup.sqlite> --org <org> --actor <user> --event <eventId>
+```
+
+That previews. To apply, stop the service, then add `--apply --operator <name>
+--reason "<why>"`. The preview marks each record `requires_attestation`.
+A `blocked` record that was never posted can be requeued directly. For
+`unknown`, and for a `blocked` record whose earlier attempt may have posted,
+first confirm in the target group that the message is absent, then add
+`--attest-not-delivered`; requeuing a delivered message posts it twice. The tool takes the worker lock, changes only records whose status
+still matches the preview, and writes an audit row
+(`backup_delivery_recovery_audit`) with the operator, OS uid, reason and
+attestation. It never prints or stores message text. Re-running is a no-op.
+See `docs/decisions/2026-10-08-backup-delivery-recovery-v1.md`.
+
 ## Verification
 
 Synthetic tests cover preview/no-op, grant/revoke/disable, cross-org and suspended

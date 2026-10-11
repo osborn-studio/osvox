@@ -153,30 +153,91 @@ pub fn engine_http_url(path: &str) -> String {
     format!("{ENGINE_HTTP_BASE}/{}", path.trim_start_matches('/'))
 }
 
-fn engine_client() -> Client {
-    Client::builder()
-        .timeout(Duration::from_secs(12))
-        .build()
-        .expect("fixed engine client configuration must be valid")
-}
-
-fn authenticate(request: RequestBuilder, token: Option<&str>) -> RequestBuilder {
-    match token.filter(|value| !value.trim().is_empty()) {
-        Some(value) => request.bearer_auth(value.trim()),
-        None => request,
+/// The request target exactly as reqwest sends it (encoded path and query),
+/// which is what the engine signature check compares against.
+fn request_target(path: &str) -> String {
+    match reqwest::Url::parse(&engine_http_url(path)) {
+        // An empty query ("/health?") is signed as the engine reconstructs
+        // it: without the "?".
+        Ok(url) => match url.query().filter(|query| !query.is_empty()) {
+            Some(query) => format!("{}?{query}", url.path()),
+            None => url.path().to_string(),
+        },
+        Err(_) => format!("/{}", path.trim_start_matches('/')),
     }
 }
 
+/// Engine requests never use a proxy and never follow redirects (T29).
+fn engine_client() -> Client {
+    crate::engine_local::loopback_client(Duration::from_secs(12))
+        .expect("fixed engine client configuration must be valid")
+}
+
+/// How a request to the local engine is authenticated (T29).
+///
+/// An engine this shell launched gets only a one-time signature for this
+/// method and target, and only after it proved it holds the launch secret;
+/// otherwise nothing is sent. It never receives the reusable admin bearer:
+/// it runs the personal edition, which does not use one. An engine started
+/// by someone else (development) keeps the configured bearer.
+#[derive(Debug, PartialEq, Eq)]
+enum EngineAuth {
+    Signed(String),
+    Bearer(Option<String>),
+}
+
+const ENGINE_UNVERIFIED: &str =
+    "The Vox Agent engine has not proved its identity yet; nothing was sent.";
+
+fn engine_auth(
+    managed: bool,
+    signature: Option<String>,
+    token: Option<&str>,
+) -> Result<EngineAuth, String> {
+    if managed {
+        return signature
+            .map(EngineAuth::Signed)
+            .ok_or_else(|| ENGINE_UNVERIFIED.to_string());
+    }
+    Ok(EngineAuth::Bearer(
+        token
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string),
+    ))
+}
+
+fn authenticate(
+    request: RequestBuilder,
+    token: Option<&str>,
+    method: &str,
+    path: &str,
+) -> Result<RequestBuilder, String> {
+    let signature = crate::engine_local::signed_header(method, &request_target(path));
+    Ok(
+        match engine_auth(crate::engine_local::is_managed(), signature, token)? {
+            EngineAuth::Signed(value) => request.header(crate::engine_local::AUTH_HEADER, value),
+            EngineAuth::Bearer(Some(value)) => request.bearer_auth(value),
+            EngineAuth::Bearer(None) => request,
+        },
+    )
+}
+
 async fn get_json<T: DeserializeOwned>(path: &str, token: Option<&str>) -> Result<T, String> {
-    authenticate(engine_client().get(engine_http_url(path)), token)
-        .send()
-        .await
-        .map_err(|error| error.to_string())?
-        .error_for_status()
-        .map_err(|error| error.to_string())?
-        .json::<T>()
-        .await
-        .map_err(|error| error.to_string())
+    authenticate(
+        engine_client().get(engine_http_url(path)),
+        token,
+        "GET",
+        path,
+    )?
+    .send()
+    .await
+    .map_err(|error| error.to_string())?
+    .error_for_status()
+    .map_err(|error| error.to_string())?
+    .json::<T>()
+    .await
+    .map_err(|error| error.to_string())
 }
 
 async fn post_json<T: DeserializeOwned, B: Serialize>(
@@ -187,7 +248,9 @@ async fn post_json<T: DeserializeOwned, B: Serialize>(
     authenticate(
         engine_client().post(engine_http_url(path)).json(body),
         token,
-    )
+        "POST",
+        path,
+    )?
     .send()
     .await
     .map_err(|error| error.to_string())?
@@ -206,7 +269,9 @@ async fn patch_json<T: DeserializeOwned, B: Serialize>(
     authenticate(
         engine_client().patch(engine_http_url(path)).json(body),
         token,
-    )
+        "PATCH",
+        path,
+    )?
     .send()
     .await
     .map_err(|error| error.to_string())?
@@ -298,13 +363,33 @@ pub async fn resolve_permission(
 }
 
 pub fn build_websocket_request(token: Option<&str>) -> Result<Request<()>, String> {
+    let auth = engine_auth(
+        crate::engine_local::is_managed(),
+        crate::engine_local::signed_header("GET", "/ws"),
+        token,
+    )?;
+    build_websocket_request_with(auth)
+}
+
+fn build_websocket_request_with(auth: EngineAuth) -> Result<Request<()>, String> {
     let mut request = ENGINE_WS_URL
         .into_client_request()
         .map_err(|_| "invalid fixed engine WebSocket URL".to_string())?;
-    if let Some(token) = token.filter(|value| !value.trim().is_empty()) {
-        let value = HeaderValue::from_str(&format!("Bearer {}", token.trim()))
-            .map_err(|_| "engine credential contains invalid header characters".to_string())?;
-        request.headers_mut().insert(AUTHORIZATION, value);
+    match auth {
+        EngineAuth::Signed(signature) => {
+            let value = HeaderValue::from_str(&signature).map_err(|_| {
+                "engine launch signature contains invalid header characters".to_string()
+            })?;
+            request
+                .headers_mut()
+                .insert(crate::engine_local::AUTH_HEADER, value);
+        }
+        EngineAuth::Bearer(Some(token)) => {
+            let value = HeaderValue::from_str(&format!("Bearer {token}"))
+                .map_err(|_| "engine credential contains invalid header characters".to_string())?;
+            request.headers_mut().insert(AUTHORIZATION, value);
+        }
+        EngineAuth::Bearer(None) => {}
     }
     Ok(request)
 }
@@ -409,7 +494,7 @@ async fn run_event_stream(app: AppHandle, token: Option<String>) {
                     match message {
                         Ok(Message::Text(text)) => {
                             if let Ok(event) = serde_json::from_str::<EngineEventEnvelope>(&text) {
-                                let _ = app.emit(ENGINE_EVENT_NAME, event);
+                                let _ = app.emit_to("main", ENGINE_EVENT_NAME, event);
                             }
                         }
                         Ok(Message::Close(_)) => break,
@@ -435,7 +520,7 @@ async fn run_event_stream(app: AppHandle, token: Option<String>) {
 }
 
 fn emit_stream_status(app: &AppHandle, status: EngineStreamStatus) {
-    let _ = app.emit(ENGINE_STREAM_NAME, status);
+    let _ = app.emit_to("main", ENGINE_STREAM_NAME, status);
 }
 
 #[cfg(test)]
@@ -452,14 +537,56 @@ mod tests {
     }
 
     #[test]
-    fn websocket_request_attaches_the_engine_token() {
-        let request = build_websocket_request(Some("engine-admin-token")).unwrap();
-
-        assert_eq!(request.uri().to_string(), ENGINE_WS_URL);
+    fn the_signed_target_is_the_encoded_path_and_query_that_is_sent() {
         assert_eq!(
-            request.headers().get("authorization").unwrap(),
+            super::request_target("/v1/tasks?limit=5"),
+            "/v1/tasks?limit=5"
+        );
+        assert_eq!(super::request_target("v1/agents"), "/v1/agents");
+        assert_eq!(super::request_target("/health?"), "/health");
+        assert_eq!(
+            super::request_target("/v1/permissions/a b/resolve"),
+            "/v1/permissions/a%20b/resolve"
+        );
+    }
+
+    #[test]
+    fn a_launched_engine_gets_only_a_signature_and_nothing_before_it_is_verified() {
+        use super::{engine_auth, EngineAuth};
+        assert_eq!(
+            engine_auth(true, Some("v1.sig".into()), Some("admin-bearer")),
+            Ok(EngineAuth::Signed("v1.sig".into())),
+            "the reusable admin bearer is never sent to a launched engine"
+        );
+        assert!(engine_auth(true, None, Some("admin-bearer")).is_err());
+        assert_eq!(
+            engine_auth(false, None, Some(" admin-bearer ")),
+            Ok(EngineAuth::Bearer(Some("admin-bearer".into())))
+        );
+        assert_eq!(
+            engine_auth(false, None, Some("  ")),
+            Ok(EngineAuth::Bearer(None))
+        );
+    }
+
+    #[test]
+    fn websocket_request_carries_exactly_the_chosen_authentication() {
+        use super::{build_websocket_request_with, EngineAuth};
+        let signed =
+            build_websocket_request_with(EngineAuth::Signed("v1.1.abc.def".into())).unwrap();
+        assert_eq!(
+            signed.headers().get("x-voxagent-local-auth").unwrap(),
+            "v1.1.abc.def"
+        );
+        assert!(signed.headers().get("authorization").is_none());
+        let bearer =
+            build_websocket_request_with(EngineAuth::Bearer(Some("engine-admin-token".into())))
+                .unwrap();
+        assert_eq!(
+            bearer.headers().get("authorization").unwrap(),
             "Bearer engine-admin-token"
         );
+        assert!(bearer.headers().get("x-voxagent-local-auth").is_none());
     }
 
     #[test]

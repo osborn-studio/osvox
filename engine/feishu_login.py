@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -53,6 +53,16 @@ class FeishuLoginSettings(BaseModel):
 class SessionLink(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     previousToken: str = Field(pattern=r"^vox_sso_[A-Za-z0-9_-]{32,128}$")
+
+
+class LoginBegin(BaseModel):
+    """Optional /begin body. A desktop app that cannot register a URI scheme
+    (Windows, owner decision D5) listens on 127.0.0.1:<loopbackPort> and the
+    callback returns the browser there. The completion it carries is useless
+    without the pollSecret that only the caller of /begin holds."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    loopbackPort: int = Field(ge=1024, le=65535)
 
 
 class LoginAttempt(BaseModel):
@@ -143,7 +153,11 @@ class FeishuLoginService(RenewableSessions):
     def close(self):
         self.db.close()
 
-    def begin(self, address="local"):
+    def begin(self, address="local", loopback_port=None):
+        if loopback_port is not None and (
+            type(loopback_port) is not int or not 1024 <= loopback_port <= 65535
+        ):
+            raise ValueError("loopback port out of range")
         with self.lock:
             now = self.clock()
             self.attempts = {
@@ -166,6 +180,7 @@ class FeishuLoginService(RenewableSessions):
                 "verifier": secrets.token_urlsafe(48),
                 "expires": now + 300,
                 "status": "pending",
+                "loopback_port": loopback_port,
             }
             return {
                 "requestId": state,
@@ -255,15 +270,19 @@ class FeishuLoginService(RenewableSessions):
             )
             with self.lock:
                 item["status"] = "failed"
+        port = item.get("loopback_port")
+        target = (
+            f"http://127.0.0.1:{port}/vox-agent/login-complete?"
+            if port
+            else "com.osborn.voxagent.auth://login-complete?"
+        )
         if item["status"] == "ready":
             response = RedirectResponse(
-                "com.osborn.voxagent.auth://login-complete?"
-                + urlencode({"requestId": state, "completion": completion})
+                target + urlencode({"requestId": state, "completion": completion})
             )
         else:
             response = RedirectResponse(
-                "com.osborn.voxagent.auth://login-complete?"
-                + urlencode({"requestId": state, "error": "login_failed"})
+                target + urlencode({"requestId": state, "error": "login_failed"})
             )
         response.delete_cookie("vox_login_" + state[:16], path="/v1/auth/feishu")
         return response
@@ -454,8 +473,11 @@ def login_router() -> APIRouter:
         return value[7:]
 
     @router.post("/begin")
-    def begin(request: Request):
-        return service(request).begin(request.client.host if request.client else "unknown")
+    def begin(request: Request, value: LoginBegin | None = Body(default=None)):
+        return service(request).begin(
+            request.client.host if request.client else "unknown",
+            loopback_port=value.loopbackPort if value else None,
+        )
 
     @router.get("/browser")
     def browser(request: Request, state: str):

@@ -23,6 +23,7 @@ from .api.tasks import create_router as create_tasks_router
 from .api.translation import create_router as create_translation_router
 from .app_context import AppContext, create_app_context
 from .auth import require_admin, require_principal
+from .local_auth import LocalTokenGuard, launch_secret
 from .middleware import RequestLoggingMiddleware
 
 logger = logging.getLogger(__name__)
@@ -40,8 +41,12 @@ def _cors_origins() -> list[str]:
     ]
 
 
-def create_app(context: AppContext | None = None) -> FastAPI:
-    """Create an isolated application and bind every route to its context."""
+def create_app(context: AppContext | None = None, *, local_token: str | None = None) -> FastAPI:
+    """Create an isolated application and bind every route to its context.
+
+    ``local_token`` is the per-launch secret (T29). When not given, it is read
+    from stdin if ``VOXAGENT_LOCAL_TOKEN_SOURCE=stdin``; tests pass it directly.
+    """
 
     app_context = context or create_app_context()
     services = app_context.api
@@ -91,6 +96,13 @@ def create_app(context: AppContext | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # T29: a desktop-launched engine admits only its launcher. Added last so
+    # it is the outermost layer, ahead of CORS and every route.
+    if local_token is None:
+        local_token = launch_secret()
+    if local_token is not None:
+        application.add_middleware(LocalTokenGuard, token=local_token)
 
     @application.get("/health", tags=["health"])
     async def health():

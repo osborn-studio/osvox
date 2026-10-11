@@ -338,17 +338,24 @@ struct ChatWindowView: View {
     private var rightColumn: some View {
         Group {
             if selection.isBackupGroup {
-                VStack(alignment: .leading, spacing: TF.spacingMD) {
-                    Text("Open Context Flow").font(.headline)
-                    Text(L("飞书群投递", "Feishu group delivery"))
-                    Text(InputBackupConfiguration.teamTargetID).font(.caption.monospaced()).textSelection(.enabled)
-                    Text(L("当前备份目标：", "Configured destination: ") + (appState.inputBackup.configuration?.targetID ?? L("未启用", "Disabled")))
-                        .font(.caption).textSelection(.enabled)
-                    Text(appState.inputBackup.statusText).font(.caption)
-                    Text(L("仅在点击发送后投递；不会启动 Agent 或重新发送历史记录。", "Delivery occurs on Send. No agent execution or automatic replay of local history."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                }.padding(TF.spacingMD)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: TF.spacingMD) {
+                        VStack(alignment: .leading, spacing: TF.spacingSM) {
+                            Text("Open Context Flow").font(.headline)
+                            Text(L("飞书群投递", "Feishu group delivery"))
+                            Text(InputBackupConfiguration.teamTargetID).font(.caption.monospaced()).textSelection(.enabled)
+                            Text(L("当前备份目标：", "Configured destination: ") + (appState.inputBackup.configuration?.targetID ?? L("未启用", "Disabled")))
+                                .font(.caption).textSelection(.enabled)
+                            Text(appState.inputBackup.statusText).font(.caption)
+                            Text(L("仅在点击发送后投递；不会启动 Agent 或重新发送历史记录。", "Delivery occurs on Send. No agent execution or automatic replay of local history."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(TF.spacingMD)
+                        Divider()
+                        contextTools
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             } else { inspectorPane }
         }
         .frame(
@@ -356,6 +363,38 @@ struct ChatWindowView: View {
             idealWidth: ChatLayoutMetrics.inspectorExpandedWidth,
             maxWidth: 420
         )
+    }
+
+    private var contextTools: some View {
+        VStack(alignment: .leading, spacing: TF.spacingSM) {
+            Text(L("收起侧栏会清空未保存的私人输入和周报草稿；加密保留记录不会删除。", "Closing the sidebar clears unsaved private input and weekly drafts; encrypted retained records remain."))
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal, TF.spacingMD)
+            contextProjectPicker
+            ContextPrivateInboxView(store: appState.privateDraftStore, scope: appState.inputBackup.attributionScope, request: appState.inputBackup.privateContextRequest, currentScope: appState.inputBackup.attributionScopeForDisplay)
+                .id("private|" + retainedScopeKey)
+            ContextWeeklyReviewView(scope: appState.inputBackup.attributionScope, fetch: appState.inputBackup.fetchWeeklySources)
+                .id(retainedScopeKey)
+            Button(L("核对保留原文", "Review retained originals")) {
+                loadRetainedPage(offset: 0, restart: true)
+            }
+            .padding(.horizontal, TF.spacingMD)
+            RetainedContextInputsView(inputs: retainedReviewKey == retainedScopeKey ? retainedReview : [],
+                page: retainedReviewKey == retainedScopeKey ? retainedPage : nil,
+                error: retainedReviewKey == retainedScopeKey ? retainedReviewError : "",
+                previous: { if let page = retainedPage { loadRetainedPage(offset: max(0, page.offset - 20)) } },
+                next: { if let offset = retainedPage?.nextOffset { loadRetainedPage(offset: offset) } },
+                onCopyRefused: {
+                    retainedReview = []; retainedPage = nil; retainedReviewKey = retainedScopeKey
+                    retainedReviewError = L("复制未执行，原剪贴板未改变；身份或记录已变化，请重新核对保留原文。", "Copy refused; clipboard unchanged. Identity or record changed; review originals again.")
+                },
+                mayCopy: appState.inputBackup.canReview)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("context.sidebarTools")
+        .onDisappear {
+            retainedReview = []; retainedPage = nil; retainedReviewKey = ""; retainedReviewError = ""
+        }
     }
 
     private var feishuDiscoveryPane: some View {
@@ -516,34 +555,12 @@ struct ChatWindowView: View {
 
             Divider()
 
-            if selection.isBackupGroup || backupSubmissionError != nil {
-                Text(backupSubmissionError ?? appState.inputBackup.statusText)
+            if let backupSubmissionError {
+                Text(backupSubmissionError)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, TF.spacingMD)
                     .padding(.vertical, TF.spacingXS)
-            }
-
-            if selection.isBackupGroup {
-                contextProjectPicker
-                ContextPrivateInboxView(store: appState.privateDraftStore, scope: appState.inputBackup.attributionScope, request: appState.inputBackup.privateContextRequest, currentScope: appState.inputBackup.attributionScopeForDisplay)
-                    .id("private|" + retainedScopeKey)
-                ContextWeeklyReviewView(scope: appState.inputBackup.attributionScope, fetch: appState.inputBackup.fetchWeeklySources)
-                    .id(retainedScopeKey)
-                Button(L("核对保留原文", "Review retained originals")) {
-                    loadRetainedPage(offset: 0, restart: true)
-                }
-                .padding(.horizontal, TF.spacingMD)
-                RetainedContextInputsView(inputs: retainedReviewKey == retainedScopeKey ? retainedReview : [],
-                    page: retainedReviewKey == retainedScopeKey ? retainedPage : nil,
-                    error: retainedReviewKey == retainedScopeKey ? retainedReviewError : "",
-                    previous: { if let page = retainedPage { loadRetainedPage(offset: max(0, page.offset - 20)) } },
-                    next: { if let offset = retainedPage?.nextOffset { loadRetainedPage(offset: offset) } },
-                    onCopyRefused: {
-                        retainedReview = []; retainedPage = nil; retainedReviewKey = retainedScopeKey
-                        retainedReviewError = L("复制未执行，原剪贴板未改变；身份或记录已变化，请重新核对保留原文。", "Copy refused; clipboard unchanged. Identity or record changed; review originals again.")
-                    },
-                    mayCopy: appState.inputBackup.canReview)
             }
 
             ChatInputBar(
@@ -1074,7 +1091,7 @@ let scope = try? appState.inputBackup.attributionScope()
 
     private var contextProjectPicker: some View {
         VStack(alignment: .leading, spacing: TF.spacingXS) {
-            HStack(spacing: TF.spacingSM) {
+            VStack(alignment: .leading, spacing: TF.spacingSM) {
                 Picker(L("项目", "Project"), selection: Binding(get: { selectedProjectID }, set: selectContextProject)) {
                     Text(L("未指定项目", "No project selected")).tag("")
                     ForEach(authorizedContextProjects) { project in Text(project.name + " · " + project.repositoryId + " · " + project.id).tag(project.id) }
@@ -1084,6 +1101,7 @@ let scope = try? appState.inputBackup.attributionScope()
                 }
                 .disabled(contextDraft.frozen || contextCaptureActive || projectCatalogLoading)
                 .accessibilityLabel(L("输入归属项目", "Project for this input"))
+                .frame(maxWidth: .infinity)
                 Button(L("刷新目录", "Refresh projects")) { Task { await refreshProjectCatalog() } }
                     .disabled(projectCatalogLoading || contextCaptureActive)
                 Button(L("核对本机仓库", "Inspect local repository")) { inspectContextRepository() }

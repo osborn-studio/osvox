@@ -1,0 +1,2130 @@
+{
+  "schema_version": 1,
+  "product": "Vox Agent / OSVOX",
+  "target_version": "4.2.8",
+  "kind": "design_task_catalog_not_loop_queue",
+  "plan_path": "docs/plans/2026-10-08-windows-v4.2.8-product-technical-design.md",
+  "plan_sha256": "1e648512776d804d43ba0146c469c58a2deddf13bbf596a8830ad2e48374d401",
+  "baseline_macos_commit": "36212e01810714583bc522eddd6b5b6d23436b52",
+  "foundation_commit": "9a53aa3ce3c62d467c2b9265a08986c3131a8e05",
+  "completion_claim": false,
+  "dependency_policy": "Exact named-level PASS evidence only; no local->native inference. Production/preview activation requires T07b.native_verified. Task catalog is NOT an executable Loop queue.",
+  "topological_order": [
+    "T01c",
+    "T01",
+    "T02",
+    "T03",
+    "T11",
+    "T26",
+    "T28a",
+    "T29",
+    "T46a",
+    "T04",
+    "T05",
+    "T06",
+    "T28b",
+    "T31",
+    "T35",
+    "T46b",
+    "T07a",
+    "T21",
+    "T30",
+    "T32",
+    "T07b",
+    "T08",
+    "T18a",
+    "T34",
+    "T37",
+    "T09",
+    "T18b",
+    "T36",
+    "T41",
+    "T09d",
+    "T10",
+    "T19",
+    "T42",
+    "T43",
+    "T12",
+    "T20",
+    "T13",
+    "T22",
+    "T24",
+    "T38",
+    "T14",
+    "T15",
+    "T25",
+    "T33",
+    "T16",
+    "T17",
+    "T27",
+    "T39",
+    "T23",
+    "T40",
+    "T44a",
+    "T41p",
+    "T44b",
+    "T43p",
+    "T45",
+    "T47",
+    "T47p",
+    "T48",
+    "T48p"
+  ],
+  "tasks": [
+    {
+      "id": "T01c",
+      "title": "A Context/三列入口盘点子集",
+      "dependencies": [],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "docs/plans, 冻结macOS源",
+      "acceptance": "默认群、sidebar、Context API基线明确；不假称全量盘点",
+      "verification_scenario": "context_baseline_subset",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": []
+    },
+    {
+      "id": "T01",
+      "title": "A 全量macOS发布基线盘点",
+      "dependencies": [],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "docs/plans, macOS源只读",
+      "acceptance": "每入口映射F行；未决差异有GAP；固定源SHA",
+      "verification_scenario": "baseline_inventory",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": []
+    },
+    {
+      "id": "T02",
+      "title": "A Windows平台/构建预检",
+      "dependencies": [],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "scripts/verify_windows_release_preflight.py",
+      "acceptance": "4.2.8统一版本、bundle缺失显式失败；不冒充真机",
+      "verification_scenario": "preflight既有测试+新增4.2.8",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": []
+    },
+    {
+      "id": "T03",
+      "title": "A 云端契约/状态fixture",
+      "dependencies": [
+        "T01c"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "fixtures, Python测试",
+      "acceptance": "精确项目/周报/private/会话schema；真实store验证",
+      "verification_scenario": "cloud_contract_roundtrip",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01c",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T04",
+      "title": "B 不可伪造回执capability",
+      "dependencies": [
+        "T03"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "context_wire/delivery.rs",
+      "acceptance": "唯一推进入口；wrong-event/project拒绝",
+      "verification_scenario": "verified_receipt_boundary",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T03",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T05",
+      "title": "B 有界transport",
+      "dependencies": [
+        "T03"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "context_wire.rs, tests",
+      "acceptance": "status/redirect/proxy/16KiB；实际流限制",
+      "verification_scenario": "chunked/length/status/redirect",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T03",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T06",
+      "title": "B 身份session与generation",
+      "dependencies": [
+        "T03"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "context_session.rs, secrets.rs",
+      "acceptance": "Rust owner、same-account重登失效；令牌不入UI",
+      "verification_scenario": "scope_epoch_races",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T03",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T07a",
+      "title": "B KeyProvider抽象与fake生命周期",
+      "dependencies": [
+        "T06"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "context_journal.rs",
+      "acceptance": "keyId/封装/失钥隔离、fake不冒充DPAPI",
+      "verification_scenario": "fake_key_lifecycle",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T06",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T07b",
+      "title": "B WindowsDPAPI原生验证",
+      "dependencies": [
+        "T07a",
+        "T02"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "Windows key adapter",
+      "acceptance": "同用户/profile权限与失钥UX；无明文降级",
+      "verification_scenario": "dpapi_native",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T07a",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T02",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T08",
+      "title": "B 加密journal崩溃恢复",
+      "dependencies": [
+        "T04",
+        "T07a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "context_journal.rs",
+      "acceptance": "reserve落盘先于POST；断电各窗口保ID/内容",
+      "verification_scenario": "journal_crash_matrix",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T04",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T07a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T09",
+      "title": "B 容量与状态/poll政策",
+      "dependencies": [
+        "T04",
+        "T08"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "context_delivery/service.rs",
+      "acceptance": "per-owner额度；unknown404不删不POST；晚poll不回退",
+      "verification_scenario": "quota_poll_recovery",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T04",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T08",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T09d",
+      "title": "B 用户放弃本机副本契约",
+      "dependencies": [
+        "T07a",
+        "T08",
+        "T09"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "journal/retention UI",
+      "acceptance": "explicit预览/授权、墓碑先落盘、无云撤回；只用合成数据测试",
+      "verification_scenario": "explicit_local_disposal",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T07a",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T08",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T09",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "C 最小记录IPC与dispatch",
+      "dependencies": [
+        "T05",
+        "T06",
+        "T08",
+        "T09"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "context_commands.rs, commands注册",
+      "acceptance": "无任意URL/身份/状态setter；模拟cloud端到端",
+      "verification_scenario": "context_record_e2e",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T05",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T06",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T08",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T09",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "C 三列/右栏容器与token",
+      "dependencies": [
+        "T01c"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "src/index.html, styles",
+      "acceptance": "中列无Context工具阻断；折叠键盘可操作",
+      "verification_scenario": "layout_semantics",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01c",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "C 导航及群/Agent分流",
+      "dependencies": [
+        "T10",
+        "T11"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "src/main.js, bridge",
+      "acceptance": "默认group、5Agents；零错误通道调用",
+      "verification_scenario": "routing_spies",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T10",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T11",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "C Composer持久化与IME",
+      "dependencies": [
+        "T12"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "composer模块",
+      "acceptance": "保存提示在commit后；IME/取消/晚回复安全",
+      "verification_scenario": "composer_transaction",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T12",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "C 回执UI和恢复入口",
+      "dependencies": [
+        "T13"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "timeline模块",
+      "acceptance": "accepted≠delivered；unknown解释及只读核对",
+      "verification_scenario": "receipt_ui_restart",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T13",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T15",
+      "title": "D 项目目录及冻结草稿",
+      "dependencies": [
+        "T03",
+        "T06",
+        "T13"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "context_projects适配, sidebar",
+      "acceptance": "开始输入冻结；目录刷新/撤权不重归属",
+      "verification_scenario": "project_scope_snapshot",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T03",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T06",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T13",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T16",
+      "title": "D 本地仓库只读核对",
+      "dependencies": [
+        "T15"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "Rust repo resolver",
+      "acceptance": "worktree/路径/缺Git；零写命令",
+      "verification_scenario": "repository_readonly",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T15",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T17",
+      "title": "D 保留原文加密分页",
+      "dependencies": [
+        "T08",
+        "T14"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "archive/readback模块",
+      "acceptance": "owner+snapshot+摘要复核；损坏不解密或复制",
+      "verification_scenario": "retained_snapshot_copy",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T08",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T14",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T18a",
+      "title": "D 私人mutation journal契约",
+      "dependencies": [
+        "T03",
+        "T06",
+        "T07a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "private journal",
+      "acceptance": "与团队dispatch状态独立；request/revision保护",
+      "verification_scenario": "private_journal_core",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T03",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T06",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T07a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T18b",
+      "title": "D 私人记录create/readback",
+      "dependencies": [
+        "T18a",
+        "T05",
+        "T11"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "private service/UI",
+      "acceptance": "stable event/request；lost reply恢复",
+      "verification_scenario": "private_intake_unknown",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T18a",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T05",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T11",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T19",
+      "title": "D 私人列表和检索",
+      "dependencies": [
+        "T18b"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "private list/search",
+      "acceptance": "时间/标签/游标/分页限制；跨账号拒绝",
+      "verification_scenario": "private_search_isolation",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T18b",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T20",
+      "title": "D 私人编辑与撤回",
+      "dependencies": [
+        "T18b",
+        "T19"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "private mutations",
+      "acceptance": "revision冲突可恢复；仅用户明确动作撤回",
+      "verification_scenario": "private_edit_revision",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T18b",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T19",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T21",
+      "title": "D 周报来源覆盖",
+      "dependencies": [
+        "T03",
+        "T06",
+        "T11"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "sources service/UI",
+      "acceptance": "同owner、周界/分页/排除；不声称完整工作",
+      "verification_scenario": "weekly_source_coverage",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T03",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T06",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T11",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T22",
+      "title": "D 周报草稿及复制核对",
+      "dependencies": [
+        "T20",
+        "T21"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "weekly draft/UI",
+      "acceptance": "仅已选授权来源；编辑不被异步覆盖",
+      "verification_scenario": "weekly_copy_revalidate",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T20",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T21",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T23",
+      "title": "D 明文生命周期与stale UI",
+      "dependencies": [
+        "T17",
+        "T19",
+        "T22"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "sidebar lifecycle",
+      "acceptance": "collapse/blur/logout/lock清明文；未知写保留",
+      "verification_scenario": "plaintext_lifecycle_races",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T17",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T19",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T22",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T24",
+      "title": "E 飞书登录/会话发现",
+      "dependencies": [
+        "T03",
+        "T06",
+        "T12"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "account service, navigation",
+      "acceptance": "callback/state身份；禁用/权限错误如实",
+      "verification_scenario": "feishu_discovery_mock",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T03",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T06",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T12",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T25",
+      "title": "E 飞书历史/文本outbox",
+      "dependencies": [
+        "T24",
+        "T08"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "timeline/outbox",
+      "acceptance": "游标、request幂等、回执；非全群猜历史",
+      "verification_scenario": "feishu_text_history_mock",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T24",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T08",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T26",
+      "title": "E 原生录音会话统一",
+      "dependencies": [
+        "T02"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "audio.rs/session.rs",
+      "acceptance": "热键/UI同owner；设备切换取消不漏流",
+      "verification_scenario": "capture_owned_session",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T02",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T27",
+      "title": "E 会话语音草稿",
+      "dependencies": [
+        "T25",
+        "T26"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "voice draft controls",
+      "acceptance": "target epoch；不自动发送；晚转写拒绝",
+      "verification_scenario": "conversation_capture_cancel",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T25",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T26",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T28a",
+      "title": "E Provider契约与可行性设计",
+      "dependencies": [
+        "T01c",
+        "T02"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "engine/providers, docs",
+      "acceptance": "基线provider/GAP明确；无样本不假Ready",
+      "verification_scenario": "provider_contract_inventory",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01c",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T02",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T28b",
+      "title": "E WindowsASR具名设备样本",
+      "dependencies": [
+        "T28a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "engine/providers, verifier",
+      "acceptance": "真音频/CPU或GPU指标、依赖可运行；失败GAP保留",
+      "verification_scenario": "provider_native_spike",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T28a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T29",
+      "title": "E 打包Windows engine",
+      "dependencies": [
+        "T02"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "build scripts, supervisor",
+      "acceptance": "noPATH；loopback认证；无全局Python依赖",
+      "verification_scenario": "clean_engine_boot",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T02",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T30",
+      "title": "E 打包已资格化ASR runtime",
+      "dependencies": [
+        "T28b",
+        "T29"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "build resources",
+      "acceptance": "OS/arch依赖/许可齐；空模型状态不假Ready",
+      "verification_scenario": "asr_runtime_selfcheck",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T28b",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T29",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T31",
+      "title": "E 模型缓存manifest/download",
+      "dependencies": [
+        "T28a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "model manager/cache",
+      "acceptance": "digest锁定、staging原子激活、无目录逃逸",
+      "verification_scenario": "model_download_integrity",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T28a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T32",
+      "title": "E 离线导入与升级复用",
+      "dependencies": [
+        "T31"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "model importer",
+      "acceptance": "中断/损坏拒绝；同模型不重复下载",
+      "verification_scenario": "offline_cache_reuse",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T31",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T33",
+      "title": "E 翻译/润色/词典模式",
+      "dependencies": [
+        "T01",
+        "T13",
+        "T28a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "provider adapters, text actions",
+      "acceptance": "原文保留、30条基线样本加Windows失败样本",
+      "verification_scenario": "text_feature_parity",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T13",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T28a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T34",
+      "title": "F 热键/HUD/焦点验收修复",
+      "dependencies": [
+        "T26",
+        "T30"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "native hotkey/HUD",
+      "acceptance": "hold/toggle/esc、多屏DPI、真实level、不抢焦点",
+      "verification_scenario": "native_hotkey_hud",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T26",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T30",
+          "required_level": "native_verified"
+        }
+      ]
+    },
+    {
+      "id": "T35",
+      "title": "F 注入与clipboard竞争",
+      "dependencies": [
+        "T26"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "text_input.rs",
+      "acceptance": "foreground再核验；UIPI安全回退不覆盖新clipboard",
+      "verification_scenario": "native_injection_matrix",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T26",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T36",
+      "title": "F 托盘/自启/通知退出",
+      "dependencies": [
+        "T29",
+        "T34"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "native lifecycle",
+      "acceptance": "退出清自有子进程；设置遵从；通知拒绝可恢复",
+      "verification_scenario": "tray_startup_exit",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T29",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T34",
+          "required_level": "native_verified"
+        }
+      ]
+    },
+    {
+      "id": "T37",
+      "title": "F 历史/音频/旧设置迁移",
+      "dependencies": [
+        "T01",
+        "T07a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "history/migration",
+      "acceptance": "copy迁移原源保留；字段映射/大小安全",
+      "verification_scenario": "migration_archive",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T07a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T38",
+      "title": "F 同步及Agent操作对齐",
+      "dependencies": [
+        "T01",
+        "T12",
+        "T29"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "existing sync/engine UI",
+      "acceptance": "scopes可见、默认无外发、baseline差异清零",
+      "verification_scenario": "integrations_permission",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T12",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T29",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T39",
+      "title": "F 设置/引导/诊断/中英",
+      "dependencies": [
+        "T01c",
+        "T02",
+        "T14"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "settings/setup",
+      "acceptance": "清洁环境可用、真实版本/错误、无密文原文日志",
+      "verification_scenario": "first_run_diagnostics",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01c",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T02",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T14",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T40",
+      "title": "F 键盘/Narrator/显示",
+      "dependencies": [
+        "T11",
+        "T23",
+        "T39"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "UI semantics/styles",
+      "acceptance": "IME、读屏、对比度/DPI；实测未做保持NOT_RUN",
+      "verification_scenario": "accessibility_device",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T11",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T23",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T39",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T41p",
+      "title": "G Context预览安装/激活验收",
+      "dependencies": [
+        "T07b",
+        "T14",
+        "T16",
+        "T17",
+        "T23",
+        "T39",
+        "T40",
+        "T44a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "preview bundle/installer",
+      "acceptance": "标准用户Context清洁首装；production dispatch需真实DPAPI；无engine/ASR清晰禁用",
+      "verification_scenario": "context_preview_install",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T07b",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T14",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T16",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T17",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T23",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T39",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T40",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T44a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T41",
+      "title": "G NSIS首装/卸载/回退",
+      "dependencies": [
+        "T07b",
+        "T29",
+        "T30",
+        "T32",
+        "T37"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "bundle config/scripts",
+      "acceptance": "standard用户、干净机、保数据模型、失败可回退",
+      "verification_scenario": "installer_lifecycle",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T07b",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T29",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T30",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T32",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T37",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T42",
+      "title": "G 可信全包更新",
+      "dependencies": [
+        "T41"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "updater integration",
+      "acceptance": "签名feed/渠道架构/降级拒绝；保存草稿后退出",
+      "verification_scenario": "updater_attack_rollback",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T41",
+          "required_level": "native_verified"
+        }
+      ]
+    },
+    {
+      "id": "T43",
+      "title": "G Windows签名链与资产验证",
+      "dependencies": [
+        "T41"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "release verifier",
+      "acceptance": "publisher/timestamp/PE与installer签名；MOTW行为记录",
+      "verification_scenario": "authenticode_release",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T41",
+          "required_level": "native_verified"
+        }
+      ]
+    },
+    {
+      "id": "T43p",
+      "title": "G Context预览签名与安全资格",
+      "dependencies": [
+        "T41p"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "Windows release verifier",
+      "acceptance": "app/安装器受信签名+GAP范围回归；硬件项不得由local推断",
+      "verification_scenario": "preview_signed_qualification",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T41p",
+          "required_level": "native_verified"
+        }
+      ]
+    },
+    {
+      "id": "T44a",
+      "title": "G 本地契约/安全回归",
+      "dependencies": [
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07a",
+        "T08",
+        "T09",
+        "T09d",
+        "T10",
+        "T12",
+        "T13",
+        "T14",
+        "T17",
+        "T18a",
+        "T18b",
+        "T23"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "tests/security scripts",
+      "acceptance": "当前可执行local范围全检；排除项显式，不能称全产品通过",
+      "verification_scenario": "local_regression",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T03",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T04",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T05",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T06",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T07a",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T08",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T09",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T09d",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T10",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T12",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T13",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T14",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T17",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T18a",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T18b",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T23",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T44b",
+      "title": "G Windows原生/包装全量回归",
+      "dependencies": [
+        "T01c",
+        "T01",
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07a",
+        "T07b",
+        "T08",
+        "T09",
+        "T09d",
+        "T10",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18a",
+        "T18b",
+        "T19",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28a",
+        "T28b",
+        "T29",
+        "T30",
+        "T31",
+        "T32",
+        "T33",
+        "T34",
+        "T35",
+        "T36",
+        "T37",
+        "T38",
+        "T39",
+        "T40",
+        "T41",
+        "T42",
+        "T43",
+        "T44a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "native/release tests",
+      "acceptance": "基线全部适用入口；高危门禁、签名、安全审计绑定",
+      "verification_scenario": "native_qualified_regression",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01c",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T01",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T02",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T03",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T04",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T05",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T06",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T07a",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T07b",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T08",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T09",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T09d",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T10",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T11",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T12",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T13",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T14",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T15",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T16",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T17",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T18a",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T18b",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T19",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T20",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T21",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T22",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T23",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T24",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T25",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T26",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T27",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T28a",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T28b",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T29",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T30",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T31",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T32",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T33",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T34",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T35",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T36",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T37",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T38",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T39",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T40",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T41",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T42",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T43",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T44a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T45",
+      "title": "G 实体Windows+双设备验收",
+      "dependencies": [
+        "T34",
+        "T35",
+        "T36",
+        "T37",
+        "T38",
+        "T39",
+        "T40",
+        "T41",
+        "T42",
+        "T43",
+        "T44b"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "device evidence",
+      "acceptance": "真麦克风/键盘/Narrator；同测试账户跨平台语义",
+      "verification_scenario": "physical_parity_record",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T34",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T35",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T36",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T37",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T38",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T39",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T40",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T41",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T42",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T43",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T44b",
+          "required_level": "native_verified"
+        }
+      ]
+    },
+    {
+      "id": "T46a",
+      "title": "G macOS独立回归与更新验收",
+      "dependencies": [
+        "T01"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "macOS test/updater",
+      "acceptance": "baseline、ZIP/DMG更新格式、真人缺口分别记录",
+      "verification_scenario": "mac_regression_update",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "local_verified",
+      "deliverable_levels": [
+        "local_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T46b",
+      "title": "G macOS4.2.8签名资格化",
+      "dependencies": [
+        "T46a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "macOS build/release",
+      "acceptance": "同冻结候选源；签名/公证状态如实",
+      "verification_scenario": "mac_release_qualification",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "native_verified",
+      "deliverable_levels": [
+        "local_verified",
+        "native_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T46a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T47",
+      "title": "G 发布源冻结/双包provenance",
+      "dependencies": [
+        "T43",
+        "T44b",
+        "T45",
+        "T46b"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "docs/releases, scripts",
+      "acceptance": "main冻结、树洁净、两包同SHA、SBOM/hash绑定",
+      "verification_scenario": "source_artifact_binding",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "release_verified",
+      "deliverable_levels": [
+        "release_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T43",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T44b",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T45",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T46b",
+          "required_level": "native_verified"
+        }
+      ]
+    },
+    {
+      "id": "T47p",
+      "title": "G 单平台预览源/资产冻结",
+      "dependencies": [
+        "T01c",
+        "T07b",
+        "T43p",
+        "T44a"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "preview provenance",
+      "acceptance": "固定candidate SHA/tag、完整GAP清单；冻结范围签名证据齐",
+      "verification_scenario": "preview_source_binding",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "release_verified",
+      "deliverable_levels": [
+        "release_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T01c",
+          "required_level": "local_verified"
+        },
+        {
+          "task_id": "T07b",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T43p",
+          "required_level": "native_verified"
+        },
+        {
+          "task_id": "T44a",
+          "required_level": "local_verified"
+        }
+      ]
+    },
+    {
+      "id": "T48",
+      "title": "G GitHub发布/下载/安装回读",
+      "dependencies": [
+        "T47"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "release receipt",
+      "acceptance": "两平台asset已下载复核/安装回读；公告诚实",
+      "verification_scenario": "published_asset_readback",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "release_verified",
+      "deliverable_levels": [
+        "release_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T47",
+          "required_level": "release_verified"
+        }
+      ]
+    },
+    {
+      "id": "T48p",
+      "title": "G 单平台预览发布回读",
+      "dependencies": [
+        "T47p"
+      ],
+      "scope": "S/M; split before implementation if >5 primary files",
+      "likely_paths": "preview release receipt",
+      "acceptance": "candidate资产下载/签名/版本复核；不宣称双平台全对齐",
+      "verification_scenario": "preview_published_readback",
+      "status": "planned",
+      "evidence": [],
+      "verification_status": "NOT_RUN",
+      "completion_level_required": "release_verified",
+      "deliverable_levels": [
+        "release_verified"
+      ],
+      "dependency_requirements": [
+        {
+          "task_id": "T47p",
+          "required_level": "release_verified"
+        }
+      ]
+    }
+  ]
+}

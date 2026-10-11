@@ -13,6 +13,9 @@ pub struct AppConfig {
     pub backend_base_url: String,
     pub api_token: Option<String>,
     pub engine_api_token: Option<String>,
+    /// Error class from the last credential-store refresh, if the store could
+    /// not be read. Distinguishes "store unavailable" from "not configured".
+    pub credential_store_error: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -21,7 +24,26 @@ impl Default for AppConfig {
             backend_base_url: "http://127.0.0.1:7901".to_string(),
             api_token: None,
             engine_api_token: None,
+            credential_store_error: None,
         }
+    }
+}
+
+impl AppConfig {
+    /// Reload both control tokens from the OS credential store. A store
+    /// failure keeps the last known token and records the error class.
+    pub fn refresh_tokens_from_store(&mut self) {
+        self.refresh_tokens_with(&crate::secrets::read_secret);
+    }
+
+    pub(crate) fn refresh_tokens_with(
+        &mut self,
+        read: &dyn Fn(&str) -> Result<Option<String>, crate::secrets::SecretError>,
+    ) {
+        let api = crate::secrets::refresh_slot(read, &mut self.api_token, "backend_api_token");
+        let engine =
+            crate::secrets::refresh_slot(read, &mut self.engine_api_token, "engine_admin_token");
+        self.credential_store_error = api.or(engine).map(|error| error.to_string());
     }
 }
 
@@ -209,10 +231,13 @@ impl Default for AppState {
         let stored_settings = load_stored_settings().unwrap_or_default();
         Self {
             audio: crate::audio::AudioCaptureState::default(),
-            config: Mutex::new(AppConfig {
-                backend_base_url: stored_settings.backend_base_url.clone(),
-                api_token: crate::secrets::get_secret("backend_api_token"),
-                engine_api_token: crate::secrets::get_secret("engine_admin_token"),
+            config: Mutex::new({
+                let mut config = AppConfig {
+                    backend_base_url: stored_settings.backend_base_url.clone(),
+                    ..AppConfig::default()
+                };
+                config.refresh_tokens_from_store();
+                config
             }),
             engine: crate::engine_supervisor::EngineSupervisor::default(),
             engine_events: crate::engine_operations::EngineEventStream::default(),
@@ -497,5 +522,41 @@ mod tests {
         let routes = loaded.stt_routes_for("office");
         assert_eq!(routes.main, SttRoute::QwenCn);
         assert_eq!(routes.fallback, SttRoute::SiliconflowWhisper);
+    }
+}
+
+#[cfg(test)]
+mod credential_refresh_tests {
+    use super::AppConfig;
+    use crate::secrets::SecretError;
+
+    #[test]
+    fn locked_store_keeps_tokens_and_records_the_error_class() {
+        let mut config = AppConfig {
+            api_token: Some("known-api".into()),
+            engine_api_token: Some("known-engine".into()),
+            ..AppConfig::default()
+        };
+        config.refresh_tokens_with(&|_| Err(SecretError::Locked));
+        assert_eq!(config.api_token.as_deref(), Some("known-api"));
+        assert_eq!(config.engine_api_token.as_deref(), Some("known-engine"));
+        assert_eq!(
+            config.credential_store_error.as_deref(),
+            Some("credential store locked or access denied")
+        );
+    }
+
+    #[test]
+    fn healthy_store_clears_a_previous_error() {
+        let mut config = AppConfig {
+            credential_store_error: Some("old".into()),
+            ..AppConfig::default()
+        };
+        config.refresh_tokens_with(&|name| {
+            Ok((name == "backend_api_token").then(|| "t".to_string()))
+        });
+        assert_eq!(config.api_token.as_deref(), Some("t"));
+        assert_eq!(config.engine_api_token, None);
+        assert_eq!(config.credential_store_error, None);
     }
 }
