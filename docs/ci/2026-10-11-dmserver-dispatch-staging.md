@@ -52,3 +52,17 @@ private temp files use exclusive/no-follow creation, and duplicate observations
 are collapsed. Remaining production work includes dependency-closure pinning,
 per-run API-error isolation and service crash/restart qualification. No persistent
 production dispatcher or routing flag was enabled.
+
+## Crash-journal increment
+
+`linux_dispatch_journal.py` durably records the registration intent before any
+external operation. Unresolved leases quarantine the single slot across restarts.
+Five tests passed, including real SIGKILL of local subprocesses before and after
+registration recording, SQLite integrity on restart, duplicate scheduling denial
+and incomplete-cleanup-proof rejection. These are host journal tests, NOT a remote
+VM hard-crash cleanup pass. The journal is not wired to production dispatch.
+
+Read-only dmserver inspection found only osvoxci in the osbornci group and no wiki
+runtime directory. Cross-repository production contention cannot yet be called
+passed. The installed root-owned runtime also needs a reviewed administrator update
+before new reconciliation commands can run; sudo remains password-gated.
