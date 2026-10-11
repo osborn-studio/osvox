@@ -91,20 +91,21 @@ fn too_many_bad_attempts_end_the_wait() {
     let receiver = LoopbackReceiver::bind().unwrap();
     let port = receiver.port();
     let waiter = thread::spawn(move || receiver.receive(REQUEST, Duration::from_secs(10)));
-    for _ in 0..40 {
-        if TcpStream::connect(("127.0.0.1", port)).is_err() {
-            break;
-        }
-        let _ = get(
+    // One request per connection: a separate connect-only probe itself counts
+    // as a bad attempt and races the listener shutdown on Windows.
+    for _ in 0..32 {
+        let page = get(
             port,
             &complete_path("req_wrong0123456789abcdefghijklmnopqrstuv", COMPLETION),
             None,
         );
+        assert!(page.starts_with("HTTP/1.1 400"));
     }
     assert_eq!(
         waiter.join().unwrap().err(),
         Some(LoginError::TooManyAttempts)
     );
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
 }
 
 #[test]
