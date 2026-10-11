@@ -67,6 +67,8 @@ def main():
 
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(143)))
     run_id = sys.argv[1]
+    job_timeout = int(sys.argv[2]) if len(sys.argv) == 3 else 420
+    assert 60 <= job_timeout <= 1500
     assert run_id.isdigit()
     receipt_path = ROOT / ("evidence/github-lease-" + run_id + ".json")
     qualification = json.loads(RECEIPT.read_text())
@@ -245,7 +247,7 @@ raise SystemExit(subprocess.call(['./run.sh','--jitconfig',config]))"""
                 args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
             try:
-                client.communicate(config.encode(), timeout=420)
+                client.communicate(config.encode(), timeout=job_timeout)
                 receipt["runner_exit"] = client.returncode
                 receipt["final_runner_version"] = ssh(
                     port, key, "cd /home/ubuntu/runner && ./bin/Runner.Listener --version"
