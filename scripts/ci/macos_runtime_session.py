@@ -108,4 +108,6 @@ class RemoteVMJournal:
     def reconcile(self, *callbacks, **options):
         # The pinned runtime performs its own trusted checks while its lock stays
         # held for subsequent GitHub removal and all final independent proofs.
-        return self.session.call("recover", key=self.key)
+        # Includes stop wait, multiple full inventories, process checks and
+        # deletion; longer than their combined bounds plus SSH startup margin.
+        return self.session.call("recover", key=self.key, timeout=600)

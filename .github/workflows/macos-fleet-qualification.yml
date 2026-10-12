@@ -43,6 +43,6 @@ jobs:
           print('QUALIFICATION_ENTERED ' + case, flush=True)
           if case == 'failure':
               sys.exit(37)
-          if case in {'cancel', 'crash', 'registration-loss', 'api-outage'}:
+          if case in {'cancel', 'crash'}:
               time.sleep(300)
           PY

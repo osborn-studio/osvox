@@ -95,7 +95,8 @@ def runtime(host_id):
             raise ValueError("Private state cannot use symlinks")
         directory.mkdir(mode=0o700, exist_ok=True)
         st = directory.stat()
-        if directory.resolve() != directory.absolute() or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        prohibited = 0o022 if directory == private.parent else 0o077
+        if directory.resolve() != directory.absolute() or st.st_uid != os.getuid() or st.st_mode & prohibited:
             raise ValueError("Private owned runtime state required")
     host = TartHost(executable, root / "tart")
     validate_tools(host)

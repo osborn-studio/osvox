@@ -102,6 +102,11 @@ def turn(config, journal, hosts, api):
     if journal.pending():
         return cycle({}, journal, hosts)
     mode = config.get("phase", "production")
+    fault = config.get("qualification_fault", "none")
+    if fault not in ("none", "registration_response_loss", "api_unavailable_after_launch"):
+        raise ValueError("Unknown qualification fault")
+    if mode != "qualification" and fault != "none":
+        raise ValueError("Production cannot inject qualification faults")
     host = None
     if mode == "qualification":
         if config.get("routing_approved") is True:
@@ -126,15 +131,24 @@ def turn(config, journal, hosts, api):
 
     def register(name, labels):
         verify_group(api, mode=mode, host=host)
-        return api(f"{ORG}/runners/generate-jitconfig", method="POST", body={
+        jit = api(f"{ORG}/runners/generate-jitconfig", method="POST", body={
             "name": name, "runner_group_id": 3, "labels": labels, "work_folder": "_work",
         })
+        if mode == "qualification" and fault == "registration_response_loss":
+            del jit
+            raise RuntimeError("Qualification registration response intentionally lost")
+        return jit
 
     state = cycle(config, journal, hosts, discover=lambda: discover(api, pin, mode=mode, host=host),
                   approve=lambda candidate: approve(api, candidate, pin, mode=mode, host=host), register=register)
     if journal.pending() and state == "LEASE_STARTED":
         key = journal.pending()[0][0]
-        hosts[placement(journal, key)].recover(key)
+        target = hosts[placement(journal, key)]
+        if mode == "qualification" and fault == "api_unavailable_after_launch":
+            def unavailable(*args, **kwargs):
+                raise OSError("Qualification API unavailable")
+            target.api = unavailable
+        target.recover(key)
         return "QUARANTINED" if journal.pending() else "LEASE_PROCESSED"
     return state
 

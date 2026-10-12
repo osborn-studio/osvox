@@ -17,8 +17,11 @@ class Host:
         if name == "mini":
             self.command = ["/usr/bin/python3", "-E", "-s", script, "--host", name, "--session"]
         else:
-            self.command = ["/usr/bin/ssh", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+            self.command = ["/usr/bin/ssh", "-F", "/dev/null", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
                             "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=15",
+                            "-o", "UserKnownHostsFile=/Users/osborn/.ssh/known_hosts",
+                            "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ServerAliveInterval=30",
+                            "-o", "ServerAliveCountMax=3",
                             "-i", "/Users/osborn/.ssh/id_ed25519_osvox_studio_ci",
                             "osborn@100.88.201.123",
                             "/usr/bin/python3 -E -s " + shlex.quote(script) + " --host studio --session"]

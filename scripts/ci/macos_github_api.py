@@ -18,10 +18,10 @@ READ = re.compile(
     r"|" + ORG + r"/runner-groups/3/repositories\?per_page=100"
     r"|" + REPO + r"/(?:jobs|runs)/[1-9][0-9]{0,19}"
     r"|" + REPO + r"/variables/OSVOX_MACOS_ISOLATED_RUNNERS"
-    r"|" + REPO + r"/workflows/test-engine.yml/runs\?status=(?:queued|in_progress)&event=push&branch=main&per_page=100&page=[1-9][0-9]?"
-    r"|" + REPO + r"/workflows/macos-fleet-qualification.yml/runs\?status=(?:queued|in_progress)&event=push&branch=codex/macos-fleet-qualification&per_page=100&page=[1-9][0-9]?"
+    r"|" + REPO + r"/workflows/test-engine\.yml/runs\?status=(?:queued|in_progress)&event=push&branch=main&per_page=100&page=[1-9][0-9]?"
+    r"|" + REPO + r"/workflows/macos-fleet-qualification\.yml/runs\?status=(?:queued|in_progress)&event=push&branch=codex/macos-fleet-qualification&per_page=100&page=[1-9][0-9]?"
     r"|" + REPO + r"/runs/[1-9][0-9]{0,19}/attempts/[1-9][0-9]{0,9}/jobs\?per_page=100&page=[1-9][0-9]?"
-    r"|repos/osborn-studio/osvox/contents/\.github/workflows/(?:test-engine|macos-fleet-qualification).yml\?ref=[0-9a-f]{40})"
+    r"|repos/osborn-studio/osvox/contents/\.github/workflows/(?:test-engine|macos-fleet-qualification)\.yml\?ref=[0-9a-f]{40})"
 )
 
 

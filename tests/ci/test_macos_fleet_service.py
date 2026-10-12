@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -142,3 +143,86 @@ def test_qualification_cannot_coenable_production(tmp_path):
             m.turn({'phase': 'qualification', 'routing_approved': True}, journal, {}, lambda *a: pytest.fail())
     finally:
         journal.close()
+
+
+def test_production_cannot_enable_qualification_faults(tmp_path):
+    tmp_path.chmod(0o700)
+    journal = m.LeaseJournal(tmp_path / 'fleet.sqlite')
+    m.initialize(journal)
+    try:
+        with pytest.raises(ValueError):
+            m.turn({'phase': 'production', 'qualification_fault': 'registration_response_loss'},
+                   journal, {}, lambda *a: pytest.fail())
+    finally:
+        journal.close()
+
+
+def test_qualification_response_loss_records_unknown_and_never_launches(tmp_path, github):
+    tmp_path.chmod(0o700)
+    api, run, job, group, calls, pin = github
+    run.update(head_branch='codex/macos-fleet-qualification',
+               path='.github/workflows/macos-fleet-qualification.yml')
+    job['labels'] = ['self-hosted', 'macOS', 'ARM64', 'osvox-macos-qualification',
+                     'osvox-run-10', 'osvox-attempt-2', 'osvox-host-mini']
+    group['selected_workflows'] = ['osborn-studio/osvox/.github/workflows/macos-fleet-qualification.yml@refs/heads/codex/macos-fleet-qualification']
+    effects = []
+    def request(path, **kwargs):
+        if kwargs.get('method') == 'POST':
+            effects.append('registered')
+            return {'runner': {'id': 42, 'name': kwargs['body']['name']}, 'encoded_jit_config': 'synthetic'}
+        return api(path, **kwargs)
+    journal = m.LeaseJournal(tmp_path / 'fleet.sqlite')
+    m.initialize(journal)
+    host = SimpleNamespace(ready=lambda: True, prepare=lambda key: effects.append('prepared'),
+                           launch=lambda *a: pytest.fail('Lost response must not launch'))
+    config = {'phase': 'qualification', 'qualification_approved': True, 'qualification_host': 'mini',
+              'qualified_hosts': ['mini'], 'qualification_workflow_sha256': pin, 'routing_approved': False,
+              'qualification_fault': 'registration_response_loss'}
+    try:
+        with pytest.raises(RuntimeError, match='lost'):
+            m.turn(config, journal, {'mini': host}, request)
+        assert effects == ['prepared', 'registered']
+        assert journal.pending()[0][1:3] == ('registration_unknown', None)
+    finally:
+        journal.close()
+
+
+def test_api_outage_hook_reaches_recovery_and_persists_quarantine(tmp_path, github, monkeypatch):
+    tmp_path.chmod(0o700)
+    (tmp_path / 'evidence').mkdir(mode=0o700)
+    api, run, job, group, calls, pin = github
+    run.update(head_branch='codex/macos-fleet-qualification',
+               path='.github/workflows/macos-fleet-qualification.yml')
+    job['labels'] = ['self-hosted', 'macOS', 'ARM64', 'osvox-macos-qualification',
+                     'osvox-run-10', 'osvox-attempt-2', 'osvox-host-mini']
+    group['selected_workflows'] = ['osborn-studio/osvox/.github/workflows/macos-fleet-qualification.yml@refs/heads/codex/macos-fleet-qualification']
+    def request(path, **kwargs):
+        if kwargs.get('method') == 'POST':
+            return {'runner': {'id': 42, 'name': kwargs['body']['name']}, 'encoded_jit_config': 'synthetic'}
+        return api(path, **kwargs)
+    class Host:
+        error = None
+        def __init__(self, name, journal, request, source):
+            self.api = request
+        def ready(self):
+            return True
+        def prepare(self, key):
+            pass
+        def launch(self, key, jit):
+            pass
+        def recover(self, key):
+            self.api('repos/osborn-studio/osvox/actions/jobs/30')
+        def close(self):
+            pass
+    config = {'phase': 'qualification', 'qualification_approved': True, 'qualification_host': 'mini',
+              'qualified_hosts': ['mini'], 'qualification_workflow_sha256': pin, 'routing_approved': False,
+              'qualification_fault': 'api_unavailable_after_launch'}
+    (tmp_path / 'admission.json').write_text(json.dumps(config))
+    monkeypatch.setattr(m, 'ROOT', tmp_path)
+    monkeypatch.setattr(m, 'Host', Host)
+    monkeypatch.setattr(m, 'GitHubAPI', lambda: request)
+    monkeypatch.setattr(sys, 'argv', ['fleet', '--once'])
+    m.main()
+    result = json.loads((tmp_path / 'evidence/status.json').read_text())
+    assert result['state'] == 'QUARANTINED' and result['error_type'] == 'OSError'
+    assert result['pending'][0][1] == 'lease_unknown'
