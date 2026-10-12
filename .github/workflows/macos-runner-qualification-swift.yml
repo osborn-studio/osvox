@@ -17,6 +17,11 @@ jobs:
           ref: 154a028c3d9c201ef325ffb6787dd813d014e937
           persist-credentials: false
 
+      - name: Select supported Python from pinned image
+        run: |
+          /opt/homebrew/bin/python3 -c 'import hashlib, sys; assert sys.version_info[:3] == (3, 14, 7); assert callable(hashlib.file_digest); print(sys.executable, sys.version)'
+          echo '/opt/homebrew/bin' >> "$GITHUB_PATH"
+
       - name: Build Swift
         working-directory: macos
         run: |
