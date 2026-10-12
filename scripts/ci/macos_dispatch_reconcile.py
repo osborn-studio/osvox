@@ -28,7 +28,8 @@ def inventory(api):
     raise RuntimeError("Incomplete runner inventory; quarantine")
 
 
-def reconcile_pending(leases, vms, api, *, list_vms, stop, delete, instance_identity, owned_processes_absent):
+def reconcile_pending(leases, vms, api, *, list_vms, stop, delete, instance_identity,
+                      owned_processes_absent, owned_workspace_absent, vm_processes_absent):
     """Stop owned guests first; clear leases only on independent terminal proof.
 
     A lost registration response with no matching runner stays quarantined:
@@ -47,7 +48,7 @@ def reconcile_pending(leases, vms, api, *, list_vms, stop, delete, instance_iden
             raise ValueError("Invalid persisted Mac lease")
     if any(row[2] not in {p[0] for p in pending} for row in vms.pending()):
         raise ValueError("VM without matching GitHub lease; quarantine")
-    vms.reconcile(list_vms, stop, delete, instance_identity)
+    vms.reconcile(list_vms, stop, delete, instance_identity, processes_absent=vm_processes_absent)
     resolved = []
     for key, state, runner_id, name in pending:
         run_id, attempt, job_id = map(int, key.split("-"))
@@ -106,12 +107,14 @@ def reconcile_pending(leases, vms, api, *, list_vms, stop, delete, instance_iden
         ).fetchall()]
         if any(n in vm_inventory for n in owned_names):
             raise RuntimeError("Owned VM reappeared; quarantine")
-        if vms.pending() or owned_processes_absent(key) is not True:
+        processes_absent = owned_processes_absent(key)
+        workspace_absent = owned_workspace_absent(key)
+        if vms.pending() or processes_absent is not True or workspace_absent is not True:
             raise RuntimeError("VM/process cleanup remains pending")
         leases.resolve(key, {
             "lease_key": key, "runner_id": runner_id, "runner_name": name,
             "job_terminal": True, "runner_absent": True,
-            "remote_processes_absent": True, "owned_workspace_absent": True,
+            "remote_processes_absent": processes_absent, "owned_workspace_absent": workspace_absent,
         })
         resolved.append(key)
     return resolved

@@ -60,6 +60,8 @@ def case(tmp_path):
             leases, vms, api, list_vms=lambda: dict(state["vms"]), stop=stop,
             delete=delete, instance_identity=lambda name: state.get("identity", "1:2"),
             owned_processes_absent=lambda key: not state.get("process_remains", False),
+            owned_workspace_absent=lambda key: not state.get("workspace_remains", False),
+            vm_processes_absent=lambda name: not state.get("vm_process_remains", False),
         )
     yield leases, vms, state, run
     leases.close()
@@ -76,7 +78,7 @@ def test_success_and_idempotence(case):
     assert run() == []
 
 
-@pytest.mark.parametrize("condition", ["api_down", "deletion_lost", "process_remains"])
+@pytest.mark.parametrize("condition", ["api_down", "deletion_lost", "process_remains", "workspace_remains"])
 def test_failures_leave_lease_recoverable(case, condition):
     leases, vms, state, run = case
     state[condition] = True
@@ -85,6 +87,16 @@ def test_failures_leave_lease_recoverable(case, condition):
     assert leases.pending() and not vms.pending()
     state[condition] = False
     assert run() == [KEY]
+
+
+def test_vm_child_still_running_blocks_cleanup_and_lease_resolution(case):
+    leases, vms, state, run = case
+    state["vm_process_remains"] = True
+    with pytest.raises(RuntimeError, match="process"):
+        run()
+    assert leases.pending() and vms.pending()
+    assert state["runner"]
+    assert not any(method == "DELETE" for _, method in state["calls"])
 
 
 def test_nonterminal_stops_vm_but_preserves_runner(case):

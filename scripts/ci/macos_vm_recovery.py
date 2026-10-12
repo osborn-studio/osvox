@@ -109,7 +109,7 @@ class VMJournal:
             "SELECT name,base,lease_key,state,instance FROM owned_vms WHERE state!='vm_absent'"
         ).fetchall()
 
-    def reconcile(self, list_vms, stop, delete, instance_identity):
+    def reconcile(self, list_vms, stop, delete, instance_identity, *, processes_absent=None):
         """Callbacks are trusted host adapters, never supplied by repository jobs.
 
         list_vms must return the full local VM inventory, mapping name to running
@@ -134,12 +134,18 @@ class VMJournal:
                 inventory = checked_inventory(list_vms)
                 if inventory.get(name) is True:
                     raise RuntimeError("Owned VM remains running")
+                if processes_absent is None or processes_absent(name) is not True:
+                    raise RuntimeError("Owned VM process absence unconfirmed")
                 if name in inventory:
                     if identity != instance_identity(name):
                         raise RuntimeError("VM replaced during cleanup")
                     delete(name)
             if name in checked_inventory(list_vms):
                 raise RuntimeError("Owned VM still exists")
+            # A clone child can outlive its controller and finish after an empty
+            # inventory. Do not release durable ownership until it has exited.
+            if processes_absent is None or processes_absent(name) is not True:
+                raise RuntimeError("Owned VM process absence unconfirmed")
             self.db.execute("UPDATE owned_vms SET state='vm_absent' WHERE name=?", (name,))
             results.append(
                 {"name": name, "lease_key": key, "vm_absent": True, "github_lease_resolved": False}
