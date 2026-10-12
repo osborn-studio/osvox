@@ -1,7 +1,7 @@
 # dmserver dispatcher service — staged activation
 
-This change adds a durable, single-slot controller for osvox main-push Python
-3.11/3.12 checks. PR checks continue on hosted Ubuntu; Windows, Swift and release
+The durable single-slot controller handles osvox main-push Python 3.11/3.12
+checks and the separately approved wiki Linux namespace. PR checks continue on hosted Ubuntu; Windows, Swift and release
 jobs are unchanged. The repository variable `OSVOX_LINUX_ISOLATED_RUNNERS` defaults
 to unset, so merging does not activate self-hosted routing.
 
@@ -47,8 +47,8 @@ must not be conflated with production service active-job recovery.
 6. Only then set `routing_approved: true` and the repository variable to `true`.
    Start with main pushes only and observe three real runs before widening scope.
 
-The wiki production route is not included: its exact workflow approval and
-admission adapter remain separate work. Mac image download and Swift isolation
+Wiki admission is implemented as a separate fixed namespace in the same service;
+its workflow approval and runtime qualification remain activation requirements. Mac image download and Swift isolation
 are also not implied by Linux qualification. No budget settings are changed.
 
 ## Rollback
@@ -95,3 +95,50 @@ The workflow has one Python matrix with distinct version labels, no reusable
 routed workflow, and `cancel-in-progress: true`. Cancellation before runner
 assignment after launch intent deliberately requires operator reconciliation;
 that availability tradeoff must be exercised before production activation.
+
+## Wiki namespace and shared capacity
+
+The same LaunchAgent now discovers `backend-suite`, `web-admission` and
+`journal-native` from `osborn-studio/osborn-wiki/.github/workflows/ci.yml`.
+Only main push events are admitted. Pull requests, manual dispatches and other
+branches must retain hosted Ubuntu; `verify` and `windows-distribution` retain
+hosted Windows. No existing test commands or check names are removed.
+
+Wiki uses group 5, repository ID 1375922457, the forced SSH identity
+`wiki-dmserver-runtime-ci`, and the remote root `/var/lib/osborn-wiki-ci`.
+Group 5 must select only wiki and restrict the exact main workflow before any
+JIT registration. The seven labels must match exactly, including run ID,
+attempt and `wiki-job-<job-name>`. Its 2,400-second remote lease covers the
+30-minute backend job plus guest setup and teardown; osvox retains 1,500 seconds.
+
+`controller/wiki-admission.json` has independent `routing_approved` and
+`workflow_sha256` fields. Missing configuration is disabled. Neither merging
+this code nor deploying it enables routing. Both namespaces share the existing
+`controller/service.lock`, `controller/service.sqlite` and dmserver capacity
+flock. Never start a second wiki controller with a separate journal. Each poll
+admits at most one lease and alternates namespace priority; unresolved leases
+quarantine both repositories. Recovery still runs with both admissions disabled.
+
+Stage and audit immutable controller modules from the merged commit before
+switching the LaunchAgent entrypoint. With no pending leases and both admissions
+disabled, verify the new PID, deployed hashes and DISABLED state. Qualify actual
+wiki jobs, restart/cancel cleanup and ext4 native journal tests before enabling
+continuous routing. Prior osvox recovery evidence does not qualify changed wiki
+admission automatically. Keep the old immutable version available for rollback;
+do not switch versions while a lease is unresolved.
+
+For activation, pin the reviewed merged wiki workflow bytes in its private config,
+restrict group 5, then enable the matching wiki repository routing flag only for
+qualified jobs. If a workflow changes, disable the flag before merging it and
+reapprove the new hash; otherwise queued self-hosted jobs correctly fail closed.
+For rollback, disable the wiki flag for future jobs, disable wiki admission,
+cancel affected queued jobs, and rerun on hosted Ubuntu after reconciliation.
+Do not change the osvox config, budget, required checks or release workflows.
+
+Config parsing errors disable only the affected namespace and are recorded in
+`config_errors`; they do not stop the other repository's admission or recovery.
+Discovery filters GitHub queries to main pushes, with local validation retained.
+Approved workflow triggers must not include tag pushes: `head_branch` alone is
+not a full ref, so the pinned workflow trigger and exact runner-group head ref
+are both required. The wiki workflow permits main/master branches, no tags;
+local admission rejects master. Do not approve a hash that expands those events.

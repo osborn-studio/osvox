@@ -1,7 +1,7 @@
 """Single-slot macOS controller service; routing stays disabled until approval.
 
-Only osvox main Python jobs are admitted. Wiki admission remains separate until
-its production workflow is approved. No paid fallback, Windows or release jobs.
+Each repository has a separately approved main workflow. Both namespaces share
+one journal and service lock. No Windows or release jobs are admitted.
 """
 
 import base64
@@ -13,7 +13,10 @@ import subprocess
 import time
 import uuid
 
-from linux_dispatch_admission import REPOSITORY, REPOSITORY_ID, WORKFLOW, admit
+from linux_dispatch_admission import admit, policy
+from linux_dispatch_admission import REPOSITORY as REPOSITORY
+from linux_dispatch_admission import REPOSITORY_ID as REPOSITORY_ID
+from linux_dispatch_admission import WORKFLOW as WORKFLOW
 from linux_dispatch_journal import LeaseJournal
 from linux_dispatch_reconcile import reconcile_pending
 from linux_dispatch_observer import GH, atomic_write, snapshot, trusted_config
@@ -65,7 +68,8 @@ def remote(namespace, nonce):
     return json.loads(result.stdout)
 
 
-def lease(run_id, config):
+def lease(run_id, config, *, namespace="osvox"):
+    _, _, _, _, _, limit = policy(namespace)
     # No repository strings become shell commands. JIT configuration is stdin-only.
     with (ROOT / "logs" / ("service-lease-" + str(run_id) + "-" + uuid.uuid4().hex + ".log")).open(
         "x"
@@ -75,15 +79,15 @@ def lease(run_id, config):
                 "/usr/bin/ssh",
                 "-F",
                 str(SSH_CONFIG),
-                "osvox-dmserver-runtime-ci",
-                f"lease {run_id} 1500",
+                namespace + "-dmserver-runtime-ci",
+                f"lease {run_id} {limit}",
             ],
             stdin=subprocess.PIPE,
             stdout=log,
             stderr=log,
         )
         try:
-            process.communicate(config.encode(), timeout=1800)
+            process.communicate(config.encode(), timeout=limit + 300)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait(timeout=10)
@@ -92,27 +96,32 @@ def lease(run_id, config):
             raise RuntimeError("Lease uncertain: preserve journal")
 
 
-def verify_runner_group(request):
+def verify_runner_group(request, *, namespace="osvox"):
     """Predictable labels are routing hints, never a workflow authorization boundary."""
-    group = request("orgs/osborn-studio/actions/runner-groups/4")
-    if (type(group.get("id")) is not int or group["id"] != 4
+    repository, repository_id, workflow, _, group_id, _ = policy(namespace)
+    group = request(f"orgs/osborn-studio/actions/runner-groups/{group_id}")
+    if (type(group.get("id")) is not int or group["id"] != group_id
             or group.get("visibility") != "selected"
             or group.get("restricted_to_workflows") is not True
-            or group.get("selected_workflows") != [f"{REPOSITORY}/{WORKFLOW}@refs/heads/main"]):
+            or group.get("selected_workflows") != [f"{repository}/{workflow}@refs/heads/main"]):
         raise RuntimeError("Runner group must restrict the exact main workflow")
-    repos = request("orgs/osborn-studio/actions/runner-groups/4/repositories?per_page=100")
+    repos = request(f"orgs/osborn-studio/actions/runner-groups/{group_id}/repositories?per_page=100")
     entries = repos.get("repositories")
     if (type(repos.get("total_count")) is not int or repos["total_count"] != 1
             or not isinstance(entries, list) or len(entries) != 1
             or type(entries[0].get("id")) is not int
-            or entries[0]["id"] != REPOSITORY_ID
-            or entries[0].get("full_name") != REPOSITORY):
-        raise RuntimeError("Runner group must select only osvox")
+            or entries[0]["id"] != repository_id
+            or entries[0].get("full_name") != repository):
+        raise RuntimeError("Runner group must select only its approved repository")
 
 
 def cycle(
-    config, journal, request=api, reconcile_remote=remote, discover=snapshot, start_lease=lease
+    config, journal, request=api, reconcile_remote=remote, discover=snapshot, start_lease=lease,
+    *, namespace="osvox"
 ):
+    repository, _, workflow, _, group_id, _ = policy(namespace)
+    # Preserve the original osvox adapter signature for existing deployments.
+    options = {} if namespace == "osvox" else {"namespace": namespace}
     # Recover even when admission is disabled; never replay an uncertain lease.
     if journal.pending():
         reconcile_pending(journal, request, reconcile_remote)
@@ -120,39 +129,75 @@ def cycle(
             return "QUARANTINED"
     if config.get("routing_approved") is not True:
         return "DISABLED"
-    candidates = discover(config)["jobs"]
+    candidates = discover(config, **options)["jobs"]
     for candidate in candidates:
         if candidate.get("admitted") is not True:
             continue
         run_id, attempt, job_id = map(int, candidate["key"].split("-"))
-        run = request(f"repos/{REPOSITORY}/actions/runs/{run_id}")
-        job = request(f"repos/{REPOSITORY}/actions/jobs/{job_id}")
-        raw = request(f"repos/{REPOSITORY}/contents/{WORKFLOW}?ref={run['head_sha']}")
+        run = request(f"repos/{repository}/actions/runs/{run_id}")
+        job = request(f"repos/{repository}/actions/jobs/{job_id}")
+        raw = request(f"repos/{repository}/contents/{workflow}?ref={run['head_sha']}")
         accepted, _ = admit(
-            run, job, base64.b64decode(raw["content"]), config.get("workflow_sha256"), True
+            run, job, base64.b64decode(raw["content"]), config.get("workflow_sha256"), True,
+            **options
         )
         if not accepted or run["run_attempt"] != attempt:
             continue
-        verify_runner_group(request)
-        name = "osvox-prod-" + uuid.uuid4().hex
+        verify_runner_group(request, **options)
+        name = namespace + "-prod-" + uuid.uuid4().hex
         journal.reserve(candidate["key"], name)
         jit = request(
             "orgs/osborn-studio/actions/runners/generate-jitconfig",
             method="POST",
             body={
                 "name": name,
-                "runner_group_id": 4,
+                "runner_group_id": group_id,
                 "labels": job["labels"],
                 "work_folder": "_work",
             },
         )
         journal.registered(candidate["key"], jit["runner"]["id"])
         journal.launch_intent(candidate["key"])
-        start_lease(run_id, jit["encoded_jit_config"])
+        start_lease(run_id, jit["encoded_jit_config"], **options)
         del jit
         reconcile_pending(journal, request, reconcile_remote)
         return "LEASE_PROCESSED"
     return "IDLE"
+
+
+def shared_cycle(configs, journal, order=("osvox", "wiki"), run_cycle=cycle):
+    """At most one lease per turn, with a shared quarantine across repositories."""
+    states = {}
+    for namespace in order:
+        try:
+            states[namespace] = run_cycle(configs[namespace], journal, namespace=namespace)
+        except Exception as error:
+            # A failed namespace cannot conceal an uncertain lease from the next one.
+            states[namespace] = "ERROR_FAIL_CLOSED"
+            if journal.pending():
+                return {"state": "QUARANTINED", "namespaces": states,
+                        "error_type": type(error).__name__}
+        if journal.pending() or states[namespace] == "LEASE_PROCESSED":
+            return {"state": states[namespace], "namespaces": states}
+    # Retain DISABLED for the existing recovery harness when both policies are off.
+    state = "DISABLED" if all(v == "DISABLED" for v in states.values()) else "IDLE"
+    if "ERROR_FAIL_CLOSED" in states.values():
+        state = "ERROR_FAIL_CLOSED"
+    return {"state": state, "namespaces": states}
+
+
+
+def load_configs(root):
+    """A broken policy disables its own admission, never the other repository."""
+    configs, errors = {}, {}
+    for namespace, filename in (("osvox", "dispatch-admission.json"),
+                                ("wiki", "wiki-admission.json")):
+        try:
+            configs[namespace] = trusted_config(root / "controller" / filename)
+        except (RuntimeError, ValueError, TypeError, OSError) as error:
+            configs[namespace] = {}
+            errors[namespace] = type(error).__name__
+    return configs, errors
 
 
 def main():
@@ -168,14 +213,21 @@ def main():
     with (ROOT / "controller/service.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         journal = LeaseJournal(ROOT / "controller/service.sqlite")
+        order = ("osvox", "wiki")
         while True:
             try:
-                config = trusted_config(ROOT / "controller/dispatch-admission.json")
-                state = cycle(config, journal)
+                # Recovery must not depend on either repository's config parsing.
+                if journal.pending():
+                    reconcile_pending(journal, api, remote)
+                configs, config_errors = load_configs(ROOT)
                 result = {
-                    "state": state,
-                    "routing_approved": config.get("routing_approved") is True,
+                    **shared_cycle(configs, journal, order),
+                    "config_errors": config_errors,
+                    "routing_approved": configs["osvox"].get("routing_approved") is True,
+                    "wiki_routing_approved": configs["wiki"].get("routing_approved") is True,
                 }
+                if config_errors and result["state"] in ("DISABLED", "IDLE"):
+                    result["state"] = "ERROR_FAIL_CLOSED"
             except Exception as error:
                 # Do not log credentials, remote output or JIT configuration.
                 result = {"state": "ERROR_FAIL_CLOSED", "error_type": type(error).__name__}
@@ -188,6 +240,7 @@ def main():
                     "pending_leases": len(journal.pending()),
                 },
             )
+            order = tuple(reversed(order))
             time.sleep(60)
 
 
