@@ -246,9 +246,20 @@ jobs:
           --repo-root "$GITHUB_WORKSPACE"
 
   swift-build:
-    runs-on: macos-latest
+    # Default-off: enable only after the exact main workflow and dispatcher qualify.
+    # PRs keep hosted macOS; a flag change does not retarget already queued jobs.
+    runs-on: ${{ vars.OSVOX_MACOS_ISOLATED_RUNNERS == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && fromJSON(format('["self-hosted","macOS","ARM64","osvox-macos-swift","osvox-run-{0}","osvox-attempt-{1}"]', github.run_id, github.run_attempt)) || 'macos-latest' }}
+    timeout-minutes: ${{ vars.OSVOX_MACOS_ISOLATED_RUNNERS == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && 20 || 360 }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Select supported Python from pinned isolated image
+        if: runner.environment == 'self-hosted'
+        run: |
+          /opt/homebrew/bin/python3 -c 'import hashlib, sys; print(sys.executable, sys.version); sys.exit(0 if sys.version_info[:3] == (3, 14, 7) and callable(getattr(hashlib, "file_digest", None)) else 1)'
+          echo '/opt/homebrew/bin' >> "$GITHUB_PATH"
 
       - name: Build Swift
         working-directory: macos
