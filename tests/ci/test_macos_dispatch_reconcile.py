@@ -62,6 +62,7 @@ def case(tmp_path):
             owned_processes_absent=lambda key: not state.get("process_remains", False),
             owned_workspace_absent=lambda key: not state.get("workspace_remains", False),
             vm_processes_absent=lambda name: not state.get("vm_process_remains", False),
+            vm_workspace_absent=lambda name: not state.get("vm_workspace_remains", False),
         )
     yield leases, vms, state, run
     leases.close()
@@ -97,6 +98,15 @@ def test_vm_child_still_running_blocks_cleanup_and_lease_resolution(case):
     assert leases.pending() and vms.pending()
     assert state["runner"]
     assert not any(method == "DELETE" for _, method in state["calls"])
+
+
+def test_vm_directory_absent_from_inventory_still_blocks_release(case):
+    leases, vms, state, run = case
+    state['vms'] = {'unrelated': True}
+    state['vm_workspace_remains'] = True
+    with pytest.raises(RuntimeError, match='workspace'):
+        run()
+    assert leases.pending() and vms.pending() and state['runner']
 
 
 def test_nonterminal_stops_vm_but_preserves_runner(case):

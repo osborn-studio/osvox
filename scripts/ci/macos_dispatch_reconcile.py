@@ -29,7 +29,8 @@ def inventory(api):
 
 
 def reconcile_pending(leases, vms, api, *, list_vms, stop, delete, instance_identity,
-                      owned_processes_absent, owned_workspace_absent, vm_processes_absent):
+                      owned_processes_absent, owned_workspace_absent, vm_processes_absent,
+                      vm_workspace_absent):
     """Stop owned guests first; clear leases only on independent terminal proof.
 
     A lost registration response with no matching runner stays quarantined:
@@ -48,7 +49,8 @@ def reconcile_pending(leases, vms, api, *, list_vms, stop, delete, instance_iden
             raise ValueError("Invalid persisted Mac lease")
     if any(row[2] not in {p[0] for p in pending} for row in vms.pending()):
         raise ValueError("VM without matching GitHub lease; quarantine")
-    vms.reconcile(list_vms, stop, delete, instance_identity, processes_absent=vm_processes_absent)
+    vms.reconcile(list_vms, stop, delete, instance_identity, processes_absent=vm_processes_absent,
+                  workspace_absent=vm_workspace_absent)
     resolved = []
     for key, state, runner_id, name in pending:
         run_id, attempt, job_id = map(int, key.split("-"))
@@ -78,10 +80,7 @@ def reconcile_pending(leases, vms, api, *, list_vms, stop, delete, instance_iden
         if state == "lease_unknown":
             if type(assigned[0]) is not int or assigned != (runner_id, name):
                 raise ValueError("Launched job assignment mismatch")
-            row = vms.db.execute(
-                "SELECT state FROM owned_vms WHERE lease_key=?", (key,)
-            ).fetchone()
-            if row != ("vm_absent",):
+            if vms.state(key) != "vm_absent":
                 raise ValueError("Launched lease lacks durable VM absence")
         elif (assigned[0] is not None and (type(assigned[0]) is not int or assigned[0] != 0)) or assigned[1] not in (None, ""):
             raise ValueError("Never-launched runner unexpectedly assigned")
@@ -102,9 +101,7 @@ def reconcile_pending(leases, vms, api, *, list_vms, stop, delete, instance_iden
             type(n) is not str or type(running) is not bool for n, running in vm_inventory.items()
         ):
             raise ValueError("Invalid fresh VM inventory")
-        owned_names = [row[0] for row in vms.db.execute(
-            "SELECT name FROM owned_vms WHERE lease_key=?", (key,)
-        ).fetchall()]
+        owned_names = vms.names(key)
         if any(n in vm_inventory for n in owned_names):
             raise RuntimeError("Owned VM reappeared; quarantine")
         processes_absent = owned_processes_absent(key)

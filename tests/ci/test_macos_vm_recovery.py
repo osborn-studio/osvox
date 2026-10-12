@@ -40,7 +40,7 @@ def test_cleanup_only_owned_and_no_github_claim(journal):
         v.pop(n)
 
     r = journal.reconcile(lambda: dict(v), stop, delete, lambda n: "1:2",
-                          processes_absent=lambda n: True)
+                          processes_absent=lambda n: True, workspace_absent=lambda n: True)
     assert actions == [("stop", name), ("delete", name)] and v == {"personal": True, m.BASE: False}
     assert r[0]["github_lease_resolved"] is False and not journal.pending()
     # Never replay the same exact job even after VM cleanup.
@@ -78,7 +78,7 @@ def test_crash_before_clone_reconciles_absence(journal):
     journal.reserve("1-1-2")
     assert journal.reconcile(
         lambda: {}, lambda n: pytest.fail(), lambda n: pytest.fail(), lambda n: "1:2",
-        processes_absent=lambda n: True
+        processes_absent=lambda n: True, workspace_absent=lambda n: True
     )[0]["vm_absent"]
 
 
@@ -86,12 +86,12 @@ def test_unknown_clone_process_must_exit_before_marking_absence(journal):
     name = journal.reserve("1-1-2")
     with pytest.raises(RuntimeError, match="process"):
         journal.reconcile(lambda: {}, lambda n: pytest.fail(), lambda n: pytest.fail(),
-                          lambda n: "1:2", processes_absent=lambda n: False)
+                          lambda n: "1:2", processes_absent=lambda n: False, workspace_absent=lambda n: True)
     assert journal.pending()[0][3] == "clone_unknown"
     # The late clone is still tracked and quarantines as unbound, never admitted.
     with pytest.raises(RuntimeError, match="Unbound"):
         journal.reconcile(lambda: {name: False}, lambda n: pytest.fail(), lambda n: pytest.fail(),
-                          lambda n: "1:2", processes_absent=lambda n: True)
+                          lambda n: "1:2", processes_absent=lambda n: True, workspace_absent=lambda n: True)
     assert journal.pending()
 
 
@@ -160,7 +160,7 @@ def test_late_malformed_inventory_quarantines(journal, bad_call):
 
     with pytest.raises(ValueError):
         journal.reconcile(inv, lambda n: None, lambda n: None, lambda n: "1:2",
-                          processes_absent=lambda n: True)
+                          processes_absent=lambda n: True, workspace_absent=lambda n: True)
     assert journal.pending()
 
 

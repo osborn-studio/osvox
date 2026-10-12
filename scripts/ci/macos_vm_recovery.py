@@ -104,12 +104,34 @@ class VMJournal:
         if row.rowcount != 1:
             raise RuntimeError("Invalid ownership transition")
 
+    def prepare(self, key):
+        name = self.reserve(key)
+        self.db.execute("UPDATE owned_vms SET state='prepared' WHERE name=? AND state='clone_unknown'", (name,))
+        return name
+
+    def start_clone(self, name):
+        row = self.db.execute(
+            "UPDATE owned_vms SET state='clone_unknown' WHERE name=? AND state='prepared'", (name,)
+        )
+        if row.rowcount != 1:
+            raise RuntimeError("Clone intent cannot be replayed")
+
     def pending(self):
         return self.db.execute(
             "SELECT name,base,lease_key,state,instance FROM owned_vms WHERE state!='vm_absent'"
         ).fetchall()
 
-    def reconcile(self, list_vms, stop, delete, instance_identity, *, processes_absent=None):
+    def state(self, key):
+        row = self.db.execute("SELECT state FROM owned_vms WHERE lease_key=?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def names(self, key):
+        return [row[0] for row in self.db.execute(
+            "SELECT name FROM owned_vms WHERE lease_key=?", (key,)
+        ).fetchall()]
+
+    def reconcile(self, list_vms, stop, delete, instance_identity, *, processes_absent=None,
+                  workspace_absent=None):
         """Callbacks are trusted host adapters, never supplied by repository jobs.
 
         list_vms must return the full local VM inventory, mapping name to running
@@ -121,7 +143,7 @@ class VMJournal:
             if (
                 not NAME.fullmatch(name)
                 or base != BASE_DIGEST
-                or state not in ("clone_unknown", "owned")
+                or state not in ("prepared", "clone_unknown", "owned")
                 or (state == "owned" and not re.fullmatch(r"[0-9]+:[0-9]+", str(identity)))
             ):
                 raise ValueError("Invalid persisted ownership")
@@ -146,6 +168,8 @@ class VMJournal:
             # inventory. Do not release durable ownership until it has exited.
             if processes_absent is None or processes_absent(name) is not True:
                 raise RuntimeError("Owned VM process absence unconfirmed")
+            if workspace_absent is None or workspace_absent(name) is not True:
+                raise RuntimeError("Owned VM workspace absence unconfirmed")
             self.db.execute("UPDATE owned_vms SET state='vm_absent' WHERE name=?", (name,))
             results.append(
                 {"name": name, "lease_key": key, "vm_absent": True, "github_lease_resolved": False}
