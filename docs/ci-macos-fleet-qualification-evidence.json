@@ -1,0 +1,192 @@
+{
+  "source_version": "db4679747a153367dfe22ee11110b72238abbc49eb637f450bd5ef62df928030",
+  "recorded_date": "2026-10-13",
+  "timezone": "Asia/Shanghai",
+  "production_enabled": false,
+  "cases": {
+    "mini": {
+      "success": {
+        "run_id": 38276506870,
+        "job_id": 114903172892,
+        "runner_id": 94,
+        "conclusion": "success",
+        "head_sha": "b24bda1ae888b1d357c287c3d419c397628ccfec",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "failure": {
+        "run_id": 38278759229,
+        "job_id": 114910589103,
+        "runner_id": 95,
+        "conclusion": "failure",
+        "head_sha": "59e48e931914d21428ec0ac22827e1d078af5773",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "cancel": {
+        "run_id": 38279248642,
+        "job_id": 114912201931,
+        "runner_id": 96,
+        "conclusion": "cancelled",
+        "head_sha": "f8814370006864eaa726fe613819c74c94c5fc3e",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "crash": {
+        "run_id": 38279772134,
+        "job_id": 114913932312,
+        "runner_id": 97,
+        "conclusion": "success",
+        "head_sha": "01a49dc018c460a1021acf747ba1e01a99c56816",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "registration-loss": {
+        "run_id": 38280819865,
+        "job_id": 114917386936,
+        "runner_id": 98,
+        "conclusion": "cancelled",
+        "head_sha": "b4c7dcef080765d633ab11960ecbf510e9a6ea61",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "api-outage": {
+        "run_id": 38281258242,
+        "job_id": 114918833631,
+        "runner_id": 99,
+        "conclusion": "success",
+        "head_sha": "77c1844a18070a6a4ee408bb9e16bd1f9ff72c41",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      }
+    },
+    "studio": {
+      "success": {
+        "run_id": 38285486837,
+        "job_id": 114932717893,
+        "runner_id": 100,
+        "conclusion": "success",
+        "head_sha": "9377bdaf656de0b0447d4082c2119e588d46269a",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "failure": {
+        "run_id": 38285843080,
+        "job_id": 114933890863,
+        "runner_id": 101,
+        "conclusion": "failure",
+        "head_sha": "41efd9a9750a04201d32fec7adc797ff5b99a6f4",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "cancel": {
+        "run_id": 38286202518,
+        "job_id": 114935066435,
+        "runner_id": 102,
+        "conclusion": "cancelled",
+        "head_sha": "1dc5a3efa0698fe25e9f72a99fc8bbec5516d169",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "crash": {
+        "run_id": 38286677780,
+        "job_id": 114936605305,
+        "runner_id": 103,
+        "conclusion": "success",
+        "head_sha": "3f401617c643b7c734068b96649fe039432f06dc",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "registration-loss": {
+        "run_id": 38287646866,
+        "job_id": 114939741441,
+        "runner_id": 104,
+        "conclusion": "cancelled",
+        "head_sha": "d8447227685b371b44503764f5f09854a2e652ef",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      },
+      "api-outage": {
+        "run_id": 38287902203,
+        "job_id": 114940580693,
+        "runner_id": 105,
+        "conclusion": "success",
+        "head_sha": "1bc78cf23e1443cd64db62aca386947714707df9",
+        "lease_resolved": true,
+        "runner_direct_404": true,
+        "runner_inventory_absent": true,
+        "vm_state": "vm_absent",
+        "host_proof": {
+          "processes_absent": true,
+          "workspace_absent": true
+        }
+      }
+    }
+  }
+}

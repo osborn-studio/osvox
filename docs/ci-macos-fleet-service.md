@@ -54,3 +54,26 @@ and service-owned GitHub success/failure/cancel/crash/registration-loss/API-faul
 evidence, completed exact-source Opus 5.5 firstParty review, rollout and rollback
 readback remain required before setting `OSVOX_MACOS_ISOLATED_RUNNERS=true`.
 Windows, releases, approval protection and budgets retain their current policy.
+
+Host login-keychain availability is also an operational requirement of macOS
+Virtualization.framework. Studio initially failed to create its host key because
+the dedicated osborn account had no login keychain. Creating and unlocking it
+interactively over SSH, then setting the user login-keychain role, allowed a
+fresh byte-verified VM to boot and pass privileged isolation/crash probes without
+a GUI login. This is the [Tart headless workaround](https://tart.run/faq/#create-and-unlock-the-login-keychain-via-the-terminal):
+
+```sh
+ssh -t osborn@100.88.201.123
+# Run the following inside that osborn SSH session.
+if [ ! -f "$HOME/Library/Keychains/login.keychain-db" ]; then
+  security create-keychain login.keychain
+fi
+security unlock-keychain login.keychain &&
+security login-keychain -d user -s login.keychain
+```
+
+Enter a non-empty password only at the interactive prompts. The dispatcher never
+stores or supplies that password. After reboot or a keychain lock, operator
+unlock may be required again; unattended OS-reboot recovery has not been
+qualified by the process-SIGKILL tests. Keep admission disabled while restoring
+host availability and retain recovery for existing leases.
