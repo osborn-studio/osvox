@@ -1,0 +1,47 @@
+name: Isolated macOS Swift qualification
+on:
+  push:
+    branches: [codex/osvox-macos-ci-pilot]
+    paths: [.github/workflows/macos-runner-qualification-swift.yml]
+permissions:
+  contents: read
+jobs:
+  swift-project:
+    timeout-minutes: 20
+    runs-on:
+      group: osvox-macos-isolated
+      labels: [self-hosted, macOS, ARM64, osvox-qualification, 'osvox-run-${{ github.run_id }}']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: 154a028c3d9c201ef325ffb6787dd813d014e937
+          persist-credentials: false
+
+      - name: Build Swift
+        working-directory: macos
+        run: |
+          swift test -Xswiftc -warnings-as-errors
+          swift build -c release -Xswiftc -warnings-as-errors
+
+      - name: Verify model manifest and file boundaries
+        run: python3 scripts/verify_model_manifest.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+      - name: Verify bounded ASR stdout reader
+        run: python3 scripts/verify_asr_port_reader.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+      - name: Verify Debug and Release ASR runtime and model selection
+        run: python3 scripts/verify_asr_exit.py --launch-policy --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+      - name: Verify ASR actor exit generations
+        run: python3 scripts/verify_asr_exit.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+      - name: Verify offline model media and import bridge
+        run: |
+          python3 scripts/build_model_import_cli.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+          python3 scripts/verify_model_import_cli.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+          python3 scripts/verify_offline_model_import.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+          python3 scripts/verify_pinned_model_download.py --sdk "$(xcrun --sdk macosx --show-sdk-path)"
+
+      - name: Verify input backup receipt recovery and identity isolation
+        run: python3 scripts/verify_input_backup_client.py --sdk "$(xcrun --show-sdk-path)"
+      - name: Verify private Context consumer and revision invalidation
+        run: python3 scripts/verify_context_private_inbox.py --sdk "$(xcrun --show-sdk-path)"
+
+      - name: Verify read-only context Git and worktree inspection
+        run: python3 scripts/verify_context_repository.py --sdk "$(xcrun --show-sdk-path)"
