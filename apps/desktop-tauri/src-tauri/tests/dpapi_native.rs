@@ -44,10 +44,10 @@ fn native_key_and_encrypted_record_reopen_in_second_process() {
 
 /// Explicit synthetic ciphertext export, never real App keys or account data.
 #[test]
+#[ignore = "requires explicit new synthetic fixture destination"]
 fn export_synthetic_foreign_user_fixture() {
-    let Ok(path) = std::env::var("VOX_DPAPI_FOREIGN_FIXTURE") else {
-        return;
-    };
+    let path = std::env::var("VOX_DPAPI_FOREIGN_FIXTURE")
+        .expect("explicit synthetic fixture path required");
     let path = std::path::Path::new(&path);
     std::fs::create_dir(path).expect("choose a NEW shared synthetic fixture directory");
     let ring = KeyRing::new(path, DpapiProvider);
@@ -65,10 +65,10 @@ fn export_synthetic_foreign_user_fixture() {
 
 /// Run as the second user, against only the above synthetic ciphertext.
 #[test]
+#[ignore = "must run as the named second Windows user"]
 fn different_user_cannot_unwrap_fixture() {
-    let Ok(path) = std::env::var("VOX_DPAPI_FOREIGN_FIXTURE") else {
-        return;
-    };
+    let path = std::env::var("VOX_DPAPI_FOREIGN_FIXTURE")
+        .expect("explicit synthetic fixture path required");
     let path = std::path::Path::new(&path);
     let id = KeyId::parse(&std::fs::read_to_string(path.join("fixture-key-id")).unwrap()).unwrap();
     let key_file = path.join(format!("{}.dpapi", id.as_str()));

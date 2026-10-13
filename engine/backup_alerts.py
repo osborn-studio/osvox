@@ -126,12 +126,12 @@ def export_local_events(store: AlertOutbox, path: Path, *, now: float) -> int:
         def append(body):
             nonlocal written
             data = (body + "\n").encode()
-            if os.fstat(fd).st_size + len(data) > 8 * 1024 * 1024:
-                return False
             # Preserve an interrupted tail but start the retried event on a new line.
             size = os.fstat(fd).st_size
             if size and os.pread(fd, 1, size - 1) != b"\n":
                 data = b"\n" + data
+            if size + len(data) > 8 * 1024 * 1024:
+                return False
             view = memoryview(data)
             while view:
                 count = os.write(fd, view)
