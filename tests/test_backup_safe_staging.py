@@ -9,6 +9,7 @@ from tests.test_backup_restore_verifier import fixture
 
 def stage(tmp_path, **overrides):
     archive = fixture(tmp_path)
+    archive.chmod(0o600)
     args = dict(archive=archive, destination=tmp_path / 'candidate',
                 expected_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
                 expected_databases={'snapshot/a.sqlite'})
@@ -31,9 +32,10 @@ def test_staging_private_verified_and_original_preserved(tmp_path):
                      expected_databases={'snapshot/a.sqlite'})
 
 
-@pytest.mark.parametrize('kind', ['hash', 'inventory', 'symlink', 'public_parent'])
+@pytest.mark.parametrize('kind', ['hash', 'inventory', 'symlink', 'public_parent', 'public_archive'])
 def test_stage_fail_closed(tmp_path, kind):
     archive = fixture(tmp_path)
+    archive.chmod(0o600)
     args = dict(archive=archive, destination=tmp_path / 'candidate',
                 expected_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
                 expected_databases={'snapshot/a.sqlite'})
@@ -45,6 +47,8 @@ def test_stage_fail_closed(tmp_path, kind):
         link = tmp_path / 'link.tar'
         link.symlink_to(archive)
         args['archive'] = link
+    elif kind == 'public_archive':
+        archive.chmod(0o644)
     else:
         tmp_path.chmod(0o755)
     with pytest.raises((ValueError, OSError)):
