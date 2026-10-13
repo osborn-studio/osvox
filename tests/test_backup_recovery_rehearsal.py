@@ -167,16 +167,21 @@ def test_full_restored_runtime_revokes_all_identity_types_and_never_replays(tmp_
             assert svc.authenticate(session["token"]) is not None
             with pytest.raises(ValueError, match="mixed recovery stores"):
                 fence_restored_runtime(ctx, svc, cutoff=2, conversation_store=original_conversations)
+            with pytest.raises(ValueError, match="conversation store required"):
+                fence_restored_runtime(ctx, svc, cutoff=2)
             ctx.enabled = True
             with pytest.raises(ValueError):
                 fence_restored_runtime(ctx, svc, cutoff=2)
             ctx.enabled = False
             with BackupWorker(ctx.backup_store, object(), authorize=lambda _: False):
                 with pytest.raises(ValueError, match="worker still running"):
-                    fence_restored_runtime(ctx, svc, cutoff=2)
+                    fence_restored_runtime(ctx, svc, cutoff=2, conversation_store=restored_conversations)
             assert ctx.auth_service.authenticate(member_token) is not None
             with pytest.raises(ValueError):
                 fence_restored_runtime(ctx, svc, cutoff=1e100)
+            # Even sessions missing the discovery identity row must be revoked.
+            with svc.db:
+                svc.db.execute("DELETE FROM feishu_identity")
             result = fence_restored_runtime(ctx, svc, cutoff=2, conversation_store=restored_conversations)
             assert result["conversation_quarantined"] == 1
             assert restored_conversations.next_job() is None

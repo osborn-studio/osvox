@@ -29,6 +29,8 @@ def fence_restored_runtime(context, login, *, cutoff: float, conversation_store=
     login_path = Path(login.db.execute("PRAGMA database_list").fetchone()[2])
     if login_path.parent.resolve() != root or auth.org_store.data_dir.resolve().parent != root:
         raise ValueError("mixed recovery stores")
+    if conversation_store is None and (root / "conversation-outbox.sqlite").exists():
+        raise ValueError("conversation store required")
     if conversation_store is not None and conversation_store.path.parent.resolve() != root:
         raise ValueError("mixed recovery stores")
     # Runtime is offline and has no worker threads. Revoke every recovered
@@ -47,7 +49,7 @@ def fence_restored_runtime(context, login, *, cutoff: float, conversation_store=
                 raise ValueError("restore worker still running") from None
         guards.enter_context(auth.identity_lock)
         guards.enter_context(login.lock)
-        users = [row[0] for row in login.db.execute("SELECT user_id FROM feishu_identity")]
+        users = [row[0] for row in login.db.execute("SELECT user_id FROM feishu_identity UNION SELECT user_id FROM login_session UNION SELECT user_id FROM login_device")]
         for user in users:
             login.revoke_user(user)
         credentials = auth.org_store.list_active_auth_candidates()
