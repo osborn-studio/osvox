@@ -116,7 +116,7 @@ def export_local_events(store: AlertOutbox, path: Path, *, now: float) -> int:
     path = Path(path)
     if path.is_symlink():
         raise ValueError("unsafe event log")
-    fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
@@ -128,6 +128,10 @@ def export_local_events(store: AlertOutbox, path: Path, *, now: float) -> int:
             data = (body + "\n").encode()
             if os.fstat(fd).st_size + len(data) > 8 * 1024 * 1024:
                 return False
+            # Preserve an interrupted tail but start the retried event on a new line.
+            size = os.fstat(fd).st_size
+            if size and os.pread(fd, 1, size - 1) != b"\n":
+                data = b"\n" + data
             view = memoryview(data)
             while view:
                 count = os.write(fd, view)
@@ -135,6 +139,11 @@ def export_local_events(store: AlertOutbox, path: Path, *, now: float) -> int:
                     return False
                 view = view[count:]
             os.fsync(fd)
+            parent_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                os.fsync(parent_fd)
+            finally:
+                os.close(parent_fd)
             written += 1
             return True
         store.deliver(append, now=now)

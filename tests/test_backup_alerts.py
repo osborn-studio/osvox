@@ -91,3 +91,18 @@ def test_local_event_log_is_durable_ack_and_refuses_unsafe_or_full_sink(tmp_path
     assert export_local_events(store, log, now=1002) == 0
     assert len(store.pending(now=1063)) == 1
     store.close()
+
+
+def test_interrupted_jsonl_tail_is_preserved_and_retry_starts_new_line(tmp_path):
+    from engine.backup_alerts import export_local_events
+    store = AlertOutbox(tmp_path / "alerts.sqlite")
+    store.observe(report(1000, queue="attention"), now=1000)
+    log = tmp_path / "events.jsonl"
+    log.write_bytes(b'{"id":')
+    log.chmod(0o600)
+    assert export_local_events(store, log, now=1000) == 1
+    lines = log.read_text().splitlines()
+    assert lines[0] == '{"id":'
+    assert json.loads(lines[1])["name"] == "queue"
+    assert store.pending(now=1000) == []
+    store.close()
