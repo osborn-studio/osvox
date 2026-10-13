@@ -1,5 +1,6 @@
 mod audio;
 mod bridge;
+mod capture_buffer;
 pub mod capture_session;
 mod commands;
 pub mod context_account;

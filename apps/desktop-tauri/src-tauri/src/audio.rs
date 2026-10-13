@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::capture_buffer::{append_bounded, sample_limit};
 use crate::capture_session::{CaptureHandle, CaptureOwner, CaptureSessions, SessionError};
 
 const TARGET_SAMPLE_RATE: u32 = 16_000;
-const MAX_CAPTURE_SECONDS: usize = 60 * 60;
 const LEVEL_WINDOW_SAMPLES: usize = 2_048;
 
 #[derive(Debug, Clone, Serialize)]
@@ -230,7 +230,7 @@ fn open_capture(requested_device: Option<String>) -> Result<ActiveCapture, Strin
     let samples = Arc::new(Mutex::new(Vec::new()));
     let callback_error = Arc::new(Mutex::new(None));
     let overflowed = Arc::new(AtomicBool::new(false));
-    let max_samples = sample_rate as usize * channels as usize * MAX_CAPTURE_SECONDS;
+    let max_samples = sample_limit(sample_rate, channels).map_err(str::to_string)?;
     let stream = build_input_stream(
         &device,
         config,
@@ -277,7 +277,7 @@ fn finalize(capture: ActiveCapture) -> Result<NativeAudioResult, String> {
         return Err(format!("microphone capture failed: {error}"));
     }
     if overflowed.load(Ordering::Relaxed) {
-        return Err("microphone capture exceeded the one-hour safety limit".to_string());
+        return Err("microphone capture exceeded the duration or memory safety limit".to_string());
     }
     let captured = std::mem::take(
         &mut *samples
@@ -344,14 +344,15 @@ fn build_input_stream(
             device.build_input_stream(
                 config,
                 move |data: &[$sample], _| {
+                    if overflow.load(Ordering::Relaxed) {
+                        return;
+                    }
                     let Ok(mut output) = captured.lock() else {
                         return;
                     };
-                    let remaining = max_samples.saturating_sub(output.len());
-                    if data.len() > remaining {
+                    if append_bounded(&mut output, data, max_samples, $convert).is_err() {
                         overflow.store(true, Ordering::Relaxed);
                     }
-                    output.extend(data.iter().take(remaining).map($convert));
                 },
                 move |error| {
                     if let Ok(mut target) = errors.lock() {
