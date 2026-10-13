@@ -961,6 +961,26 @@ impl Journal {
         ring: &KeyRing<P>,
         anchors: Box<dyn AnchorStore>,
     ) -> Result<Opened, JournalError> {
+        Self::open_with_policy(dir, ring, anchors, true)
+    }
+
+    /// Production startup must not replace a lost/corrupt key or database.
+    pub fn open_preserving<P: KeyProvider>(
+        dir: &Path,
+        ring: &KeyRing<P>,
+        anchors: Box<dyn AnchorStore>,
+    ) -> Result<Opened, JournalError> {
+        Self::open_with_policy(dir, ring, anchors, false)
+    }
+    pub fn key_id(&self) -> &KeyId {
+        self.keys.id()
+    }
+    fn open_with_policy<P: KeyProvider>(
+        dir: &Path,
+        ring: &KeyRing<P>,
+        anchors: Box<dyn AnchorStore>,
+        allow_isolation: bool,
+    ) -> Result<Opened, JournalError> {
         // Refuse links at the paths we create, rename and delete in. (An
         // attacker who can swap directories as this user between the check
         // and the operation is outside this design.)
@@ -1007,12 +1027,17 @@ impl Journal {
                         Err(KeyError::Unavailable | KeyError::Io) => {
                             return Err(JournalError::KeyUnavailable)
                         }
+                        Err(_) if !allow_isolation => return Err(JournalError::Corrupt),
                         Err(_) => archive = Some(Self::isolate(dir, id.as_str())?),
                     }
                 }
+                None if !allow_isolation => return Err(JournalError::Corrupt),
                 None => archive = Some(Self::isolate(dir, "uninitialized")?),
             }
         } else if db_dir.exists() {
+            if !allow_isolation {
+                return Err(JournalError::Corrupt);
+            }
             archive = Some(Self::isolate(dir, "orphaned")?);
         }
 

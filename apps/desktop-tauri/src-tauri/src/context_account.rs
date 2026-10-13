@@ -397,6 +397,16 @@ impl<S: TokenStore> AccountSlot<S> {
         signed: SignedIn,
         store: S,
     ) -> Result<Option<String>, AccountError> {
+        self.publish_with_journal(ticket, endpoint, signed, store, None)
+    }
+    pub fn publish_with_journal(
+        &self,
+        ticket: &SignInTicket<'_>,
+        endpoint: ContextEndpoint,
+        signed: SignedIn,
+        store: S,
+        journal: Option<crate::context_journal::Journal>,
+    ) -> Result<Option<String>, AccountError> {
         let mut inner = self.lock();
         if !self.gate.current(ticket) {
             return Err(AccountError::Cancelled);
@@ -413,7 +423,7 @@ impl<S: TokenStore> AccountSlot<S> {
             endpoint,
             signed.destinations,
             session,
-            None,
+            journal,
         )));
         inner.display_name = name.clone();
         Ok(name)

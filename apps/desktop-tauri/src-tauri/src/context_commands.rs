@@ -544,6 +544,7 @@ pub struct AccountDto {
 pub async fn context_sign_in(
     app: AppHandle,
     state: State<'_, ContextState>,
+    private: State<'_, crate::context_private_commands::PrivateState>,
 ) -> Result<AccountDto, AccountError> {
     use tauri_plugin_opener::OpenerExt;
     let endpoint = state
@@ -558,10 +559,46 @@ pub async fn context_sign_in(
             .map_err(|_| ())
     };
     let signed = crate::context_login::sign_in(&endpoint, opener, SIGN_IN_TIMEOUT).await?;
-    let display_name =
-        state
-            .account
-            .publish(&ticket, endpoint, signed, NativeSecretStore::default())?;
+    // Qualification pilot only. Default stays unavailable until native evidence.
+    #[cfg(windows)]
+    let journals = if std::env::var("VOX_AGENT_CONTEXT_DPAPI_PILOT").as_deref() == Ok("1") {
+        tauri::async_runtime::spawn_blocking(|| {
+            crate::context_storage::open(
+                &crate::state::vox_agent_data_dir().join("context-dpapi-v1"),
+                crate::context_keys::dpapi::DpapiProvider,
+                Box::new(NativeSecretStore::default()),
+            )
+        })
+        .await
+        .map_err(|_| AccountError::StoreUnavailable)?
+        .map(Some)
+        .map_err(|_| AccountError::StoreUnavailable)?
+    } else {
+        None
+    };
+    #[cfg(not(windows))]
+    let journals: Option<(
+        crate::context_journal::Journal,
+        crate::context_private::SealedPrivateStore,
+    )> = None;
+    let (journal, private_store) = match journals {
+        Some((team, private)) => (Some(team), Some(private)),
+        None => (None, None),
+    };
+    let private_endpoint = endpoint.clone();
+    let display_name = state.account.publish_with_journal(
+        &ticket,
+        endpoint,
+        signed,
+        NativeSecretStore::default(),
+        journal,
+    )?;
+    if let Some(store) = private_store {
+        private.configure(crate::context_private_service::PrivateService::new(
+            private_endpoint,
+            Some(store),
+        ));
+    }
     Ok(AccountDto {
         signed_in: true,
         display_name,

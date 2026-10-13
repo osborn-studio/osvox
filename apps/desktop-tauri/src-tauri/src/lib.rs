@@ -18,6 +18,7 @@ pub mod context_repository;
 pub mod context_service;
 pub mod context_session;
 pub mod context_sources;
+pub mod context_storage;
 pub mod context_transport;
 pub mod context_weekly_commands;
 pub mod context_weekly_draft;
