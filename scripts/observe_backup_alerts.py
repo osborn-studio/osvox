@@ -11,13 +11,14 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from engine.backup_alerts import AlertOutbox  # noqa: E402
+from engine.backup_alerts import AlertOutbox, export_local_events  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--events-jsonl", type=Path, help="private local event log; fsync before acknowledgment")
     args = parser.parse_args()
     try:
         with args.report.open("rb") as source:
@@ -31,8 +32,10 @@ def main():
     try:
         now = time.time()
         store.observe(report, now=now)
-        # Printing is a preview, not a delivery acknowledgment.
-        print(json.dumps({"pending": store.pending(now=now), "receiver_configured": False}, sort_keys=True))
+        written = export_local_events(store, args.events_jsonl, now=now) if args.events_jsonl else 0
+        # Printing remains a preview. Only a durable local append acknowledges.
+        print(json.dumps({"pending": store.pending(now=now), "local_events_written": written,
+                          "receiver_configured": False}, sort_keys=True))
     finally:
         store.close()
 

@@ -67,3 +67,27 @@ def test_full_outbox_refuses_new_observation_without_losing_pending(tmp_path):
         store.observe(report(1000), now=1000)
     assert store.db.execute("SELECT COUNT(*) FROM events WHERE sent=0").fetchone()[0] == 256
     store.close()
+
+
+def test_local_event_log_is_durable_ack_and_refuses_unsafe_or_full_sink(tmp_path):
+    from engine.backup_alerts import export_local_events
+    store = AlertOutbox(tmp_path / "alerts.sqlite")
+    store.observe(report(1000, queue="attention"), now=1000)
+    log = tmp_path / "events.jsonl"
+    assert export_local_events(store, log, now=1000) == 1
+    assert store.pending(now=1000) == []
+    assert export_local_events(store, log, now=1001) == 0
+    event = json.loads(log.read_text())
+    assert event["name"] == "queue" and "private-marker" not in log.read_text()
+    assert log.stat().st_mode & 0o077 == 0
+    store.observe(report(1002), now=1002)
+    link = tmp_path / "link.jsonl"
+    link.symlink_to(log)
+    with pytest.raises(ValueError):
+        export_local_events(store, link, now=1002)
+    assert len(store.pending(now=1002)) == 1
+    with log.open("ab") as file:
+        file.truncate(8 * 1024 * 1024)
+    assert export_local_events(store, log, now=1002) == 0
+    assert len(store.pending(now=1063)) == 1
+    store.close()

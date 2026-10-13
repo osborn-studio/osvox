@@ -102,3 +102,42 @@ class AlertOutbox:
                     self.db.execute("UPDATE events SET sent=1 WHERE id=?", (event["id"],))
                 else:
                     self.db.execute("UPDATE events SET attempts=attempts+1,retry_at=? WHERE id=?", (now + 60, event["id"]))
+
+
+def export_local_events(store: AlertOutbox, path: Path, *, now: float) -> int:
+    """Append metadata to a private local JSONL and ack only after fsync.
+
+    One stable log per observer. File lock serializes local exporters. A crash
+    before SQLite ack may repeat the same event; readers deduplicate the ID.
+    Full logs leave incidents pending; operator chooses archival/rotation.
+    """
+    import fcntl
+    import stat
+    path = Path(path)
+    if path.is_symlink():
+        raise ValueError("unsafe event log")
+    fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("event log must be owned and private")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        written = 0
+        def append(body):
+            nonlocal written
+            data = (body + "\n").encode()
+            if os.fstat(fd).st_size + len(data) > 8 * 1024 * 1024:
+                return False
+            view = memoryview(data)
+            while view:
+                count = os.write(fd, view)
+                if count <= 0:
+                    return False
+                view = view[count:]
+            os.fsync(fd)
+            written += 1
+            return True
+        store.deliver(append, now=now)
+        return written
+    finally:
+        os.close(fd)
