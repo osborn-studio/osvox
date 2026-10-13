@@ -78,4 +78,4 @@
 
 DPAPI源码与受控team/private接入、离线恢复fence和metadata告警outbox/CLI已本地交付，见[完整验证与操作边界](../verification/2026-10-13-p0-dpapi-recovery-alerts.md)。Rust357/Python164/JS169通过；DPAPI Windows分支交叉编译通过。默认pilot未开启；native/异地恢复/通知接收未通过，P0卡不标完成。新增Actions0，未部署/推送/合并。
 
-用户选择仅本地告警。进一步补齐durable JSONL输出、恢复outbox必选/orphan session撤销与Windows两用户fixture，166关联Python通过，详见[无真机后续](../verification/2026-10-13-p0-local-events-followup.md)。Windows与异地操作手册已准备；真实备份安全stage/完整恢复仍待固定inventory后继续开发，不以存储验证替代。
+用户选择仅本地告警。进一步补齐durable JSONL输出、恢复outbox必选/orphan session撤销与Windows两用户fixture，166关联Python通过，详见[无真机后续](../verification/2026-10-13-p0-local-events-followup.md)。Windows与异地操作手册已准备；安全stage与完整离线恢复后续已实现，见[安全暂存验收](../verification/2026-10-13-backup-safe-recovery.md)；真实备份独立清单、异地网络/密钥/RPO/RTO与上线验收仍待操作员材料，不以合成验证替代。

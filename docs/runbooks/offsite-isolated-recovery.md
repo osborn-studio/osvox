@@ -30,21 +30,59 @@ python deploy/feishu-team/verify-restore.py --tar "$DrillRoot/snapshot.tar" --st
 
 记录：下载/解密/完整性检查结束时间、备份声明时间、hash、库数量/清单及退出码。这个耗时是T_verify，不是完整RTO。
 
-## 阶段2：隔离运行时与身份/投递边界
+## 阶段2：安全暂存、完整离线隔离与重新打开验收
 
-先在同一候选的独立合成数据下运行：
+候选代码现在提供 `scripts/restore_backup_offline.py`，仅本地实现，尚未合并 main。恢复机须取得包含该文件的候选；旧 Windows bundle `02c99b6` 不包含它。先断开恢复 VM 的网卡/移除网络设备，并在宿主侧确认；不要只依赖应用布尔开关。备份、暂存与工作副本须在加密磁盘，空间至少覆盖解密 tar、内部 tar、完整 snapshot 和 working 副本。目录权限不是网络防火墙，也不能对抗相同 UID 的恶意进程；恢复专用账户不可同时运行其他服务或编辑候选文件。
+
+以下命令在项目根执行。`DrillRoot`沿用阶段1；目标必须全新。`PlainArchiveSHA256`必须来自独立可信明文清单；若只有独立加密文件 hash，先验证加密文件 hash、成功 GPG 解密，再记录该解密输出的 hash 及信任链。不要把未经来源验证的任意 tar 自算 hash 当独立证明。
 
 ```bash
-python -m pytest tests/test_backup_recovery_rehearsal.py -q
+umask 077
+Candidate="$DrillRoot/candidate-01"
+PlainArchiveSHA256='<64位小写SHA256，替换占位符>'
+# 必须按实际独立备份清单调整下面所有 --expected-database；示例不是默认清单。
+python scripts/restore_backup_offline.py stage \
+  --tar "$DrillRoot/snapshot.tar" --destination "$Candidate" \
+  --sha256 "$PlainArchiveSHA256" \
+  --expected-database snapshot/identity/org.db \
+  --expected-database snapshot/feishu-login.sqlite \
+  --expected-database snapshot/input-backup.sqlite \
+  --expected-database snapshot/conversation-outbox.sqlite \
+  --expected-database snapshot/conversation-mappings.sqlite \
+  --expected-database snapshot/identity-audit.sqlite
 ```
 
-测试会创建自己的synthetic临时库，使用TestClient及替身identity/transport，不读取你的真实备份。验证真实runtime生命周期、四类数据库副本、旧login/refresh/API/bootstrap撤销、两队列禁止重放、混用源/恢复库拒绝、在途worker拒绝及再次重启不复活旧凭据。
+明文 tar 和目标父目录必须为当前操作员所有、无组/其他权限；所有恢复路径无符号链接。不符合时停止，不自动扩大访问权限。stage 固定单一文件描述符复制 tar，限512MiB/128成员，核验 SHA256、schemaVersion=2、逐文件 manifest、独立数据库清单和 SQLite 完整性。不会覆盖目标、解包特殊文件或读取 keyring。成功必须退出0且输出 `state=STAGED`。`snapshot/`保留已验证内容，`archive.tar`保留钉住的来源；未完成候选保留为 `INCOMPLETE`，不可当 runtime 使用，重试用新候选目录。不要覆盖失败证据或原备份。
 
-这只能关闭代码/合成边界。**对真实解密备份的下一阶段不能直接套这个pytest或fence进生产**：需先基于阶段1的确切inventory/hash冻结一个独立恢复候选，核对全部身份库、审计、private/mapping等实际存在的库与schema；安全stage在全新root，保持ingress及两种投递均禁用。当前存储验证器会清理副本，没有自动stage/live cutover命令。把阶段1脱敏inventory交回后再准备这一具体候选，避免盲目解包或遗漏新库。
+记录演练截止点为 UTC Unix 秒；它是审计边界，不是“截止前可以重放”的许可。下面数字必须由你确认，不能直接沿用示例：
 
-在该候选内，显式调用`fence_restored_runtime`要求：login/org/backup/conversation同一恢复root；存在conversation outbox就必须提供它；获取两个worker锁；先撤销所有恢复会话/设备/API/bootstrap，再隔离pending/sending/unknown和未完conversation。缺失discovery identity的残留会话也撤销。异常时保持禁用，修复并重跑；多库操作不是原子事务。
+```bash
+RecoveryCutoff='<UTC Unix秒，替换占位符>'
+python scripts/restore_backup_offline.py fence \
+  --candidate "$Candidate" --cutoff "$RecoveryCutoff"
+# 再执行同一命令，确认持久隔离和重新打开后的验证。
+python scripts/restore_backup_offline.py fence \
+  --candidate "$Candidate" --cutoff "$RecoveryCutoff"
+```
 
-最后才通过保护的secret store发行新的admin凭据、撤销/替换旧bootstrap及应用秘密。不能继续拿旧bootstrap vault条目启动空credential库，否则可能重新创建旧授权。任何cutoff后的潜在投递都要与外部真实回执核对；未确认记录保留隔离，不生成新event或自动重发。实际恢复再次启动必须无旧凭据/旧会话复活、无真实网络/消息发送。
+fence 只在新的 `working/`副本写入，不启动 HTTP 服务、bootstrap、keyring、transport 或 worker。它再次验证来源与 snapshot 内容；生成新的配置，固定 ingress/backup/conversation/private 功能关闭，去掉 bootstrap、登录入口、目标和项目配置。全库 schema 预检后撤销 **全部** org API/bootstrap 凭据、会话和设备 refresh 授权（包括 orphan 会话），将 backup pending/sending/unknown 改 blocked，未完成 conversation 改 final unknown/ambiguous 并标 `RESTORE_RECONCILIATION_REQUIRED`。正文、event id、delivery uuid、已完成回执以及私有日志不自动清除或重写。
+
+当前支持的清单是 `identity/org.db`、`feishu-login.sqlite`、`input-backup.sqlite`，以及可选的 conversation outbox、mappings、identity audit；前三库必需。未知库/表、未来 identity schema、非预期 trigger/view、坏 queue 状态一律拒绝，不遗漏处理后宣称成功。当前四个私有 journal 防修改 trigger 可识别并保留。遇到实际额外库/schema，请提交脱敏清单供代码审查，而不是删库或改名绕过检查。
+
+通过 `recovery.json` 的 durable 状态判断：`FENCING` 不是成功；多库提交不原子，隔离保持关闭，使用**相同 cutoff**重跑，已提交的撤销幂等。复制尚未完成、坏来源或坏 schema 时改用新候选；不能盲目复制覆盖部分 working。进程退出后会释放 flock；若另一个恢复进程/worker仍持锁则拒绝。每库关闭、重新打开并执行完整性和零活动授权/零可派发队列检查后，才写 `VERIFIED`；复验失败会撤下旧 VERIFIED 标记。CLI 错误不打印底层 SQL 行、正文或配置。
+
+保存两次命令的退出码、脱敏 JSON 回执及开始/完成时间。`VERIFIED` 只证明该离线候选的存储/授权隔离；`live_cutover_allowed=false`始终保留。真实 VM 网络隔离、异地密钥取得、RPO/RTO和外部回执核对仍需操作员证据，不由此命令补盖 PASS。
+
+本地合成复现（不使用你的真实备份）：
+
+```bash
+python -m pytest tests/test_backup_safe_staging.py tests/test_backup_offline_recovery.py \
+  tests/test_backup_restore_verifier.py tests/test_backup_recovery_rehearsal.py -q
+```
+
+它覆盖原件保存、SHA/清单/权限/篡改拒绝、两队列无重放、零 socket、schema 拒绝、持锁拒绝、真实子进程在身份提交后退出及重试。现有 runtime rehearsal 补足 access/refresh/bootstrap 和服务生命周期语义。测试通过不能代替异地真备份验收。
+
+恢复服务上线仍是后续独立操作：通过保护的 secret store 发行新 admin 凭据，替换/撤销旧 bootstrap 与飞书应用秘密；不能用旧 vault bootstrap 重建旧授权。对任何截止后可能发送的记录逐项核对独立真实回执；未确认记录保持隔离，不生成新 event 或自动重发。审核新秘密、网络准入与待投递 reconciliation 后再安排上线，不直接运行 snapshot 内的原配置。
 
 ## 阶段3：本地告警事件与独立观察
 

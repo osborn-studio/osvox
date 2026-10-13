@@ -2,7 +2,7 @@
   {
     "key": "CORE-WIN-KEY",
     "card_id": "card_dda68a6b",
-    "state": "todo",
+    "state": "running",
     "priority": 100,
     "title": "Implement and qualify Windows DPAPI provider and encrypted journal activation"
   },
@@ -16,7 +16,7 @@
   {
     "key": "CORE-OPS-RESTORE",
     "card_id": "card_d4262c88",
-    "state": "todo",
+    "state": "running",
     "priority": 95,
     "title": "Complete isolated full recovery and independent backup alerting"
   },
