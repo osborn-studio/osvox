@@ -165,6 +165,8 @@ def test_full_restored_runtime_revokes_all_identity_types_and_never_replays(tmp_
             ctx, svc = restored_app.state.context, restored_app.state.feishu_login
             assert ctx.auth_service.authenticate(member_token) is not None
             assert svc.authenticate(session["token"]) is not None
+            with pytest.raises(ValueError, match="mixed recovery stores"):
+                fence_restored_runtime(ctx, svc, cutoff=2, conversation_store=original_conversations)
             ctx.enabled = True
             with pytest.raises(ValueError):
                 fence_restored_runtime(ctx, svc, cutoff=2)

@@ -25,6 +25,12 @@ def fence_restored_runtime(context, login, *, cutoff: float, conversation_store=
     auth = context.auth_service
     if login is None or login.auth is not auth:
         raise ValueError("restored identity stores required")
+    root = context.backup_store.path.parent.resolve()
+    login_path = Path(login.db.execute("PRAGMA database_list").fetchone()[2])
+    if login_path.parent.resolve() != root or auth.org_store.data_dir.resolve().parent != root:
+        raise ValueError("mixed recovery stores")
+    if conversation_store is not None and conversation_store.path.parent.resolve() != root:
+        raise ValueError("mixed recovery stores")
     # Runtime is offline and has no worker threads. Revoke every recovered
     # access/refresh identity and API credential, including bootstrap.
     with ExitStack() as guards:
