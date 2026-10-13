@@ -1,0 +1,72 @@
+[
+  {
+    "key": "CORE-WIN-KEY",
+    "card_id": "card_dda68a6b",
+    "state": "todo",
+    "priority": 100,
+    "title": "Implement and qualify Windows DPAPI provider and encrypted journal activation"
+  },
+  {
+    "key": "CORE-WIN-IDENTITY",
+    "card_id": "card_bae6a803",
+    "state": "todo",
+    "priority": 95,
+    "title": "Persist and verify Windows login, renew sessions, preserve account scopes"
+  },
+  {
+    "key": "CORE-OPS-RESTORE",
+    "card_id": "card_d4262c88",
+    "state": "todo",
+    "priority": 95,
+    "title": "Complete isolated full recovery and independent backup alerting"
+  },
+  {
+    "key": "CORE-WIN-INTEGRATION",
+    "card_id": "card_c0ce7175",
+    "state": "todo",
+    "priority": 90,
+    "title": "Reconcile preserved conversation UI increment before integration"
+  },
+  {
+    "key": "CORE-MAC-MODELS",
+    "card_id": "card_86c4b1b9",
+    "state": "todo",
+    "priority": 85,
+    "title": "Finish resumable model download and trusted update delivery"
+  },
+  {
+    "key": "CORE-PRIVATE",
+    "card_id": "card_7ee6c8a8",
+    "state": "todo",
+    "priority": 85,
+    "title": "Finish private data recovery, retention and weekly-source gaps"
+  },
+  {
+    "key": "CORE-WIN-PARITY",
+    "card_id": "card_0e9a0526",
+    "state": "todo",
+    "priority": 85,
+    "title": "Map and close remaining Windows engine, voice and platform gaps"
+  },
+  {
+    "key": "CORE-DEVICE-GATES",
+    "card_id": "card_7df279f6",
+    "state": "blocked",
+    "priority": 80,
+    "title": "Collect named Mac and Windows install, rollback and real-device evidence"
+  },
+  {
+    "key": "CORE-AUDIO-BOUND",
+    "card_id": "card_c44ff49a",
+    "state": "done",
+    "priority": 100,
+    "title": "Bound native raw microphone capture memory"
+  },
+  {
+    "key": "CORE-BUILD-PORTABLE",
+    "card_id": "card_45c79ee6",
+    "state": "done",
+    "priority": 100,
+    "title": "Make desktop npm build and dev commands portable"
+  }
+]

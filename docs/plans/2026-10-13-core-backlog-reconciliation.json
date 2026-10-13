@@ -1,0 +1,1350 @@
+{
+  "date": "2026-10-13",
+  "timezone": "Asia/Shanghai",
+  "main_sha": "f2ddb2b1cd20607808efc676755c6f341804ebfa",
+  "product_complete": false,
+  "evidence_policy": "Historical ancestor evidence records completed implementation increments only. It does not certify unchanged current source or native/release PASS. Frozen catalogs preserved. No percentage inferred.",
+  "windows_catalog_rows": [
+    {
+      "id": "T00",
+      "title": "A 版本与发布说明骨架对齐",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "0c2d68cbfc9fa38f1c0d5c343a18e3431c9b87fd",
+        "ancestor_of_main": true,
+        "file_sha256": "2fdd524a246d57d9f5d4fa7bbdea350eb4af5d48bea9b8e83928ae3f1763d396",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T00.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T01",
+      "title": "A 全量macOS发布基线盘点",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T01c",
+      "title": "A Context/三列入口盘点子集",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "81835cd331e28ba6ec107435b79554d0afad5ca5",
+        "ancestor_of_main": true,
+        "file_sha256": "26f84ce212141487c49ea0ae952923360994dce848e7791be1f6f816629a3868",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T01c.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T02",
+      "title": "A Windows平台/构建预检",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "e6d0639eba893d40d30bc84a74bcd04ace00e63a",
+        "ancestor_of_main": true,
+        "file_sha256": "9444f62e9e411fd6f00c383a843030dd4af6907ec49f4f68c551c4874f55a9a6",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T02.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T06a",
+      "title": "B 真实 OS 凭据库启用与跨进程验证",
+      "required_level": "ci_windows_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "0c2d68cbfc9fa38f1c0d5c343a18e3431c9b87fd",
+        "ancestor_of_main": true,
+        "file_sha256": "07c3b2365f6c59163a56b8767521f07c215e2dcd9e55b9e7a46d6ad8db4fe103",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T06a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T47q",
+      "title": "G 发布 workflow tag 隔离",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "0c2d68cbfc9fa38f1c0d5c343a18e3431c9b87fd",
+        "ancestor_of_main": true,
+        "file_sha256": "ba0ad3c0445748e042447ddcd293b4f89600f504ef3d4c55f48639b7e9c38600",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T47q.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T46a",
+      "title": "G macOS独立回归与更新验收",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T03",
+      "title": "A 云端契约/状态fixture",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "83b5a06adb2348b636521e3eefca3c8dff17a652",
+        "ancestor_of_main": true,
+        "file_sha256": "f5a67957ae340698adf8e70adea67cab0232447043a1fa19ed47dd507ea5b4ba",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T03.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T11",
+      "title": "C 三列/右栏容器与token",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "72fb6e90e52237ee141559d12335bc6866d2d51e",
+        "ancestor_of_main": true,
+        "file_sha256": "414eec62db3af847b84735c03374065e46247b58c813ca014b16dfe7636586c0",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T11.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T02b",
+      "title": "A 跨平台 npm/构建脚本",
+      "required_level": "ci_windows_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "LOCAL_FIX_THIS_SESSION"
+    },
+    {
+      "id": "T02c",
+      "title": "A preflight 拆 source/host/SKU",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "83b5a06adb2348b636521e3eefca3c8dff17a652",
+        "ancestor_of_main": true,
+        "file_sha256": "1c5eb038270ad29a34aa0e795bb17b9191bc3cc6128cba922d70b37364efc124",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T02c.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T26",
+      "title": "E 原生录音会话统一",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "8d9f1fc5eff46b2e159c939fbe2b02c6f22f88b1",
+        "ancestor_of_main": true,
+        "file_sha256": "a2e77b742c0846193720bd83f98e995c79e61b3c82542e6889024a0bfb24f107",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T26.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T28a",
+      "title": "E Provider契约与可行性设计",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "8d9f1fc5eff46b2e159c939fbe2b02c6f22f88b1",
+        "ancestor_of_main": true,
+        "file_sha256": "3b646a9387891c80eba0b863488b48f57de6e231187e241ee652174d6649ea5b",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T28a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T29",
+      "title": "E 打包Windows engine",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "e6d0639eba893d40d30bc84a74bcd04ace00e63a",
+        "ancestor_of_main": true,
+        "file_sha256": "6a2f2f0302809fff1244ec9ad969c10459e219e8947cea10383bbcf741f9fb65",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T29.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T03b",
+      "title": "A 服务端幂等保留期契约",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "83b5a06adb2348b636521e3eefca3c8dff17a652",
+        "ancestor_of_main": true,
+        "file_sha256": "f53900efd6a6aac2bb3d40970d1600145928558bbbc838f76a49dfe5cb128782",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T03b.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T03c",
+      "title": "A 服务端授权版本契约（非阻塞）",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "8d9f1fc5eff46b2e159c939fbe2b02c6f22f88b1",
+        "ancestor_of_main": true,
+        "file_sha256": "cbffa5b4d24c2f9e343f12a12e7a68cbae55d849acf3a8dc94581b07c7afd3a6",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T03c.local_verified.json",
+        "native_status": null
+      },
+      "classification": "ACCEPTED_GAP_NOT_IMPLEMENTED"
+    },
+    {
+      "id": "T03d",
+      "title": "A 服务端操作员恢复契约",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "066ff4a9167a54410561e03abf69aa7eeccef975",
+        "ancestor_of_main": true,
+        "file_sha256": "4758d7acc5741ebe64d25224edf86f12b79da6c37473c11f9fc734919f116512",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T03d.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T03p",
+      "title": "A 私人/周报/会话云端契约fixture",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "066ff4a9167a54410561e03abf69aa7eeccef975",
+        "ancestor_of_main": true,
+        "file_sha256": "b8147b910b8af95d5f0b201cb6ba93581d210ee5c01f0327982bcd4688faa042",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T03p.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T04",
+      "title": "B 不可伪造回执capability",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "7e7d8fe522e56ced24e61cde3ad0777ad5d741bc",
+        "ancestor_of_main": true,
+        "file_sha256": "a6aed5f8a49fb0baf595dfe55ae067233d53e76addc377569ecbea3d0c0a725e",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T04.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T05",
+      "title": "B 有界transport",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "7e7d8fe522e56ced24e61cde3ad0777ad5d741bc",
+        "ancestor_of_main": true,
+        "file_sha256": "7e9ae552d373a139cec766303e161e09d572d3201fb25be4cc4bbbc45308aa93",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T05.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T06",
+      "title": "B 身份session与generation",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "7e7d8fe522e56ced24e61cde3ad0777ad5d741bc",
+        "ancestor_of_main": true,
+        "file_sha256": "811c7048180d5ef193e7c859b404ec9de16694bb5c44a547f05dbb9b951b003a",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T06.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T42a",
+      "title": "G updater manifest 校验库与攻击 fixture",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "8d9f1fc5eff46b2e159c939fbe2b02c6f22f88b1",
+        "ancestor_of_main": true,
+        "file_sha256": "d74a3785373df8bcc8c072d9462bd4b1cab86653c516f1a2e13416f5f4d0bdbd",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T42a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T34",
+      "title": "F 热键/HUD/焦点验收修复",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T35",
+      "title": "F 注入与clipboard竞争",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T28b",
+      "title": "E WindowsASR具名设备样本",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T31",
+      "title": "E 模型缓存manifest/download",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "6465bfb0b9db9db13dedde49f037a7ce954db74f",
+        "ancestor_of_main": true,
+        "file_sha256": "97ed258ffac89d7fc2938fef8feb003d138f4c28a77fb651a0bb3504d6c9a45b",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T31.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T29a",
+      "title": "E 生产构建禁止 engine PATH 回退",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "e6d0639eba893d40d30bc84a74bcd04ace00e63a",
+        "ancestor_of_main": true,
+        "file_sha256": "e82219b4e1a9f3203d100339bd936669d35159d1482e91a9c984d77af14c77c4",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T29a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T29b",
+      "title": "E engine 启动握手与进程树",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "e6d0639eba893d40d30bc84a74bcd04ace00e63a",
+        "ancestor_of_main": true,
+        "file_sha256": "678b91c1e180a466894ac3741d4648c44f680f3d50474f428aec0b75a5224668",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T29b.local_verified.json",
+        "native_status": "NOT_RUN"
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T07a",
+      "title": "B KeyProvider抽象与fake生命周期",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "088ae01296875263aebec4ea19ea3dbbe1c83f87",
+        "ancestor_of_main": true,
+        "file_sha256": "2bc98e9f020fce7062e9d840df129a34b807dc8c336d1510f4ede4d54b7158f3",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T07a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T21",
+      "title": "D 周报来源覆盖",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "6dddb5e0cf8e0445bc2d323e4327e2e3c713d0b6",
+        "ancestor_of_main": true,
+        "file_sha256": "2a153f792465bc0f3da519c32ab6351190e3f9f132c96b50bfcb59797381a2fa",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T21.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T24a",
+      "title": "E Windows 云登录回调 spike",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "4c4df07983cd3cfbead2ee90fa4dff7f6fd4c0b1",
+        "ancestor_of_main": true,
+        "file_sha256": "47cbf2e5e8a96b20d646a78808f006c061b06fc92af24aed5a5e3ff1b3b8d822",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T24a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T36",
+      "title": "F 托盘/自启/通知退出",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T30",
+      "title": "E 打包已资格化ASR runtime",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T32",
+      "title": "E 离线导入与升级复用",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "50bd0d866710922344c24aa0ee9ad3a9cb79a7bf",
+        "ancestor_of_main": true,
+        "file_sha256": "111fd214a844b61d9333450711a8bb736971bc3b9508bf957651e48643aab417",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T32.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T07b",
+      "title": "B WindowsDPAPI原生验证",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T08",
+      "title": "B 加密journal崩溃恢复",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "088ae01296875263aebec4ea19ea3dbbe1c83f87",
+        "ancestor_of_main": true,
+        "file_sha256": "c71792337d3692f0b56fc6500e0d7d69d424020cd7aa25fcba7e5a0090fdd866",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T08.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T18a",
+      "title": "D 私人mutation journal契约",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "6dddb5e0cf8e0445bc2d323e4327e2e3c713d0b6",
+        "ancestor_of_main": true,
+        "file_sha256": "67ffa01efed158cac33a98eecb6ddf6103680c920b8c5f19e4e2782762d09e84",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T18a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T37",
+      "title": "F 历史/音频/旧设置迁移",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T43b",
+      "title": "G SBOM/许可清单生成",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T09",
+      "title": "B 容量与状态/poll政策",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "cd72e5ae1aff08909a20da6bd0df67ec9e2de5b1",
+        "ancestor_of_main": true,
+        "file_sha256": "c4abd5a474a7399e1bb4edb75b39f028ed587bae3159d1f09de6c7d308f60a87",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T09.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T18b",
+      "title": "D 私人记录create/readback",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "6dcf9e0d10a263adac83055faaceccd1ed37dd21",
+        "ancestor_of_main": true,
+        "file_sha256": "5c243b29df9881fc3b37e37a23b81417138aa35932df4a8f5148c361bfc45a7f",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T18b.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T41a",
+      "title": "G NSIS 配置/静默安装/卸载（CI Windows 可做）",
+      "required_level": "ci_windows_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T09d",
+      "title": "B 用户放弃本机副本契约",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "cd72e5ae1aff08909a20da6bd0df67ec9e2de5b1",
+        "ancestor_of_main": true,
+        "file_sha256": "eb51f89946efd8f3ef267812ec89ef7e72a331566e1181eb855c1045f2cac64d",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T09d.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T10",
+      "title": "C 最小记录IPC与dispatch",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "cd72e5ae1aff08909a20da6bd0df67ec9e2de5b1",
+        "ancestor_of_main": true,
+        "file_sha256": "e11b94698094da7683c2595c31eb14ad689b94143dba63c16a9c5c749e4060c8",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T10.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T19",
+      "title": "D 私人列表和检索",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "6dcf9e0d10a263adac83055faaceccd1ed37dd21",
+        "ancestor_of_main": true,
+        "file_sha256": "a5ebb28b85e94b8ece9d98d13db25ef84c7b273ac3de5bfb81a982b0ebb5e212",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T19.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T41b",
+      "title": "G 干净机标准用户首装/升级/回退",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T45a",
+      "title": "G 早期设备资格化",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T10b",
+      "title": "C Tauri capability/CSP/app-command 分窗口",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "cd72e5ae1aff08909a20da6bd0df67ec9e2de5b1",
+        "ancestor_of_main": true,
+        "file_sha256": "2d4751a35783fe0b6d57578b2f3f8c29052b0226e968d932332b8863f2e4074e",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T10b.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T12",
+      "title": "C 导航及群/Agent分流",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "72fb6e90e52237ee141559d12335bc6866d2d51e",
+        "ancestor_of_main": true,
+        "file_sha256": "852388bb5562afac6cf16cf770b0bb9a7cc8c3b9564750124d0c4f51a1ce9a24",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T12.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T44c",
+      "title": "G 明文泄漏扫描器",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "89d1cc4b05450fa66082b7e18c89b79919ec0dd8",
+        "ancestor_of_main": true,
+        "file_sha256": "5fd763ded97715072afb1ea21dbe80988cd0bd59acd7cf1ec611d736e9455a2f",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T44c.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T49p",
+      "title": "G 预览生产登录/dispatch/readback L5 门槛",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T20",
+      "title": "D 私人编辑与撤回",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "7fdfb360306313e30c0071818005c1059b2b0b91",
+        "ancestor_of_main": true,
+        "file_sha256": "a58024fe9728e178e05b9997934bea48cd27564a0d1095d06b8e6a855195eb04",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T20.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T42b",
+      "title": "G Tauri updater 集成与真机升级/回退",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T13",
+      "title": "C Composer持久化与IME",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "72fb6e90e52237ee141559d12335bc6866d2d51e",
+        "ancestor_of_main": true,
+        "file_sha256": "fdb5559aa04321cc1281dfc32eeb4588f789dc84f11dcd389c9ee8e552326423",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T13.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T24",
+      "title": "E 飞书登录/会话发现",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "e4158ead4d904f28606cff617b3a90c212fb60c8",
+        "ancestor_of_main": true,
+        "file_sha256": "47c8fa344326c40b88cd4ff0434f34c9ac6c2e547921244012be755da838aa13",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T24.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T38",
+      "title": "F 同步及Agent操作对齐",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T22",
+      "title": "D 周报草稿及复制核对",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "7fdfb360306313e30c0071818005c1059b2b0b91",
+        "ancestor_of_main": true,
+        "file_sha256": "e6125a1299be561e3ecc7a1b741a41214a7f6869434cfca17e66b0c7429c743b",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T22.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T14",
+      "title": "C 回执UI和恢复入口",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "72fb6e90e52237ee141559d12335bc6866d2d51e",
+        "ancestor_of_main": true,
+        "file_sha256": "77f3a5e74fbc22cd3d0e5d817c084a1aca691b47cd200f864b306cd288847df6",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T14.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T15",
+      "title": "D 项目目录及冻结草稿",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "89d1cc4b05450fa66082b7e18c89b79919ec0dd8",
+        "ancestor_of_main": true,
+        "file_sha256": "cfa7c3d9987ed8ca886b06de612a85fe0cd84ada1b75fc54f8f884ccb7e8b47d",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T15.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T33",
+      "title": "E 翻译/润色/词典模式",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T25",
+      "title": "E 飞书历史/文本outbox",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "6465bfb0b9db9db13dedde49f037a7ce954db74f",
+        "ancestor_of_main": true,
+        "file_sha256": "245660de1f25b081a35e5fb1cddabc20e45fa06ea7266975eab17fbeaea10c99",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T25.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T17",
+      "title": "D 保留原文加密分页",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "89d1cc4b05450fa66082b7e18c89b79919ec0dd8",
+        "ancestor_of_main": true,
+        "file_sha256": "b1dd00effc04689f67aa65a508a26dbc0bb46a044c36bd8ea6ab4af843f12375",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T17.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T39",
+      "title": "F 设置/引导/诊断/中英",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "4c4df07983cd3cfbead2ee90fa4dff7f6fd4c0b1",
+        "ancestor_of_main": true,
+        "file_sha256": "6621f6e66d3b795a9eae76b1f8882052f1faca609e685e69b02ca567c3cb9f79",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T39.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T16",
+      "title": "D 本地仓库只读核对",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "89d1cc4b05450fa66082b7e18c89b79919ec0dd8",
+        "ancestor_of_main": true,
+        "file_sha256": "cdeef3f128538ed1f9a5d593db4d7c4e5016a42705edf66e0436521db7788ddd",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T16.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T27",
+      "title": "E 会话语音草稿",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "81835cd331e28ba6ec107435b79554d0afad5ca5",
+        "ancestor_of_main": true,
+        "file_sha256": "178300491938f604ba1432b167dbe77439de10d4205f984ef2ba5b95de674124",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T27.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T23a",
+      "title": "D 团队记录/原文/侧栏明文生命周期（预览集）",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "4c4df07983cd3cfbead2ee90fa4dff7f6fd4c0b1",
+        "ancestor_of_main": true,
+        "file_sha256": "8388a50b5a004b605531d20457cd1db86d86d89b59d2ee7a6ee6f5c586a4fb88",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T23a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T39b",
+      "title": "F 中英状态/错误目录",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "e4158ead4d904f28606cff617b3a90c212fb60c8",
+        "ancestor_of_main": true,
+        "file_sha256": "bd69664d25e59c468140934b32fbdcee9cf0f48365dd83ef0266b5b4fde4b3ef",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T39b.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T23b",
+      "title": "D 私人/周报明文生命周期",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "c50ea1fa34398db5354e73a9f51fc7d8dda9ab4e",
+        "ancestor_of_main": true,
+        "file_sha256": "c75260582a6a1b708cf43e261e9547a9a9e8a412ede568eb065bf7c8e90e31b9",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T23b.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T40a",
+      "title": "F 自动化无障碍与键盘遍历",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "4c4df07983cd3cfbead2ee90fa4dff7f6fd4c0b1",
+        "ancestor_of_main": true,
+        "file_sha256": "de9e049f37646d158a609acee6b2f490f7f77a6ff7ff2feed7f2c36e4daf15a3",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T40a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T44a",
+      "title": "G 本地契约/安全回归",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "e4158ead4d904f28606cff617b3a90c212fb60c8",
+        "ancestor_of_main": true,
+        "file_sha256": "572f18760a0738dd423ce8b597dac57057e64e32d7157a04554dba7d7e67a8c0",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T44a.local_verified.json",
+        "native_status": null
+      },
+      "classification": "LOCAL_IMPLEMENTATION_WITH_HISTORICAL_EVIDENCE"
+    },
+    {
+      "id": "T40b",
+      "title": "F Narrator/对比度/DPI 设备项",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": {
+        "status": "PASS",
+        "source": "e4158ead4d904f28606cff617b3a90c212fb60c8",
+        "ancestor_of_main": true,
+        "file_sha256": "9bb1eb478856bf8b561549088da8a97c7474ed7754ecf40415348079996d1d3e",
+        "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1/build/windows-v4.2.8/evidence/T40b.local_verified.json",
+        "native_status": "NOT_RUN"
+      },
+      "classification": "LOCAL_SUPPORT_ONLY_NATIVE_ACCEPTANCE_PENDING"
+    },
+    {
+      "id": "T41p",
+      "title": "G Context预览安装/激活验收",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T41q",
+      "title": "G 预览回退/卸载 runbook 与保留文案",
+      "required_level": "local_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T44b",
+      "title": "G Windows原生/包装全量回归",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T47pa",
+      "title": "G 预览候选源冻结",
+      "required_level": "release_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T47a",
+      "title": "G 候选源冻结（先于签名构建）",
+      "required_level": "release_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T43p",
+      "title": "G Context预览签名与安全资格",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T43",
+      "title": "G Windows签名链与资产验证",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T46b",
+      "title": "G macOS4.2.8签名资格化",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T47pb",
+      "title": "G 预览 provenance 确认",
+      "required_level": "release_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T45b",
+      "title": "G 最终候选实体验收",
+      "required_level": "native_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T48pa",
+      "title": "G 预览发布（publish）",
+      "required_level": "release_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T47b",
+      "title": "G 双包 provenance 确认",
+      "required_level": "release_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T48pb",
+      "title": "G 预览发布回读",
+      "required_level": "release_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T48a",
+      "title": "G GitHub 发布（publish）",
+      "required_level": "release_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    },
+    {
+      "id": "T48b",
+      "title": "G 发布回读（readback）",
+      "required_level": "release_verified",
+      "catalog_status": "planned",
+      "historical_local_evidence": null,
+      "classification": "NEEDS_SCOPE_REVIEW_OR_DEVELOPMENT"
+    }
+  ],
+  "scope_note": "79 Windows tasks are not 79 missing features. Macro backlog groups are prioritized in companion Markdown.",
+  "unmerged_worktree": {
+    "path": "/Volumes/AIMATE_WORK/Developer/CodeX/vox-agents-windows-v428-l0b1",
+    "head": "81835cd331e28ba6ec107435b79554d0afad5ca5",
+    "state": "dirty conversation timeline/IPC/UI increment; preserved, not main"
+  },
+  "new_actions_runs": 0,
+  "context_catalog_rows": [
+    {
+      "id": "C00",
+      "title": "Context主入口、可选Agent与本地历史清理",
+      "historical_catalog_status": "IMPLEMENTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "C01",
+      "title": "发布侧栏与#81错误提示",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "R00",
+      "title": "修复worker.lock阻断一致SQLite灾备",
+      "historical_catalog_status": "LIVE_VERIFIED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "R01",
+      "title": "恢复COS新快照上传与全量读回验证",
+      "historical_catalog_status": "IMPLEMENTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "R02",
+      "title": "隔离恢复演练，禁止真实消息重放",
+      "historical_catalog_status": "IMPLEMENTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "R03",
+      "title": "独立告警与COS保留策略",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "T00",
+      "title": "显式成员和目标授权管理",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "T01",
+      "title": "第二成员与第二台Mac登录、续期、撤销验收",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "T02",
+      "title": "旧scope待发送记录核对迁移",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "T03",
+      "title": "逐条Context投递回执与人工核对恢复",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "F00",
+      "title": "真实会话发现权限和目标映射",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "F01",
+      "title": "共享群可见性策略和撤销边界",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "F02",
+      "title": "完整会话收发和历史真实验收",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "F03",
+      "title": "飞书语音草稿真机验收",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "Q00",
+      "title": "翻译安装版GUI和VoiceOver验收",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "Q01",
+      "title": "本地Qwen真实语音回归",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "P00",
+      "title": "项目catalog和明确的仓库归属",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "P01",
+      "title": "个人/团队Context可见性、标签和来源",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "P02",
+      "title": "有来源引用的本人可审阅周报草稿",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U00",
+      "title": "模型与更新专项任务 T00",
+      "historical_catalog_status": "IMPLEMENTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U01",
+      "title": "模型与更新专项任务 T01",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U02",
+      "title": "模型与更新专项任务 T02",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U03",
+      "title": "模型与更新专项任务 T03",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U04",
+      "title": "模型与更新专项任务 T04",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U05",
+      "title": "模型与更新专项任务 T05",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U06",
+      "title": "模型与更新专项任务 T06",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U07",
+      "title": "模型与更新专项任务 T07",
+      "historical_catalog_status": "IN_PROGRESS",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U08a",
+      "title": "模型与更新专项任务 T08a",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U08b",
+      "title": "模型与更新专项任务 T08b",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U09",
+      "title": "模型与更新专项任务 T09",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U10",
+      "title": "模型与更新专项任务 T10",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U11",
+      "title": "模型与更新专项任务 T11",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U12",
+      "title": "模型与更新专项任务 T12",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U13",
+      "title": "模型与更新专项任务 T13",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "U14",
+      "title": "模型与更新专项任务 T14",
+      "historical_catalog_status": "NOT_STARTED",
+      "classification": "SEE_CORE_GROUPS_AND_OPERATOR_GATES",
+      "note": "Frozen task status retained; merged partial implementation is not whole-task acceptance."
+    },
+    {
+      "id": "S00",
+      "title": "修复根与移动端CI高危依赖审计阻塞",
+      "historical_catalog_status": "BLOCKED",
+      "classification": "SOURCE_SECURITY_GATE_VERIFIED",
+      "note": "PR97 run38288619856 root/mobile high-severity gate PASS; physical/release security acceptance separate."
+    }
+  ],
+  "security_gate_evidence": {
+    "run_id": 38288619856,
+    "url": "https://github.com/osborn-studio/osvox/actions/runs/38288619856",
+    "root_high_advisories": "PASS",
+    "mobile_high_advisories": "PASS",
+    "physical_or_release_acceptance": false
+  },
+  "local_delivery": {
+    "branch": "codex/core-backlog-reconciliation",
+    "audio_commit": "578d227",
+    "portable_build_commit": "e4cc8cd",
+    "rust_lib_tests": 119,
+    "desktop_js_tests": 169,
+    "clippy": "PASS",
+    "loop_task": "task_54c2ced0",
+    "loop_scope": "Checks exact committed source hashes and existing test receipts, not an additional test execution",
+    "evidence": "/Volumes/AIMATE_WORK/CI/osvox/controller/core-reconciliation-20261013/local-verification.json",
+    "native_verified": false,
+    "merged": false,
+    "actions_runs_created": 0
+  }
+}
