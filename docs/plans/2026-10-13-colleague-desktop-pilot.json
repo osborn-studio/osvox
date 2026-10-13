@@ -1,0 +1,166 @@
+{
+  "date": "2026-10-13",
+  "timezone": "Asia/Shanghai",
+  "status": "SCOPED_NOT_QUALIFIED",
+  "goal": "Deliver the existing macOS arm64 release basic workflows on Windows 11 x64 for a colleague, and qualify a second colleague on macOS with Open Context Flow.",
+  "baseline": {
+    "release": "v4.2.8.1",
+    "source_sha": "5c9f3a74d3bf438373bac50fb4e0d3dc3d3f5975",
+    "artifact": "VoxAgent-v4.2.8.1-arm64.zip",
+    "scope": "Published basic behavior, not all future catalog features",
+    "mac_release_limitations": [
+      "prerelease",
+      "Developer ID signed but not notarized",
+      "real GUI and microphone acceptance pending"
+    ]
+  },
+  "operator_reports": {
+    "windows": "Both pilot participants report Windows 11 x64; machine preflight pending",
+    "mac": "Second participant can operate Mac Studio; macOS version and product OS-account isolation pending",
+    "feishu": "Both participants are already in the group and same tenant; application target authorization still needs verification"
+  },
+  "basic_workflows": [
+    "Ordinary-user install, first launch, understandable setup and manual upgrade/rollback",
+    "Personal Feishu login, account confirmation, restore/renew/logout without sharing administrator credentials",
+    "Open Context Flow selection, text edit and explicit submission with truthful delivery receipt",
+    "Basic voice capture, cancel, transcription review and explicit group submission; qualify Windows runtime instead of copying macOS MLX binaries",
+    "Encrypted pending-input recovery without duplicate delivery or cross-account replay",
+    "Local history, essential settings and baseline vocabulary/mode behavior where exposed by the published package"
+  ],
+  "milestones": [
+    {
+      "id": "CP0",
+      "title": "Freeze release basic-workflow inventory",
+      "state": "running",
+      "depends_on": [],
+      "acceptance": [
+        "Pin v4.2.8.1 source and map visible basic workflows to current Windows implementation",
+        "Keep every missing baseline behavior as a named GAP, distinct from future roadmap"
+      ],
+      "verification": [
+        "Read release provenance and source; reuse T01c subset without claiming full T01"
+      ],
+      "cards": [
+        "card_0e9a0526",
+        "card_a96678cf"
+      ]
+    },
+    {
+      "id": "CP1",
+      "title": "Personal identity across restart and renewal",
+      "state": "todo",
+      "depends_on": [
+        "CP0"
+      ],
+      "acceptance": [
+        "Own-account login and online identity confirmation after restart",
+        "Renewal failures retain or revoke credentials according to status; logout/account changes never reassign old records"
+      ],
+      "verification": [
+        "Local real-service fixtures for /me, renewal, logout and late responses",
+        "Named Windows account qualification before activation"
+      ],
+      "cards": [
+        "card_bae6a803",
+        "card_dda68a6b"
+      ]
+    },
+    {
+      "id": "CP2",
+      "title": "Reliable Open Context Flow text submission",
+      "state": "todo",
+      "depends_on": [
+        "CP1"
+      ],
+      "acceptance": [
+        "Exact authorized group/project and explicit confirmation; no agent execution from group submission",
+        "Pending/unknown records survive restart encrypted, keep event IDs and truthful receipts"
+      ],
+      "verification": [
+        "Synthetic transport verifies no duplicates/wrong-account sends",
+        "Authorized operator verifies one visible group receipt under the colleague identity"
+      ],
+      "cards": [
+        "card_dda68a6b",
+        "card_c0ce7175"
+      ]
+    },
+    {
+      "id": "CP3",
+      "title": "Basic voice workflow on Windows",
+      "state": "todo",
+      "depends_on": [
+        "CP0",
+        "CP2"
+      ],
+      "acceptance": [
+        "Microphone, normal stop/cancel and required baseline shortcuts/HUD work on Windows",
+        "Qualified packaged ASR produces reviewable Chinese text; cancellation/target changes never submit automatically"
+      ],
+      "verification": [
+        "Local audio/provider/runtime fixtures first",
+        "Named Windows microphone and agreed baseline samples; no silent cloud fallback"
+      ],
+      "cards": [
+        "card_0e9a0526"
+      ]
+    },
+    {
+      "id": "CP4",
+      "title": "Colleague-installable Windows candidate",
+      "state": "todo",
+      "depends_on": [
+        "CP1",
+        "CP2",
+        "CP3"
+      ],
+      "acceptance": [
+        "Standard-user installer includes runtime dependencies and signed/hash-bound provenance; colleague needs no Rust/Node/Python development setup",
+        "Install, use, close/reopen and uninstall/rollback preserve expected data"
+      ],
+      "verification": [
+        "Frozen candidate Windows build and clean-machine installation",
+        "First colleague performs login and explicit text/voice submissions; record redacted receipts"
+      ],
+      "cards": [
+        "card_8739b301",
+        "card_85da308c",
+        "card_7df279f6"
+      ]
+    },
+    {
+      "id": "CP5",
+      "title": "Second-user macOS adoption",
+      "state": "todo",
+      "depends_on": [
+        "CP0"
+      ],
+      "acceptance": [
+        "Exact Mac artifact installs and passes OS trust/permissions under a separate product account/data root on Studio",
+        "Own Feishu identity can submit text/voice, restore/renew and sign out; CI fleet configuration and directories remain unaffected"
+      ],
+      "verification": [
+        "Package hash/signing/notarization checks; current unnotarized asset is not prequalified",
+        "Second colleague performs real workflow and rollback checks"
+      ],
+      "cards": [
+        "card_7df279f6",
+        "card_ab3c5438"
+      ]
+    }
+  ],
+  "pilot_exit": [
+    "Both colleagues independently complete installed-app workflow without owner credentials or terminal development setup",
+    "Each has at least one authorized text submission and one voice-to-reviewed-text submission with own-identity receipt",
+    "Restart/renew/logout/temporary outage and a manual upgrade or rollback have named evidence"
+  ],
+  "sequencing": "CP1 and CP2 first; voice qualified before calling Windows a basic parity product. Mac qualification can proceed as soon as its package/account prerequisites are met.",
+  "deferred_from_pilot": [
+    "Enterprise OIDC/SCIM and billing",
+    "Mobile and hardware roadmap",
+    "Full Feishu group-history experience beyond the published one-way Open Context Flow workflow",
+    "Differential update/download optimization"
+  ],
+  "cost_policy": "Local tests and caches first; one frozen Windows packaging batch only after billing audit. Preserve existing Studio-first/Mini-backup trusted Swift routing; no CI policy bypass.",
+  "authorization_boundary": "No colleague messages, real tenant sends, member grants, installation or production activation performed by this scoping change."
+}
