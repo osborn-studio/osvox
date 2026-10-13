@@ -73,3 +73,7 @@
 - 验证回执 `/Volumes/AIMATE_WORK/CI/osvox/controller/core-reconciliation-20261013/local-verification.json` 绑定确切已提交源码哈希。Loop `task_54c2ced0` 的执行/验证均exit0，已读取STATE；Loop核对源码与已经运行的测试回执，不冒充再跑一次测试。
 - Loop doctor把项目已接受的AGENTS/CLAUDE权限来源例外误报为镜像错误；按CLAUDE要求保留指令文件，未改它们来消除误报。
 - 本轮无需你立即输入密码或操作设备；设备/签名门槛留在专属blocked卡，开发部分继续按上表排序。
+
+## P0后续交付（同日）
+
+DPAPI源码与受控team/private接入、离线恢复fence和metadata告警outbox/CLI已本地交付，见[完整验证与操作边界](../verification/2026-10-13-p0-dpapi-recovery-alerts.md)。Rust357/Python164/JS169通过；DPAPI Windows分支交叉编译通过。默认pilot未开启；native/异地恢复/通知接收未通过，P0卡不标完成。新增Actions0，未部署/推送/合并。

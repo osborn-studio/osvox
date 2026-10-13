@@ -1346,5 +1346,18 @@
     "native_verified": false,
     "merged": false,
     "actions_runs_created": 0
+  },
+  "p0_delivery": {
+    "qualification": "docs/verification/2026-10-13-p0-dpapi-recovery-alerts.md",
+    "source_head": "4aeedef",
+    "dpapi": "IMPLEMENTED_LOCAL_AND_WINDOWS_BRANCH_COMPILE_CHECK",
+    "production_activation": false,
+    "restore_fence": "SYNTHETIC_RUNTIME_VERIFIED",
+    "alerts": "LOCAL_OUTBOX_AND_CLI_VERIFIED_RECEIVER_UNCONFIGURED",
+    "rust_tests": 357,
+    "python_tests": 164,
+    "js_tests": 169,
+    "native_verified": false,
+    "actions_runs_created": 0
   }
 }
