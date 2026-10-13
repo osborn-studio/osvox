@@ -63,3 +63,5 @@ python scripts/observe_backup_alerts.py --report /private/observer/latest-status
 证据目录 `/Volumes/AIMATE_WORK/CI/osvox/controller/p0-20261013`：`rust-tests.log`、`python-tests.log`、`js-tests.log`、独立Windows编译crate、synthetic observer fixture。所有PASS仅适用这批局部代码与声明的host层级；旧Claude审计不覆盖新代码，本次不伪称独立模型或人工批准。
 
 任务板 `card_dda68a6b` / `card_d4262c88` 保持running并注明实现与验收边界；P0整体尚未关闭。Windows设备与告警接收方式已向用户询问，等待其条件；不要求发送密码或私钥。source review/merge、Windows原生、异地恢复与真实通知接收仍待。本轮无安装版变动、生产数据撤销、服务重启、任何外部通知或新增Actions。
+
+最终exact-source Loop：`task_9a2cfbcc` / `run_5ed6bd70-8c81-4e64-a202-c2a6957707c7`，执行与验证exit0；读取STATE确认完成。`receipt.json`绑定`8f42009`的源码与三个测试日志hash，Loop另实际执行Windows dpapi branch compile，不冒充又跑357/164/169次测试或独立模型审查。evidence workspace不含Git；verifier显式回到源码checkout核验Git对象，未修改AGENTS/CLAUDE。
