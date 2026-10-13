@@ -21,6 +21,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
+pub mod dpapi;
 #[cfg(any(test, debug_assertions))]
 pub mod fake;
 
