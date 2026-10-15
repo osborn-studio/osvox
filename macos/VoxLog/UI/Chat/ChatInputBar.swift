@@ -21,6 +21,8 @@ struct ChatInputBar: View {
     @State private var fixedWordCount = 0
     @State private var voiceError: String?
     @State private var hasPolished = false
+    @State private var polishedInput = ""
+    @State private var polishCoordinator = ComposerPolishCoordinator()
     @State private var inputRenderID = UUID()
     @State private var inputGeneration = UUID()
 
@@ -41,6 +43,7 @@ struct ChatInputBar: View {
         }
         .onDisappear {
             inputGeneration = UUID()
+            polishCoordinator.cancel()
             if isCapturing || voiceState.stage == .processing {
                 handleEscape()
             }
@@ -192,7 +195,8 @@ struct ChatInputBar: View {
     }
 
     private var canSend: Bool {
-        hasText && (voiceState.stage == .idle || voiceState.stage == .finalized)
+        hasText && !polishCoordinator.isProcessing
+            && (voiceState.stage == .idle || voiceState.stage == .finalized)
     }
 
     private var isCapturing: Bool {
@@ -223,6 +227,7 @@ struct ChatInputBar: View {
     private func startRecording() {
         guard appState.activeFeishuVoiceID == nil else { return }
         guard let delegate = AppDelegate.shared else { return }
+        polishCoordinator.cancel()
         onDraftStart()
         voiceInputPrefix = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
         rawTranscript = ""
@@ -247,7 +252,8 @@ struct ChatInputBar: View {
                   inputGeneration == generation,
                   isCapturing else { return }
             await delegate.session.startRecording(
-                mode: appState.currentMode,
+                // Process the complete composer once after ASR, including earlier text.
+                mode: .direct,
                 outputDestination: .composer
             )
             if Task.isCancelled || inputGeneration != generation {
@@ -296,22 +302,12 @@ struct ChatInputBar: View {
         }
 
         guard hasText else { return }
-        if voiceState.stage == .finalized || hasPolished {
+        guard !polishCoordinator.isProcessing else { return }
+        if hasPolished && textInput == polishedInput {
             sendCurrentText()
             return
         }
-
-        let generation = inputGeneration
-        Task { @MainActor in
-            guard inputGeneration == generation else { return }
-            let corrected = SnippetStorage.applyEffective(to: textInput)
-            if corrected != textInput {
-                textInput = corrected
-            }
-            guard await polishInPlace() else { return }
-            guard !Task.isCancelled, inputGeneration == generation else { return }
-            sendCurrentText()
-        }
+        beginPolishing(sendWhenComplete: true)
     }
 
     private func sendCurrentText() {
@@ -322,6 +318,7 @@ struct ChatInputBar: View {
     }
 
     private func resetInputAfterSend() {
+        polishCoordinator.cancel()
         textInput = ""
         voiceInputPrefix = ""
         rawTranscript = ""
@@ -339,6 +336,7 @@ struct ChatInputBar: View {
 
     private func handleEscape() {
         guard let delegate = AppDelegate.shared else { return }
+        polishCoordinator.cancel()
         switch voiceState.stage {
         case .listening, .counting, .processing:
             voiceSamplerTask?.cancel()
@@ -347,9 +345,12 @@ struct ChatInputBar: View {
             voiceSessionTask = nil
             inputGeneration = UUID()
             voiceState.reset()
+            let cancelCapture = ownsVoiceSession
             ownsVoiceSession = false
-            appState.cancel()
-            Task { await delegate.session.cancelRecording() }
+            if cancelCapture {
+                appState.cancel()
+                Task { await delegate.session.cancelRecording() }
+            }
         case .finalized:
             textInput = voiceInputPrefix
             rawTranscript = ""
@@ -415,9 +416,9 @@ struct ChatInputBar: View {
                 return
             }
             applyFinalTranscript(finalText)
-            voiceState.finalize()
-            hasPolished = true
             ownsVoiceSession = false
+            // Automatic whole-draft polish is independent of the Send action.
+            beginPolishing()
         case .error:
             voiceError = appState.feedbackMessage
             voiceState.reset()
@@ -448,43 +449,50 @@ struct ChatInputBar: View {
     }
 
     private func composedInput(prefix: String, voiceText: String) -> String {
-        guard !prefix.isEmpty else { return voiceText }
-        guard !voiceText.isEmpty else { return prefix }
-        return prefix + (prefix.last?.isWhitespace == true ? "" : " ") + voiceText
+        ComposerPolishCoordinator.text(prefix: prefix, transcript: voiceText)
     }
 
-    private func polishInPlace() async -> Bool {
-        let text = await MainActor.run { textInput }
-        let generation = await MainActor.run { inputGeneration }
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        guard let cfg = KeychainService.loadSelectedLLMConfig() else { return true }
-
-        let llmCfg = cfg.toLLMConfig()
-        let client = DoubaoChatClient(provider: KeychainService.selectedLLMProvider)
-        let prompt: String
-        if let m = await MainActor.run(body: { appState.availableModes.first(where: { !$0.prompt.isEmpty }) }) {
-            prompt = m.prompt.replacingOccurrences(of: "{text}", with: text)
-        } else {
-            prompt = L(
-                "去掉口头禅，修正标点，保持原意，直接返回：\n\(text)",
-                "Remove filler words, fix punctuation, preserve meaning, and return only the result:\n\(text)"
-            )
+    private func beginPolishing(sendWhenComplete: Bool = false) {
+        let text = SnippetStorage.applyEffective(to: textInput)
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        textInput = text
+        hasPolished = false
+        voiceError = nil
+        guard let config = KeychainService.loadSelectedLLMConfig() else {
+            voiceError = L("请配置文字处理模型；原文已保留", "Configure a text model; original retained")
+            voiceState.finalize()
+            return
         }
-
-        do {
-            let result = try await client.process(text: text, prompt: prompt, config: llmCfg)
-            let cleaned = result.trimmingCharacters(in: .whitespacesAndNewlines)
-            return await MainActor.run {
-                guard !Task.isCancelled, inputGeneration == generation, textInput == text else { return false }
-                if !cleaned.isEmpty && cleaned != text {
-                    textInput = cleaned
-                    hasPolished = true
-                }
-                return true
+        let generation = inputGeneration
+        let provider = KeychainService.selectedLLMProvider
+        let client: any LLMClient = provider == .claude
+            ? ClaudeChatClient() : DoubaoChatClient(provider: provider)
+        let llmConfig = config.toLLMConfig()
+        let mode = appState.availableModes.first {
+            $0.id == ProcessingMode.formalWriting.id && !$0.prompt.isEmpty
+        } ?? .formalWriting
+        polishCoordinator.start(text: text, process: { completeText in
+            try await client.process(text: completeText, prompt: mode.prompt, config: llmConfig)
+        }, completion: { result in
+            guard inputGeneration == generation else { return }
+            guard textInput == text else {
+                voiceState.finalize()
+                return
             }
-        } catch {
-            return await MainActor.run { !Task.isCancelled && inputGeneration == generation && textInput == text }
-        }
+            switch result {
+            case .success(let cleaned):
+                fixedWordCount = VoiceTranscriptDiff.changedWordCount(raw: text, final: cleaned)
+                textInput = cleaned
+                inputRenderID = UUID()
+                hasPolished = true
+                polishedInput = cleaned
+                voiceState.finalize()
+                if sendWhenComplete { sendCurrentText() }
+            case .failure:
+                voiceError = L("润色未完成，原文已保留；请检查模型设置后重试", "Polish failed; original retained. Check model settings and retry")
+                voiceState.finalize()
+            }
+        })
     }
 
     private var inputPlaceholder: String {
