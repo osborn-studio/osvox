@@ -4,6 +4,40 @@ import XCTest
 @MainActor
 final class AppStateTests: XCTestCase {
 
+    func testLegacyModesStartWithSavedVoicePolishInsteadOfQuickMode() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let storage = ModeStorage(fileURL: url)
+        var polish = ProcessingMode.formalWriting
+        polish.name = "Voice Polish1"
+        polish.prompt = "My saved polish instructions: {text}"
+        try storage.save([.direct, polish, .translate])
+
+        let appState = AppState(modeStorage: storage)
+
+        XCTAssertEqual(appState.currentMode.id, polish.id)
+        XCTAssertEqual(appState.currentMode.prompt, polish.prompt)
+        XCTAssertEqual(appState.currentMode.name, "Voice Polish1")
+    }
+
+    func testExistingSmartModeRemainsStartupSelection() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let storage = ModeStorage(fileURL: url)
+        try storage.save([.direct, .formalWriting, .smartDirect])
+
+        XCTAssertEqual(AppState(modeStorage: storage).currentMode.id, ProcessingMode.smartDirectId)
+    }
+
+    func testQuickOnlyConfigurationRemainsQuick() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let storage = ModeStorage(fileURL: url)
+        try storage.save([.direct])
+
+        XCTAssertEqual(AppState(modeStorage: storage).currentMode.id, ProcessingMode.directId)
+    }
+
     func testStartRecordingTransitionsToPreparing() {
         let appState = AppState()
         appState.startRecording()

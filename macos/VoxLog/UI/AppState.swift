@@ -267,6 +267,15 @@ struct ProcessingMode: Codable, Identifiable, Equatable, Hashable {
         )
     }
 
+    static func startupMode(in modes: [ProcessingMode]) -> ProcessingMode {
+        modes.first(where: { $0.id == smartDirectId })
+            // Older installations can have Voice Polish without Smart Mode.
+            // Selecting the first item then silently selects Quick Mode and skips LLM processing.
+            ?? modes.first(where: { $0.id == formalWritingId && !$0.prompt.isEmpty })
+            ?? modes.first
+            ?? .direct
+    }
+
     static var builtins: [ProcessingMode] { [.direct] }
     static var defaults: [ProcessingMode] { [.direct, .formalWriting, .promptOptimize, .translate, .commandMode] }
 }
@@ -360,7 +369,7 @@ final class AppState {
 
     let messageTranslations = MessageTranslationStore()
 
-    init() {
+    init(modeStorage: ModeStorage = ModeStorage()) {
         let conversations = FeishuConversationStore()
         feishuConversations = conversations
         let pendingRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -388,11 +397,9 @@ final class AppState {
             timeline?.forbidden(id)
             conversations?.conversationForbidden(id)
         }
-        let modes = ModeStorage().load()
+        let modes = modeStorage.load()
         availableModes = modes
-        currentMode = modes.first(where: { $0.id == ProcessingMode.smartDirectId })
-            ?? modes.first
-            ?? .direct
+        currentMode = ProcessingMode.startupMode(in: modes)
     }
 
     // MARK: Actions
