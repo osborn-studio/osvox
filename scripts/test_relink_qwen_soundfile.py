@@ -6,6 +6,7 @@ import zlib
 import pytest
 
 from relink_qwen_soundfile import COOKIE, ENTRY, LIBRARY, MAGIC, archive, relink, repack
+import relink_qwen_soundfile as tool
 
 
 def container():
@@ -58,3 +59,16 @@ def test_invalid_cookie_bounds_refused():
     struct.pack_into("!I", raw, len(raw) - COOKIE.size + 8, 0xFFFFFFFF)
     with pytest.raises(ValueError, match="bounds"):
         archive(raw)
+
+
+@pytest.mark.parametrize("replacement", [b"\xcf\xfa\xed\xfe", container()])
+def test_short_header_or_executable_cannot_masquerade_as_dylib(tmp_path, monkeypatch, replacement):
+    helper, library, output = (tmp_path / name for name in ["helper", "library", "output"])
+    original = container()
+    helper.write_bytes(original)
+    library.write_bytes(replacement)
+    monkeypatch.setattr(tool, "AUDITED", {tool.sha(original)})
+    with pytest.raises(ValueError, match="dylib"):
+        relink(helper, library, output)
+    assert helper.read_bytes() == original
+    assert not output.exists()

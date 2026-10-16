@@ -118,7 +118,9 @@ def relink(helper, library, output):
     if output.exists() or output.is_symlink():
         raise ValueError("output must not exist")
     replacement = library.read_bytes()
-    if replacement[:4] != b"\xcf\xfa\xed\xfe" or struct.unpack_from("<I", replacement, 4)[0] != 0x100000C:
+    if (len(replacement) < 32 or replacement[:4] != b"\xcf\xfa\xed\xfe"
+            or struct.unpack_from("<I", replacement, 4)[0] != 0x100000C
+            or struct.unpack_from("<I", replacement, 12)[0] != 6):
         raise ValueError("replacement must be a thin arm64 dylib")
     with tempfile.TemporaryDirectory(prefix="osvox-relink-", dir=output.parent) as temp:
         staged = Path(temp) / "qwen3-asr-server"

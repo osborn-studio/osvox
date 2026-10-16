@@ -3,6 +3,13 @@
 Status: **private; publication blocked**. These results do not authorize making
 unresolved audio history public or imply that a source supplement was uploaded.
 
+The subsequent final package review is in `FINAL-ENGINEERING-REVIEW.md`. It
+adds a successful offline seven-component native build and 15 generated-data
+codec checks across the three helper variants, corrects v3 inventory/procedure
+gaps and identifies the PR's existing approval gates. The original historical
+environment remains a provenance limitation rather than an automatic demand
+to rebuild it before using the tested object-code replacement route.
+
 ## Changes and verified results
 
 The current SenseVoice WAV/NPY fixtures now contain a reproducible mathematical

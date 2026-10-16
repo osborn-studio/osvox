@@ -1,0 +1,10 @@
+{
+  "library_sha256": "27726b66d144ee21e7e38627cb04e3d8d23d97c0623d7baec9f0d0da995a26d8",
+  "build_exit_code": 0,
+  "library_strict_signature_exit": 0,
+  "otool_dependencies": "evidence/native-full-review/libsndfile_arm64.dylib:\n\t@rpath/libsndfile.1.dylib (compatibility version 2.0.0, current version 2.37.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.0.0)\n",
+  "sf_symbol_count": 40,
+  "public_sf_symbols_match_original": true,
+  "test_patch": "Only non-experimental version string adds -osvox-relink-test. Offline adapter also changes build plumbing; see OFFLINE-ADAPTATIONS.patch.",
+  "bit_reproducible_historical_library": false
+}
