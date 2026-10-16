@@ -1,0 +1,26 @@
+{
+  "628095448": {
+    "input_sha256": "97cbef3d95900398be96987b0f775d787527e178a2fd2a8015d505af50ed1dfb",
+    "library_sha256": "829703c6e6825689e7f0a2c8066c9e75ff0f08171eed6598aad6f606fcdcbb99",
+    "output_sha256": "0482a5aaa8e0c7b859a2ee25130d7ef7934d0ef3b4377214d10c8f112a9209d6",
+    "preserved_members": 654,
+    "signature": "ad-hoc; strict verification passed",
+    "original_unchanged": true
+  },
+  "595824633": {
+    "input_sha256": "b2ca797fe167814b03193b3a2f9d8f91081aff255c90c192b2d14d2fd97978b2",
+    "library_sha256": "829703c6e6825689e7f0a2c8066c9e75ff0f08171eed6598aad6f606fcdcbb99",
+    "output_sha256": "a2c683f5a85ea5beae63a2984701edab693e2f88fc7525cd15196fcb5abad823",
+    "preserved_members": 597,
+    "signature": "ad-hoc; strict verification passed",
+    "original_unchanged": true
+  },
+  "590729188": {
+    "input_sha256": "f09042e2f673472a50c5d21b6602e72b3efd24b6262a4a0e032204c53402a1cd",
+    "library_sha256": "829703c6e6825689e7f0a2c8066c9e75ff0f08171eed6598aad6f606fcdcbb99",
+    "output_sha256": "fcd3e0984b413e44e0db671cd1d9d2e0c026c595764aae314bf3f58cdbbb564b",
+    "preserved_members": 597,
+    "signature": "ad-hoc; strict verification passed",
+    "original_unchanged": true
+  }
+}
