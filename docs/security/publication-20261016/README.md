@@ -102,6 +102,13 @@ and its pinned upstream recipe identifies the seven corresponding source
 versions. Preserve all copyright, codec notices, source archives and recipe
 patches in any final supplement.
 
+All seven source archives were freshly fetched over HTTPS from the pinned
+upstream release locations or their recorded SourceForge release mirrors;
+all SHA256 values match the candidate package. Generic SourceForge endpoints
+returned 403, while their recorded release mirrors succeeded. This validates
+current upstream download consistency, not detached-signature authentication.
+See `source-refetch-verification.json`.
+
 Before publication:
 
 1. Resolve rights for the former audio samples still reachable throughout Git
