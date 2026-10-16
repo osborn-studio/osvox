@@ -1,0 +1,56 @@
+[
+  {
+    "asset_id": 628095448,
+    "frozen_server_sha256": "be2453ca3f602c09f5a00498235f16c3f9979bba4c1c51f311025bc1f7fd37fc",
+    "candidate_revisions": 4,
+    "matches": [
+      {
+        "commit": "e5464d9918a9b1215ac92e297da6b84df1dcaf2b",
+        "optimize": 0,
+        "source_sha256": "54bbc5ee6414715cfd97cba79f97ee86a15aa5fc7ea6620bc30ff29b3db0d405"
+      },
+      {
+        "commit": "e5464d9918a9b1215ac92e297da6b84df1dcaf2b",
+        "optimize": 1,
+        "source_sha256": "54bbc5ee6414715cfd97cba79f97ee86a15aa5fc7ea6620bc30ff29b3db0d405"
+      }
+    ],
+    "comparison": "all code object fields except filesystem filename; recursive constants; no execution"
+  },
+  {
+    "asset_id": 595824633,
+    "frozen_server_sha256": "f7e18c54c3e3f8142d11f072c66a329a56306cd9409246df8d30bc9abcf8c81f",
+    "candidate_revisions": 4,
+    "matches": [
+      {
+        "commit": "60f83821117676b70630658afcfc3cfb5c2f7108",
+        "optimize": 0,
+        "source_sha256": "9aac0bd70c968b509fca37adecf96d189cb953005ba9bdac3dad44bd8d675b78"
+      },
+      {
+        "commit": "60f83821117676b70630658afcfc3cfb5c2f7108",
+        "optimize": 1,
+        "source_sha256": "9aac0bd70c968b509fca37adecf96d189cb953005ba9bdac3dad44bd8d675b78"
+      }
+    ],
+    "comparison": "all code object fields except filesystem filename; recursive constants; no execution"
+  },
+  {
+    "asset_id": 590729188,
+    "frozen_server_sha256": "f7e18c54c3e3f8142d11f072c66a329a56306cd9409246df8d30bc9abcf8c81f",
+    "candidate_revisions": 4,
+    "matches": [
+      {
+        "commit": "60f83821117676b70630658afcfc3cfb5c2f7108",
+        "optimize": 0,
+        "source_sha256": "9aac0bd70c968b509fca37adecf96d189cb953005ba9bdac3dad44bd8d675b78"
+      },
+      {
+        "commit": "60f83821117676b70630658afcfc3cfb5c2f7108",
+        "optimize": 1,
+        "source_sha256": "9aac0bd70c968b509fca37adecf96d189cb953005ba9bdac3dad44bd8d675b78"
+      }
+    ],
+    "comparison": "all code object fields except filesystem filename; recursive constants; no execution"
+  }
+]

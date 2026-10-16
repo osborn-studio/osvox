@@ -1,0 +1,20 @@
+[
+  {
+    "asset_id": 628095448,
+    "exit_code": 0,
+    "stdout": "{\"library_version\": \"1.2.2-osvox-relink-test\", \"wav_roundtrip\": true, \"listener_started\": false, \"model_loaded\": false}\n{\"codec_checks\": [{\"format\": \"WAV\", \"subtype\": \"PCM_16\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"FLAC\", \"subtype\": \"PCM_16\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"OGG\", \"subtype\": \"VORBIS\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"OGG\", \"subtype\": \"OPUS\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"MP3\", \"subtype\": null, \"decoded_frames\": 12288, \"rate\": 16000}], \"listener_started\": false, \"model_loaded\": false}\n",
+    "stderr": ""
+  },
+  {
+    "asset_id": 595824633,
+    "exit_code": 0,
+    "stdout": "{\"library_version\": \"1.2.2-osvox-relink-test\", \"wav_roundtrip\": true, \"listener_started\": false, \"model_loaded\": false}\n{\"codec_checks\": [{\"format\": \"WAV\", \"subtype\": \"PCM_16\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"FLAC\", \"subtype\": \"PCM_16\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"OGG\", \"subtype\": \"VORBIS\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"OGG\", \"subtype\": \"OPUS\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"MP3\", \"subtype\": null, \"decoded_frames\": 12288, \"rate\": 16000}], \"listener_started\": false, \"model_loaded\": false}\n",
+    "stderr": ""
+  },
+  {
+    "asset_id": 590729188,
+    "exit_code": 0,
+    "stdout": "{\"library_version\": \"1.2.2-osvox-relink-test\", \"wav_roundtrip\": true, \"listener_started\": false, \"model_loaded\": false}\n{\"codec_checks\": [{\"format\": \"WAV\", \"subtype\": \"PCM_16\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"FLAC\", \"subtype\": \"PCM_16\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"OGG\", \"subtype\": \"VORBIS\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"OGG\", \"subtype\": \"OPUS\", \"decoded_frames\": 12288, \"rate\": 16000}, {\"format\": \"MP3\", \"subtype\": null, \"decoded_frames\": 12288, \"rate\": 16000}], \"listener_started\": false, \"model_loaded\": false}\n",
+    "stderr": ""
+  }
+]

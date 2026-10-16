@@ -1,0 +1,89 @@
+{
+  "scope": "Unmodified official source archive members; not former osvox samples or the new synthetic pair. No playback or transcription. No library upload of archives/audio.",
+  "members": [
+    {
+      "archive": "source-archives/mpg123-1.32.3.tar.bz2",
+      "member": "mpg123-1.32.3/src/tests/sweep.mp3",
+      "bytes": 10677,
+      "sha256": "f3059e12fac4e0f8893db533a8debb3d54a4fcd628c27258187b5dad0d1bdff7"
+    },
+    {
+      "archive": "source-archives/lame-3.100.tar.gz",
+      "member": "lame-3.100/testcase.wav",
+      "bytes": 100044,
+      "sha256": "f766aa5dc706b5a4b1741d97c324f5c5479c5d630064b9cbeb4c5a9333007829"
+    },
+    {
+      "archive": "source-archives/lame-3.100.tar.gz",
+      "member": "lame-3.100/testcase.mp3",
+      "bytes": 10030,
+      "sha256": "2d6c0def12d1fbdc86fabc39496bb53f43270acaafde4ed007592efbc09e2333"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/foreign-metadata-test-files/24bit-WaveFmtPCM.wav",
+      "bytes": 1368,
+      "sha256": "449c1e2294d03d2ee586dc9c8997905e1e39519cec8081f85bb9eb292d554616"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/foreign-metadata-test-files/BWF-WaveFmtEx.wav",
+      "bytes": 11402,
+      "sha256": "701a76d6c70456ad7dd14746819aa1caed7100e77c1e12bdefb0ff9079093b5a"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/flac-to-flac-metadata-test-files/input-SCPAP.flac",
+      "bytes": 4021,
+      "sha256": "4b403af4ec4decf55824c9ecc6aede420262d0ba807071ad3fbdaa9600f68fe8"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/flac-to-flac-metadata-test-files/input-SCVA.flac",
+      "bytes": 1015,
+      "sha256": "7a8015de67a8ed558442591ed2aeaad5a7c325a6ab6f1060b748c6a62982d9c2"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/flac-to-flac-metadata-test-files/input-SCVAUP.flac",
+      "bytes": 4224,
+      "sha256": "43650ce725861ffdf637ce4be739d1089bf4a4f5d0cef1f6c124d0d1f04bc102"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/flac-to-flac-metadata-test-files/input-SCVPAP.flac",
+      "bytes": 4228,
+      "sha256": "219448f38da6da0a6ecb217c0b8ff493e1670cdb823c81f1878600300a501fa0"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/flac-to-flac-metadata-test-files/input-SVAUP.flac",
+      "bytes": 3680,
+      "sha256": "11d3346e351445b0b1789494cf224acfeda96aa859c52169d471b2d6f5acc553"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/flac-to-flac-metadata-test-files/input-VA.flac",
+      "bytes": 287,
+      "sha256": "8730c5e7672781dba7ef3105dd7bd222425537cae3d3c5ab237cfdf918b86483"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/flac-to-flac-metadata-test-files/\ud83e\udd14.flac",
+      "bytes": 1708,
+      "sha256": "cd87d7bd840e1c167c867ca07e44bb7b450d9b9f700163b8ae1cf46f6897e8ac"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/flac-to-flac-metadata-test-files/Pr\u00f8ve.flac",
+      "bytes": 1257,
+      "sha256": "1f5edfb976b8c2ea017543ca39a20f916cbcd4525543b2777bd56a5a7aa956a8"
+    },
+    {
+      "archive": "source-archives/flac-1.4.3.tar.xz",
+      "member": "flac-1.4.3/test/flac-to-flac-metadata-test-files/\u05e9\u05dc\u05d5\u05dd.flac",
+      "bytes": 3926,
+      "sha256": "becde2d8b8e332e76975913ad879c6269a6a522de31ed2dc22c53b4f002ab5c2"
+    }
+  ]
+}

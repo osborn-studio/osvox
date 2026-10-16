@@ -1,0 +1,11 @@
+{
+  "asset_id": 628095448,
+  "original_asset_unchanged": true,
+  "copy_modified": true,
+  "replaced_member": "Contents/MacOS/qwen3-asr-server",
+  "ad_hoc_app_signing_exit": 0,
+  "deep_strict_verification_exit": 0,
+  "helper_help_exit": 0,
+  "gui_launched": false,
+  "model_loaded": false
+}

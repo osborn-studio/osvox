@@ -1,0 +1,20 @@
+[
+  {
+    "asset_id": 628095448,
+    "exit_code": 0,
+    "stdout": "{\"library_version\": \"1.2.2-osvox-relink-test\", \"wav_roundtrip\": true, \"listener_started\": false, \"model_loaded\": false}\n",
+    "stderr": ""
+  },
+  {
+    "asset_id": 595824633,
+    "exit_code": 0,
+    "stdout": "{\"library_version\": \"1.2.2-osvox-relink-test\", \"wav_roundtrip\": true, \"listener_started\": false, \"model_loaded\": false}\n",
+    "stderr": ""
+  },
+  {
+    "asset_id": 590729188,
+    "exit_code": 0,
+    "stdout": "{\"library_version\": \"1.2.2-osvox-relink-test\", \"wav_roundtrip\": true, \"listener_started\": false, \"model_loaded\": false}\n",
+    "stderr": ""
+  }
+]

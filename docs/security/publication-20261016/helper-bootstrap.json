@@ -1,0 +1,23 @@
+[
+  {
+    "asset_id": 628095448,
+    "mode": "relinked",
+    "exit_code": 0,
+    "stdout": "usage: relinked-628095448 [-h]\n                          (--model-path MODEL_PATH | --runtime-self-check)\n                          [--port PORT] [--hotwords-file HOTWORDS_FILE]\n                          [--llm-model LLM_MODEL]\n\nQwen3-ASR Server\n\noptions:\n  -h, --help            show this help message and exit\n  --model-path MODEL_PATH\n                        Path to Qwen3-ASR model directory\n  --runtime-self-check  Check native runtime resources without model files or\n                        a listener\n  --port PORT           0 = auto-assign\n  --hotwords-file HOTWORDS_FILE\n                        Legacy compatibility argument; local generative ASR\n                        ignores vocabulary hints\n  --llm-model LLM_MODEL\n                        Path to GGUF LLM model for local chat completions\n",
+    "stderr": ""
+  },
+  {
+    "asset_id": 595824633,
+    "mode": "relinked",
+    "exit_code": 0,
+    "stdout": "usage: relinked-595824633 [-h] --model-path MODEL_PATH [--port PORT]\n                          [--hotwords-file HOTWORDS_FILE]\n                          [--llm-model LLM_MODEL]\n\nQwen3-ASR Server\n\noptions:\n  -h, --help            show this help message and exit\n  --model-path MODEL_PATH\n                        Path to Qwen3-ASR model directory\n  --port PORT           0 = auto-assign\n  --hotwords-file HOTWORDS_FILE\n                        Path to hotwords file (one per line)\n  --llm-model LLM_MODEL\n                        Path to GGUF LLM model for local chat completions\n",
+    "stderr": ""
+  },
+  {
+    "asset_id": 590729188,
+    "mode": "relinked",
+    "exit_code": 0,
+    "stdout": "usage: relinked-590729188 [-h] --model-path MODEL_PATH [--port PORT]\n                          [--hotwords-file HOTWORDS_FILE]\n                          [--llm-model LLM_MODEL]\n\nQwen3-ASR Server\n\noptions:\n  -h, --help            show this help message and exit\n  --model-path MODEL_PATH\n                        Path to Qwen3-ASR model directory\n  --port PORT           0 = auto-assign\n  --hotwords-file HOTWORDS_FILE\n                        Path to hotwords file (one per line)\n  --llm-model LLM_MODEL\n                        Path to GGUF LLM model for local chat completions\n",
+    "stderr": ""
+  }
+]
