@@ -55,7 +55,7 @@ struct VoiceInputStateMachine: Equatable {
     }
 
     mutating func beginProcessing() {
-        guard stage == .listening || stage == .counting else { return }
+        // Also used when a completed/typed draft needs a new polish preview.
         stage = .processing
         silenceStartedAt = nil
     }

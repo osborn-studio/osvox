@@ -750,6 +750,7 @@ actor RecognitionSession {
                 let engine = injectionEngine
                 let aborted = injectionAborted
                 let destination = frozenDestination
+                let polishOutcome = PolishOutcome(required: needsLLM, processedText: processedText)
                 let frozenMode = currentMode
                 let frozenProvider = activeProvider
                 let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
@@ -770,7 +771,7 @@ actor RecognitionSession {
                             outcome = engine.inject(finalText)
                         }
                         // Notify UI immediately from this thread, before actor resumes
-                        onEvent?(.finalized(text: finalText, injection: outcome))
+                        onEvent?(.finalized(text: finalText, injection: outcome, polish: polishOutcome))
                         DebugFileLogger.log("stop: finalized emitted from injection task")
                         // Clipboard restore can happen after UI is notified
                         if destination == .systemInput {

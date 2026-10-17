@@ -172,8 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     case .processingResult(let text):
                         appState.showProcessingResult(text)
                         self.hotkeyManager.isProcessing = true
-                    case .finalized(let text, let injection):
-                        appState.finalize(text: text, outcome: injection)
+                    case .finalized(let text, let injection, let polish):
+                        appState.finalize(text: text, outcome: injection, polish: polish)
                         self.hotkeyManager.isProcessing = false
                         self.safeResetHotkeyState()
                     case .feishuDraftFinalized(let id, let text):
