@@ -32,7 +32,11 @@ jobs:
         run: python -m ruff check .
 
   python-test:
-    runs-on: macos-latest
+    # Enable the isolated route only after its trusted controller is operating.
+    # Disabling the variable routes NEW jobs to hosted Ubuntu; queued jobs must
+    # be cancelled and rerun. Never remove required checks to recover capacity.
+    runs-on: ${{ vars.OSVOX_LINUX_ISOLATED_RUNNERS == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && fromJSON(format('["self-hosted","Linux","X64","osvox-linux-python","osvox-run-{0}","osvox-attempt-{1}","osvox-python-{2}"]', github.run_id, github.run_attempt, matrix.python-version)) || 'ubuntu-latest' }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

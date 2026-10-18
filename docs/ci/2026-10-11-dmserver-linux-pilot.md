@@ -1,6 +1,6 @@
 # dmserver isolated Linux runner pilot
 
-Status: SSH/bootstrap prepared; production CI routing is disabled.
+Status: dedicated runtime isolation passed; Python matrix attempt 2 in progress. Production self-hosted routing remains disabled.
 
 ## Verified scope and dedicated storage
 
@@ -58,15 +58,15 @@ actual final receipt must be consulted before claiming isolation passed.
 
 GitHub Runner candidate v2.338.0 linux-x64 archive SHA-256:
 `af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32`.
-Only a verified archive may enter a guest. Registration, execution and production
-service activation have not occurred. Future GitHub qualification leases must
+Only a verified archive may enter a guest. Qualification registration and execution have occurred; production service
+activation has not. GitHub qualification leases must
 be single-use and scoped to exact branch/workflow/run labels. Administrative
 GitHub credentials remain on Mac; only JIT material enters an ephemeral guest.
 
 Corrected Actions billing readback (2026-10-11): $201.284 net, displayed as $201.28; organization budget is $250 with prevent_further_usage=true. The earlier $296.60 claim could not be reproduced and is invalidated. Actions SKU totals are Linux $28.292, macOS $113.212, Windows $59.78, storage $0. Advanced Security is a separate product and excluded. API evidence: /Volumes/AIMATE_WORK/CI/osvox-dmserver/evidence/billing-correction.json. The user authorized only one hosted Ubuntu fallback job lasting at most 2 minutes; no budget setting changes are authorized.
-No paid hosted fallback job was started; the operator was asked about one bounded
-Ubuntu fallback exception. Budgets/settings have not been changed. No PR,
-workflow push, approval-policy edit, Windows or release job was started.
+The single authorized hosted fallback completed in 4 seconds (details below).
+Budgets/settings and approval policies have not changed. Qualification branches
+were pushed; production routing remains unchanged on main.
 
 Production activation also requires exact-source comparison with hosted Linux,
 a persistent trusted controller with crash cleanup and resource limits, and
@@ -141,3 +141,26 @@ qualification failed before VM creation: the copied public SHA256SUMS.gpg had
 root-only mode 0600. A checksum-guarded administrator repair adjusts only the
 public manifest/signature read permissions and the runner launch umask. No
 production routing has been enabled; preserve this failed attempt as evidence.
+
+## Dedicated runtime repair and rollout (2026-10-11)
+
+The operator applied two checksum-verified repairs: public Ubuntu signature
+metadata is readable, guest runner startup sets umask 0022, and the mutable
+qualification receipt belongs to osvoxci with mode 0600. Static controller code
+and immutable image files remain root-owned. Two fresh guests under osvoxci
+passed network isolation, exit-37, running-operation cancellation and destruction.
+Evidence: dedicated-runtime-qualification.json in the private Mac evidence root.
+The original failed attempts remain preserved.
+
+The migration changes only python-test routing and adds a 20-minute job bound.
+Job names, Python 3.11/3.12 matrix and every test step remain unchanged. The
+default route is hosted Ubuntu. Setting OSVOX_LINUX_ISOLATED_RUNNERS=true selects
+one-job Linux runners with the osvox-linux-python and exact osvox-run-ID labels.
+Do not enable that variable until the trusted production dispatcher, restart
+cleanup and shared-capacity coordination have passed acceptance. No persistent
+production dispatcher is claimed by this PR.
+
+Rollback: set the variable false (or delete it), cancel stranded queued jobs and
+rerun on hosted Ubuntu. This changes future routing, not already queued jobs.
+Retain the independent approval rule and all Windows, Swift and release jobs.
+A workflow PR must be approved by another authorized reviewer; no auto-merge.

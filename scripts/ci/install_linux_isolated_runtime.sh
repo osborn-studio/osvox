@@ -28,7 +28,7 @@ cp --reflink=auto "$source_root/images/runner/$runner" "$runtime/images/runner/$
 cp "$source_root/images/SHA256SUMS.candidate" "$source_root/images/SHA256SUMS.gpg" "$runtime/images/"
 chmod 644 "$runtime/images/$image" "$runtime/images/runner/$runner" "$runtime/images/SHA256SUMS.candidate" "$runtime/images/SHA256SUMS.gpg"
 install -d -o osvoxci -g osvoxci -m 700 "$runtime/work" "$runtime/evidence" "$runtime/logs"
-install -m 644 -o root -g root "$source_root/evidence/local-vm-probe.json" "$runtime/evidence/local-vm-probe.json"
+install -m 600 -o osvoxci -g osvoxci "$source_root/evidence/local-vm-probe.json" "$runtime/evidence/local-vm-probe.json"
 # Lock file must be writable by the controller but code/base images stay root-owned.
 install -m 600 -o osvoxci -g osvoxci /dev/null "$runtime/controller/vm.lock"
 install -d -o root -g root -m 755 "$runtime/.ssh"
