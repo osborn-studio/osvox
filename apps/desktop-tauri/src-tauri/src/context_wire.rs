@@ -31,10 +31,18 @@ impl ContextEndpoint {
     pub fn submission_url(&self) -> reqwest::Url {
         self.0.join("v1/input-backups").expect("fixed relative URL")
     }
+    pub(crate) fn readback_url(&self, payload: &BackupPayload) -> reqwest::Url {
+        // BackupPayload constructor bounds this identifier to ASCII letters/digits/_/-.
+        self.0
+            .join(&format!("v1/input-backups/{}", payload.event_id()))
+            .expect("validated relative URL")
+    }
     /// All requests made with this client reject redirects, including same-origin ones.
     pub fn transport_client(&self) -> Result<reqwest::Client, WireError> {
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .retry(reqwest::retry::never())
             .connect_timeout(std::time::Duration::from_secs(5))
             .timeout(std::time::Duration::from_secs(20))
             .build()

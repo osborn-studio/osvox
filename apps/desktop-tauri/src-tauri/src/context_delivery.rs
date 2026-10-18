@@ -2,6 +2,7 @@
 //! A future adapter must persist the reservation before performing a POST.
 use crate::context_wire::VerifiedReceipt;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct ProjectSnapshot {
@@ -121,11 +122,17 @@ struct OwnedRecord {
 }
 
 pub struct SubmissionLease {
+    dispatched: AtomicBool,
     generation: u64,
     owner: String,
     payload: BackupPayload,
 }
 impl SubmissionLease {
+    pub(crate) fn mark_dispatched(&self) -> bool {
+        self.dispatched
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
     pub fn payload(&self) -> &BackupPayload {
         &self.payload
     }
@@ -199,6 +206,7 @@ impl ContextDeliveryOwner {
             },
         );
         Ok(SubmissionLease {
+            dispatched: AtomicBool::new(false),
             generation: self.generation,
             owner,
             payload,
@@ -209,6 +217,36 @@ impl ContextDeliveryOwner {
             Err(DeliveryError::StaleLease)
         } else {
             Ok(())
+        }
+    }
+    pub(crate) fn validate_submission_lease(
+        &self,
+        lease: &SubmissionLease,
+    ) -> Result<(), DeliveryError> {
+        self.check_owner(&lease.owner, lease.generation)?;
+        if self
+            .records
+            .get(&(lease.owner.clone(), lease.payload.event_id.clone()))
+            .is_some_and(|record| record.payload == lease.payload)
+        {
+            Ok(())
+        } else {
+            Err(DeliveryError::InvalidReceipt)
+        }
+    }
+    pub(crate) fn validate_readback_lease(
+        &self,
+        lease: &ReceiptLease,
+    ) -> Result<(), DeliveryError> {
+        self.check_owner(&lease.owner, lease.generation)?;
+        if self
+            .records
+            .get(&(lease.owner.clone(), lease.payload.event_id.clone()))
+            .is_some_and(|record| record.payload == lease.payload)
+        {
+            Ok(())
+        } else {
+            Err(DeliveryError::InvalidReceipt)
         }
     }
     /// 202 means accepted by the backup service, not delivered to Feishu.
