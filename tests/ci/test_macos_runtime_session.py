@@ -11,10 +11,20 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
 
+def server_command(server):
+    command = [sys.executable, str(server)]
+    if sys.platform == "linux":
+        # setup-python on isolated runners needs its private libpython. Session
+        # clears the environment, so supply only the test interpreter's lib dir.
+        lib = Path(sys.base_prefix) / "lib"
+        return ["/usr/bin/env", f"LD_LIBRARY_PATH={lib}", *command]
+    return command
+
+
 def test_nonce_bound_stdin_transport_and_clean_close(tmp_path):
     server = tmp_path / 'server.py'
     server.write_text('import sys,json\nfor line in sys.stdin:\n r=json.loads(line); print(json.dumps({"nonce":r["nonce"],"value":r["op"]}),flush=True)\n')
-    with m.Session([sys.executable, str(server)]) as session:
+    with m.Session(server_command(server)) as session:
         assert session.call('inventory') == 'inventory'
         assert session.call('launch', key='10-2-30', jit='synthetic') == 'launch'
     assert session.process.poll() == 0
@@ -24,24 +34,24 @@ def test_stale_nonce_and_error_never_become_absence(tmp_path):
     for reply in ('{"nonce":"stale","value":true}', '{"status":"ERROR_FAIL_CLOSED"}'):
         server = tmp_path / 'server.py'
         server.write_text('import sys\nfor line in sys.stdin:\n print(' + repr(reply) + ',flush=True)\n')
-        with m.Session([sys.executable, str(server)]) as session:
-            with pytest.raises(RuntimeError):
+        with m.Session(server_command(server)) as session:
+            with pytest.raises(RuntimeError, match="Runtime observation unconfirmed"):
                 session.call('inventory')
 
 
 def test_timeout_is_bounded(tmp_path):
     server = tmp_path / 'server.py'
     server.write_text('import time;time.sleep(10)')
-    with m.Session([sys.executable, str(server)]) as session:
-        with pytest.raises(RuntimeError):
+    with m.Session(server_command(server)) as session:
+        with pytest.raises(RuntimeError, match="Runtime response timeout"):
             session.call('inventory', timeout=0.05)
 
 
 def test_launch_timeout_leaves_lock_holder_running(tmp_path):
     server = tmp_path / 'server.py'
     server.write_text('import sys,time\nfor line in sys.stdin:\n time.sleep(0.3)\n')
-    session = m.Session([sys.executable, str(server)])
-    with pytest.raises(RuntimeError):
+    session = m.Session(server_command(server))
+    with pytest.raises(RuntimeError, match="Runtime response timeout"):
         session.call('launch', key='10-2-30', jit='synthetic', timeout=0.05)
     session.close()
     assert session.process.poll() is None

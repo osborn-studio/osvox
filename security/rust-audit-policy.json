@@ -9,8 +9,8 @@
   },
   "advisoryDatabase": {
     "url": "https://github.com/RustSec/advisory-db.git",
-    "commit": "ef03605143a913024f864d2edf476adad5720c93",
-    "publishedAt": "2026-09-28"
+    "commit": "7cd1422bbafa6933e799b7fe817d744cbf946ead",
+    "publishedAt": "2026-12-14"
   },
   "maxDatabaseAgeDays": 14,
   "lockfiles": [
