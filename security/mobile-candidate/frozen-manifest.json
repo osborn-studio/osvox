@@ -1596,7 +1596,7 @@
       }
     }
   ],
-  "lockSHA256": "8ed12bcada900570bb962d7b69dab341445878a9ddb7b4c50566c4aa544342b6",
+  "lockSHA256": "acbb11246905f68a4ce7e4efcadddaab6066f618d915567088196506012b7229",
   "criticalDependencies": [
     {
       "path": "node_modules/@peculiar/asn1-asym-key",
