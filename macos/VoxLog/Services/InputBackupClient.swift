@@ -72,12 +72,20 @@ enum InputBackupError: Error, LocalizedError {
     }
 }
 
+/// Retryable sign-in failures. The queue also builds independently of the account client.
+enum FeishuRenewalProblem: Equatable {
+    case unavailable
+    case refused(status: Int, code: String?)
+}
+
 /// Why locally saved records are not being sent. Shown on every pending row,
 /// so "Saved locally" never sits unexplained. Never carries server text.
 enum InputBackupHoldReason: Equatable {
     case signInExpired, credentialMissing, targetDenied, backupDisabled
     /// Automatic renewal failed and is retried; the sign-in itself is kept.
     case renewalRetrying(FeishuRenewalProblem?)
+    /// A nil status means an inconsistent success reply.
+    case renewalStopped(Int?)
     case serverUnconfirmed(Int)
     case unreachable, queueFull, localStorage, awaitingCheck, deliveryBlocked
 
@@ -90,18 +98,27 @@ enum InputBackupHoldReason: Equatable {
             case .refused(_, "MEMBERSHIP_CHECK_UNAVAILABLE"):
                 return L("服务端暂时无法向飞书核对成员资格 · 会自动重试；持续出现请联系管理员",
                          "The server cannot check your Feishu membership right now · Retries automatically; tell your administrator if it persists")
-            case .refused(_, "RENEWAL_RATE_LIMIT"):
-                return L("登录续期过于频繁 · 稍后会自动重试", "Sign-in renewed too often · Retries shortly")
-            case .refused(let status, _) where (400..<500).contains(status):
-                return L("服务端拒绝了飞书登录续期（HTTP \(status)） · 会自动重试；持续出现请联系管理员",
-                         "The server refused the Feishu sign-in renewal (HTTP \(status)) · Retries automatically; tell your administrator if it persists")
+            case .refused(429, _):
+                return L("飞书登录请求过于频繁 · 稍后会自动重试", "Too many Feishu sign-in requests · Retrying shortly")
             case .refused(let status, _):
-                return L("飞书登录续期暂时失败（HTTP \(status)） · 会自动重试", "Feishu sign-in renewal failed for now (HTTP \(status)) · Retries automatically")
+                return L("飞书登录服务暂不可用（HTTP \(status)） · 会自动重试", "Feishu sign-in temporarily unavailable (HTTP \(status)) · Retrying automatically")
             case .unavailable:
-                return L("暂时无法完成飞书登录续期 · 会自动重试", "The Feishu sign-in renewal could not be completed for now · Retries automatically")
+                return L("暂时无法验证飞书登录 · 会自动重试", "Cannot verify Feishu sign-in right now · Retrying automatically")
             case nil:
                 return L("飞书登录正在处理 · 完成后自动继续发送", "The Feishu sign-in is being processed · Sending resumes when it completes")
             }
+        case .renewalStopped(let code?) where code == 404 || code == 410:
+            return L("找不到飞书登录接口（HTTP \(code)） · 已停止重试，请管理员核对服务地址",
+                     "Feishu sign-in endpoint unavailable (HTTP \(code)) · Retries stopped. Ask your administrator to check the URL")
+        case .renewalStopped(422):
+            return L("飞书登录请求格式不受支持（HTTP 422） · 已停止重试，请管理员核对服务版本",
+                     "Unsupported Feishu sign-in request (HTTP 422) · Retries stopped. Ask your administrator to check the server version")
+        case .renewalStopped(let status?):
+            return L("服务端拒绝飞书登录请求（HTTP \(status)） · 已停止重试，请管理员核对访问权限",
+                     "Feishu sign-in request denied (HTTP \(status)) · Retries stopped. Ask your administrator to check access")
+        case .renewalStopped(nil):
+            return L("无法核实飞书登录响应 · 已停止重试，请管理员核对账号和服务配置",
+                     "Could not verify the Feishu sign-in response · Retries stopped. Ask your administrator to check the account and server")
         case .credentialMissing:
             return L("缺少备份凭据 · 请在设置里登录飞书或填写个人凭据", "No backup credential · Sign in to Feishu or add a personal credential in Settings")
         case .targetDenied:
@@ -251,8 +268,7 @@ final class InputBackupClient {
     private var receiptCursor = 0
     private var readable = true
     var ensureCredential: (() async -> Bool)?
-    /// Why sending waits when `ensureCredential` fails (sign in again, or a
-    /// renewal that is being retried). Without it, renewal is assumed retried.
+    /// The account knows whether a failed sign-in check needs intervention.
     var credentialHold: (() -> InputBackupHoldReason)?
     private var flushing = false
     private var generation = 0

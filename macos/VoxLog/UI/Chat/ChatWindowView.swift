@@ -712,6 +712,9 @@ struct ChatWindowView: View {
             }
             Button(L("立即重试", "Retry now")) {
                 Task {
+                    if case .renewalStopped = backup.holdReason {
+                        await appState.feishuAccount.retrySignInCheck()
+                    }
                     if let config = backup.configuration { await backup.flush(configuration: config) }
                 }
             }

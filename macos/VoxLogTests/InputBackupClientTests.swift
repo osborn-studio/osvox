@@ -137,6 +137,11 @@ final class InputBackupClientTests: XCTestCase {
         await renewal.flush(configuration: config)
         XCTAssertEqual(renewal.holdReason, .renewalRetrying(.refused(status: 503, code: "MEMBERSHIP_CHECK_UNAVAILABLE")))
         XCTAssertTrue(renewal.holdReason!.label.contains("成员资格") || renewal.holdReason!.label.contains("membership"))
+        renewal.credentialHold = { .renewalStopped(422) }
+        await renewal.flush(configuration: config)
+        XCTAssertEqual(renewal.holdReason, .renewalStopped(422))
+        XCTAssertTrue(renewal.holdReason!.needsAction)
+        XCTAssertEqual(renewal.pendingCount, 1)
         renewal.credentialHold = { .signInExpired }
         await renewal.flush(configuration: config)
         XCTAssertEqual(renewal.holdReason, .signInExpired)
@@ -167,6 +172,7 @@ final class InputBackupClientTests: XCTestCase {
                                             .renewalRetrying(.refused(status: 503, code: "MEMBERSHIP_CHECK_UNAVAILABLE")),
                                             .renewalRetrying(.refused(status: 429, code: "RENEWAL_RATE_LIMIT")),
                                             .renewalRetrying(.refused(status: 500, code: nil)),
+                                            .renewalStopped(404), .renewalStopped(422), .renewalStopped(403), .renewalStopped(nil),
                                             .credentialMissing, .targetDenied, .backupDisabled,
                                             .serverUnconfirmed(500), .unreachable, .queueFull, .localStorage, .awaitingCheck, .deliveryBlocked]
         for reason in all {

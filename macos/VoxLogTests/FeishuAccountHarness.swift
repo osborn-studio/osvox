@@ -29,6 +29,7 @@ import Foundation
     var renewBody: String?
     var meStatus = 200
     var suppressed = false
+    var now = Date()
     var expiryOffset: Double = 0
     var discoveryStatus = 200
     var messagesPrincipalRequired = false
@@ -67,7 +68,7 @@ import Foundation
             if self.browserFails { return nil }
             self.callback = callback
             return { self.callback = nil }
-        }, isSignoutSuppressed: { self.suppressed }, setSignoutSuppressed: { self.suppressed = $0 })
+        }, isSignoutSuppressed: { self.suppressed }, setSignoutSuppressed: { self.suppressed = $0 }, now: { self.now })
     }
     func make() throws -> (FeishuAccountClient, FeishuConversationStore) {
         let store = FeishuConversationStore()
@@ -242,10 +243,10 @@ import Foundation
             let before = f.credential
             await a.restore(); precondition(a.profile == nil && f.credential == before && !a.busy)
             f.renewStatus = 200; f.meStatus = 200; f.saveFails = false
+            f.now.addTimeInterval(61)
             await a.restore(); precondition(a.profile != nil)
         }
-        // A renewal the server cannot answer now is retried with its reason;
-        // only refusals that retrying cannot change end the session.
+        // Proxy refusals stop retries without ending the session.
         for (status, body, expires) in [(503, #"{"detail":"MEMBERSHIP_CHECK_UNAVAILABLE"}"#, false),
                                         (429, #"{"detail":"RENEWAL_RATE_LIMIT"}"#, false),
                                         (403, #"{"detail":"FORBIDDEN_BY_PROXY"}"#, false),
@@ -259,8 +260,10 @@ import Foundation
             _ = await a.ensureSession()
             if expires {
                 precondition(a.backupHold() == .signInExpired && f.credential == nil, "\(status) ends the session")
+            } else if status == 403 {
+                precondition(a.backupHold() == .renewalStopped(403) && f.credential != nil)
             } else {
-                let code = body.contains("MEMBERSHIP") ? "MEMBERSHIP_CHECK_UNAVAILABLE" : body.contains("PROXY") ? "FORBIDDEN_BY_PROXY" : "RENEWAL_RATE_LIMIT"
+                let code = body.contains("MEMBERSHIP") ? "MEMBERSHIP_CHECK_UNAVAILABLE" : "RENEWAL_RATE_LIMIT"
                 precondition(a.backupHold() == .renewalRetrying(.refused(status: status, code: code)), "\(status) is retried")
                 precondition(f.credential != nil, "credential kept while retrying")
             }

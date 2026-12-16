@@ -46,6 +46,10 @@ struct FeishuAccountView: View {
                     }.disabled(account.busy)
                 }
                 if !account.status.isEmpty { Text(account.status).font(.caption).foregroundStyle(.secondary) }
+                if account.renewalStopped && account.candidate == nil {
+                    Button(L("重试登录验证", "Retry sign-in check")) { Task { await account.retrySignInCheck() } }
+                        .disabled(account.busy || account.loginBlocked)
+                }
             }.padding(TF.spacingSM)
         }
         .task { await account.restore() }
