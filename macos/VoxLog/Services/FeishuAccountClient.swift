@@ -11,7 +11,31 @@ struct FeishuAccountProfile: Codable, Sendable {
     let orgId: String?
 }
 
-private enum FeishuAccountError: Error { case rejected, unavailable, notConfigured, browserUnavailable }
+private enum FeishuAccountError: Error { case invalidReply, browserUnavailable }
+
+/// A refusal the sign-in server explained: its status and code, never its text.
+private struct FeishuRefusal: Error, Equatable {
+    let status: Int
+    let code: String?
+
+    static func parse(status: Int, body: Data) -> FeishuRefusal {
+        struct Envelope: Decodable {
+            struct Object: Decodable { let code: String }
+            let detail: String?
+            let object: Object?
+            enum CodingKeys: String, CodingKey { case detail }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                detail = try? c.decode(String.self, forKey: .detail)
+                object = try? c.decode(Object.self, forKey: .detail)
+            }
+        }
+        let raw = body.count <= 4096 ? (try? JSONDecoder().decode(Envelope.self, from: body)) : nil
+        let code = raw?.detail ?? raw?.object?.code
+        let safe = code.flatMap { $0.range(of: "^[A-Z][A-Z0-9_]{0,63}$", options: .regularExpression) != nil ? $0 : nil }
+        return FeishuRefusal(status: status, code: safe)
+    }
+}
 
 private struct FeishuLoginStart: Decodable {
     let requestId: String
@@ -47,6 +71,7 @@ struct FeishuAccountEffects {
     var browser: (URL, @escaping @MainActor (URL?) -> Void) -> (() -> Void)?
     var isSignoutSuppressed: () -> Bool = { false }
     var setSignoutSuppressed: (Bool) -> Void = { _ in }
+    var now: () -> Date = { Date() }
 
     static func live(pauseBackup: @escaping () -> Void) -> Self {
         let config = URLSessionConfiguration.ephemeral
@@ -152,6 +177,8 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
         sessionEpoch += 1
         renewal?.cancel(); renewal = nil; renewalID = nil
         retryRenewalAfter = nil
+        sessionHold = nil
+        status = ""
         savedEnvelope = nil; refreshCredential = nil; accessExpiresAt = nil
         session = nil; profile = nil; targetIDs = []; origin = nil
         resetAttempt()
@@ -176,6 +203,7 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
     }
     private func expireSession() async {
         invalidate(.expired)
+        sessionHold = .signInExpired
         status = L("飞书登录已撤销或失效，请重新登录。", "Feishu sign-in was revoked or expired. Please sign in again.")
         mutations += 1
         defer { mutations -= 1 }
@@ -331,6 +359,7 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
     private var renewal: Task<Bool, Never>?
     private var renewalID: UUID?
     private var retryRenewalAfter: Date?
+    private var sessionHold: InputBackupHoldReason?
     nonisolated static let teamEndpoint = InputBackupConfiguration.teamEndpoint
 
     nonisolated static func defaultEndpoint(saved: String? = UserDefaults.standard.string(forKey: "vox_feishu_login_endpoint"),
@@ -356,9 +385,10 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
         if result.profile.userId != nil, result.profile.appId != nil, result.profile.orgId != nil {
             values["scopeIdentity"] = try Self.identityKey(result.profile)
         }
-        if let refresh = result.refreshToken, let expiry = result.expiresAt, let idle = result.refreshExpiresAt {
-            guard refresh.hasPrefix("vox_refresh_"), refresh.count <= 256, expiry.isFinite, idle.isFinite,
-                  let lifetime = result.expiresIn, lifetime > 0, lifetime <= 3600, idle > expiry else { throw InputBackupError.credential }
+        if let refresh = result.refreshToken {
+            guard let expiry = result.expiresAt, let idle = result.refreshExpiresAt,
+                  refresh.hasPrefix("vox_refresh_"), refresh.count <= 256, expiry.isFinite, idle.isFinite,
+                  let lifetime = result.expiresIn, lifetime > 0, lifetime <= 3600, idle > expiry else { throw FeishuAccountError.invalidReply }
             values["refreshToken"] = refresh
             values["expiresAt"] = String(expiry)
             values["expiresIn"] = String(lifetime)
@@ -382,9 +412,55 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
 
     private func remember(_ raw: String, result: FeishuLoginResult) {
         retryRenewalAfter = nil
+        sessionHold = nil
         savedEnvelope = raw
         refreshCredential = result.refreshToken
-        accessExpiresAt = result.expiresIn.map { Date().addingTimeInterval(max(0, min($0, 3600)) - 30) }
+        accessExpiresAt = result.expiresIn.map { effects.now().addingTimeInterval(max(0, min($0, 3600)) - 30) }
+    }
+
+    func backupHold() -> InputBackupHoldReason {
+        if signingOut || cleanupRequired || effects.isSignoutSuppressed() { return .signInExpired }
+        return sessionHold ?? .renewalRetrying(nil)
+    }
+
+    /// Only the sign-in service's credential-specific responses authorize deletion.
+    /// A proxy refusal, an invalid reply or an expired fallback access token does not.
+    private static func sessionFailure(_ error: Error) -> InputBackupHoldReason {
+        if case FeishuAccountError.invalidReply = error { return .renewalStopped(nil) }
+        guard let refusal = error as? FeishuRefusal else { return .renewalRetrying(.unavailable) }
+        switch (refusal.status, refusal.code) {
+        case (401, "SESSION_EXPIRED"), (401, "ACCOUNT_DISABLED"):
+            return .signInExpired
+        case (408, _), (409, "RENEWAL_IN_PROGRESS"), (425, _), (429, _), (500...599, _):
+            return .renewalRetrying(.refused(status: refusal.status, code: refusal.code))
+        default:
+            return .renewalStopped(refusal.status)
+        }
+    }
+
+    private func recordFailure(_ reason: InputBackupHoldReason) async {
+        if reason == .signInExpired {
+            await expireSession()
+            return
+        }
+        sessionHold = reason
+        retryRenewalAfter = reason.needsAction ? nil : effects.now().addingTimeInterval(60)
+        status = reason.label
+    }
+
+    var renewalStopped: Bool {
+        if case .renewalStopped = sessionHold { return true }
+        return false
+    }
+
+    private var mayRetry: Bool {
+        !renewalStopped && (retryRenewalAfter.map { $0 <= effects.now() } ?? true)
+    }
+
+    func retrySignInCheck() async {
+        guard renewalStopped, candidate == nil, !busy, !loginBlocked else { return }
+        sessionHold = nil
+        await maintainSession()
     }
 
     /// Single flight across timeline, backup, wake-up and periodic maintenance.
@@ -393,8 +469,8 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
         if let renewal { return await renewal.value }
         guard session != nil else { return false }
         guard refreshCredential != nil else { return true }
-        if let expiry = accessExpiresAt, expiry.timeIntervalSinceNow > 300 { return true }
-        if let retryRenewalAfter, retryRenewalAfter > Date() { return accessExpiresAt.map { $0 > Date() } ?? false }
+        if let expiry = accessExpiresAt, expiry.timeIntervalSince(effects.now()) > 300 { return true }
+        guard mayRetry else { return accessExpiresAt.map { $0 > effects.now() } ?? false }
         guard mutations == 0 else { return false }
         let id = UUID(); renewalID = id
         let task = Task { [weak self] in await self?.renewSession() ?? false }
@@ -414,7 +490,7 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
             guard epoch == sessionEpoch, !Task.isCancelled else { return false }
             let result = try JSONDecoder().decode(FeishuLoginResult.self, from: data)
             guard try Self.identityKey(result.profile) == Self.identityKey(profile),
-                  let token = result.token, token.hasPrefix("vox_sso_"), result.refreshToken != nil else { throw FeishuAccountError.rejected }
+                  let token = result.token, token.hasPrefix("vox_sso_"), result.refreshToken != nil else { throw FeishuAccountError.invalidReply }
             let raw = try await envelope(result, token: token, base: base, previous: previous)
             guard epoch == sessionEpoch, !Task.isCancelled else { return false }
             try await credential { try await self.effects.save(raw) }
@@ -425,10 +501,8 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
             return true
         } catch {
             guard epoch == sessionEpoch, !Task.isCancelled else { return false }
-            if case FeishuAccountError.rejected = error { await expireSession(); return false }
-            retryRenewalAfter = Date().addingTimeInterval(60)
-            status = L("登录续期暂不可用，凭据与待发送记录已保留，将自动重试。", "Renewal unavailable. Credentials and pending records retained; will retry.")
-            return accessExpiresAt.map { $0 > Date() } ?? false
+            await recordFailure(Self.sessionFailure(error))
+            return accessExpiresAt.map { $0 > effects.now() } ?? false
         }
     }
 
@@ -470,11 +544,8 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
             req.httpBody = try JSONEncoder().encode(body)
         }
         let (data, response) = try await effects.send(req)
-        if response == 401 { throw FeishuAccountError.rejected }
-        if response == 503, let detail = try? JSONDecoder().decode([String: String].self, from: data), detail["detail"] == "FEISHU_LOGIN_NOT_CONFIGURED" { throw FeishuAccountError.notConfigured }
-        guard data.count <= 1_048_576, response == 200 else {
-            throw InputBackupError.credential
-        }
+        guard response == 200 else { throw FeishuRefusal.parse(status: response, body: data) }
+        guard data.count <= 1_048_576 else { throw InputBackupError.credential }
         return data
     }
 
@@ -514,7 +585,7 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
                 status = L("尚未配置团队登录服务。请向管理员获取 HTTPS 地址；本机地址不能供其他 Mac 登录。", "Team sign-in URL is missing. Ask your administrator for the HTTPS URL; a local address does not serve other Macs.")
             } else if case FeishuAccountError.browserUnavailable = error {
                 status = L("系统未能打开飞书认证窗口，请关闭后重试。", "macOS could not open the sign-in window. Close and retry.")
-            } else if case FeishuAccountError.notConfigured = error {
+            } else if error as? FeishuRefusal == FeishuRefusal(status: 503, code: "FEISHU_LOGIN_NOT_CONFIGURED") {
                 status = L("服务器尚未配置飞书登录，请联系管理员。", "Feishu sign-in is not configured on the server. Contact your administrator.")
             } else if canonical(endpoint)?.host.map({ ["127.0.0.1", "::1", "[::1]"].contains($0) }) == true {
                 status = L("未能连接本机登录服务。团队使用请填写云端 HTTPS 地址。", "Could not connect to local sign-in. For team use, enter the cloud HTTPS URL.")
@@ -601,7 +672,7 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
     }
 
     func restore() async {
-        guard !effects.isSignoutSuppressed(), profile == nil, !busy, mutations == 0, !signingOut, !cleanupRequired else { return }
+        guard mayRetry, !effects.isSignoutSuppressed(), profile == nil, !busy, mutations == 0, !signingOut, !cleanupRequired else { return }
         mutations += 1
         let active = sessionEpoch
         let op = startOperation()
@@ -614,28 +685,34 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
             let stored = try? JSONDecoder().decode([String: String].self, from: Data(raw.utf8))
             let refresh = stored?["refreshToken"]
             let data: Data
-            var renewed = false
-            do {
-                data = try await request(refresh == nil ? "me" : "renew", base: base, token: refresh ?? token, method: refresh == nil ? "GET" : "POST")
-                renewed = refresh != nil
-            } catch {
-                if case FeishuAccountError.rejected = error { throw error }
-                guard refresh != nil else { throw error }
-                // Server, rather than the Mac's wall clock, decides if access still works.
-                do { data = try await request("me", base: base, token: token, method: "GET") }
-                catch { throw FeishuAccountError.unavailable }
+            var fallbackReason: InputBackupHoldReason?
+            if let refresh {
+                do {
+                    data = try await request("renew", base: base, token: refresh)
+                } catch {
+                    guard active == sessionEpoch, operation == op, !Task.isCancelled else { return }
+                    let reason = Self.sessionFailure(error)
+                    guard !reason.needsAction else { throw error }
+                    // A /me rejection only speaks for the access token. Keep the
+                    // original refresh failure even if the fallback cannot sign in.
+                    guard let current = try? await request("me", base: base, token: token, method: "GET") else { throw error }
+                    data = current
+                    fallbackReason = reason
+                }
+            } else {
+                data = try await request("me", base: base, token: token, method: "GET")
             }
             guard active == sessionEpoch, operation == op, !Task.isCancelled else { return }
             var result = try JSONDecoder().decode(FeishuLoginResult.self, from: data)
-            if refresh != nil && !renewed {
+            if fallbackReason != nil {
                 result.refreshToken = refresh
                 result.refreshExpiresAt = stored?["refreshExpiresAt"].flatMap(Double.init)
             }
             let access = result.token ?? token
-            if let expected = stored?["scopeIdentity"], try Self.identityKey(result.profile) != expected { throw FeishuAccountError.rejected }
+            if let expected = stored?["scopeIdentity"], try Self.identityKey(result.profile) != expected { throw FeishuAccountError.invalidReply }
             let updated: String
-            if renewed {
-                guard result.token?.hasPrefix("vox_sso_") == true, result.refreshToken != nil else { throw FeishuAccountError.rejected }
+            if refresh != nil && fallbackReason == nil {
+                guard result.token?.hasPrefix("vox_sso_") == true, result.refreshToken != nil else { throw FeishuAccountError.invalidReply }
                 updated = try await envelope(result, token: access, base: base, previous: raw)
                 guard active == sessionEpoch, operation == op, !Task.isCancelled else { return }
                 try await credential { try await self.effects.save(updated) }
@@ -644,13 +721,12 @@ final class FeishuAccountClient: FeishuConversationTransport, FeishuSendingTrans
             sessionEpoch += 1
             session = access; origin = base; profile = result.profile; targetIDs = result.targetIds
             remember(updated, result: result)
+            status = ""
+            if let fallbackReason { await recordFailure(fallbackReason) }
             bindDiscovery()
         } catch {
             guard active == sessionEpoch, operation == op, !Task.isCancelled else { return }
-            if case FeishuAccountError.rejected = error { await expireSession() }
-            status = (error is FeishuAccountError && { if case FeishuAccountError.rejected = error { return true }; return false }())
-                ? L("飞书登录已失效，请重新登录。", "Feishu sign-in expired. Please sign in again.")
-                : L("暂时无法恢复登录，凭据已保留，将自动重试。", "Sign-in temporarily unavailable. Credentials retained; will retry.")
+            await recordFailure(Self.sessionFailure(error))
         }
     }
 

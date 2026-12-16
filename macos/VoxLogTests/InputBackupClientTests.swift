@@ -129,7 +129,23 @@ final class InputBackupClientTests: XCTestCase {
         renewal.ensureCredential = { false }
         try renewal.enqueue(eventID: "renewal-event", text: "test", configuration: config)
         await renewal.flush(configuration: config)
-        XCTAssertEqual(renewal.holdReason, .renewalFailed, "a failed renewal is no longer silent")
+        XCTAssertEqual(renewal.holdReason, .renewalRetrying(nil), "a failed renewal is no longer silent")
+        XCTAssertFalse(renewal.holdReason!.needsAction, "a renewal being retried does not ask the user to sign in")
+
+        // The account decides: sign in again only without a session.
+        renewal.credentialHold = { .renewalRetrying(.refused(status: 503, code: "MEMBERSHIP_CHECK_UNAVAILABLE")) }
+        await renewal.flush(configuration: config)
+        XCTAssertEqual(renewal.holdReason, .renewalRetrying(.refused(status: 503, code: "MEMBERSHIP_CHECK_UNAVAILABLE")))
+        XCTAssertTrue(renewal.holdReason!.label.contains("成员资格") || renewal.holdReason!.label.contains("membership"))
+        renewal.credentialHold = { .renewalStopped(422) }
+        await renewal.flush(configuration: config)
+        XCTAssertEqual(renewal.holdReason, .renewalStopped(422))
+        XCTAssertTrue(renewal.holdReason!.needsAction)
+        XCTAssertEqual(renewal.pendingCount, 1)
+        renewal.credentialHold = { .signInExpired }
+        await renewal.flush(configuration: config)
+        XCTAssertEqual(renewal.holdReason, .signInExpired)
+        XCTAssertTrue(renewal.holdReason!.needsAction)
     }
 
     func testASuccessfulSendClearsTheHoldReason() async throws {
@@ -152,7 +168,12 @@ final class InputBackupClientTests: XCTestCase {
     }
 
     func testEveryHoldReasonHasBilingualTextWithAnAction() {
-        let all: [InputBackupHoldReason] = [.signInExpired, .renewalFailed, .credentialMissing, .targetDenied, .backupDisabled,
+        let all: [InputBackupHoldReason] = [.signInExpired, .renewalRetrying(nil), .renewalRetrying(.unavailable),
+                                            .renewalRetrying(.refused(status: 503, code: "MEMBERSHIP_CHECK_UNAVAILABLE")),
+                                            .renewalRetrying(.refused(status: 429, code: "RENEWAL_RATE_LIMIT")),
+                                            .renewalRetrying(.refused(status: 500, code: nil)),
+                                            .renewalStopped(404), .renewalStopped(422), .renewalStopped(403), .renewalStopped(nil),
+                                            .credentialMissing, .targetDenied, .backupDisabled,
                                             .serverUnconfirmed(500), .unreachable, .queueFull, .localStorage, .awaitingCheck, .deliveryBlocked]
         for reason in all {
             XCTAssertTrue(reason.label.contains(" · "), "\(reason) names what to do")
