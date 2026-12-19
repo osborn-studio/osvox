@@ -3,18 +3,6 @@ import XCTest
 
 @MainActor
 final class AppStateTests: XCTestCase {
-    func testComposerFinalizationKeepsPolishFailureDistinctFromRecognitionCompletion() {
-        let appState = AppState()
-        appState.cancel()
-        appState.finalize(text: "raw draft", outcome: .retainedInComposer, polish: .failed)
-        XCTAssertEqual(appState.barPhase, .done)
-        XCTAssertEqual(appState.transcriptionText, "raw draft")
-        XCTAssertEqual(appState.lastPolishOutcome, .failed)
-
-        appState.finalize(text: "polished draft", outcome: .retainedInComposer, polish: .succeeded)
-        XCTAssertEqual(appState.lastPolishOutcome, .succeeded)
-        XCTAssertEqual(appState.transcriptionText, "polished draft")
-    }
 
     func testStartRecordingTransitionsToPreparing() {
         let appState = AppState()

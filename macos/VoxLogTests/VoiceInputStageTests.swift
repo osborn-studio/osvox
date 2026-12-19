@@ -57,6 +57,17 @@ final class VoiceInputStageTests: XCTestCase {
         XCTAssertEqual(VoiceTranscriptDiff.changedWordCount(raw: "same", final: "same"), 0)
     }
 
+    func testDraftsBypassRecognitionPolishEvenOnCrossModeStop() {
+        let mode = ProcessingMode.formalWriting
+        for destination in [RecognitionOutputDestination.composer, .feishuDraft(UUID())] {
+            let capture = destination.recognitionMode(for: mode, provider: .volcano)
+            XCTAssertEqual(capture.id, ProcessingMode.directId)
+            XCTAssertTrue(capture.prompt.isEmpty)
+        }
+        let system = RecognitionOutputDestination.systemInput
+        XCTAssertEqual(system.recognitionMode(for: mode, provider: .volcano), mode)
+    }
+
     func testDraftsDoNotEnterGenericHistory() {
         XCTAssertFalse(RecognitionOutputDestination.composer.persistsGenericHistory)
         XCTAssertFalse(RecognitionOutputDestination.feishuDraft(UUID()).persistsGenericHistory)

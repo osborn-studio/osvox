@@ -73,7 +73,7 @@ enum RecognitionEvent: Sendable {
     case error(Error)
     case completed
     case processingResult(text: String)
-    case finalized(text: String, injection: InjectionOutcome, polish: PolishOutcome = .notRequested)
+    case finalized(text: String, injection: InjectionOutcome)
     case feishuDraftFinalized(id: UUID, text: String)
     indirect case feishuDraftEvent(id: UUID, event: RecognitionEvent)
 }

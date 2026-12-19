@@ -305,7 +305,6 @@ final class AppState {
     var availableModes: [ProcessingMode]
     var feedbackMessage: String = L("已完成", "Done")
     var processingFinishTime: Date?
-    var lastPolishOutcome: PolishOutcome = .notRequested
     var voiceTargetAgentID: String = "osborn_pa"
     var voiceTargetAgentName: String = "osbornpa"
     var isQwen3OnlyMode: Bool {
@@ -462,7 +461,7 @@ final class AppState {
         segments = [TranscriptionSegment(text: result, isConfirmed: true)]
     }
 
-    func finalize(text: String, outcome: InjectionOutcome, polish: PolishOutcome = .notRequested) {
+    func finalize(text: String, outcome: InjectionOutcome) {
         // Ignore stale finalization only when a new recording has already started.
         // A stale .finalized from a previous session's detached task must not
         // overwrite a new recording that has already started.
@@ -475,7 +474,6 @@ final class AppState {
             return
         }
         segments = [TranscriptionSegment(text: text, isConfirmed: true)]
-        lastPolishOutcome = polish
         showDone(message: outcome.completionMessage)
     }
 

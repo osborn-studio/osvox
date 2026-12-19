@@ -15,14 +15,12 @@ struct ChatInputBar: View {
     @State private var voiceSessionTask: Task<Void, Never>?
     @State private var ownsVoiceSession = false
     @State private var voiceInputPrefix = ""
-    @State private var rawTranscript = ""
     @State private var voiceStartedAt: Date?
     @State private var firstTranscriptLatency: TimeInterval?
     @State private var fixedWordCount = 0
     @State private var voiceError: String?
-    @State private var polishState = ComposerPolishState()
+    @State private var polishState: ComposerPolishState = .draft
     @State private var polishTask: Task<Void, Never>?
-    @State private var polishMode: ProcessingMode?
     @State private var inputRenderID = UUID()
     @State private var inputGeneration = UUID()
 
@@ -35,6 +33,14 @@ struct ChatInputBar: View {
         .frame(height: composerHeight + 20)
         .frame(minWidth: 0, maxWidth: .infinity)
         .animation(accessibilityReduceMotion ? nil : TF.springSnappy, value: voiceState.stage)
+        .onChange(of: textInput) {
+            if textInput.isEmpty && voiceState.stage == .finalized {
+                polishState = .draft
+                voiceError = nil
+                firstTranscriptLatency = nil
+                voiceState.reset()
+            }
+        }
         .onChange(of: appState.transcriptionText) {
             syncTranscriptFromAppState()
         }
@@ -144,11 +150,11 @@ struct ChatInputBar: View {
                     .foregroundStyle(TF.danger)
                     .lineLimit(2)
             }
-            if polishState.needsRetry {
+            if polishState == .failed {
                 Button(L("重试润色", "Retry polish"), action: startPolishing)
                     .buttonStyle(.plain)
-                    .foregroundStyle(TF.accent)
                     .font(.system(size: 11, weight: .semibold))
+                    .fixedSize()
                     .disabled(!hasText)
             }
         }
@@ -235,15 +241,13 @@ struct ChatInputBar: View {
         guard let delegate = AppDelegate.shared else { return }
         onDraftStart()
         voiceInputPrefix = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        rawTranscript = ""
         voiceStartedAt = Date()
         firstTranscriptLatency = nil
         fixedWordCount = 0
         voiceError = nil
         polishTask?.cancel()
         polishTask = nil
-        polishState = ComposerPolishState()
-        polishMode = ComposerPolishState.processingMode(for: appState.currentMode)
+        polishState = .draft
         ownsVoiceSession = true
         inputGeneration = UUID()
         let generation = inputGeneration
@@ -260,7 +264,7 @@ struct ChatInputBar: View {
                   inputGeneration == generation,
                   isCapturing else { return }
             await delegate.session.startRecording(
-                mode: polishMode ?? .formalWriting,
+                mode: .direct,
                 outputDestination: .composer
             )
             if Task.isCancelled || inputGeneration != generation {
@@ -274,7 +278,6 @@ struct ChatInputBar: View {
         guard let delegate = AppDelegate.shared else { return }
         guard isCapturing || (autoTriggered && voiceState.stage == .processing) else { return }
         voiceState.beginProcessing()
-        polishState.beginProcessing()
         voiceSamplerTask?.cancel()
         voiceSamplerTask = nil
         voiceSessionTask?.cancel()
@@ -286,11 +289,11 @@ struct ChatInputBar: View {
                 await delegate.session.stopRecording()
             case .starting:
                 await delegate.session.cancelRecording()
-                polishState = ComposerPolishState()
+                polishState = .draft
                 voiceState.reset()
                 ownsVoiceSession = false
             case .idle:
-                polishState = ComposerPolishState()
+                polishState = .draft
                 voiceState.reset()
                 ownsVoiceSession = false
                 appState.cancel()
@@ -334,29 +337,26 @@ struct ChatInputBar: View {
     private func resetInputAfterSend() {
         textInput = ""
         voiceInputPrefix = ""
-        rawTranscript = ""
+        firstTranscriptLatency = nil
         fixedWordCount = 0
         voiceError = nil
         polishTask?.cancel()
         polishTask = nil
-        polishMode = nil
-        polishState = ComposerPolishState()
+        polishState = .draft
         inputRenderID = UUID()
         inputGeneration = UUID()
         voiceState.reset()
         ownsVoiceSession = false
         voiceSessionTask?.cancel()
         voiceSessionTask = nil
-        appState.cancel()
     }
 
     private func handleEscape() {
-        guard let delegate = AppDelegate.shared else { return }
         switch voiceState.stage {
         case .listening, .counting, .processing:
             polishTask?.cancel()
             polishTask = nil
-            polishState = ComposerPolishState()
+            polishState = .draft
             voiceError = nil
             voiceSamplerTask?.cancel()
             voiceSamplerTask = nil
@@ -364,15 +364,17 @@ struct ChatInputBar: View {
             voiceSessionTask = nil
             inputGeneration = UUID()
             voiceState.reset()
+            guard ownsVoiceSession, let delegate = AppDelegate.shared else { return }
             ownsVoiceSession = false
             appState.cancel()
             Task { await delegate.session.cancelRecording() }
         case .finalized:
             inputGeneration = UUID()
-            polishState = ComposerPolishState()
+            if case .preview(let original, let preview) = polishState, textInput == preview {
+                textInput = original
+            }
+            polishState = .draft
             voiceError = nil
-            textInput = voiceInputPrefix
-            rawTranscript = ""
             voiceState.reset()
             inputRenderID = UUID()
         case .idle:
@@ -405,14 +407,11 @@ struct ChatInputBar: View {
 
         switch voiceState.stage {
         case .listening, .counting:
-            rawTranscript = transcript
             if firstTranscriptLatency == nil, let voiceStartedAt {
                 firstTranscriptLatency = Date().timeIntervalSince(voiceStartedAt)
             }
             textInput = composedInput(prefix: voiceInputPrefix, voiceText: transcript)
-        case .finalized:
-            applyFinalTranscript(transcript)
-        case .idle, .processing:
+        case .idle, .processing, .finalized:
             break
         }
     }
@@ -430,44 +429,33 @@ struct ChatInputBar: View {
             let finalText = appState.transcriptionText
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !finalText.isEmpty else {
-                polishState = ComposerPolishState()
+                polishState = .draft
                 voiceState.reset()
                 ownsVoiceSession = false
                 return
             }
-            applyFinalTranscript(finalText)
-            voiceState.finalize()
             ownsVoiceSession = false
-            polishState.recordCompletion(text: textInput, outcome: appState.lastPolishOutcome)
-            if polishState.needsRetry {
-                voiceError = L("润色未完成，草稿已保留，请重试。", "Polish failed. Draft preserved; retry to continue.")
-            } else if appState.lastPolishOutcome == .notRequested {
-                startPolishing()
-            }
+            textInput = composedInput(prefix: voiceInputPrefix, voiceText: finalText)
+            startPolishing()
         case .error:
             voiceError = appState.feedbackMessage
-            polishState = ComposerPolishState()
+            polishState = .draft
             voiceState.reset()
             ownsVoiceSession = false
             voiceSamplerTask?.cancel()
             voiceSamplerTask = nil
         case .hidden:
             if voiceState.stage == .processing && appState.transcriptionText.isEmpty {
-                polishState = ComposerPolishState()
+                polishState = .draft
                 voiceState.reset()
                 ownsVoiceSession = false
             }
         }
     }
 
-    private func applyFinalTranscript(_ finalText: String) {
-        fixedWordCount = rawTranscript.isEmpty
-            ? 0
-            : VoiceTranscriptDiff.changedWordCount(raw: rawTranscript, final: finalText)
-        let update = {
-            textInput = composedInput(prefix: voiceInputPrefix, voiceText: finalText)
-            inputRenderID = UUID()
-        }
+    private func showPreview(_ preview: String, original: String) {
+        fixedWordCount = VoiceTranscriptDiff.changedWordCount(raw: original, final: preview)
+        let update = { textInput = preview }
         if accessibilityReduceMotion {
             update()
         } else {
@@ -482,55 +470,63 @@ struct ChatInputBar: View {
     }
 
     private func startPolishing() {
-        guard hasText, !polishState.isProcessing else { return }
-        textInput = SnippetStorage.applyEffective(to: textInput)
-        let text = textInput
+        guard hasText, polishState.sendAction(for: textInput) == .polish else { return }
+        let original = textInput
         let generation = inputGeneration
-        let mode = polishMode ?? ComposerPolishState.processingMode(for: appState.currentMode)
-        polishMode = mode
+        let mode = ComposerPolishState.processingMode(in: appState.availableModes)
         voiceError = nil
-        polishState.beginProcessing()
+        polishState = .processing(original: original)
         voiceState.beginProcessing()
 
         polishTask = Task { @MainActor in
+            let result: String?
+            let failure: String?
             do {
-                guard let cfg = KeychainService.loadSelectedLLMConfig() else {
-                    throw NSError(domain: "VoxLog.Polish", code: 1, userInfo: [
-                        NSLocalizedDescriptionKey: L("请先配置润色模型的 API 凭证", "Configure LLM credentials first")
-                    ])
-                }
-                let provider = KeychainService.selectedLLMProvider
-                let client: any LLMClient = provider == .claude
-                    ? ClaudeChatClient() : DoubaoChatClient(provider: provider)
-                let context = await PromptContext.capture()
-                try Task.checkCancellation()
-                let result = try await client.process(
-                    text: text, prompt: context.expandContextVariables(mode.prompt), config: cfg.toLLMConfig()
-                )
-                let cleaned = result.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !cleaned.isEmpty else { throw LLMError.emptyResponse(nil) }
-                guard !Task.isCancelled, inputGeneration == generation else { return }
-                guard textInput == text else {
-                    // An externally replaced draft must not be overwritten or left busy.
-                    polishState.recordCompletion(text: textInput, outcome: .notRequested)
-                    voiceState.finalize()
-                    polishTask = nil
-                    return
-                }
-                textInput = cleaned
-                inputRenderID = UUID()
-                polishState.recordCompletion(text: cleaned, outcome: .succeeded)
-                voiceState.finalize()
-                polishTask = nil
+                result = try await polish(original, mode: mode)
+                failure = nil
             } catch {
-                guard !Task.isCancelled, inputGeneration == generation else { return }
-                polishState.recordCompletion(text: textInput, outcome: .failed)
-                voiceError = L("润色失败，草稿已保留：", "Polish failed. Draft preserved: ")
-                    + error.localizedDescription
+                result = nil
+                failure = error.localizedDescription
+            }
+            guard !Task.isCancelled, inputGeneration == generation else { return }
+            polishTask = nil
+            polishState.finish(currentText: textInput, result: result)
+            switch polishState {
+            case .preview(_, let preview):
+                showPreview(preview, original: original)
                 voiceState.finalize()
-                polishTask = nil
+            case .failed:
+                voiceError = failure ?? L("模型未返回文本", "The model returned no text")
+                voiceState.finalize()
+            case .draft, .processing:
+                voiceState.reset()
             }
         }
+    }
+
+    private func polish(_ original: String, mode: ProcessingMode) async throws -> String {
+        let provider = KeychainService.selectedLLMProvider
+        guard let cfg = KeychainService.loadLLMProviderConfig(for: provider) else {
+            throw NSError(domain: "VoxLog.Polish", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: L("请先配置润色模型的 API 凭证", "Configure LLM credentials first")
+            ])
+        }
+        let client: any LLMClient = provider == .claude
+            ? ClaudeChatClient() : DoubaoChatClient(provider: provider)
+        let prompt: String
+        if mode.prompt.contains("{selected}") || mode.prompt.contains("{clipboard}") {
+            let context = await PromptContext.capture()
+            prompt = context.expandContextVariables(mode.prompt)
+        } else {
+            prompt = mode.prompt
+        }
+        try Task.checkCancellation()
+        // Expand snippets once per attempt without mutating the retained draft.
+        return try await client.process(
+            text: SnippetStorage.applyEffective(to: original),
+            prompt: prompt,
+            config: cfg.toLLMConfig()
+        )
     }
 
     private var inputPlaceholder: String {
@@ -545,7 +541,7 @@ struct ChatInputBar: View {
     }
 
     private var voiceStageTitle: String {
-        if polishState.needsRetry { return L("润色失败", "Polish failed") }
+        if polishState == .failed { return L("润色失败", "Polish failed") }
         switch voiceState.stage {
         case .idle: return L("语音就绪", "Voice ready")
         case .listening:
@@ -554,7 +550,9 @@ struct ChatInputBar: View {
                 : L("正在聆听", "Listening")
         case .counting: return L("检测到停顿", "Pause detected")
         case .processing: return L("正在整理", "Polishing")
-        case .finalized: return L("转写已定稿", "Transcript finalized")
+        case .finalized:
+            return polishState.sendAction(for: textInput) == .send
+                ? L("润色预览", "Polish preview") : L("草稿已编辑", "Draft edited")
         }
     }
 
@@ -572,13 +570,16 @@ struct ChatInputBar: View {
         case .processing:
             return L("POLISHING · DICTIONARY", "POLISHING · DICTIONARY")
         case .finalized:
-            if polishState.needsRetry {
+            if polishState == .failed {
                 return L("草稿已保留 · 点击重试润色", "DRAFT PRESERVED · RETRY POLISH")
+            }
+            if polishState.sendAction(for: textInput) != .send {
+                return L("↩ 重新润色并预览", "↩ POLISH AND PREVIEW")
             }
             let latency = firstTranscriptLatency.map { " · \(Int($0 * 1_000))ms" } ?? ""
             return L(
-                "修正 \(fixedWordCount) 词 · ↩ 发送 · ESC 重录\(latency)",
-                "\(fixedWordCount) WORDS FIXED · ↩ SEND · ESC RE-RECORD\(latency)"
+                "修正 \(fixedWordCount) 词 · ↩ 发送 · ESC 撤销润色\(latency)",
+                "\(fixedWordCount) WORDS FIXED · ↩ SEND · ESC UNDO\(latency)"
             )
         }
     }

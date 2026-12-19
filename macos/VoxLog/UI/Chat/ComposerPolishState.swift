@@ -1,52 +1,47 @@
 import Foundation
 
-/// Recognition completion and successful LLM processing are separate facts.
-enum PolishOutcome: Equatable, Sendable {
-    case notRequested
-    case succeeded
+/// Only a successful preview of the current draft authorizes Send.
+enum ComposerPolishState: Equatable {
+    case draft
+    case processing(original: String)
     case failed
+    case preview(original: String, text: String)
 
-    init(required: Bool, processedText: String?) {
-        if !required {
-            self = .notRequested
-        } else if let processedText,
-                  !processedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            self = .succeeded
-        } else {
-            self = .failed
-        }
-    }
-}
-
-struct ComposerPolishState: Equatable {
     enum SendAction: Equatable {
         case send
         case polish
         case wait
     }
 
-    private var previewText: String?
-    private(set) var isProcessing = false
-    private(set) var needsRetry = false
-
-    static func processingMode(for selected: ProcessingMode) -> ProcessingMode {
-        selected.prompt.isEmpty ? .formalWriting : selected
-    }
-
-    mutating func beginProcessing() {
-        previewText = nil
-        isProcessing = true
-        needsRetry = false
-    }
-
-    mutating func recordCompletion(text: String, outcome: PolishOutcome) {
-        isProcessing = false
-        needsRetry = outcome == .failed
-        previewText = outcome == .succeeded && !text.isEmpty ? text : nil
+    /// The last global hotkey may have selected Quick Mode, Translation or a
+    /// command. Both typed and dictated drafts use the configured Voice Polish.
+    static func processingMode(in modes: [ProcessingMode]) -> ProcessingMode {
+        let fallback = ProcessingMode.formalWriting
+        return modes.first {
+            $0.id == fallback.id && !$0.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        } ?? fallback
     }
 
     func sendAction(for text: String) -> SendAction {
-        if isProcessing { return .wait }
-        return previewText == text ? .send : .polish
+        switch self {
+        case .processing: return .wait
+        case .preview(_, let preview) where preview == text: return .send
+        default: return .polish
+        }
+    }
+
+    /// A late response (including a failure) must not replace a different draft.
+    mutating func finish(currentText: String, result: String?) {
+        guard case .processing(let original) = self else { return }
+        guard currentText == original else {
+            self = .draft
+            return
+        }
+        guard let cleaned = result?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !cleaned.isEmpty else {
+            self = .failed
+            return
+        }
+        self = .preview(original: original, text: cleaned)
     }
 }
