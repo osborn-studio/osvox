@@ -15,6 +15,12 @@ enum RecognitionOutputDestination: Sendable, Equatable {
     case composer
     case feishuDraft(UUID)
 
+    // The composer owns its full draft, including any typed prefix. Keep it
+    // out of both session LLM paths and their 15-second raw-text fallback.
+    func recognitionMode(for mode: ProcessingMode, provider: ASRProvider) -> ProcessingMode {
+        self == .systemInput ? ASRProviderRegistry.resolvedMode(for: mode, provider: provider) : .direct
+    }
+
     var persistsGenericHistory: Bool { self == .systemInput }
 
     var isFeishuDraft: Bool { if case .feishuDraft = self { return true }; return false }
@@ -196,7 +202,7 @@ actor RecognitionSession {
         let provider = KeychainService.selectedASRProvider
         activeProvider = provider
 
-        let effectiveMode = outputDestination.isFeishuDraft ? .direct : ASRProviderRegistry.resolvedMode(for: mode, provider: provider)
+        let effectiveMode = outputDestination.recognitionMode(for: mode, provider: provider)
         sessionGeneration &+= 1
         let myGeneration = sessionGeneration
 
@@ -447,8 +453,7 @@ actor RecognitionSession {
 
     /// Switch the processing mode before stopping. Used for cross-mode hotkey stops.
     func switchMode(to mode: ProcessingMode) {
-        guard !outputDestination.isFeishuDraft else { return }
-        currentMode = ASRProviderRegistry.resolvedMode(for: mode, provider: activeProvider)
+        currentMode = outputDestination.recognitionMode(for: mode, provider: activeProvider)
     }
 
     // MARK: - Stop
@@ -633,7 +638,7 @@ actor RecognitionSession {
             var llmFailed = false
 
             // Apply snippet replacements before LLM (e.g. "我的邮箱" → actual email)
-            if !frozenDestination.isFeishuDraft { finalText = SnippetStorage.applyEffective(to: finalText) }
+            if frozenDestination == .systemInput { finalText = SnippetStorage.applyEffective(to: finalText) }
 
             // LLM post-processing: prefer early result (fired at stop time),
             // fall back to synchronous call for very short recordings where

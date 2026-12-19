@@ -21,6 +21,23 @@ final class ChatInputBarSourceTests: XCTestCase {
         XCTAssertFalse(source.contains("@State private var isRecording"))
     }
 
+    func testCompletedVoiceTurnStartsAPreviewInsteadOfSending() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("VoxLog/UI/Chat/ChatInputBar.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "case .done:")).upperBound
+        let end = try XCTUnwrap(source[start...].range(of: "case .error:")).lowerBound
+        let completion = source[start..<end]
+
+        XCTAssertTrue(completion.contains("composedInput(prefix: voiceInputPrefix, voiceText: finalText)"))
+        XCTAssertTrue(completion.contains("startPolishing()"))
+        XCTAssertFalse(completion.contains("sendCurrentText()"))
+        XCTAssertFalse(source.contains("appState.currentMode"))
+        XCTAssertFalse(source.contains("hasPolished"))
+    }
+
     func testChatInputSupportsShiftEnterNewlineAndEnterSubmit() throws {
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
