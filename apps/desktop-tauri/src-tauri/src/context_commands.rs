@@ -5,7 +5,7 @@
 //! an identity, a token or a delivery state. The service is configured only
 //! from Rust (sign-in, T24a; DPAPI key provider, T07b); until then every
 //! command answers `not-configured`.
-use crate::context_account::{discover_for, AccountError, AccountSlot, ConversationKind};
+use crate::context_account::{AccountError, AccountSlot, ConversationKind};
 use crate::context_delivery::{BackupPayload, DeliveryState, ProjectSnapshot};
 use crate::context_journal::{DispatchPhase, JournalError, RecoveryAction};
 use crate::context_policy::{Next, Stop, UserAction};
@@ -25,7 +25,7 @@ pub const RECORD_EVENT: &str = "vox-agent://context-record";
 /// record has at most one, sleeps included.
 #[derive(Default)]
 pub struct ContextState {
-    account: AccountSlot<NativeSecretStore>,
+    pub(crate) account: AccountSlot<NativeSecretStore>,
     drivers: Arc<Mutex<HashSet<String>>>,
     /// The Context server, set once by Rust at startup; never from IPC.
     endpoint: OnceLock<ContextEndpoint>,
@@ -628,7 +628,7 @@ pub async fn context_conversations(
     weekly: State<'_, crate::context_weekly_commands::WeeklyState>,
 ) -> Result<ConversationsDto, AccountError> {
     let service = state.service().map_err(|_| AccountError::NotSignedIn)?;
-    match discover_for(&service).await {
+    match state.account.discover_conversations(&service).await {
         Ok(found) => Ok(ConversationsDto {
             conversations: found
                 .conversations

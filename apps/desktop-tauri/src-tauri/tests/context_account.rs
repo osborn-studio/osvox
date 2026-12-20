@@ -598,3 +598,56 @@ fn a_store_that_cannot_save_leaves_no_account() {
     assert!(slot.current().is_none());
     assert_eq!(slot.display_name(), None);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_same_owner_sign_in_cannot_reuse_discovery_or_outbox_after_account_end() {
+    use vox_agent_desktop_tauri_lib::context_conversation_desk::DeskError;
+
+    let (_, body) = fixture_case("list");
+    let (origin, _) = server(vec![route("GET /v1/conversations ", "200 OK", &body)]);
+    let endpoint = ContextEndpoint::parse(&origin).unwrap();
+    let slot = AccountSlot::default();
+    let store = MemoryStore::default();
+    let login = || {
+        let mut identity = signed(ACTOR, TOKEN_A);
+        identity.principal = PrincipalKey::new(&endpoint, "default-org", ACTOR, 1).unwrap();
+        let ticket = slot.begin_sign_in().unwrap();
+        slot.publish(&ticket, endpoint.clone(), identity, store.clone())
+            .unwrap();
+        slot.current().unwrap()
+    };
+
+    let mut service = login();
+    for explicit in [true, false] {
+        slot.discover_conversations(&service).await.unwrap();
+        slot.desk().send(&*service, DM, "previous draft").unwrap();
+
+        // Pause a second refresh exactly after its response and lease check.
+        let ticket = slot.desk().begin_discovery();
+        let (lease, _) = service.credentials().unwrap();
+        assert!(service.still_current(&lease));
+        if explicit {
+            slot.end(|| store.clone());
+        } else {
+            slot.end_if(&service);
+        }
+        let new = login();
+        assert!(!slot.desk().allow(
+            &*service,
+            &lease,
+            &lease.principal().scope(),
+            ticket,
+            [(DM.into(), true)]
+        ));
+        assert_eq!(
+            slot.discover_conversations(&service).await.err(),
+            Some(AccountError::Cancelled)
+        );
+        assert!(slot.desk().outbox(&*new, DM).unwrap().is_empty());
+        assert_eq!(
+            slot.desk().send(&*new, DM, "new").err(),
+            Some(DeskError::NotAllowed)
+        );
+        service = new;
+    }
+}

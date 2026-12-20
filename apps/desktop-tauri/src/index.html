@@ -636,6 +636,29 @@
               <ul id="context-conversations" class="context-conversations" aria-labelledby="context-conversations-title"></ul>
               <p id="context-conversations-note" class="inspector-copy" role="status" aria-live="polite"></p>
             </section>
+            <section class="inspector-section" id="conversation-section" aria-labelledby="conversation-title" hidden>
+              <div class="section-heading"><h3 id="conversation-title">Conversation</h3><button id="conversation-close" class="text-button" type="button" data-i18n="conversation.close">Close</button></div>
+              <p id="conversation-meta" class="inspector-copy"></p>
+              <p id="conversation-coverage" class="inspector-copy conversation-coverage" role="note"></p>
+              <p class="inspector-copy" data-i18n="conversation.clearNotice">Messages clear when you collapse this panel, hide the window or sign out. Drafts stay until sign-out.</p>
+              <button id="conversation-show" class="text-button" type="button" data-i18n="conversation.show" hidden>Show messages</button>
+              <button id="conversation-load-earlier" class="text-button" type="button" data-i18n="conversation.loadEarlier" hidden>Load earlier messages</button>
+              <ol id="conversation-timeline" class="conversation-timeline" aria-labelledby="conversation-title"></ol>
+              <p id="conversation-empty" class="inspector-copy" hidden data-i18n="conversation.empty">No messages you may read yet.</p>
+              <p id="conversation-all-loaded" class="inspector-copy" hidden data-i18n="conversation.allLoaded">All messages you may read are shown.</p>
+              <h4 id="conversation-outbox-title" class="conversation-subheading" hidden data-i18n="conversation.outboxTitle">Sent from this device</h4>
+              <ul id="conversation-outbox" class="conversation-timeline" aria-labelledby="conversation-outbox-title"></ul>
+              <label class="field"><span data-i18n="conversation.draftLabel">Message (sent only when you press Send)</span><textarea id="conversation-draft" rows="3"></textarea></label>
+              <div class="conversation-actions">
+                <button id="conversation-send" class="button quiet" type="button">Send</button>
+                <button id="conversation-dictate" class="button quiet conversation-dictate" type="button" aria-pressed="false">Dictate into draft</button>
+                <button id="conversation-cancel-dictation" class="text-button" type="button" hidden data-i18n="conversation.cancelDictation">Cancel dictation</button>
+              </div>
+              <p id="conversation-voice-status" class="inspector-copy" role="status" aria-live="polite"></p>
+              <p id="conversation-status" class="inspector-copy" role="status" aria-live="polite"></p>
+              <h4 id="conversation-recovered-title" class="conversation-subheading" hidden data-i18n="conversation.recoveredTitle">Recovered drafts</h4>
+              <ul id="conversation-recovered" class="conversation-timeline" aria-labelledby="conversation-recovered-title"></ul>
+            </section>
             <section class="inspector-section">
               <div class="section-heading"><h3 data-i18n="delivery.title">Delivery</h3><span id="context-session-status" class="badge neutral" role="status">Checking</span></div>
               <label class="field"><span data-i18n="delivery.destination">Destination</span><select id="context-destination" disabled></select></label>

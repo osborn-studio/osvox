@@ -6,8 +6,10 @@
 // - start/stop/cancel take effect synchronously when called (before the
 //   caller awaits anything), so a late operation can never act on a newer
 //   session;
-// - a capture belongs to its owner ("hotkey" or "ui"); only that owner, or
-//   the explicit Stop control ("any"), can stop it;
+// - a capture belongs to its owner ("hotkey", "ui" or "draft", the
+//   conversation dictation); only that owner, or the explicit Stop control
+//   ("any"), can stop it, and the Stop control leaves a draft dictation to
+//   its own panel;
 // - a release or Esc while the microphone is still starting is remembered,
 //   and the session is cancelled in Rust as soon as it exists;
 // - Esc while the audio is being finalized marks the result cancelled: the
@@ -37,7 +39,11 @@ export function createCaptureController({ invoke, fallback }) {
     return (async () => {
       let status = null;
       try {
-        status = await invoke("start_native_capture", { deviceName: options.deviceName ?? null, owner });
+        // Rust knows the hotkey and the window; every page owner is the window.
+        status = await invoke("start_native_capture", {
+          deviceName: options.deviceName ?? null,
+          owner: owner === "hotkey" ? "hotkey" : "ui",
+        });
         current.id = status.sessionId;
         current.mode = "native";
       } catch (error) {
@@ -71,7 +77,11 @@ export function createCaptureController({ invoke, fallback }) {
   }
 
   function owns(owner) {
-    return session && (owner === "any" || session.owner === owner);
+    if (!session) return false;
+    // The Stop control would route the audio to the voice pipeline; a draft
+    // dictation is stopped (or cancelled) from its own panel only.
+    if (owner === "any") return session.owner !== "draft";
+    return session.owner === owner;
   }
 
   function stop(owner) {

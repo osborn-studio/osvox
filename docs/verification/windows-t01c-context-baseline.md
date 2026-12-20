@@ -26,7 +26,7 @@ deliberately different on Windows.
 | `v1/context-private-events` | readback in `context_private.rs` | PARTIAL | T18a/T18b; journal waits for T07b |
 | `v1/context-private-reference-check` | `PrivateService::reference_check`, weekly copy gate | PARTIAL | T22; journal waits for T07b |
 | `v1/context-private-authorization` | not called | GAP | Windows learns refusal from the private calls themselves; a preflight like macOS's is a follow-up for the private panel |
-| `v1/conversations` | `context_account.rs` discovery; `context_conversation.rs` history, text send, receipts | PARTIAL | T24, T25 (Rust core); conversation timeline UI and T27 wiring are a GAP |
+| `v1/conversations` | `context_account.rs` discovery; `context_conversation_desk.rs` history, text send, receipts; right-panel timeline and composer | PARTIAL | T24, T25, T25-ui, T27; the outbox is kept in memory only until encrypted persistence (T07b) |
 | `v1/auth/feishu/begin` | `context_login.rs` | PASS | T24a, T24 |
 | `v1/auth/feishu/browser` | `context_login.rs` (browser URL check) | PASS | T24a |
 | `v1/auth/feishu/redeem` | `context_login.rs` loopback completion | PASS | T24a |
@@ -44,8 +44,8 @@ The path families above are extended at run time with these literal segments
 | macOS operation | Windows | Status | Evidence / gap |
 |---|---|---|---|
 | `GET v1/input-backups/{eventId}` | `context_wire.rs` read-back | PASS | T04 |
-| `GET` / `POST v1/conversations/{id}/messages` | `context_conversation.rs` `fetch_history` / `post_text` | PARTIAL | T25 core; no conversation UI |
-| `GET v1/conversations/{id}/receipts/{eventId}` | `context_conversation.rs` `get_receipt` | PARTIAL | T25 core; no conversation UI |
+| `GET` / `POST v1/conversations/{id}/messages` | `context_conversation_desk.rs` open/more and send | PARTIAL | T25, T25-ui; unsent text is lost on restart until T07b |
+| `GET v1/conversations/{id}/receipts/{eventId}` | `context_conversation_desk.rs` drive (receipt polling) | PASS | T25, T25-ui |
 | `GET` / `PUT v1/context-private/{id}` | `context_private_service.rs` get, `context_private.rs` edit | PARTIAL | T19, T20; journal waits for T07b |
 | `POST v1/context-private/{id}/withdraw` | `context_private.rs` withdraw | PARTIAL | T20; journal waits for T07b |
 | `GET v1/context-private-events/{eventId}` | `context_private.rs` create readback | PARTIAL | T18a; journal waits for T07b |
@@ -57,7 +57,7 @@ The path families above are extended at run time with these literal segments
 |---|---|---|---|
 | `backupGroup` | "Open Context Flow" default target (`#target-group`) | PASS | T11–T14 |
 | `agent(String)` | collapsible agent roster (`#target-coordinator`, `#agent-targets`) | PASS | T11; agent execution needs the engine (T29) |
-| `feishu(String)` | conversations listed in the right panel, not selectable as a sidebar target | GAP | conversation timeline + composer (with T27 voice drafts) |
+| `feishu(String)` | conversations open from the right-panel list into a timeline + composer (with T27 voice drafts) | PARTIAL | T25-ui, T27; not a sidebar target |
 
 ## Sidebar labels
 

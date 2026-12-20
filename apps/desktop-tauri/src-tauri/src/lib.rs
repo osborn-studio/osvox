@@ -5,6 +5,8 @@ mod commands;
 pub mod context_account;
 pub mod context_commands;
 pub mod context_conversation;
+pub mod context_conversation_commands;
+pub mod context_conversation_desk;
 pub mod context_delivery;
 pub mod context_journal;
 pub mod context_keys;
@@ -259,6 +261,13 @@ pub fn run() {
             context_weekly_commands::context_weekly_edit,
             context_weekly_commands::context_weekly_copy,
             context_weekly_commands::context_weekly_clear,
+            context_conversation_commands::context_conversation_open,
+            context_conversation_commands::context_conversation_more,
+            context_conversation_commands::context_conversation_close,
+            context_conversation_commands::context_conversation_send,
+            context_conversation_commands::context_conversation_retry,
+            context_conversation_commands::context_conversation_outbox,
+            context_conversation_commands::context_conversation_dismiss,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Vox Agent Desktop Tauri shell");

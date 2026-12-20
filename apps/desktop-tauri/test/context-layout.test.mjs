@@ -165,6 +165,8 @@ test("T23b: private notes and the weekly draft clear on inspector collapse, hidd
   const clear = ui.slice(ui.indexOf("function clearPrivateSide"), ui.indexOf("\n  }\n", ui.indexOf("function clearPrivateSide")));
   assert.match(clear, /privatePanel\?\.clear\(\)/);
   assert.match(clear, /weeklyPanel\?\.clear\(\)/);
+  assert.match(clear, /conversationPanel\?\.hide\(\)/, "shown conversation messages go with them (T25-ui)");
+  assert.match(clearBody, /conversationPanel\.clear\(\)/, "sign-out drops conversation drafts too");
 });
 
 test("blur and collapse never clear team drafts or delete records", () => {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-context-conversation-send"
+description = "Enables the context_conversation_send command without any pre-configured scope."
+commands.allow = ["context_conversation_send"]
+
+[[permission]]
+identifier = "deny-context-conversation-send"
+description = "Denies the context_conversation_send command without any pre-configured scope."
+commands.deny = ["context_conversation_send"]

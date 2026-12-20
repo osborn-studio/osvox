@@ -57,8 +57,11 @@ export function signOutMessage(result, lang) {
   return t(result.serverConfirmed ? "account.signedOutDone" : "account.signedOutLocalOnly", lang);
 }
 
-/** Conversations as list items: name, kind and capability as words. */
-export function renderConversations(doc, list, conversations, lang) {
+/**
+ * Conversations as list items: name, kind and capability as words. With
+ * `onSelect`, each one is a button (pressed when selected) that opens it.
+ */
+export function renderConversations(doc, list, conversations, lang, { selectedId = null, onSelect = null } = {}) {
   list.replaceChildren(
     ...conversations.map((conversation) => {
       const item = doc.createElement("li");
@@ -71,7 +74,18 @@ export function renderConversations(doc, list, conversations, lang) {
         t(conversation.kind === "personal" ? "conversations.personal" : "conversations.group", lang),
         t(conversation.canSend ? "conversations.canSend" : "conversations.viewOnly", lang),
       ].join(" · ");
-      item.append(name, detail);
+      if (!onSelect) {
+        item.append(name, detail);
+        return item;
+      }
+      const pick = doc.createElement("button");
+      pick.type = "button";
+      pick.className = "conversation-pick";
+      pick.setAttribute("aria-pressed", String(conversation.id === selectedId));
+      const id = conversation.id;
+      pick.addEventListener("click", () => onSelect(id));
+      pick.append(name, detail);
+      item.append(pick);
       return item;
     }),
   );

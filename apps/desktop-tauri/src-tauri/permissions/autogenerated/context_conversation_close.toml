@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-context-conversation-close"
+description = "Enables the context_conversation_close command without any pre-configured scope."
+commands.allow = ["context_conversation_close"]
+
+[[permission]]
+identifier = "deny-context-conversation-close"
+description = "Denies the context_conversation_close command without any pre-configured scope."
+commands.deny = ["context_conversation_close"]

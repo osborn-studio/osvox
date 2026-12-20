@@ -6,6 +6,7 @@ import { createPaneController, paneForShortcut } from "./layout.js";
 import { readLanguage, t, translateStatic, writeLanguage } from "./i18n.js";
 import { createPrivatePanel } from "./private-panel.js";
 import { createWeeklyPanel } from "./weekly-panel.js";
+import { createConversationPanel } from "./conversation-panel.js";
 import { composerMessage } from "./status-copy.js";
 import { COORDINATOR_TARGET, GROUP_TARGET, agentTarget, sameTarget } from "./targets.js";
 import {
@@ -20,11 +21,19 @@ import {
 } from "./timeline.js";
 
 export const RECORD_EVENT = "vox-agent://context-record";
+export const OUTBOX_EVENT = "vox-agent://context-outbox";
+
+/** Without a voice pipeline (tests, no Tauri) dictation is refused. */
+const NO_VOICE = Object.freeze({
+  capture: { start: async () => ({ ok: false, reason: "failed" }), stop: async () => null, cancel: async () => false, phase: () => "idle", active: () => null },
+  transcribe: async () => "",
+  onDictation: () => {},
+});
 
 const byId = (doc, id) => doc.getElementById(id);
 const EVENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-export function initContextUi({ document: doc, invoke, listen, storage, onAgentSubmit }) {
+export function initContextUi({ document: doc, invoke, listen, storage, onAgentSubmit, voice = NO_VOICE }) {
   const el = {
     root: doc.querySelector(".cockpit"),
     sidebar: doc.querySelector(".sidebar"),
@@ -88,9 +97,13 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   // private mutations stay.
   let privatePanel = null;
   let weeklyPanel = null;
+  let conversationPanel = null;
+  // T25-ui: shown conversation messages follow the same triggers; the
+  // conversation draft stays until sign-out.
   function clearPrivateSide() {
     privatePanel?.clear();
     weeklyPanel?.clear();
+    conversationPanel?.hide();
   }
 
   const panes = createPaneController({
@@ -142,6 +155,50 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       status: byId(doc, "weekly-status"),
     },
   });
+  conversationPanel = createConversationPanel({
+    doc,
+    invoke,
+    lang: () => lang,
+    capture: voice.capture,
+    transcribe: voice.transcribe,
+    onDictation: voice.onDictation,
+    onClose: renderConversationList,
+    el: {
+      section: byId(doc, "conversation-section"),
+      title: byId(doc, "conversation-title"),
+      meta: byId(doc, "conversation-meta"),
+      coverage: byId(doc, "conversation-coverage"),
+      close: byId(doc, "conversation-close"),
+      show: byId(doc, "conversation-show"),
+      loadEarlier: byId(doc, "conversation-load-earlier"),
+      timeline: byId(doc, "conversation-timeline"),
+      empty: byId(doc, "conversation-empty"),
+      allLoaded: byId(doc, "conversation-all-loaded"),
+      outboxTitle: byId(doc, "conversation-outbox-title"),
+      outbox: byId(doc, "conversation-outbox"),
+      draft: byId(doc, "conversation-draft"),
+      send: byId(doc, "conversation-send"),
+      dictate: byId(doc, "conversation-dictate"),
+      cancelDictation: byId(doc, "conversation-cancel-dictation"),
+      voiceStatus: byId(doc, "conversation-voice-status"),
+      status: byId(doc, "conversation-status"),
+      recoveredTitle: byId(doc, "conversation-recovered-title"),
+      recovered: byId(doc, "conversation-recovered"),
+    },
+  });
+  // One opaque value per sign-in: a voice draft started under one sign-in
+  // never lands after a sign-out, even if the same account signs in again.
+  let account = null;
+  let accountCounter = 0;
+  function bindAccount(signedIn) {
+    if (signedIn && !account) {
+      accountCounter += 1;
+      account = Object.freeze({ origin: "context", appId: "", tenantKey: "", userId: `sign-in-${accountCounter}` });
+    } else if (!signedIn) {
+      account = null;
+    }
+    conversationPanel.bindAccount(account);
+  }
   let target = GROUP_TARGET;
   let records = [];
   let summary = { configured: false, signedIn: false, destinations: [] };
@@ -513,10 +570,17 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     el.signIn.hidden = !view.signIn;
     el.signOut.hidden = !view.signOut;
     el.refreshConversations.disabled = !summary.signedIn;
+    bindAccount(Boolean(summary.signedIn));
   }
 
   function renderConversationList() {
-    renderConversations(doc, el.conversations, conversations, lang);
+    renderConversations(doc, el.conversations, conversations, lang, {
+      selectedId: conversationPanel.selectedId(),
+      onSelect: (id) => {
+        conversationPanel.select(id);
+        renderConversationList();
+      },
+    });
   }
 
   /** Rust opens the browser and owns the result; the page passes nothing. */
@@ -576,6 +640,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       const found = await invoke("context_conversations");
       if (ticket !== conversationTicket || epoch !== viewEpoch) return;
       conversations = found.conversations;
+      conversationPanel.setConversations(conversations);
       const omitted = found.omitted;
       setConversationsNote(
         conversations.length === 0
@@ -643,6 +708,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     }
   });
   listen(RECORD_EVENT, (event) => refreshRecord(event?.payload?.eventId));
+  listen(OUTBOX_EVENT, () => conversationPanel.outboxChanged());
   doc.defaultView?.addEventListener("blur", hideRevealed);
   doc.addEventListener?.("visibilitychange", () => {
     if (doc.visibilityState === "hidden") {
@@ -719,6 +785,7 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
     setConversationsNote(conversationsNote);
     privatePanel.render();
     weeklyPanel.render();
+    conversationPanel.render();
   }
 
   el.language.addEventListener("change", () => setLanguage(el.language.value));
@@ -738,6 +805,8 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
   function resetView() {
     hideRevealed();
     clearPrivateSide();
+    conversationPanel.clear();
+    account = null;
     viewEpoch += 1;
     latest.clear();
     catalogTicket += 1;
@@ -776,6 +845,8 @@ export function initContextUi({ document: doc, invoke, listen, storage, onAgentS
       }
     },
     selectAgent: (agent) => selectTarget(agentTarget(agent)),
+    /** The shared capture was ended by another control (T27 wiring). */
+    captureEnded: () => conversationPanel.captureEnded(),
     /** Clear drafts and visible records (sign-out or identity change). */
     clear: resetView,
   };

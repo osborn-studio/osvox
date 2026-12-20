@@ -363,6 +363,48 @@
           "markdownDescription": "Enables the context_check_record command without any pre-configured scope."
         },
         {
+          "description": "Enables the context_conversation_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-conversation-close",
+          "markdownDescription": "Enables the context_conversation_close command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_conversation_dismiss command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-conversation-dismiss",
+          "markdownDescription": "Enables the context_conversation_dismiss command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_conversation_more command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-conversation-more",
+          "markdownDescription": "Enables the context_conversation_more command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_conversation_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-conversation-open",
+          "markdownDescription": "Enables the context_conversation_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_conversation_outbox command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-conversation-outbox",
+          "markdownDescription": "Enables the context_conversation_outbox command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_conversation_retry command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-conversation-retry",
+          "markdownDescription": "Enables the context_conversation_retry command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the context_conversation_send command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-context-conversation-send",
+          "markdownDescription": "Enables the context_conversation_send command without any pre-configured scope."
+        },
+        {
           "description": "Enables the context_conversations command without any pre-configured scope.",
           "type": "string",
           "const": "allow-context-conversations",
@@ -931,6 +973,48 @@
           "type": "string",
           "const": "deny-context-check-record",
           "markdownDescription": "Denies the context_check_record command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_conversation_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-conversation-close",
+          "markdownDescription": "Denies the context_conversation_close command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_conversation_dismiss command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-conversation-dismiss",
+          "markdownDescription": "Denies the context_conversation_dismiss command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_conversation_more command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-conversation-more",
+          "markdownDescription": "Denies the context_conversation_more command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_conversation_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-conversation-open",
+          "markdownDescription": "Denies the context_conversation_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_conversation_outbox command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-conversation-outbox",
+          "markdownDescription": "Denies the context_conversation_outbox command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_conversation_retry command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-conversation-retry",
+          "markdownDescription": "Denies the context_conversation_retry command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the context_conversation_send command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-context-conversation-send",
+          "markdownDescription": "Denies the context_conversation_send command without any pre-configured scope."
         },
         {
           "description": "Denies the context_conversations command without any pre-configured scope.",
