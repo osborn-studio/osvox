@@ -6,6 +6,7 @@ use tauri::test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY};
 use tauri::webview::InvokeRequest;
 use tauri::{Manager, WebviewWindow};
 use vox_agent_desktop_tauri_lib::context_commands::{self, ContextState};
+use vox_agent_desktop_tauri_lib::context_conversation_commands;
 
 /// The app's own (local) origin: `http://tauri.localhost` on Windows,
 /// `tauri://localhost` elsewhere.
@@ -20,6 +21,13 @@ fn app() -> tauri::App<MockRuntime> {
         .invoke_handler(tauri::generate_handler![
             context_commands::context_quota,
             context_commands::context_list_records,
+            context_conversation_commands::context_conversation_open,
+            context_conversation_commands::context_conversation_more,
+            context_conversation_commands::context_conversation_close,
+            context_conversation_commands::context_conversation_send,
+            context_conversation_commands::context_conversation_retry,
+            context_conversation_commands::context_conversation_outbox,
+            context_conversation_commands::context_conversation_dismiss,
         ])
         .build(tauri::generate_context!())
         .unwrap()
@@ -95,4 +103,29 @@ fn a_remote_origin_in_the_main_window_gets_nothing() {
     .unwrap_err()
     .to_string();
     assert!(refused.contains("not allowed"), "{refused}");
+}
+
+#[test]
+fn conversation_commands_are_restricted_to_the_main_window() {
+    let app = app();
+    let hud = window(&app, "voice-hud");
+    let main = window(&app, "main");
+    for action in [
+        "open", "more", "close", "send", "retry", "outbox", "dismiss",
+    ] {
+        let cmd = format!("context_conversation_{action}");
+        let refused = call(&hud, &cmd).unwrap_err();
+        assert!(refused.contains("not allowed"), "{cmd} from HUD: {refused}");
+        // Close takes no input. The others must reach their input decoder.
+        let result = call(&main, &cmd);
+        if action == "close" {
+            result.unwrap();
+        } else {
+            let error = result.unwrap_err();
+            assert!(
+                error.contains("input") && !error.contains("not allowed"),
+                "{cmd}: {error}"
+            );
+        }
+    }
 }

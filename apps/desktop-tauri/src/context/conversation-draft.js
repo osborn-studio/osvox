@@ -83,11 +83,14 @@ export function createConversationDraftBox({ onVoiceDraftCancelled } = {}) {
 
     /** The conversation is no longer allowed: keep its draft as a recovery. */
     revoke(id) {
+      let recoveryId = null;
       if (destination?.id === id && draft !== "") {
         recovered.push({ id: ++nextRecovery, conversationId: id, name: destination.name, text: draft });
+        recoveryId = nextRecovery;
         draft = "";
       }
       if (destination?.id === id) destination = null;
+      return recoveryId;
     },
 
     discardRecovery(id) {
@@ -124,14 +127,15 @@ export function createConversationDraftBox({ onVoiceDraftCancelled } = {}) {
 
 /**
  * Dictate into the conversation draft: freeze the destination, capture
- * through the shared capture controller (owner "ui"), transcribe, and apply.
+ * through the shared capture controller (as `owner`, "draft" on the page so
+ * no other control can stop it), transcribe, and apply.
  * `transcribe(audio)` returns the text. Nothing is sent.
  *
  * Every cleanup is scoped to its own operation: a late failure of an earlier
  * dictation never cancels a newer one, and cancel() only stops a capture this
  * dictation actually started (never another owner's after a busy refusal).
  */
-export function createConversationDictation({ box, capture, transcribe }) {
+export function createConversationDictation({ box, capture, transcribe, owner = "ui" }) {
   // { id, phase: "starting" | "running" | "finishing" | "transcribing",
   //   cancelRequested, captureId }
   let op = null;
@@ -157,7 +161,7 @@ export function createConversationDictation({ box, capture, transcribe }) {
     op = current;
     let started;
     try {
-      started = await capture.start("ui");
+      started = await capture.start(owner);
     } catch {
       started = null;
     }
@@ -191,7 +195,7 @@ export function createConversationDictation({ box, capture, transcribe }) {
     current.phase = "finishing";
     let result;
     try {
-      result = await capture.stop("ui");
+      result = await capture.stop(owner);
     } catch {
       end(current);
       return { ok: false, reason: "failed" };

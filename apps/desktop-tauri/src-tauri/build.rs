@@ -98,6 +98,13 @@ const APP_COMMANDS: &[&str] = &[
     "context_weekly_edit",
     "context_weekly_copy",
     "context_weekly_clear",
+    "context_conversation_open",
+    "context_conversation_more",
+    "context_conversation_close",
+    "context_conversation_send",
+    "context_conversation_retry",
+    "context_conversation_outbox",
+    "context_conversation_dismiss",
 ];
 
 fn main() {

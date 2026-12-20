@@ -101,6 +101,13 @@
     "allow-context-weekly-compose",
     "allow-context-weekly-edit",
     "allow-context-weekly-copy",
-    "allow-context-weekly-clear"
+    "allow-context-weekly-clear",
+    "allow-context-conversation-open",
+    "allow-context-conversation-more",
+    "allow-context-conversation-close",
+    "allow-context-conversation-send",
+    "allow-context-conversation-retry",
+    "allow-context-conversation-outbox",
+    "allow-context-conversation-dismiss"
   ]
 }

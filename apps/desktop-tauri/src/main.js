@@ -291,6 +291,52 @@ const elements = {
   engineStreamStatus: document.querySelector("#engine-stream-status"),
 };
 
+// Feishu conversation drafts (T27) dictate through the shared capture
+// controller as owner "draft" and transcribe through the selected voice route
+// in ephemeral mode (not kept in history or archived). The text only fills
+// the draft; nothing is injected, routed or sent.
+const draftVoice = {
+  // `capture` is created further down; it is only used after a click.
+  capture: {
+    start: (owner) => capture.start(owner),
+    stop: (owner) => capture.stop(owner),
+    cancel: () => capture.cancel(),
+    phase: () => capture.phase(),
+    active: () => capture.active(),
+  },
+  async transcribe(audio) {
+    let audioBase64 = audio.audioBase64;
+    let mimeType = audio.mimeType;
+    if (audio.mode !== "native") {
+      if (!audio.chunks?.length) throw new Error("no audio");
+      const blob = new Blob(audio.chunks, { type: audio.mimeType || "audio/webm" });
+      audioBase64 = await blobToBase64(blob);
+      mimeType = blob.type || "audio/webm";
+    }
+    const response = await invoke("upload_voice", {
+      audioBase64,
+      mimeType,
+      source: "desktop-tauri-conversation-draft",
+      targetApp: "Vox Agent conversation draft",
+      sessionId: ensureSessionId(),
+      mode: "ephemeral",
+    });
+    return response.display_text || response.raw_text || "";
+  },
+  // The HUD shows a draft dictation like any other capture (DESIGN.md: never
+  // silent capture).
+  onDictation(phase) {
+    if (phase === "listening") {
+      clearVoiceHudHideTimer();
+      void updateVoiceHud({ phase: "listening", instruction: "Dictating into the Feishu draft · nothing is sent" });
+    } else if (phase === "transcribing") {
+      void updateVoiceHud({ phase: "processing", instruction: "Transcribing into the draft…" });
+    } else {
+      void updateVoiceHud({ phase: "hidden" }, { silent: true });
+    }
+  },
+};
+
 // Conversation targets, panes, Context composer and receipts (T11–T14).
 const contextUi = initContextUi({
   document,
@@ -298,6 +344,7 @@ const contextUi = initContextUi({
   listen,
   storage,
   onAgentSubmit: () => askAgent(),
+  voice: draftVoice,
 });
 
 let currentRecent = null;
@@ -3433,6 +3480,8 @@ async function cancelRecording() {
   setTranscriptState("Cancelled", "neutral");
   void updateVoiceHud({ phase: "hidden" }, { silent: true });
   log("Discarded capture.", { phase });
+  // A conversation dictation the cancel ended stops waiting for its audio.
+  contextUi.captureEnded();
 }
 
 /** The native session ended on its own (e.g. the microphone was unplugged). */

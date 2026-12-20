@@ -7,9 +7,10 @@
 //! * Refusals become codes. Server bodies are never shown or kept.
 //! * Only server-issued conversation ids (`fc_…`) are accepted; raw Feishu
 //!   chat ids never reach the WebView.
+use crate::context_conversation_desk::ConversationDesk;
 use crate::context_login::{refusal_code, LoginError, SignedIn};
 use crate::context_service::{ContextService, ServiceError};
-use crate::context_session::{SessionAuthority, TokenStore};
+use crate::context_session::{SessionAuthority, SessionLease, TokenStore};
 use crate::context_transport::read_bounded;
 use crate::context_wire::ContextEndpoint;
 use serde::{Deserialize, Serialize};
@@ -273,6 +274,14 @@ pub async fn logout(endpoint: &ContextEndpoint, token: &str) -> bool {
 pub async fn discover_for<S: TokenStore>(
     service: &ContextService<S>,
 ) -> Result<Discovery, AccountError> {
+    discover_scoped(service).await.map(|(found, _)| found)
+}
+
+/// `discover_for`, with the lease the listing was made under, so callers can
+/// bind it to exactly that owner and check it is still current.
+async fn discover_scoped<S: TokenStore>(
+    service: &ContextService<S>,
+) -> Result<(Discovery, SessionLease), AccountError> {
     let (lease, token) = service.credentials().map_err(|error| match error {
         ServiceError::Unverified => AccountError::SignInRequired,
         _ => AccountError::NotSignedIn,
@@ -281,7 +290,9 @@ pub async fn discover_for<S: TokenStore>(
     if !service.still_current(&lease) {
         return Err(AccountError::Cancelled);
     }
-    result.map_err(AccountError::from)
+    result
+        .map(|found| (found, lease))
+        .map_err(AccountError::from)
 }
 
 /// One sign-in at a time, and sign-out cancels a sign-in still running.
@@ -340,6 +351,7 @@ struct SlotInner<S: TokenStore> {
 pub struct AccountSlot<S: TokenStore> {
     inner: Mutex<SlotInner<S>>,
     gate: AccountGate,
+    desk: Arc<ConversationDesk>,
 }
 
 impl<S: TokenStore> Default for AccountSlot<S> {
@@ -350,6 +362,7 @@ impl<S: TokenStore> Default for AccountSlot<S> {
                 display_name: None,
             }),
             gate: AccountGate::default(),
+            desk: Arc::default(),
         }
     }
 }
@@ -370,13 +383,58 @@ impl<S: TokenStore> AccountSlot<S> {
         self.lock().service.clone()
     }
 
+    pub fn desk(&self) -> &Arc<ConversationDesk> {
+        &self.desk
+    }
+
+    /// Serialize publication with end, end_if and publish. The lock order is
+    /// account -> desk -> service. Never hold any of them across the GET.
+    pub async fn discover_conversations(
+        &self,
+        service: &Arc<ContextService<S>>,
+    ) -> Result<Discovery, AccountError> {
+        let ticket = {
+            let slot = self.lock();
+            if !slot
+                .service
+                .as_ref()
+                .is_some_and(|s| Arc::ptr_eq(s, service))
+            {
+                return Err(AccountError::Cancelled);
+            }
+            self.desk.begin_discovery()
+        };
+        let (found, lease) = discover_scoped(service).await?;
+        let slot = self.lock();
+        if !slot
+            .service
+            .as_ref()
+            .is_some_and(|s| Arc::ptr_eq(s, service))
+            || !self.desk.allow(
+                &**service,
+                &lease,
+                &lease.principal().scope(),
+                ticket,
+                found
+                    .conversations
+                    .iter()
+                    .map(|c| (c.id.clone(), c.can_send)),
+            )
+        {
+            return Err(AccountError::Cancelled);
+        }
+        Ok(found)
+    }
+
     pub fn display_name(&self) -> Option<String> {
         self.lock().display_name.clone()
     }
 
     /// Configure a service directly (Rust-side setup and tests).
     pub fn configure(&self, service: ContextService<S>) {
-        self.lock().service = Some(Arc::new(service));
+        let mut slot = self.lock();
+        self.desk.clear();
+        slot.service = Some(Arc::new(service));
     }
 
     /// Take the gate first, then check: two sign-ins can never both pass.
@@ -427,7 +485,7 @@ impl<S: TokenStore> AccountSlot<S> {
         let mut inner = self.lock();
         self.gate.end();
         inner.display_name = None;
-        match inner.service.take() {
+        let ended = match inner.service.take() {
             Some(service) => {
                 let logout = service
                     .credentials()
@@ -443,7 +501,9 @@ impl<S: TokenStore> AccountSlot<S> {
                 store_cleared: SessionAuthority::new(fresh()).sign_out().is_ok(),
                 logout: None,
             },
-        }
+        };
+        self.desk.clear();
+        ended
     }
 
     /// End the account only if `service` is still current: a late refusal
@@ -459,6 +519,7 @@ impl<S: TokenStore> AccountSlot<S> {
             inner.service = None;
             inner.display_name = None;
             let _ = service.with_session(|s| s.sign_out());
+            self.desk.clear();
         }
     }
 }

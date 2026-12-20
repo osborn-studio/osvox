@@ -1933,3 +1933,106 @@ details p {
   width: 100%;
   font: inherit;
 }
+
+/* Feishu conversation timeline and composer (T25-ui, T27). Turn-based, no
+   bubbles: the user's own turns carry a 2px accent rule (DESIGN message
+   flow). Status is words; amber/recording appear only on the dictation
+   control while it listens (voice surface), without animation. */
+.conversation-pick {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.conversation-pick:hover {
+  background: var(--surface-raised);
+}
+
+.conversation-pick[aria-pressed="true"] {
+  background: var(--surface-raised);
+  border-color: var(--line-strong);
+}
+
+.conversation-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-md);
+}
+
+.conversation-turn {
+  display: grid;
+  gap: var(--space-xs);
+  padding-left: var(--space-sm);
+  border-left: 2px solid transparent;
+  min-width: 0;
+}
+
+.conversation-turn.own {
+  border-left-color: var(--accent);
+}
+
+.conversation-recovered {
+  display: grid;
+  gap: var(--space-xs);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-sm);
+}
+
+.conversation-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.conversation-text[data-inert="true"] {
+  color: var(--secondary-label);
+  font-style: italic;
+}
+
+.conversation-subheading {
+  margin: var(--space-sm) 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--secondary-label);
+}
+
+.conversation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.conversation-dictate[data-voice-state="starting"],
+.conversation-dictate[data-voice-state="listening"] {
+  border-color: var(--amber);
+  color: var(--label);
+  box-shadow: inset 3px 0 0 var(--recording);
+}
+
+.conversation-dictate[data-voice-state="transcribing"] {
+  border-color: var(--amber);
+}
+
+@media (forced-colors: active) {
+  .conversation-turn.own {
+    border-left-color: CanvasText;
+  }
+  .conversation-dictate[data-voice-state="listening"] {
+    border-color: Highlight;
+  }
+}
