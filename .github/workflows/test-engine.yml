@@ -124,11 +124,11 @@ jobs:
         run: |
           sha256sum --check <<'PINS'
           30e090a3b656c05ab42028bffd941532fe3b811c145e3afd6fa84a2a5a5ae7de  scripts/prepare_mobile_ci_inputs.py
-          b90bd1e3184ccd6224c4aca6690042cbdbcc6de8f6a56ab277be12f3c6c2d528  scripts/prepare_mobile_delivery_fixture.py
+          629de2c1fee5800b1bd3bbfd4204080a9c04b7c97a0f909dded1898110fdc42b  scripts/prepare_mobile_delivery_fixture.py
           05fdbf710d235143229ec4afabaa912d5580fcd5ca0c27a89f1cc3d30a692a3a  scripts/verify_mobile_canonical_ci.py
-          8af161aeb22e40a0464dac34e680159808a6e20e40d0e46c192bda0485bf658f  scripts/verify_mobile_delivery_install.cjs
+          e233ad2e3c4ce4eeda3c05fcba844e4b9bf4ac7f14f2dd9e073b1c73c9b0d0dc  scripts/verify_mobile_delivery_install.cjs
           e3e0e6cdecbbc3e9e4b56d5f910e7867cea56f629f895772aa8370952e24438a  security/mobile-candidate/provenance.cjs
-          2ebdec9604729b1f26c44b5768428be6289382a240f5e2e62acfb7178ec9aecd  security/mobile-candidate/safety-verifiers.json
+          73d8e9e5d14ce6535c3a824e88938b1d20f1da1b41618ac5e32f3f85019126cf  security/mobile-candidate/safety-verifiers.json
           PINS
 
       - name: Test canonical report acceptance and refusal
@@ -159,7 +159,7 @@ jobs:
         working-directory: .
         run: >-
           python3 scripts/prepare_mobile_ci_inputs.py
-          --table-sha256 2ebdec9604729b1f26c44b5768428be6289382a240f5e2e62acfb7178ec9aecd
+          --table-sha256 73d8e9e5d14ce6535c3a824e88938b1d20f1da1b41618ac5e32f3f85019126cf
           --output build/qualified-mobile-inputs
 
       - name: Prepare exact committed target-layout fixture
@@ -177,7 +177,7 @@ jobs:
         working-directory: .
         run: >-
           python3 scripts/verify_mobile_canonical_ci.py
-          --runner-sha256 dd42123c143feffb7dda3ede605d7105205c2ae9524041f4ec9d6416958a7a7c
+          --runner-sha256 e1e6c0e62b2afab7b385631b1ddb6ad1663242178a73f96bd9da4c44087aa02d
           --node-bin "$(command -v node)"
           --app-root build/qualified-mobile-delivery/mobile/voxagent-companion
           --upstream-dir build/qualified-mobile-inputs
@@ -212,7 +212,7 @@ jobs:
     env:
       CARGO_AUDIT_URL: https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.22.2/cargo-audit-x86_64-unknown-linux-gnu-v0.22.2.tgz
       CARGO_AUDIT_SHA256: ab28a1bdb54db4d5d8ad5981cf1f959410370b3d28250dbd35f6a44248620e39
-      RUSTSEC_ADVISORY_DB_COMMIT: 4de8f3c5c64b532dc20b9992c6b2a7616c21a280
+      RUSTSEC_ADVISORY_DB_COMMIT: 282c61ca38b8d13aafead4b472e057e64324950f
     steps:
       - uses: actions/checkout@v7
 
