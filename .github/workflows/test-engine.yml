@@ -212,7 +212,7 @@ jobs:
     env:
       CARGO_AUDIT_URL: https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.22.2/cargo-audit-x86_64-unknown-linux-gnu-v0.22.2.tgz
       CARGO_AUDIT_SHA256: ab28a1bdb54db4d5d8ad5981cf1f959410370b3d28250dbd35f6a44248620e39
-      RUSTSEC_ADVISORY_DB_COMMIT: 7cd1422bbafa6933e799b7fe817d744cbf946ead
+      RUSTSEC_ADVISORY_DB_COMMIT: 4de8f3c5c64b532dc20b9992c6b2a7616c21a280
     steps:
       - uses: actions/checkout@v7
 
