@@ -1375,7 +1375,8 @@ impl Journal {
         // Upper bound on growth: payload pages, B-tree splits and the meta
         // updates, each written to the WAL (page + 24-byte frame header) and
         // later to the database file.
-        let page: u64 = self.conn.query_row("PRAGMA page_size", [], |r| r.get(0))?;
+        let page: u32 = self.conn.query_row("PRAGMA page_size", [], |r| r.get(0))?;
+        let page = u64::from(page);
         let pages = (sealed.len() as u64).div_ceil(page.saturating_sub(128).max(512)) + 6;
         let disk_after = self.disk_bytes() + pages * (page + 24) * 2;
         let disk_ok = disk_after
